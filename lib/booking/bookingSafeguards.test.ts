@@ -9,6 +9,7 @@ import {
   nextPriceTermsVersion,
   propertySizeMismatch,
   captureChargeLabel,
+  cardAuthenticationNotice,
   cardDeclineNotice,
   quoteCapturePlan,
   requiresFirstVisitApproval,
@@ -134,6 +135,12 @@ describe('quote capture plan', () => {
 
   it('names the declined amount and the remainder still due', () => {
     expect(cardDeclineNotice(3000, 3000)).toBe('$30.00 was declined. $30.00 is still due.');
+  });
+
+  it('asks for customer authentication instead of calling it a decline', () => {
+    expect(cardAuthenticationNotice(3000, 3000)).toBe(
+      '$30.00 needs customer authentication. $30.00 is still due.',
+    );
   });
 });
 

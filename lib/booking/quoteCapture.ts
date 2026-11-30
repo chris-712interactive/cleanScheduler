@@ -4,6 +4,7 @@ import {
 } from '@/lib/billing/connectApplicationFee';
 import {
   CARD_AUTHORIZATION_LIFETIME_MS,
+  cardAuthenticationNotice,
   cardDeclineNotice,
   type QuoteCapturePlan,
 } from '@/lib/booking/bookingSafeguards';
@@ -42,9 +43,18 @@ function isCardDeclined(error: unknown): boolean {
 }
 
 function unfinishedCharge(status: string): boolean {
-  return (
-    status === 'requires_payment_method' || status === 'canceled' || status === 'requires_action'
-  );
+  return status === 'requires_payment_method' || status === 'canceled';
+}
+
+/** Null when the status is not a terminal card failure the office should read. */
+function cardStatusNotice(
+  status: string,
+  attemptedCents: number,
+  remainderCents: number,
+): string | null {
+  if (status === 'requires_action') return cardAuthenticationNotice(attemptedCents, remainderCents);
+  if (unfinishedCharge(status)) return cardDeclineNotice(attemptedCents, remainderCents);
+  return null;
 }
 
 function fee(amountCents: number): number | undefined {
@@ -131,12 +141,11 @@ export async function executeQuoteCapture(
         manual: false,
       });
       if (created.status !== 'succeeded') {
-        if (unfinishedCharge(created.status)) {
-          return {
-            error: cardDeclineNotice(input.plan.amountCents, input.plan.amountCents),
-          };
-        }
-        return { error: 'The extra charge did not complete.' };
+        return {
+          error:
+            cardStatusNotice(created.status, input.plan.amountCents, input.plan.amountCents) ??
+            'The extra charge did not complete.',
+        };
       }
       return {
         authorizationState: 'captured',
@@ -201,9 +210,9 @@ export async function executeQuoteCapture(
         authorizationState: 'captured_extra_due',
         extraPaymentIntentId: extra.id,
         balanceDueCents: input.plan.extraCents,
-        error: unfinishedCharge(extra.status)
-          ? cardDeclineNotice(input.plan.extraCents, input.plan.extraCents)
-          : 'The hold was captured. The difference was not paid.',
+        error:
+          cardStatusNotice(extra.status, input.plan.extraCents, input.plan.extraCents) ??
+          'The hold was captured. The difference was not paid.',
       };
     }
     return {

@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
@@ -147,6 +148,7 @@ export async function declineInstantBookingAction(
       tenantId: access.tenantId,
       bookingId,
       connectAccountId: account?.stripe_account_id ?? null,
+      attemptKey: randomUUID(),
     },
   );
   if (declined.error) return { error: declined.error };

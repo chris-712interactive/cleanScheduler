@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { captureChargeLabel, cardDeclineNotice } from '@/lib/booking/bookingSafeguards';
+import {
+  captureChargeLabel,
+  cardAuthenticationNotice,
+  cardDeclineNotice,
+} from '@/lib/booking/bookingSafeguards';
 import {
   createManualAuthorization,
   executeQuoteCapture,
@@ -107,6 +111,21 @@ describe('quote capture', () => {
         balanceDueCents: 3000,
       }).label,
     ).toBe('Charge $30.00 still due');
+  });
+
+  it('says a remainder that needs authentication is not a decline', async () => {
+    const { stripe, create } = stripeMock();
+    create.mockResolvedValueOnce({ id: 'pi_extra', status: 'requires_action' });
+    const result = await executeQuoteCapture(stripe, {
+      ...base,
+      plan: { action: 'charge_saved_method', amountCents: 3000 },
+      idempotencyKey: 'booking-balance-booking-1-3000-attempt-2',
+    });
+    expect(result).toEqual({ error: cardAuthenticationNotice(3000, 3000) });
+    expect(result).toEqual({
+      error: '$30.00 needs customer authentication. $30.00 is still due.',
+    });
+    expect(String('error' in result ? result.error : '')).not.toMatch(/declined/);
   });
 
   it('names the declined difference after the hold is captured', async () => {

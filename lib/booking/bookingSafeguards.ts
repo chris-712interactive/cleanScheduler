@@ -193,10 +193,18 @@ export function captureChargeLabel(input: {
   };
 }
 
+function officeMoney(cents: number): string {
+  return `$${(Math.max(0, cents) / 100).toFixed(2)}`;
+}
+
 /** Office copy after a card decline. Names the amount that failed and what is still due. */
 export function cardDeclineNotice(attemptedCents: number, remainderCents: number): string {
-  const money = (cents: number) => `$${(Math.max(0, cents) / 100).toFixed(2)}`;
-  return `${money(attemptedCents)} was declined. ${money(remainderCents)} is still due.`;
+  return `${officeMoney(attemptedCents)} was declined. ${officeMoney(remainderCents)} is still due.`;
+}
+
+/** The bank asked the customer to confirm the charge. This is not a decline. */
+export function cardAuthenticationNotice(attemptedCents: number, remainderCents: number): string {
+  return `${officeMoney(attemptedCents)} needs customer authentication. ${officeMoney(remainderCents)} is still due.`;
 }
 
 export function bookingNeedsFreshAuthorization(
