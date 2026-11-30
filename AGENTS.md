@@ -105,7 +105,7 @@ Hard rules:
 - Do not widen the auth cookie domain to a parent. A session on `admin.<apex>` is not sent to `<slug>.<apex>`. Support entry is a one-time hashed handoff at `app/tenant/auth/masquerade-handoff/route.ts` (`lib/auth/masqueradeHandoff.ts`). Direct tenant reads also need a live `masquerade_sessions` row (`has_live_support_session`, migration `0126_support_session_tenant_rls.sql`).
 - Do not weaken `platformAdminFixtureBlock` in `lib/hosted-dev/rlsAssertions.ts`. It rejects a fixture access token whose JWT is platform admin or the service role before a cross-tenant query runs.
 
-RLS: policies use `has_tenant_membership()`, `is_platform_admin()`, `has_live_support_session()`, and `can_read_hiring_desk()` (migrations `0001`, `0125`, `0126`). `authenticated` is not granted `SELECT` on `tenant_memberships` (the helper is security definer; a table grant would recurse). Smoke SQL: `supabase/tests/rls/` (nine files). `hosted_dev_cross_tenant.sql` runs only in the isolated hosted-dev job.
+RLS: policies use `has_tenant_membership()`, `is_platform_admin()`, `has_live_support_session()`, and `can_read_hiring_desk()` (migrations `0001`, `0125`, `0126`). `authenticated` is not granted `SELECT` on `tenant_memberships` (the helper is security definer; a table grant would recurse). Smoke SQL: `supabase/tests/rls/` (ten files). `hosted_dev_cross_tenant.sql` runs only in the isolated hosted-dev job.
 
 Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Use it only after an authorization check, and scope tenant queries by `membership.tenantId`:
 
@@ -117,7 +117,7 @@ Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Us
 
 ## Data model
 
-Migrations are `supabase/migrations/0001_*.sql` through `0135_*.sql` (135 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
+Migrations are `supabase/migrations/0001_*.sql` through `0136_*.sql` (136 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
 
 Regenerate types after a migration is applied: `npm run db:types` writes `lib/supabase/database.types.ts`.
 
@@ -141,6 +141,8 @@ Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platf
 Scheduling. UI: `app/tenant/schedule/` (`actions.ts`, `page.tsx`, `[id]/`). Visits are `tenant_scheduled_visits`. Series rules are `recurring_appointment_rules` (`app/tenant/schedule/recurring/actions.ts`). Daily job `app/api/cron/materialize-recurring-visits/route.ts` calls `materializeRecurringVisitsForAllTenants` in `lib/schedule/recurringVisitMaterialize.ts`. It inserts occurrences inside `horizon_days` (default 60, max 120) and treats unique `(recurring_rule_id, starts_at)` violations as already materialized. It does not send email. Editing a visit that has `recurring_rule_id` opens `app/tenant/schedule/RecurringEditScopeDialog.tsx` (`edit_scope` = `occurrence` or `future`). Future edits call `applyRecurringSeriesEdit` → `commitRecurringSeriesSplit` (`lib/schedule/applyRecurringSeriesEdit.ts`, plan in `lib/schedule/recurringSeriesSplit.ts`). Occurrence edits stay on the one visit and record a skip. Customer mail is `lib/email/recurringSeriesNotifications.ts` after the write succeeds. Notes: `docs/product/recurring-series-email.md`, `docs/agents/recurring-series-email.md`.
 
 Routing. `lib/routing/engineConfig.ts` reads `ROUTING_ENGINE_URL` and `ROUTING_ENGINE_TOKEN` (server-only). `lib/routing/engineOptimizer.ts` calls the Valhalla matrix and VROOM solve. Timeout default 3000 ms (`ROUTING_ENGINE_TIMEOUT_MS`, 200–8000). If the URL is unset, the call is slow, the engine errors, or outbound is suppressed, `lib/routing/haversineOptimizer.ts` keeps straight-line order. UI actions: `app/tenant/schedule/stopOrderActions.ts`, `dispatchActions.ts`, `app/tenant/schedule/map/`. Entitlement flags (`dayMap`, `singleCleanerStopOrdering`, `multiCleanerDispatch`, `routeReoptimization`, `multipleStartLocations`, `driveTimeReports`): `lib/billing/entitlements.ts` and `docs/agents/routing-entitlements.md`. Engine ops: `docs/ops/routing-engine.md`, `infra/routing/README.md`.
+
+Instant booking safeguards. `/book` can prefill bedrooms, bathrooms, and square feet from RentCast when `RENTCAST_API_KEY` is set. The browser posts to `app/book/property-record/route.ts`; `lib/booking/rentcastClient.ts` calls RentCast with the key in `X-Api-Key` and returns null on any miss. Results are cached in `tenant_property_record_cache` (one row per tenant and normalized address, with `fetched_at`). A tenant is limited to 50 remote calls per UTC month, and each tenant/IP pair is limited on `consume_public_rate_limit`. Customer values and record values are both stored. A lower bed or bath count, or square feet more than 15% under the record, sets `size_mismatch` but still confirms the booking. The customer sees a neutral arrival note. Price terms are required (`instant_booking_price_terms`, default in `lib/booking/bookingSafeguards.ts`). `instant_booking_authorize_quote` (off by default) authorizes the quoted price with `capture_method: manual` when the visit is within six days; farther visits save the card and `app/api/cron/authorize-upcoming-bookings` places the hold inside that window. A higher arrival price captures the hold and charges the difference on the saved card. Cleaners correct size on the visit (`app/tenant/schedule/arrivalSizeActions.ts`). Owners review flags and first-visit approvals at `/settings/booking-requests/review`. Photos and the large-first-home gate are off until the office turns them on. Notes: `docs/agents/instant-booking-size-safeguards.md`, `docs/product/instant-online-booking.md`.
 
 Geocoding. `lib/geo/censusProvider.ts` first (US Census, no key). `lib/geo/geocodioProvider.ts` only when Census misses or fails and `GEOCODIO_API_KEY` is set. Persist with `lib/geo/savePropertyGeocode.ts`. Backfill: `npm run geocode:backfill` (`lib/geo/backfillPropertyGeocodes.ts`). Google and Mapbox are not used for stored points. Day-map tiles: `NEXT_PUBLIC_MAP_STYLE_URL` (public style URL, no key). `docs/product/address-geocoding.md`, `docs/agents/address-geocoding.md`.
 
@@ -171,6 +173,7 @@ Scheduled routes in `vercel.json` (all require `Authorization: Bearer CRON_SECRE
 | `app/api/cron/outreach-send/route.ts`                  | `* * * * *`   |
 | `app/api/cron/verify-customer-portal-domains/route.ts` | `*/5 * * * *` |
 | `app/api/cron/hiring-desk/route.ts`                    | `*/5 * * * *` |
+| `app/api/cron/authorize-upcoming-bookings/route.ts`    | `0 12 * * *`  |
 
 `app/api/cron/visit-sms-reminders/route.ts` is not in that list. It calls the same `sendVisitRemindersForAllTenants` as `visit-reminders`.
 
@@ -186,6 +189,7 @@ Names only. Schema is `lib/env.ts` unless noted.
 - Plaid: `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` (`sandbox`, `development`, `production`), `PLAID_WEBHOOK_URL`, `PLAID_WEBHOOK_VERIFY` (read outside the Zod object).
 - Email and SMS: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_WEBHOOK_SECRET`, `RESEND_CUSTOMER_INVITE_TEMPLATE_ID`, `SENT_DM_API_KEY`, `SENT_WEBHOOK_SECRET`, `SENT_DM_TEMPLATE_QUOTE_SENT`, `SENT_DM_TEMPLATE_QUOTE_ACCEPTED`, `SENT_DM_TEMPLATE_QUOTE_DECLINED`, `SENT_DM_TEMPLATE_VISIT_REMINDER`, `SENT_DM_TEMPLATE_INVOICE_OVERDUE`, `SENT_DM_TEMPLATE_HIRING_SLOT_OFFERED`, `SENT_DM_TEMPLATE_HIRING_REMINDER`, `SENT_DM_TEMPLATE_HIRING_SLOT_CANCELED`, `ONBOARDING_EMAIL_CONFIRM_MODE`.
 - Maps and routing: `GEOCODIO_API_KEY`, `CENSUS_GEOCODE_URL` (local-stack loopback stub only), `NEXT_PUBLIC_MAP_STYLE_URL`, `MAPRICOT_API_KEY`, `ROUTING_ENGINE_URL`, `ROUTING_ENGINE_TOKEN`, `ROUTING_ENGINE_TIMEOUT_MS`.
+- Property records: `RENTCAST_API_KEY` (optional, server-only). Unset skips instant-booking prefill.
 - Safety switches: `OUTBOUND_SUPPRESSED`, `CRON_SECRET`, `PROPERTY_ACCESS_CODE_KEY`, `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 - Vercel domain API: `VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_PROJECT_NAME`, `VERCEL_TEAM_ID`, `VERCEL_DOMAIN_GIT_BRANCH`, `VERCEL_DOMAIN_CUSTOM_ENVIRONMENT_ID`. `VERCEL_ENV` is set by the platform.
 - Observability: `NEXT_PUBLIC_SENTRY_DSN`, `DEBUG_PERF`, `NEXT_PUBLIC_PORTAL_PERF_LOG`, `NEXT_PUBLIC_PORTAL_PERF_ENDPOINT`.
@@ -227,39 +231,40 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 
 ## Where to look first
 
-| Task                             | Start                                                                                                                             |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Host / portal wrong              | `proxy.ts`, `lib/portal.ts`, `lib/portal/platformHostLabel.ts`                                                                    |
-| Sign-in, redirect, MFA, passkeys | `lib/auth/session.ts`, `lib/auth/resolvePostLoginDestination.ts`, `app/marketing/sign-in/`, `lib/auth/enforceTenantAuthPolicy.ts` |
-| Who can open this page           | `lib/auth/portalAccess.ts`, `lib/auth/tenantAccess.ts`, `lib/auth/tenantRoleAccess.ts`                                            |
-| Claims or membership sync        | `lib/auth/types.ts`, `lib/auth/syncTenantClaimsFromMemberships.ts`                                                                |
-| Masquerade                       | `lib/admin/masqueradeActions.ts`, `lib/auth/masqueradeHandoff.ts`, `app/tenant/auth/masquerade-handoff/route.ts`                  |
-| New visit or series              | `app/tenant/schedule/actions.ts`, `app/tenant/schedule/recurring/actions.ts`                                                      |
-| Edit one visit vs rest of series | `app/tenant/schedule/RecurringEditScopeDialog.tsx`, `lib/schedule/applyRecurringSeriesEdit.ts`                                    |
-| Why a visit did not appear       | `lib/schedule/recurringVisitMaterialize.ts`, `app/api/cron/materialize-recurring-visits/route.ts`                                 |
-| Stop order, dispatch, drive time | `lib/routing/`, `app/tenant/schedule/stopOrderActions.ts`, `app/tenant/schedule/dispatchActions.ts`                               |
-| Day map pins                     | `lib/schedule/dayMap.ts`, `lib/schedule/loadDayMap.ts`, `app/tenant/schedule/map/page.tsx`                                        |
-| Address coordinates              | `lib/geo/ensurePropertyGeocoded.ts`, `lib/geo/censusProvider.ts`                                                                  |
-| Quote wizard                     | `app/tenant/quotes/actions.ts`, `docs/agents/quote-create-partial-save.md`                                                        |
-| Invoice, Connect, guest pay      | `app/tenant/billing/`, `lib/stripe/handleStripeWebhook.ts`, `app/pay/[token]/`                                                    |
-| Plan gate or trial               | `lib/billing/entitlements.ts`, `lib/billing/tenantFeatureGate.ts`, `lib/billing/trial.ts`                                         |
-| Email or SMS not sent            | `lib/email/resend.ts`, `lib/sms/sendTransactionalSms.ts`, `lib/outbound/suppression.ts`                                           |
-| Customer cannot see a quote      | `app/customer/`, `customer_portal_invites`, RLS in `supabase/tests/rls/tenant_quotes_member_read.sql`                             |
-| White-label domain               | `app/tenant/settings/customer-portal/actions.ts`, `lib/portal/vercelProjectDomains.ts`                                            |
-| Public booking                   | `app/book/`, `lib/booking/`                                                                                                       |
-| Schema change                    | `supabase/migrations/`, then types. Do not apply remotely from an agent                                                           |
-| Env name                         | `lib/env.ts`, `.env.example`                                                                                                      |
-| How to test                      | `docs/QA-BRIEF.md`, `docs/ops/local-stack.md`, `docs/ops/hosted-dev-tests.md`                                                     |
-| Instant book                     | `app/book/instantActions.ts`, `lib/booking/`, RPCs `hold_instant_booking` and `finalize_instant_booking`                          |
-| Hiring desk                      | `app/tenant/hiring/actions.ts`, `app/apply/[slug]/actions.ts`, `app/api/cron/hiring-desk/route.ts`                                |
-| Reports                          | `app/tenant/reports/`, `lib/reports/`                                                                                             |
-| Employee invite and roles        | `app/tenant/employees/employeeInviteActions.ts`, `app/tenant/settings/roles/actions.ts`                                           |
-| Workspace settings               | `app/tenant/settings/` (`business/businessActions.ts`, `operations/`, `security/actions.ts`, `integrations/actions.ts`)           |
-| Campaign email                   | `app/tenant/campaigns/campaignActions.ts`, `lib/email/sendCampaignEmail.ts`, `app/api/webhooks/resend/route.ts`                   |
-| Plaid reconciliation             | `app/tenant/billing/bank-connection/actions.ts`, `lib/plaid/server.ts`, `app/api/webhooks/plaid/route.ts`                         |
-| Platform outreach                | `lib/admin/outreachActions.ts`, `app/admin/outreach/`, `app/api/cron/outreach-send/route.ts`                                      |
+| Task                             | Start                                                                                                                                                                |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host / portal wrong              | `proxy.ts`, `lib/portal.ts`, `lib/portal/platformHostLabel.ts`                                                                                                       |
+| Sign-in, redirect, MFA, passkeys | `lib/auth/session.ts`, `lib/auth/resolvePostLoginDestination.ts`, `app/marketing/sign-in/`, `lib/auth/enforceTenantAuthPolicy.ts`                                    |
+| Who can open this page           | `lib/auth/portalAccess.ts`, `lib/auth/tenantAccess.ts`, `lib/auth/tenantRoleAccess.ts`                                                                               |
+| Claims or membership sync        | `lib/auth/types.ts`, `lib/auth/syncTenantClaimsFromMemberships.ts`                                                                                                   |
+| Masquerade                       | `lib/admin/masqueradeActions.ts`, `lib/auth/masqueradeHandoff.ts`, `app/tenant/auth/masquerade-handoff/route.ts`                                                     |
+| New visit or series              | `app/tenant/schedule/actions.ts`, `app/tenant/schedule/recurring/actions.ts`                                                                                         |
+| Edit one visit vs rest of series | `app/tenant/schedule/RecurringEditScopeDialog.tsx`, `lib/schedule/applyRecurringSeriesEdit.ts`                                                                       |
+| Why a visit did not appear       | `lib/schedule/recurringVisitMaterialize.ts`, `app/api/cron/materialize-recurring-visits/route.ts`                                                                    |
+| Stop order, dispatch, drive time | `lib/routing/`, `app/tenant/schedule/stopOrderActions.ts`, `app/tenant/schedule/dispatchActions.ts`                                                                  |
+| Day map pins                     | `lib/schedule/dayMap.ts`, `lib/schedule/loadDayMap.ts`, `app/tenant/schedule/map/page.tsx`                                                                           |
+| Address coordinates              | `lib/geo/ensurePropertyGeocoded.ts`, `lib/geo/censusProvider.ts`                                                                                                     |
+| Quote wizard                     | `app/tenant/quotes/actions.ts`, `docs/agents/quote-create-partial-save.md`                                                                                           |
+| Invoice, Connect, guest pay      | `app/tenant/billing/`, `lib/stripe/handleStripeWebhook.ts`, `app/pay/[token]/`                                                                                       |
+| Plan gate or trial               | `lib/billing/entitlements.ts`, `lib/billing/tenantFeatureGate.ts`, `lib/billing/trial.ts`                                                                            |
+| Email or SMS not sent            | `lib/email/resend.ts`, `lib/sms/sendTransactionalSms.ts`, `lib/outbound/suppression.ts`                                                                              |
+| Customer cannot see a quote      | `app/customer/`, `customer_portal_invites`, RLS in `supabase/tests/rls/tenant_quotes_member_read.sql`                                                                |
+| White-label domain               | `app/tenant/settings/customer-portal/actions.ts`, `lib/portal/vercelProjectDomains.ts`                                                                               |
+| Public booking                   | `app/book/`, `lib/booking/`                                                                                                                                          |
+| Schema change                    | `supabase/migrations/`, then types. Do not apply remotely from an agent                                                                                              |
+| Env name                         | `lib/env.ts`, `.env.example`                                                                                                                                         |
+| How to test                      | `docs/QA-BRIEF.md`, `docs/ops/local-stack.md`, `docs/ops/hosted-dev-tests.md`                                                                                        |
+| Instant book                     | `app/book/instantActions.ts`, `lib/booking/`, RPCs `hold_instant_booking` and `finalize_instant_booking`                                                             |
+| Instant book size safeguards     | `app/book/property-record/route.ts`, `lib/booking/bookingSafeguards.ts`, `app/tenant/schedule/arrivalSizeActions.ts`, `app/tenant/settings/booking-requests/review/` |
+| Hiring desk                      | `app/tenant/hiring/actions.ts`, `app/apply/[slug]/actions.ts`, `app/api/cron/hiring-desk/route.ts`                                                                   |
+| Reports                          | `app/tenant/reports/`, `lib/reports/`                                                                                                                                |
+| Employee invite and roles        | `app/tenant/employees/employeeInviteActions.ts`, `app/tenant/settings/roles/actions.ts`                                                                              |
+| Workspace settings               | `app/tenant/settings/` (`business/businessActions.ts`, `operations/`, `security/actions.ts`, `integrations/actions.ts`)                                              |
+| Campaign email                   | `app/tenant/campaigns/campaignActions.ts`, `lib/email/sendCampaignEmail.ts`, `app/api/webhooks/resend/route.ts`                                                      |
+| Plaid reconciliation             | `app/tenant/billing/bank-connection/actions.ts`, `lib/plaid/server.ts`, `app/api/webhooks/plaid/route.ts`                                                            |
+| Platform outreach                | `lib/admin/outreachActions.ts`, `app/admin/outreach/`, `app/api/cron/outreach-send/route.ts`                                                                         |
 
-Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `routing-engine.md`, `routing-entitlements.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `transactional-email-gaps.md`, `vercel-builds.md`.
+Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `routing-engine.md`, `routing-entitlements.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`.
 
 ## Do not
 
@@ -269,4 +274,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0135`.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0136`.
+- Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.
