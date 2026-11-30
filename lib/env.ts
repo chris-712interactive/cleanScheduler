@@ -235,6 +235,11 @@ const serverEnvSchema = z.object({
   PROPERTY_ACCESS_CODE_KEY: z.string().optional(),
   /** Cloudflare Turnstile secret. With the site key, public booking requires a passing check. */
   TURNSTILE_SECRET_KEY: z.string().optional(),
+  /**
+   * Optional RentCast property-records key. Server-only. When unset, instant booking
+   * asks for bedrooms, bathrooms, and square feet without a public-record prefill.
+   */
+  RENTCAST_API_KEY: z.string().optional(),
 });
 
 // We lazy-instantiate so importing this module from a client component does

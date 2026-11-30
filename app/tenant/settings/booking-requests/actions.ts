@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { assertTenantFeatureEnabled } from '@/lib/billing/tenantFeatureGate';
 import { parseCentsFromDollars } from '@/lib/billing/parseMoney';
+import { nextPriceTermsVersion } from '@/lib/booking/bookingSafeguards';
 import { parsePublicBookingMode, type PublicBookingMode } from '@/lib/booking/publicBookingMode';
 import { normalizePostalList } from '@/lib/booking/serviceZoneMatch';
 import type { InstantPricingMethod } from '@/lib/booking/priceInstantOffer';
@@ -62,6 +63,27 @@ export async function updatePublicBookingRequestSettings(
     String(formData.get('instant_booking_deposit_dollars') ?? ''),
   );
 
+  const approveLargeHomes = formData.get('instant_booking_approve_large_first_homes') === 'on';
+  const approvalRaw = String(formData.get('instant_booking_approval_sqft') ?? '').trim();
+  const approvalSqft = approvalRaw ? Number.parseInt(approvalRaw, 10) : null;
+  if (
+    approveLargeHomes &&
+    (approvalSqft == null || !Number.isFinite(approvalSqft) || approvalSqft <= 0)
+  ) {
+    return { error: 'Enter the square-foot size that needs office approval.' };
+  }
+
+  const { data: currentTerms } = await access.admin
+    .from('tenant_operational_settings')
+    .select('instant_booking_price_terms, instant_booking_price_terms_version')
+    .eq('tenant_id', access.tenantId)
+    .maybeSingle();
+  const terms = nextPriceTermsVersion(
+    currentTerms?.instant_booking_price_terms,
+    currentTerms?.instant_booking_price_terms_version ?? 1,
+    String(formData.get('instant_booking_price_terms') ?? ''),
+  );
+
   const patch = {
     public_booking_mode: mode satisfies PublicBookingMode,
     public_booking_request_enabled: mode !== 'off',
@@ -96,6 +118,18 @@ export async function updatePublicBookingRequestSettings(
       80,
       25,
     ),
+    instant_booking_authorize_quote: formData.get('instant_booking_authorize_quote') === 'on',
+    instant_booking_require_photos: formData.get('instant_booking_require_photos') === 'on',
+    instant_booking_min_photos: clampInt(
+      String(formData.get('instant_booking_min_photos') ?? ''),
+      1,
+      6,
+      3,
+    ),
+    instant_booking_approve_large_first_homes: approveLargeHomes,
+    instant_booking_approval_sqft: approveLargeHomes ? approvalSqft : null,
+    instant_booking_price_terms: terms.text,
+    instant_booking_price_terms_version: terms.version,
   };
 
   const { data: existing } = await access.admin

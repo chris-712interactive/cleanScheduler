@@ -116,7 +116,7 @@ function isPublicTenantSitePath(path: string): boolean {
 }
 
 function isPublicBookingRequestPath(path: string): boolean {
-  return path === '/book' || path === '/request';
+  return path === '/book' || path === '/request' || path === '/book/property-record';
 }
 
 function isPublicHiringPath(path: string): boolean {

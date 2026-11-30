@@ -9,6 +9,7 @@ import {
   previewFeedback,
   previewMatchesOffer,
 } from '@/lib/booking/bookingGuards';
+import { CUSTOMER_ARRIVAL_NOTE } from '@/lib/booking/bookingSafeguards';
 import {
   confirmInstantBookingAction,
   previewInstantBookingAction,
@@ -61,6 +62,11 @@ export function InstantBookingFlow({
   frequencies,
   collectCard,
   depositConfigured,
+  authorizeQuote = false,
+  priceTerms,
+  priceTermsVersion,
+  requirePhotos = false,
+  minPhotos = 3,
   turnstileSiteKey = null,
 }: {
   tenantSlug: string;
@@ -68,6 +74,11 @@ export function InstantBookingFlow({
   frequencies: Frequency[];
   collectCard: boolean;
   depositConfigured: boolean;
+  authorizeQuote?: boolean;
+  priceTerms: string;
+  priceTermsVersion: number;
+  requirePhotos?: boolean;
+  minPhotos?: number;
   turnstileSiteKey?: string | null;
 }) {
   const [offerId, setOfferId] = useState(offers[0]?.id ?? '');
@@ -83,6 +94,41 @@ export function InstantBookingFlow({
 
   const [previewChallenge, setPreviewChallenge] = useState('');
   const [confirmChallenge, setConfirmChallenge] = useState('');
+  const [prefill, setPrefill] = useState({ bedrooms: '', bathrooms: '', sqft: '' });
+  const [sizeKey, setSizeKey] = useState(0);
+
+  async function lookupPropertyRecord(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const addressLine1 = String(data.get('address_line1') ?? '').trim();
+    const city = String(data.get('city') ?? '').trim();
+    const state = String(data.get('state') ?? '').trim();
+    const postalCode = String(data.get('postal_code') ?? '').trim();
+    if (!addressLine1 || !city || !state || !postalCode) return;
+    try {
+      const response = await fetch('/book/property-record', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tenantSlug, addressLine1, city, state, postalCode }),
+      });
+      if (!response.ok) return;
+      const body = (await response.json()) as {
+        bedrooms?: number | null;
+        bathrooms?: number | null;
+        sqft?: number | null;
+      };
+      const currentBeds = String(data.get('bedrooms') ?? '').trim();
+      const currentBaths = String(data.get('bathrooms') ?? '').trim();
+      const currentSqft = String(data.get('sqft') ?? '').trim();
+      setPrefill({
+        bedrooms: currentBeds || (body.bedrooms == null ? '' : String(body.bedrooms)),
+        bathrooms: currentBaths || (body.bathrooms == null ? '' : String(body.bathrooms)),
+        sqft: currentSqft || (body.sqft == null ? '' : String(body.sqft)),
+      });
+      setSizeKey((value) => value + 1);
+    } catch {
+      // Manual entry stays available when the lookup cannot run.
+    }
+  }
   const offer = offers.find((item) => item.id === offerId) ?? offers[0];
   const slots = previewMatchesOffer(previewOfferId, offer?.id ?? '') ? (preview.slots ?? []) : [];
   const selected = slots.find((slot) => slot.token === slotToken);
@@ -214,6 +260,10 @@ export function InstantBookingFlow({
               autoComplete="postal-code"
               inputMode="numeric"
               defaultValue={details.postal_code ?? ''}
+              onBlur={(event) => {
+                const form = event.currentTarget.form;
+                if (form) void lookupPropertyRecord(form);
+              }}
             />
           </label>
         </div>
@@ -221,31 +271,35 @@ export function InstantBookingFlow({
           <label className={styles.field}>
             Bedrooms
             <input
+              key={`bedrooms-${sizeKey}`}
               name="bedrooms"
               inputMode="numeric"
               required={offer?.pricingMethod === 'beds_baths'}
-              defaultValue={details.bedrooms ?? ''}
+              defaultValue={prefill.bedrooms || details.bedrooms || ''}
             />
           </label>
           <label className={styles.field}>
             Bathrooms
             <input
+              key={`bathrooms-${sizeKey}`}
               name="bathrooms"
               inputMode="decimal"
               required={offer?.pricingMethod === 'beds_baths'}
-              defaultValue={details.bathrooms ?? ''}
+              defaultValue={prefill.bathrooms || details.bathrooms || ''}
             />
           </label>
           <label className={styles.field}>
             Square feet
             <input
+              key={`sqft-${sizeKey}`}
               name="sqft"
               inputMode="numeric"
               required={offer?.pricingMethod === 'per_sqft'}
-              defaultValue={details.sqft ?? ''}
+              defaultValue={prefill.sqft || details.sqft || ''}
             />
           </label>
         </div>
+        <p className={styles.lead}>{CUSTOMER_ARRIVAL_NOTE}</p>
 
         <label className={styles.choice}>
           <input type="checkbox" name="sms_opt_in" value="on" />
@@ -316,6 +370,27 @@ export function InstantBookingFlow({
             </select>
           </label>
 
+          {requirePhotos ? (
+            <label className={styles.field}>
+              Photos of the home
+              <input
+                name="booking_photos"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                required
+              />
+              <span className={styles.choiceMeta}>Add at least {minPhotos}.</span>
+            </label>
+          ) : null}
+
+          <label className={styles.choice}>
+            <input type="checkbox" name="price_terms_accepted" value="on" required />
+            <span>{priceTerms}</span>
+          </label>
+          <input type="hidden" name="price_terms_version" value={String(priceTermsVersion)} />
+          <p className={styles.lead}>{CUSTOMER_ARRIVAL_NOTE}</p>
+
           {confirmState.error ? <p className={styles.error}>{confirmState.error}</p> : null}
           <BookingTurnstile siteKey={turnstileSiteKey} onToken={setConfirmChallenge} />
           <Button
@@ -327,11 +402,13 @@ export function InstantBookingFlow({
           >
             {confirmPending
               ? 'Booking…'
-              : depositConfigured
-                ? 'Continue to payment'
-                : collectCard
-                  ? 'Save a card to hold this time'
-                  : 'Confirm visit'}
+              : authorizeQuote
+                ? 'Continue to card authorization'
+                : depositConfigured
+                  ? 'Continue to payment'
+                  : collectCard
+                    ? 'Save a card to hold this time'
+                    : 'Confirm visit'}
           </Button>
         </form>
       ) : null}

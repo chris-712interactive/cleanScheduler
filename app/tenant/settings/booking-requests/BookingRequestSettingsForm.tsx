@@ -45,6 +45,12 @@ export function BookingRequestSettingsForm({
   allowBiweekly,
   allowMonthly,
   travelMph,
+  authorizeQuote,
+  requirePhotos,
+  minPhotos,
+  approveLargeFirstHomes,
+  approvalSqft,
+  priceTerms,
   zones,
   children,
 }: {
@@ -63,6 +69,12 @@ export function BookingRequestSettingsForm({
   allowBiweekly: boolean;
   allowMonthly: boolean;
   travelMph: number;
+  authorizeQuote: boolean;
+  requirePhotos: boolean;
+  minPhotos: number;
+  approveLargeFirstHomes: boolean;
+  approvalSqft: number | null;
+  priceTerms: string;
   zones: ZoneRow[];
   children?: ReactNode;
 }) {
@@ -85,6 +97,9 @@ export function BookingRequestSettingsForm({
             </a>
             <a className={styles.navLink} href="#booking-pay">
               Payment
+            </a>
+            <a className={styles.navLink} href="#booking-safeguards">
+              Home details
             </a>
             <a className={styles.navLink} href="#booking-repeat">
               Repeats
@@ -250,6 +265,81 @@ export function BookingRequestSettingsForm({
                     disabled={disabled}
                   />
                   Save a card when no deposit is charged
+                </label>
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    name="instant_booking_authorize_quote"
+                    defaultChecked={authorizeQuote}
+                    disabled={disabled}
+                  />
+                  Authorize the quoted price and charge after the visit
+                </label>
+              </div>
+              <p className={styles.sectionLead}>
+                Authorization holds the quoted price on the card. Visits more than six days away
+                save the card and the hold is placed closer to the visit. A deposit is not charged
+                while this is on.
+              </p>
+            </section>
+
+            <section id="booking-safeguards" className={styles.section}>
+              <div className={styles.sectionHeader}>
+                <h2 className={styles.sectionTitle}>Home details</h2>
+                <p className={styles.sectionLead}>
+                  Customers confirm bedrooms, bathrooms, and square feet. The price terms are
+                  required. Photos and first-visit approval stay off until you turn them on.
+                </p>
+              </div>
+              <label className={styles.field}>
+                Price terms
+                <textarea
+                  name="instant_booking_price_terms"
+                  rows={4}
+                  maxLength={2000}
+                  defaultValue={priceTerms}
+                  disabled={disabled}
+                />
+              </label>
+              <div className={styles.toggleGrid}>
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    name="instant_booking_require_photos"
+                    defaultChecked={requirePhotos}
+                    disabled={disabled}
+                  />
+                  Require photos at booking
+                </label>
+                <label className={styles.field}>
+                  Minimum photos
+                  <input
+                    name="instant_booking_min_photos"
+                    type="number"
+                    min={1}
+                    max={6}
+                    defaultValue={minPhotos}
+                    disabled={disabled}
+                  />
+                </label>
+                <label className={styles.toggle}>
+                  <input
+                    type="checkbox"
+                    name="instant_booking_approve_large_first_homes"
+                    defaultChecked={approveLargeFirstHomes}
+                    disabled={disabled}
+                  />
+                  Office approval for a first large home
+                </label>
+                <label className={styles.field}>
+                  Square-foot threshold
+                  <input
+                    name="instant_booking_approval_sqft"
+                    type="number"
+                    min={1}
+                    defaultValue={approvalSqft ?? ''}
+                    disabled={disabled}
+                  />
                 </label>
               </div>
             </section>
