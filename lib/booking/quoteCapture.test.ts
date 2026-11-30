@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { captureChargeLabel, cardDeclineNotice } from '@/lib/booking/bookingSafeguards';
 import {
   createManualAuthorization,
   executeQuoteCapture,
@@ -81,6 +82,55 @@ describe('quote capture', () => {
     )[0];
     expect(params?.[0]).toMatchObject({ amount: 3000 });
     expect(params?.[1]?.idempotencyKey).toBe('booking-balance-booking-1-3000-attempt-2');
+  });
+
+  it('tells the office when the remainder is declined and keeps that remainder due', async () => {
+    const { stripe, create } = stripeMock();
+    create.mockRejectedValueOnce(
+      Object.assign(new Error('Your card was declined.'), {
+        type: 'StripeCardError',
+        code: 'card_declined',
+        decline_code: 'generic_decline',
+      }),
+    );
+    const result = await executeQuoteCapture(stripe, {
+      ...base,
+      plan: { action: 'charge_saved_method', amountCents: 3000 },
+      idempotencyKey: 'booking-balance-booking-1-3000-attempt-2',
+    });
+    expect(result).toEqual({ error: cardDeclineNotice(3000, 3000) });
+    expect(result).toEqual({ error: '$30.00 was declined. $30.00 is still due.' });
+    expect(
+      captureChargeLabel({
+        authorizationState: 'captured_extra_due',
+        dueCents: 15000,
+        balanceDueCents: 3000,
+      }).label,
+    ).toBe('Charge $30.00 still due');
+  });
+
+  it('names the declined difference after the hold is captured', async () => {
+    const { stripe, create } = stripeMock();
+    create.mockRejectedValueOnce(
+      Object.assign(new Error('Your card was declined.'), { code: 'card_declined' }),
+    );
+    const result = await executeQuoteCapture(stripe, {
+      ...base,
+      plan: { action: 'capture_and_extra', holdCents: 12000, extraCents: 3000 },
+    });
+    expect(result).toMatchObject({
+      authorizationState: 'captured_extra_due',
+      balanceDueCents: 3000,
+      error: '$30.00 was declined. $30.00 is still due.',
+    });
+    if (!('authorizationState' in result)) return;
+    expect(
+      captureChargeLabel({
+        authorizationState: result.authorizationState,
+        dueCents: 15000,
+        balanceDueCents: result.balanceDueCents,
+      }).label,
+    ).toBe('Charge $30.00 still due');
   });
 
   it('keeps the captured hold when the extra charge fails', async () => {

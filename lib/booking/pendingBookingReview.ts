@@ -112,29 +112,90 @@ export async function extendHoldForApproval(
   await keepSlotUntilVisit(admin, input.tenantId, input.bookingId, input.startsAt);
 }
 
+const DECLINE_RELEASE_ERROR =
+  'The deposit or card hold could not be released, so this booking is still waiting. Try Decline again.';
+
+const DECLINE_SAVE_ERROR = 'This booking could not be marked declined. Try Decline again.';
+
+type StripeReleaseOptions = { stripeAccount: string; idempotencyKey: string };
+
 export type DeclineStripe = {
   paymentIntents: {
     cancel: (
       id: string,
       params: Record<string, never>,
-      options: { stripeAccount: string },
+      options: StripeReleaseOptions,
     ) => Promise<unknown>;
   };
   refunds: {
-    create: (
-      params: { payment_intent: string },
-      options: { stripeAccount: string; idempotencyKey: string },
-    ) => Promise<unknown>;
+    create: (params: { payment_intent: string }, options: StripeReleaseOptions) => Promise<unknown>;
   };
   setupIntents: {
     cancel: (
       id: string,
       params: Record<string, never>,
-      options: { stripeAccount: string },
+      options: StripeReleaseOptions,
     ) => Promise<unknown>;
   };
 };
 
+function stripeErrorCode(error: unknown): string {
+  if (typeof error === 'object' && error && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  return '';
+}
+
+function stripeErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === 'object' &&
+    error &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message;
+  }
+  return '';
+}
+
+/** A previous attempt already refunded the deposit or canceled the hold. */
+function releaseAlreadyFinished(error: unknown): boolean {
+  const code = stripeErrorCode(error);
+  if (code === 'charge_already_refunded') return true;
+  const message = stripeErrorMessage(error).toLowerCase();
+  const alreadyCanceled =
+    message.includes('status of canceled') ||
+    message.includes('status of cancelled') ||
+    message.includes('already canceled') ||
+    message.includes('already cancelled');
+  if (!alreadyCanceled) return false;
+  return code === 'payment_intent_unexpected_state' || code === 'setup_intent_unexpected_state';
+}
+
+function refundDidNotClear(result: unknown): boolean {
+  if (!result || typeof result !== 'object' || !('status' in result)) return false;
+  const record = result as { object?: unknown; status?: unknown };
+  if (record.object !== 'refund') return false;
+  return (
+    record.status === 'failed' || record.status === 'canceled' || record.status === 'cancelled'
+  );
+}
+
+async function releaseOrAlreadyDone(run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    const result = await run();
+    return !refundDidNotClear(result);
+  } catch (error) {
+    return releaseAlreadyFinished(error);
+  }
+}
+
+/**
+ * Refund or void the card before the booking is marked declined. A failure leaves
+ * review_status pending so Decline can be submitted again. Refunds, hold cancels,
+ * and setup cancels each use one idempotency key per booking.
+ */
 export async function declinePendingInstantBooking(
   admin: Admin,
   stripe: DeclineStripe | null,
@@ -160,49 +221,79 @@ export async function declinePendingInstantBooking(
     setupIntentId: booking.stripe_setup_intent_id,
   });
   const account = input.connectAccountId;
+  const needsMoney = effects.cancelAuthorization || effects.refundDeposit || effects.cancelSetup;
+  if (needsMoney && (!stripe || !account)) return { error: DECLINE_RELEASE_ERROR };
 
-  if (effects.cancelVisit && booking.visit_id) {
-    await admin
-      .from('tenant_scheduled_visits')
-      .update({ status: 'cancelled' })
-      .eq('id', booking.visit_id)
-      .eq('tenant_id', input.tenantId);
-    if (booking.recurring_rule_id) {
-      await admin
-        .from('recurring_appointment_rules')
-        .update({ is_active: false })
-        .eq('id', booking.recurring_rule_id)
-        .eq('tenant_id', input.tenantId);
-    }
-  }
-
-  if (stripe && account && effects.cancelAuthorization && booking.stripe_payment_intent_id) {
-    await stripe.paymentIntents
-      .cancel(booking.stripe_payment_intent_id, {}, { stripeAccount: account })
-      .catch(() => undefined);
-  }
+  const paymentIntentId = booking.stripe_payment_intent_id;
+  const setupIntentId = booking.stripe_setup_intent_id;
   let depositRefunded = booking.deposit_refunded;
-  if (stripe && account && effects.refundDeposit && booking.stripe_payment_intent_id) {
-    try {
-      await stripe.refunds.create(
-        { payment_intent: booking.stripe_payment_intent_id },
+
+  if (stripe && account && effects.cancelAuthorization && paymentIntentId) {
+    const released = await releaseOrAlreadyDone(() =>
+      stripe.paymentIntents.cancel(
+        paymentIntentId,
+        {},
+        {
+          stripeAccount: account,
+          idempotencyKey: `instant-booking-decline-cancel-pi-${booking.id}`,
+        },
+      ),
+    );
+    if (!released) return { error: DECLINE_RELEASE_ERROR };
+  }
+
+  if (stripe && account && effects.refundDeposit && paymentIntentId) {
+    const released = await releaseOrAlreadyDone(() =>
+      stripe.refunds.create(
+        { payment_intent: paymentIntentId },
         {
           stripeAccount: account,
           idempotencyKey: `instant-booking-decline-refund-${booking.id}`,
         },
-      );
-      depositRefunded = true;
-    } catch {
-      depositRefunded = false;
-    }
-  }
-  if (stripe && account && effects.cancelSetup && booking.stripe_setup_intent_id) {
-    await stripe.setupIntents
-      .cancel(booking.stripe_setup_intent_id, {}, { stripeAccount: account })
-      .catch(() => undefined);
+      ),
+    );
+    if (!released) return { error: DECLINE_RELEASE_ERROR };
+    depositRefunded = true;
+    await admin
+      .from('tenant_instant_bookings')
+      .update({ deposit_refunded: true })
+      .eq('id', booking.id)
+      .eq('tenant_id', input.tenantId)
+      .eq('review_status', 'pending_approval');
   }
 
-  await admin
+  if (stripe && account && effects.cancelSetup && setupIntentId) {
+    const released = await releaseOrAlreadyDone(() =>
+      stripe.setupIntents.cancel(
+        setupIntentId,
+        {},
+        {
+          stripeAccount: account,
+          idempotencyKey: `instant-booking-decline-cancel-setup-${booking.id}`,
+        },
+      ),
+    );
+    if (!released) return { error: DECLINE_RELEASE_ERROR };
+  }
+
+  if (effects.cancelVisit && booking.visit_id) {
+    const { error: visitError } = await admin
+      .from('tenant_scheduled_visits')
+      .update({ status: 'cancelled' })
+      .eq('id', booking.visit_id)
+      .eq('tenant_id', input.tenantId);
+    if (visitError) return { error: DECLINE_SAVE_ERROR };
+    if (booking.recurring_rule_id) {
+      const { error: ruleError } = await admin
+        .from('recurring_appointment_rules')
+        .update({ is_active: false })
+        .eq('id', booking.recurring_rule_id)
+        .eq('tenant_id', input.tenantId);
+      if (ruleError) return { error: DECLINE_SAVE_ERROR };
+    }
+  }
+
+  const { error: saveError } = await admin
     .from('tenant_instant_bookings')
     .update({
       status: 'cancelled',
@@ -211,7 +302,10 @@ export async function declinePendingInstantBooking(
       authorization_state: effects.cancelAuthorization ? 'cancelled' : booking.authorization_state,
     })
     .eq('id', booking.id)
-    .eq('tenant_id', input.tenantId);
+    .eq('tenant_id', input.tenantId)
+    .eq('review_status', 'pending_approval');
+  if (saveError) return { error: DECLINE_SAVE_ERROR };
+
   await admin
     .from('tenant_booking_slot_locks')
     .delete()

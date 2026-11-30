@@ -9,6 +9,7 @@ import {
   nextPriceTermsVersion,
   propertySizeMismatch,
   captureChargeLabel,
+  cardDeclineNotice,
   quoteCapturePlan,
   requiresFirstVisitApproval,
   validateBookingPhotoFiles,
@@ -129,6 +130,10 @@ describe('quote capture plan', () => {
         balanceDueCents: 3000,
       }).label,
     ).toBe('Charge $30.00 still due');
+  });
+
+  it('names the declined amount and the remainder still due', () => {
+    expect(cardDeclineNotice(3000, 3000)).toBe('$30.00 was declined. $30.00 is still due.');
   });
 });
 

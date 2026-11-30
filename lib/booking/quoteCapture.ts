@@ -4,6 +4,7 @@ import {
 } from '@/lib/billing/connectApplicationFee';
 import {
   CARD_AUTHORIZATION_LIFETIME_MS,
+  cardDeclineNotice,
   type QuoteCapturePlan,
 } from '@/lib/booking/bookingSafeguards';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
@@ -31,6 +32,20 @@ export type CaptureResult = {
   balanceDueCents: number;
   error?: string;
 };
+
+function isCardDeclined(error: unknown): boolean {
+  if (typeof error !== 'object' || error == null) return false;
+  const record = error as { code?: unknown; type?: unknown; decline_code?: unknown };
+  if (record.code === 'card_declined') return true;
+  if (typeof record.decline_code === 'string' && record.decline_code.length > 0) return true;
+  return record.type === 'StripeCardError' || record.type === 'card_error';
+}
+
+function unfinishedCharge(status: string): boolean {
+  return (
+    status === 'requires_payment_method' || status === 'canceled' || status === 'requires_action'
+  );
+}
 
 function fee(amountCents: number): number | undefined {
   let bps = 0;
@@ -116,6 +131,11 @@ export async function executeQuoteCapture(
         manual: false,
       });
       if (created.status !== 'succeeded') {
+        if (unfinishedCharge(created.status)) {
+          return {
+            error: cardDeclineNotice(input.plan.amountCents, input.plan.amountCents),
+          };
+        }
         return { error: 'The extra charge did not complete.' };
       }
       return {
@@ -123,7 +143,10 @@ export async function executeQuoteCapture(
         extraPaymentIntentId: created.id,
         balanceDueCents: 0,
       };
-    } catch {
+    } catch (error) {
+      if (isCardDeclined(error)) {
+        return { error: cardDeclineNotice(input.plan.amountCents, input.plan.amountCents) };
+      }
       return { error: 'The saved card could not be charged.' };
     }
   }
@@ -139,7 +162,13 @@ export async function executeQuoteCapture(
         idempotencyKey: `booking-capture-${input.bookingId}-${holdCents}`,
       },
     );
-  } catch {
+  } catch (error) {
+    if (isCardDeclined(error)) {
+      const attempted = holdCents;
+      const remainder =
+        input.plan.action === 'capture_and_extra' ? holdCents + input.plan.extraCents : holdCents;
+      return { error: cardDeclineNotice(attempted, remainder) };
+    }
     return { error: 'The card hold could not be captured.' };
   }
 
@@ -172,7 +201,9 @@ export async function executeQuoteCapture(
         authorizationState: 'captured_extra_due',
         extraPaymentIntentId: extra.id,
         balanceDueCents: input.plan.extraCents,
-        error: 'The hold was captured. The difference was not paid.',
+        error: unfinishedCharge(extra.status)
+          ? cardDeclineNotice(input.plan.extraCents, input.plan.extraCents)
+          : 'The hold was captured. The difference was not paid.',
       };
     }
     return {
@@ -180,12 +211,14 @@ export async function executeQuoteCapture(
       extraPaymentIntentId: extra.id,
       balanceDueCents: 0,
     };
-  } catch {
+  } catch (error) {
     return {
       authorizationState: 'captured_extra_due',
       extraPaymentIntentId: null,
       balanceDueCents: input.plan.extraCents,
-      error: 'The hold was captured. The difference was not paid.',
+      error: isCardDeclined(error)
+        ? cardDeclineNotice(input.plan.extraCents, input.plan.extraCents)
+        : 'The hold was captured. The difference was not paid.',
     };
   }
 }

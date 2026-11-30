@@ -193,6 +193,12 @@ export function captureChargeLabel(input: {
   };
 }
 
+/** Office copy after a card decline. Names the amount that failed and what is still due. */
+export function cardDeclineNotice(attemptedCents: number, remainderCents: number): string {
+  const money = (cents: number) => `$${(Math.max(0, cents) / 100).toFixed(2)}`;
+  return `${money(attemptedCents)} was declined. ${money(remainderCents)} is still due.`;
+}
+
 export function bookingNeedsFreshAuthorization(
   input: {
     status: string;

@@ -8,8 +8,8 @@ import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { createAdminClient } from '@/lib/supabase/server';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { formatNextAppointmentWhen } from '@/lib/datetime/formatInTimeZone';
-import { captureInstantBookingAction } from '../reviewActions';
 import { captureChargeLabel } from '@/lib/booking/bookingSafeguards';
+import { CaptureBookingForm } from './CaptureBookingForm';
 import { ReviewDecisionForms } from './ReviewDecisionForms';
 import styles from '../booking-settings.module.scss';
 
@@ -97,20 +97,18 @@ export default async function InstantBookingReviewPage() {
               (row.authorization_state === 'authorized' ||
                 row.authorization_state === 'setup_saved' ||
                 row.authorization_state === 'captured_extra_due') ? (
-                <form action={captureInstantBookingAction}>
-                  <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                  <input type="hidden" name="booking_id" value={row.id} />
-                  <input type="hidden" name="charge_attempt" value={chargeAttempt} />
-                  <button type="submit">
-                    {
-                      captureChargeLabel({
-                        authorizationState: row.authorization_state,
-                        dueCents: due,
-                        balanceDueCents: row.balance_due_cents,
-                      }).label
-                    }
-                  </button>
-                </form>
+                <CaptureBookingForm
+                  tenantSlug={membership.tenantSlug}
+                  bookingId={row.id}
+                  chargeAttempt={chargeAttempt}
+                  label={
+                    captureChargeLabel({
+                      authorizationState: row.authorization_state,
+                      dueCents: due,
+                      balanceDueCents: row.balance_due_cents,
+                    }).label
+                  }
+                />
               ) : null}
             </section>
           );
