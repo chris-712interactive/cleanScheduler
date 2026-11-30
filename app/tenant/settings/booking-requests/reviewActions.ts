@@ -4,12 +4,16 @@ import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
 import { notifyInstantBookingConfirmed } from '@/lib/booking/notifyInstantBooking';
-import { finalizeInstantBookingRecord } from '@/lib/booking/confirmInstantBooking';
 import {
   amountDueForBooking,
   bookingNeedsFreshAuthorization,
   quoteCapturePlan,
 } from '@/lib/booking/bookingSafeguards';
+import {
+  approvePendingInstantBooking,
+  declinePendingInstantBooking,
+  type DeclineStripe,
+} from '@/lib/booking/pendingBookingReview';
 import {
   createManualAuthorization,
   executeQuoteCapture,
@@ -27,37 +31,39 @@ async function requireBookingOffice(slug: string) {
   return { admin: createAdminClient(), tenantId: membership.tenantId };
 }
 
-export async function approveInstantBookingAction(formData: FormData): Promise<void> {
+export type ReviewActionState = { error?: string };
+
+export async function approveInstantBookingAction(
+  _prev: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
     .toLowerCase();
   const bookingId = String(formData.get('booking_id') ?? '').trim();
   const access = await requireBookingOffice(slug);
-  if ('error' in access || !bookingId) return;
+  if ('error' in access || !bookingId) return { error: 'This booking could not be approved.' };
+  const approved = await approvePendingInstantBooking(access.admin, {
+    tenantId: access.tenantId,
+    bookingId,
+  });
+  if ('error' in approved) return { error: approved.error };
+
   const { data: booking } = await access.admin
     .from('tenant_instant_bookings')
-    .select('id, status, review_status, starts_at, authorization_state, authorization_expires_at')
+    .select('id, starts_at, authorization_state, authorization_expires_at')
     .eq('id', bookingId)
     .eq('tenant_id', access.tenantId)
     .maybeSingle();
-  if (!booking || booking.review_status !== 'pending_approval' || booking.status !== 'hold') return;
-
-  await access.admin
-    .from('tenant_instant_bookings')
-    .update({ review_status: 'approved', hold_expires_at: booking.starts_at })
-    .eq('id', booking.id)
-    .eq('tenant_id', access.tenantId);
-
-  const finalized = await finalizeInstantBookingRecord(access.admin, access.tenantId, booking.id);
-  if ('error' in finalized) return;
   await notifyInstantBookingConfirmed(access.admin, {
     tenantId: access.tenantId,
-    bookingId: booking.id,
-    visitId: finalized.visitId,
+    bookingId,
+    visitId: approved.visitId,
   }).catch(() => undefined);
 
   const stripe = getStripe();
   if (
+    booking &&
     stripe &&
     bookingNeedsFreshAuthorization(
       {
@@ -116,52 +122,37 @@ export async function approveInstantBookingAction(formData: FormData): Promise<v
   }
   revalidatePath('/schedule');
   revalidatePath('/settings/booking-requests/review');
+  return {};
 }
 
-export async function declineInstantBookingAction(formData: FormData): Promise<void> {
+export async function declineInstantBookingAction(
+  _prev: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
     .toLowerCase();
   const bookingId = String(formData.get('booking_id') ?? '').trim();
   const access = await requireBookingOffice(slug);
-  if ('error' in access || !bookingId) return;
-  const { data: booking } = await access.admin
-    .from('tenant_instant_bookings')
-    .select('id, stripe_payment_intent_id, authorization_state')
-    .eq('id', bookingId)
+  if ('error' in access || !bookingId) return { error: 'This booking could not be declined.' };
+  const { data: account } = await access.admin
+    .from('tenant_stripe_connect_accounts')
+    .select('stripe_account_id')
     .eq('tenant_id', access.tenantId)
-    .eq('review_status', 'pending_approval')
     .maybeSingle();
-  if (!booking) return;
-  const stripe = getStripe();
-  if (stripe && booking.authorization_state === 'authorized' && booking.stripe_payment_intent_id) {
-    const { data: account } = await access.admin
-      .from('tenant_stripe_connect_accounts')
-      .select('stripe_account_id')
-      .eq('tenant_id', access.tenantId)
-      .maybeSingle();
-    if (account?.stripe_account_id) {
-      await stripe.paymentIntents
-        .cancel(booking.stripe_payment_intent_id, {}, { stripeAccount: account.stripe_account_id })
-        .catch(() => undefined);
-    }
-  }
-  await access.admin
-    .from('tenant_instant_bookings')
-    .update({
-      status: 'cancelled',
-      review_status: 'declined',
-      authorization_state:
-        booking.authorization_state === 'authorized' ? 'cancelled' : booking.authorization_state,
-    })
-    .eq('id', booking.id)
-    .eq('tenant_id', access.tenantId);
-  await access.admin
-    .from('tenant_booking_slot_locks')
-    .delete()
-    .eq('booking_id', booking.id)
-    .eq('tenant_id', access.tenantId);
+  const declined = await declinePendingInstantBooking(
+    access.admin,
+    getStripe() as unknown as DeclineStripe | null,
+    {
+      tenantId: access.tenantId,
+      bookingId,
+      connectAccountId: account?.stripe_account_id ?? null,
+    },
+  );
+  if (declined.error) return { error: declined.error };
+  revalidatePath('/schedule');
   revalidatePath('/settings/booking-requests/review');
+  return {};
 }
 
 export async function captureInstantBookingAction(formData: FormData): Promise<void> {
@@ -176,7 +167,7 @@ export async function captureInstantBookingAction(formData: FormData): Promise<v
   const { data: booking } = await access.admin
     .from('tenant_instant_bookings')
     .select(
-      'id, visit_id, currency, price_cents, quoted_amount_cents, adjusted_amount_cents, authorization_state, authorization_amount_cents, stripe_payment_intent_id, stripe_payment_method_id, stripe_customer_id',
+      'id, visit_id, currency, price_cents, quoted_amount_cents, adjusted_amount_cents, authorization_state, authorization_amount_cents, balance_due_cents, stripe_payment_intent_id, stripe_payment_method_id, stripe_customer_id',
     )
     .eq('id', bookingId)
     .eq('tenant_id', access.tenantId)
@@ -198,7 +189,9 @@ export async function captureInstantBookingAction(formData: FormData): Promise<v
     authorizationState: booking.authorization_state,
     authorizedCents: booking.authorization_amount_cents,
     dueCents,
+    balanceDueCents: booking.balance_due_cents,
   });
+  const attempt = String(formData.get('charge_attempt') ?? '').trim() || booking.id;
   const result = await executeQuoteCapture(stripe as unknown as QuoteStripe, {
     plan,
     paymentIntentId: booking.stripe_payment_intent_id,
@@ -208,6 +201,10 @@ export async function captureInstantBookingAction(formData: FormData): Promise<v
     currency: booking.currency || 'usd',
     bookingId: booking.id,
     tenantId: access.tenantId,
+    idempotencyKey:
+      booking.authorization_state === 'captured_extra_due'
+        ? `booking-balance-${booking.id}-${booking.balance_due_cents}-${attempt}`
+        : undefined,
   });
   if ('authorizationState' in result) {
     await access.admin

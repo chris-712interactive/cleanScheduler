@@ -68,6 +68,21 @@ describe('quote capture', () => {
     expect(params).not.toHaveProperty('capture_method');
   });
 
+  it('charges only the remainder and uses the attempt idempotency key', async () => {
+    const { stripe, create } = stripeMock();
+    const result = await executeQuoteCapture(stripe, {
+      ...base,
+      plan: { action: 'charge_saved_method', amountCents: 3000 },
+      idempotencyKey: 'booking-balance-booking-1-3000-attempt-2',
+    });
+    expect(result).toMatchObject({ authorizationState: 'captured', balanceDueCents: 0 });
+    const params = (
+      create.mock.calls as unknown as Array<[Record<string, unknown>, { idempotencyKey?: string }]>
+    )[0];
+    expect(params?.[0]).toMatchObject({ amount: 3000 });
+    expect(params?.[1]?.idempotencyKey).toBe('booking-balance-booking-1-3000-attempt-2');
+  });
+
   it('keeps the captured hold when the extra charge fails', async () => {
     const { stripe, create } = stripeMock();
     create.mockRejectedValueOnce(new Error('card declined'));

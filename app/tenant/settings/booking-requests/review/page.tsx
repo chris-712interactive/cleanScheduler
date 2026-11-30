@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Stack } from '@/components/layout/Stack';
@@ -7,11 +8,9 @@ import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { createAdminClient } from '@/lib/supabase/server';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { formatNextAppointmentWhen } from '@/lib/datetime/formatInTimeZone';
-import {
-  approveInstantBookingAction,
-  captureInstantBookingAction,
-  declineInstantBookingAction,
-} from '../reviewActions';
+import { captureInstantBookingAction } from '../reviewActions';
+import { captureChargeLabel } from '@/lib/booking/bookingSafeguards';
+import { ReviewDecisionForms } from './ReviewDecisionForms';
 import styles from '../booking-settings.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +33,7 @@ export default async function InstantBookingReviewPage() {
     admin
       .from('tenant_instant_bookings')
       .select(
-        'id, customer_name, title, starts_at, status, review_status, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, visit_id, size_mismatch, size_mismatch_resolved_at',
+        'id, customer_name, title, starts_at, status, review_status, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
       )
       .eq('tenant_id', membership.tenantId)
       .eq('review_status', 'pending_approval')
@@ -43,7 +42,7 @@ export default async function InstantBookingReviewPage() {
     admin
       .from('tenant_instant_bookings')
       .select(
-        'id, customer_name, title, starts_at, status, review_status, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, visit_id, size_mismatch, size_mismatch_resolved_at',
+        'id, customer_name, title, starts_at, status, review_status, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
       )
       .eq('tenant_id', membership.tenantId)
       .eq('size_mismatch', true)
@@ -67,6 +66,7 @@ export default async function InstantBookingReviewPage() {
         {rows.length === 0 ? <p>Nothing is waiting for review.</p> : null}
         {rows.map((row) => {
           const due = row.adjusted_amount_cents ?? row.quoted_amount_cents ?? row.price_cents;
+          const chargeAttempt = randomUUID();
           return (
             <section key={row.id} className={styles.section}>
               <h2 className={styles.sectionTitle}>
@@ -90,27 +90,26 @@ export default async function InstantBookingReviewPage() {
                 </p>
               ) : null}
               {canEdit && row.review_status === 'pending_approval' ? (
-                <div className={styles.toggleGrid}>
-                  <form action={approveInstantBookingAction}>
-                    <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                    <input type="hidden" name="booking_id" value={row.id} />
-                    <button type="submit">Approve visit</button>
-                  </form>
-                  <form action={declineInstantBookingAction}>
-                    <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                    <input type="hidden" name="booking_id" value={row.id} />
-                    <button type="submit">Decline</button>
-                  </form>
-                </div>
+                <ReviewDecisionForms tenantSlug={membership.tenantSlug} bookingId={row.id} />
               ) : null}
               {canEdit &&
               row.visit_id &&
               (row.authorization_state === 'authorized' ||
-                row.authorization_state === 'setup_saved') ? (
+                row.authorization_state === 'setup_saved' ||
+                row.authorization_state === 'captured_extra_due') ? (
                 <form action={captureInstantBookingAction}>
                   <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
                   <input type="hidden" name="booking_id" value={row.id} />
-                  <button type="submit">Capture ${formatCentsAsDollars(due)}</button>
+                  <input type="hidden" name="charge_attempt" value={chargeAttempt} />
+                  <button type="submit">
+                    {
+                      captureChargeLabel({
+                        authorizationState: row.authorization_state,
+                        dueCents: due,
+                        balanceDueCents: row.balance_due_cents,
+                      }).label
+                    }
+                  </button>
                 </form>
               ) : null}
             </section>

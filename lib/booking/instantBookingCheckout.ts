@@ -24,7 +24,11 @@ import {
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { getStripe } from '@/lib/stripe/server';
-import { needsDelayedCardAuthorization } from '@/lib/booking/bookingSafeguards';
+import {
+  needsDelayedCardAuthorization,
+  visitPlacementAfterPayment,
+} from '@/lib/booking/bookingSafeguards';
+import { extendHoldForApproval } from '@/lib/booking/pendingBookingReview';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import type { Database } from '@/lib/supabase/database.types';
 
@@ -433,17 +437,12 @@ async function finishOrDeferQuoteBooking(
     connectAccountId: string;
   },
 ): Promise<InstantCheckoutResult> {
-  if (input.reviewStatus === 'pending_approval') {
-    await admin
-      .from('tenant_instant_bookings')
-      .update({ hold_expires_at: input.startsAt, review_status: 'pending_approval' })
-      .eq('id', input.bookingId)
-      .eq('tenant_id', input.tenantId);
-    await admin
-      .from('tenant_booking_slot_locks')
-      .update({ expires_at: input.startsAt })
-      .eq('booking_id', input.bookingId)
-      .eq('tenant_id', input.tenantId);
+  if (visitPlacementAfterPayment(input.reviewStatus) === 'hold_for_approval') {
+    await extendHoldForApproval(admin, {
+      tenantId: input.tenantId,
+      bookingId: input.bookingId,
+      startsAt: input.startsAt,
+    });
     return { ok: true, pendingApproval: true };
   }
 
@@ -709,6 +708,26 @@ export async function completeInstantBookingCheckout(
       .update({ stripe_payment_intent_id: paymentIntentId })
       .eq('id', booking.id)
       .eq('tenant_id', input.tenantId);
+  }
+
+  if (session.mode === 'setup') {
+    const setupId = stripeResourceId(session.setup_intent);
+    if (setupId) {
+      await admin
+        .from('tenant_instant_bookings')
+        .update({ stripe_setup_intent_id: setupId })
+        .eq('id', booking.id)
+        .eq('tenant_id', input.tenantId);
+    }
+  }
+
+  if (visitPlacementAfterPayment(booking.review_status) === 'hold_for_approval') {
+    await extendHoldForApproval(admin, {
+      tenantId: input.tenantId,
+      bookingId: booking.id,
+      startsAt: booking.starts_at,
+    });
+    return { ok: true, pendingApproval: true };
   }
 
   const attached = await attachBookingCustomer(admin, input.tenantId, booking.id);

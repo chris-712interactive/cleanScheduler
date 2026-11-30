@@ -125,31 +125,26 @@ export async function lookupPublicPropertyRecord(input: {
     .maybeSingle();
   if (cached) return { status: 200, body: readSize(cached) };
 
+  if (!input.apiKey?.trim()) return { status: 200, body: EMPTY };
+
   const period = utcMonthStart(input.now ?? new Date());
-  const { data: usage } = await input.admin
-    .from('tenant_property_record_lookup_usage')
-    .select('remote_calls')
-    .eq('tenant_id', tenant.id)
-    .eq('period_start', period)
-    .maybeSingle();
-  const used = usage?.remote_calls ?? 0;
-  if (!rateLimitAllows(used + 1, RENTCAST_MONTHLY_CALL_LIMIT)) {
+  const { data: reserved, error: reserveError } = await input.admin.rpc(
+    'reserve_property_record_lookup',
+    {
+      p_tenant_id: tenant.id,
+      p_period_start: period,
+      p_limit: RENTCAST_MONTHLY_CALL_LIMIT,
+    },
+  );
+  if (reserveError || typeof reserved !== 'number') {
     return { status: 200, body: EMPTY };
   }
-  if (!input.apiKey?.trim()) return { status: 200, body: EMPTY };
 
   const record = await fetchRentcastPropertyRecord(
     rentcastAddressQuery(parsed),
     input.apiKey,
     input.fetchImpl,
   );
-  const nextCalls = used + 1;
-  await input.admin
-    .from('tenant_property_record_lookup_usage')
-    .upsert(
-      { tenant_id: tenant.id, period_start: period, remote_calls: nextCalls },
-      { onConflict: 'tenant_id,period_start' },
-    );
   if (!record) return { status: 200, body: EMPTY };
 
   await input.admin.from('tenant_property_record_cache').upsert(

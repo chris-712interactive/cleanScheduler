@@ -136,15 +136,22 @@ export type QuoteCapturePlan =
 /**
  * Manual capture cannot exceed the hold. A higher arrival price captures the
  * hold and charges the difference on the saved card. A saved card with no hold
- * is charged once for the full amount.
+ * is charged once for the full amount. A failed difference is retried for the
+ * unpaid remainder only.
  */
 export function quoteCapturePlan(input: {
   authorizationState: string;
   authorizedCents: number | null;
   dueCents: number;
+  balanceDueCents?: number | null;
 }): QuoteCapturePlan {
   if (input.authorizationState === 'captured' || input.authorizationState === 'cancelled') {
     return { action: 'already_captured' };
+  }
+  if (input.authorizationState === 'captured_extra_due') {
+    const remainder = input.balanceDueCents ?? 0;
+    if (remainder <= 0) return { action: 'already_captured' };
+    return { action: 'charge_saved_method', amountCents: remainder };
   }
   if (input.dueCents <= 0) return { action: 'nothing_due' };
   const held =
@@ -159,6 +166,30 @@ export function quoteCapturePlan(input: {
     action: 'capture_and_extra',
     holdCents: held,
     extraCents: input.dueCents - held,
+  };
+}
+
+/** Office approval holds the visit for every payment mode, including a deposit or a saved card. */
+export function visitPlacementAfterPayment(
+  reviewStatus: string | null | undefined,
+): 'hold_for_approval' | 'finalize' {
+  return reviewStatus === 'pending_approval' ? 'hold_for_approval' : 'finalize';
+}
+
+export function captureChargeLabel(input: {
+  authorizationState: string;
+  dueCents: number;
+  balanceDueCents: number;
+}): { cents: number; label: string } {
+  if (input.authorizationState === 'captured_extra_due') {
+    return {
+      cents: Math.max(0, input.balanceDueCents),
+      label: `Charge $${(Math.max(0, input.balanceDueCents) / 100).toFixed(2)} still due`,
+    };
+  }
+  return {
+    cents: input.dueCents,
+    label: `Capture $${(input.dueCents / 100).toFixed(2)}`,
   };
 }
 

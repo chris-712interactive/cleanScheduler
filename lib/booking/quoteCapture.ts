@@ -88,6 +88,7 @@ export async function executeQuoteCapture(
     currency: string;
     bookingId: string;
     tenantId: string;
+    idempotencyKey?: string;
   },
 ): Promise<CaptureResult | { error: string }> {
   if (isOutboundSuppressed()) return { error: OUTBOUND_SUPPRESSED_MESSAGE };
@@ -110,7 +111,8 @@ export async function executeQuoteCapture(
         connectAccountId: input.connectAccountId,
         bookingId: input.bookingId,
         tenantId: input.tenantId,
-        idempotencyKey: `booking-charge-${input.bookingId}-${input.plan.amountCents}`,
+        idempotencyKey:
+          input.idempotencyKey ?? `booking-charge-${input.bookingId}-${input.plan.amountCents}`,
         manual: false,
       });
       if (created.status !== 'succeeded') {

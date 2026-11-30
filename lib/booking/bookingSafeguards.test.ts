@@ -8,9 +8,11 @@ import {
   needsDelayedCardAuthorization,
   nextPriceTermsVersion,
   propertySizeMismatch,
+  captureChargeLabel,
   quoteCapturePlan,
   requiresFirstVisitApproval,
   validateBookingPhotoFiles,
+  visitPlacementAfterPayment,
 } from '@/lib/booking/bookingSafeguards';
 
 describe('property size mismatch', () => {
@@ -109,6 +111,32 @@ describe('quote capture plan', () => {
         dueCents: 15000,
       }),
     ).toEqual({ action: 'charge_saved_method', amountCents: 15000 });
+  });
+
+  it('retries only the unpaid remainder after the hold was already captured', () => {
+    expect(
+      quoteCapturePlan({
+        authorizationState: 'captured_extra_due',
+        authorizedCents: 12000,
+        dueCents: 15000,
+        balanceDueCents: 3000,
+      }),
+    ).toEqual({ action: 'charge_saved_method', amountCents: 3000 });
+    expect(
+      captureChargeLabel({
+        authorizationState: 'captured_extra_due',
+        dueCents: 15000,
+        balanceDueCents: 3000,
+      }).label,
+    ).toBe('Charge $30.00 still due');
+  });
+});
+
+describe('office approval gate', () => {
+  it('holds the visit for a deposit or a saved card, not only a quote authorization', () => {
+    expect(visitPlacementAfterPayment('pending_approval')).toBe('hold_for_approval');
+    expect(visitPlacementAfterPayment('none')).toBe('finalize');
+    expect(visitPlacementAfterPayment('approved')).toBe('finalize');
   });
 });
 

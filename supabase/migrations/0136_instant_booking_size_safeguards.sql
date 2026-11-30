@@ -231,3 +231,39 @@ grant select on table public.tenant_instant_booking_photos to authenticated;
 grant select, insert, update, delete on table public.tenant_property_record_cache to service_role;
 grant select, insert, update, delete on table public.tenant_property_record_lookup_usage to service_role;
 grant select, insert, update, delete on table public.tenant_instant_booking_photos to service_role;
+
+-- One row lock per tenant-month. Concurrent lookups cannot pass the cap.
+create or replace function public.reserve_property_record_lookup(
+  p_tenant_id uuid,
+  p_period_start date,
+  p_limit integer
+) returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_calls integer;
+begin
+  if p_limit < 1 then
+    return null;
+  end if;
+
+  insert into public.tenant_property_record_lookup_usage (tenant_id, period_start, remote_calls)
+  values (p_tenant_id, p_period_start, 1)
+  on conflict (tenant_id, period_start)
+  do update
+    set remote_calls = public.tenant_property_record_lookup_usage.remote_calls + 1
+    where public.tenant_property_record_lookup_usage.remote_calls < p_limit
+  returning remote_calls into v_calls;
+
+  return v_calls;
+end;
+$$;
+
+revoke all on function public.reserve_property_record_lookup(uuid, date, integer)
+  from public, anon, authenticated;
+grant execute on function public.reserve_property_record_lookup(uuid, date, integer) to service_role;
+
+comment on function public.reserve_property_record_lookup(uuid, date, integer) is
+  'Increments the RentCast call count when it is still under p_limit. Returns null when the cap is already reached.';

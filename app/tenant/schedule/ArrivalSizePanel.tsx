@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
+import { captureChargeLabel } from '@/lib/booking/bookingSafeguards';
 import { saveArrivalSizeAction } from '@/app/tenant/schedule/arrivalSizeActions';
 import { captureInstantBookingAction } from '@/app/tenant/settings/booking-requests/reviewActions';
 import styles from './arrivalSize.module.scss';
@@ -46,6 +48,12 @@ export function ArrivalSizePanel({
 }) {
   const flagged = booking.size_mismatch && !booking.size_mismatch_resolved_at;
   const due = booking.adjusted_amount_cents ?? booking.quoted_amount_cents ?? booking.price_cents;
+  const chargeAttempt = randomUUID();
+  const captureLabel = captureChargeLabel({
+    authorizationState: booking.authorization_state,
+    dueCents: due,
+    balanceDueCents: booking.balance_due_cents,
+  });
   const bedrooms = booking.arrival_bedrooms ?? booking.customer_bedrooms;
   const bathrooms = booking.arrival_bathrooms ?? booking.customer_bathrooms;
   const sqft = booking.arrival_sqft ?? booking.customer_sqft;
@@ -98,7 +106,8 @@ export function ArrivalSizePanel({
         <form action={captureInstantBookingAction}>
           <input type="hidden" name="tenant_slug" value={tenantSlug} />
           <input type="hidden" name="booking_id" value={booking.id} />
-          <button type="submit">Capture ${formatCentsAsDollars(due)}</button>
+          <input type="hidden" name="charge_attempt" value={chargeAttempt} />
+          <button type="submit">{captureLabel.label}</button>
         </form>
       ) : null}
     </section>

@@ -6884,6 +6884,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      reserve_property_record_lookup: {
+        Args: {
+          p_tenant_id: string;
+          p_period_start: string;
+          p_limit: number;
+        };
+        Returns: number;
+      };
       consume_public_rate_limit: {
         Args: {
           p_scope: string;
