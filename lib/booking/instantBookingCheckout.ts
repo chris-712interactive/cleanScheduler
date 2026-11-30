@@ -24,6 +24,7 @@ import {
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { getStripe } from '@/lib/stripe/server';
+import { needsDelayedCardAuthorization } from '@/lib/booking/bookingSafeguards';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import type { Database } from '@/lib/supabase/database.types';
 
@@ -81,6 +82,9 @@ export async function startInstantBookingCheckout(
     currency: string;
     depositCents: number;
     collectCard: boolean;
+    authorizeQuote?: boolean;
+    priceCents?: number;
+    startsAt?: string;
   },
 ): Promise<{ url: string } | { error: string }> {
   if (isOutboundSuppressed()) {
@@ -92,8 +96,16 @@ export async function startInstantBookingCheckout(
     return { error: OUTBOUND_SUPPRESSED_MESSAGE };
   }
 
-  const needsPayment = input.depositCents > 0;
-  const needsCard = needsPayment || input.collectCard;
+  const authorizeQuote = input.authorizeQuote === true;
+  const quotedCents = input.priceCents ?? input.depositCents;
+  const delayed =
+    authorizeQuote &&
+    input.startsAt != null &&
+    needsDelayedCardAuthorization(Date.parse(input.startsAt), Date.now());
+  if (authorizeQuote && quotedCents <= 0) return { error: 'This service is not priced yet.' };
+  const chargeCents = authorizeQuote ? quotedCents : input.depositCents;
+  const needsPayment = authorizeQuote ? !delayed && chargeCents > 0 : input.depositCents > 0;
+  const needsCard = authorizeQuote || needsPayment || input.collectCard;
   if (!needsCard) return { error: 'No payment is due for this booking.' };
 
   const gate = await requireConnectForOnlinePayments(admin, input.tenantId);
@@ -144,7 +156,7 @@ export async function startInstantBookingCheckout(
 
   const feeBps = parseConnectApplicationFeeBps();
   const applicationFee = needsPayment
-    ? paymentIntentApplicationFeeAmountCents(input.depositCents, feeBps)
+    ? paymentIntentApplicationFeeAmountCents(chargeCents, feeBps)
     : undefined;
 
   let session: Stripe.Checkout.Session;
@@ -159,8 +171,10 @@ export async function startInstantBookingCheckout(
                 quantity: 1,
                 price_data: {
                   currency: input.currency.toLowerCase(),
-                  unit_amount: input.depositCents,
-                  product_data: { name: `${input.title} deposit` },
+                  unit_amount: chargeCents,
+                  product_data: {
+                    name: authorizeQuote ? input.title : `${input.title} deposit`,
+                  },
                 },
               },
             ],
@@ -169,7 +183,10 @@ export async function startInstantBookingCheckout(
             metadata,
             payment_intent_data: {
               metadata,
-              ...(input.collectCard ? { setup_future_usage: 'off_session' as const } : {}),
+              ...(authorizeQuote ? { capture_method: 'manual' as const } : {}),
+              ...(input.collectCard || authorizeQuote
+                ? { setup_future_usage: 'off_session' as const }
+                : {}),
               ...(applicationFee ? { application_fee_amount: applicationFee } : {}),
             },
           }
@@ -196,7 +213,15 @@ export async function startInstantBookingCheckout(
 
   await admin
     .from('tenant_instant_bookings')
-    .update({ stripe_checkout_session_id: session.id })
+    .update({
+      stripe_checkout_session_id: session.id,
+      ...(authorizeQuote
+        ? {
+            authorization_state: delayed ? 'pending_setup' : 'pending_auth',
+            quoted_amount_cents: quotedCents,
+          }
+        : {}),
+    })
     .eq('id', input.bookingId)
     .eq('tenant_id', input.tenantId);
 
@@ -204,7 +229,9 @@ export async function startInstantBookingCheckout(
 }
 
 export type InstantCheckoutResult =
-  { ok: true; visitId: string } | { ok: false; retry: boolean; error: string };
+  | { ok: true; visitId: string }
+  | { ok: true; pendingApproval: true }
+  | { ok: false; retry: boolean; error: string };
 
 async function settlePaidFailure(
   admin: Admin,
@@ -386,6 +413,191 @@ export async function recordBookingDeposit(
   }
 }
 
+function stripeResourceId(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && 'id' in value && typeof value.id === 'string') {
+    return value.id;
+  }
+  return null;
+}
+
+async function finishOrDeferQuoteBooking(
+  admin: Admin,
+  stripe: Stripe,
+  input: {
+    tenantId: string;
+    bookingId: string;
+    reviewStatus: string;
+    startsAt: string;
+    paymentIntentId: string | null;
+    connectAccountId: string;
+  },
+): Promise<InstantCheckoutResult> {
+  if (input.reviewStatus === 'pending_approval') {
+    await admin
+      .from('tenant_instant_bookings')
+      .update({ hold_expires_at: input.startsAt, review_status: 'pending_approval' })
+      .eq('id', input.bookingId)
+      .eq('tenant_id', input.tenantId);
+    await admin
+      .from('tenant_booking_slot_locks')
+      .update({ expires_at: input.startsAt })
+      .eq('booking_id', input.bookingId)
+      .eq('tenant_id', input.tenantId);
+    return { ok: true, pendingApproval: true };
+  }
+
+  const attached = await attachBookingCustomer(admin, input.tenantId, input.bookingId);
+  if ('error' in attached) {
+    const disposition = paidCustomerCreateDisposition(attached.error);
+    const error = await settlePaidFailure(admin, stripe, {
+      tenantId: input.tenantId,
+      bookingId: input.bookingId,
+      paymentIntentId: input.paymentIntentId,
+      connectAccountId: input.connectAccountId,
+      code: disposition.code,
+      flagForOffice: disposition.flagForOffice,
+      refund: false,
+    });
+    return { ok: false, retry: false, error };
+  }
+
+  const finalized = await finalizeInstantBookingRecord(admin, input.tenantId, input.bookingId);
+  if ('error' in finalized) {
+    const error = await settlePaidFailure(admin, stripe, {
+      tenantId: input.tenantId,
+      bookingId: input.bookingId,
+      paymentIntentId: null,
+      connectAccountId: input.connectAccountId,
+      code: finalized.code === 'slot_taken' ? 'slot_taken' : 'generic',
+      flagForOffice: true,
+      refund: false,
+    });
+    return { ok: false, retry: false, error };
+  }
+
+  await notifyInstantBookingConfirmed(admin, {
+    tenantId: input.tenantId,
+    bookingId: input.bookingId,
+    visitId: finalized.visitId,
+  });
+  revalidatePath('/schedule');
+  return { ok: true, visitId: finalized.visitId };
+}
+
+async function finishQuoteAuthorizationCheckout(
+  admin: Admin,
+  stripe: Stripe,
+  input: {
+    tenantId: string;
+    account: string;
+    session: Stripe.Checkout.Session;
+    booking: {
+      id: string;
+      authorization_state: string;
+      quoted_amount_cents: number | null;
+      review_status: string;
+      starts_at: string;
+    };
+  },
+): Promise<InstantCheckoutResult> {
+  const { booking } = input;
+  if (
+    booking.authorization_state === 'authorized' ||
+    booking.authorization_state === 'setup_saved'
+  ) {
+    return finishOrDeferQuoteBooking(admin, stripe, {
+      tenantId: input.tenantId,
+      bookingId: booking.id,
+      reviewStatus: booking.review_status,
+      startsAt: booking.starts_at,
+      paymentIntentId: stripeResourceId(input.session.payment_intent),
+      connectAccountId: input.account,
+    });
+  }
+
+  if (input.session.status !== 'complete') {
+    return { ok: false, retry: false, error: 'Card setup is not complete yet.' };
+  }
+
+  if (booking.authorization_state === 'pending_setup') {
+    const setupId = stripeResourceId(input.session.setup_intent);
+    if (!setupId) return { ok: false, retry: true, error: 'Card setup is not complete yet.' };
+    const setup = await stripe.setupIntents.retrieve(setupId, {}, { stripeAccount: input.account });
+    await admin
+      .from('tenant_instant_bookings')
+      .update({
+        authorization_state: 'setup_saved',
+        stripe_setup_intent_id: setup.id,
+        stripe_payment_method_id: stripeResourceId(setup.payment_method),
+        stripe_customer_id: stripeResourceId(setup.customer),
+      })
+      .eq('id', booking.id)
+      .eq('tenant_id', input.tenantId);
+    return finishOrDeferQuoteBooking(admin, stripe, {
+      tenantId: input.tenantId,
+      bookingId: booking.id,
+      reviewStatus: booking.review_status,
+      startsAt: booking.starts_at,
+      paymentIntentId: null,
+      connectAccountId: input.account,
+    });
+  }
+
+  const paymentIntentId = stripeResourceId(input.session.payment_intent);
+  if (!paymentIntentId) {
+    return { ok: false, retry: true, error: 'Card authorization is not complete yet.' };
+  }
+  const paymentIntent = await stripe.paymentIntents.retrieve(
+    paymentIntentId,
+    {},
+    { stripeAccount: input.account },
+  );
+  const expected = booking.quoted_amount_cents;
+  if (
+    paymentIntent.status !== 'requires_capture' ||
+    expected == null ||
+    paymentIntent.amount !== expected
+  ) {
+    await stripe.paymentIntents
+      .cancel(paymentIntentId, {}, { stripeAccount: input.account })
+      .catch(() => undefined);
+    const mismatch = amountMismatchDisposition();
+    const error = await settlePaidFailure(admin, stripe, {
+      tenantId: input.tenantId,
+      bookingId: booking.id,
+      paymentIntentId,
+      connectAccountId: input.account,
+      code: mismatch.code,
+      flagForOffice: true,
+      refund: false,
+    });
+    return { ok: false, retry: false, error };
+  }
+
+  await admin
+    .from('tenant_instant_bookings')
+    .update({
+      authorization_state: 'authorized',
+      stripe_payment_intent_id: paymentIntent.id,
+      authorization_amount_cents: paymentIntent.amount,
+      authorization_expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      stripe_payment_method_id: stripeResourceId(paymentIntent.payment_method),
+      stripe_customer_id: stripeResourceId(paymentIntent.customer),
+    })
+    .eq('id', booking.id)
+    .eq('tenant_id', input.tenantId);
+
+  return finishOrDeferQuoteBooking(admin, stripe, {
+    tenantId: input.tenantId,
+    bookingId: booking.id,
+    reviewStatus: booking.review_status,
+    startsAt: booking.starts_at,
+    paymentIntentId: paymentIntent.id,
+    connectAccountId: input.account,
+  });
+}
+
 export async function completeInstantBookingCheckout(
   admin: Admin,
   stripe: Stripe,
@@ -398,7 +610,7 @@ export async function completeInstantBookingCheckout(
   const { data: booking } = await admin
     .from('tenant_instant_bookings')
     .select(
-      'id, status, visit_id, deposit_cents, stripe_checkout_session_id, stripe_payment_intent_id, currency, resolution_code, deposit_refunded',
+      'id, status, visit_id, deposit_cents, stripe_checkout_session_id, stripe_payment_intent_id, currency, resolution_code, deposit_refunded, authorization_state, quoted_amount_cents, review_status, starts_at',
     )
     .eq('id', input.bookingId)
     .eq('tenant_id', input.tenantId)
@@ -446,6 +658,20 @@ export async function completeInstantBookingCheckout(
     session.metadata.tenant_id !== input.tenantId
   ) {
     return { ok: false, retry: false, error: 'Checkout does not match this booking.' };
+  }
+
+  if (
+    booking.authorization_state === 'pending_auth' ||
+    booking.authorization_state === 'pending_setup' ||
+    booking.authorization_state === 'authorized' ||
+    booking.authorization_state === 'setup_saved'
+  ) {
+    return finishQuoteAuthorizationCheckout(admin, stripe, {
+      tenantId: input.tenantId,
+      booking,
+      account,
+      session,
+    });
   }
 
   if (session.mode === 'payment') {

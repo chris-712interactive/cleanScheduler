@@ -232,6 +232,9 @@ describe('booking QA guards', () => {
     expect(instantBookingPlacesVisit({ depositCents: 0, collectCard: false })).toBe(false);
     expect(instantBookingPlacesVisit({ depositCents: 5000, collectCard: false })).toBe(true);
     expect(instantBookingPlacesVisit({ depositCents: 0, collectCard: true })).toBe(true);
+    expect(
+      instantBookingPlacesVisit({ depositCents: 0, collectCard: false, authorizeQuote: true }),
+    ).toBe(true);
   });
 
   it('blocks a second hold while the first one is still open', () => {

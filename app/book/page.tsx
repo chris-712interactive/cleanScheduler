@@ -4,6 +4,7 @@ import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/en
 import { instantOfferAllowedForSegment } from '@/lib/booking/bookingAudience';
 import { loadTemplateJobTypes } from '@/lib/booking/confirmInstantBooking';
 import { allowedFrequencies, type InstantBookingFrequency } from '@/lib/booking/priceInstantOffer';
+import { displayedPriceTerms, CUSTOMER_ARRIVAL_NOTE } from '@/lib/booking/bookingSafeguards';
 import { instantBookingPolicyFromRow } from '@/lib/booking/loadInstantSlots';
 import {
   balanceDueCents,
@@ -66,7 +67,7 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
   const { data: ops } = await admin
     .from('tenant_operational_settings')
     .select(
-      'public_booking_mode, public_booking_request_enabled, service_segment, instant_booking_lead_time_hours, instant_booking_window_days, instant_booking_buffer_minutes, instant_booking_slot_step_minutes, instant_booking_deposit_cents, instant_booking_collect_card, instant_booking_allow_recurring, instant_booking_allow_weekly, instant_booking_allow_biweekly, instant_booking_allow_monthly, instant_booking_travel_mph',
+      'public_booking_mode, public_booking_request_enabled, service_segment, instant_booking_lead_time_hours, instant_booking_window_days, instant_booking_buffer_minutes, instant_booking_slot_step_minutes, instant_booking_deposit_cents, instant_booking_collect_card, instant_booking_allow_recurring, instant_booking_allow_weekly, instant_booking_allow_biweekly, instant_booking_allow_monthly, instant_booking_travel_mph, instant_booking_price_terms, instant_booking_price_terms_version, instant_booking_authorize_quote, instant_booking_require_photos, instant_booking_min_photos, instant_booking_approve_large_first_homes, instant_booking_approval_sqft',
     )
     .eq('tenant_id', tenant.id)
     .maybeSingle();
@@ -121,7 +122,7 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
       ? await admin
           .from('tenant_instant_bookings')
           .select(
-            'id, status, visit_id, title, starts_at, price_cents, deposit_cents, resolution_code, deposit_refunded, stripe_payment_intent_id',
+            'id, status, visit_id, title, starts_at, price_cents, deposit_cents, resolution_code, deposit_refunded, stripe_payment_intent_id, review_status',
           )
           .eq('tenant_id', tenant.id)
           .eq('public_token', bookingToken)
@@ -137,9 +138,11 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
     }
 
     const state = bookingReturnState(fresh?.status);
-    const message =
-      state === 'confirmed' && fresh
-        ? `${fresh.title} is on the calendar for ${formatNextAppointmentWhen(fresh.starts_at, tenant.timezone)}. Price $${formatCentsAsDollars(fresh.price_cents)}.${fresh.deposit_cents > 0 ? ` Balance due $${formatCentsAsDollars(balanceDueCents(fresh.price_cents, fresh.deposit_cents))}.` : ''}`
+    const pendingOffice = fresh?.review_status === 'pending_approval';
+    const message = pendingOffice
+      ? `The office will confirm this visit before it is placed on the calendar. ${CUSTOMER_ARRIVAL_NOTE}`
+      : state === 'confirmed' && fresh
+        ? `${fresh.title} is on the calendar for ${formatNextAppointmentWhen(fresh.starts_at, tenant.timezone)}. Price $${formatCentsAsDollars(fresh.price_cents)}.${fresh.deposit_cents > 0 ? ` Balance due $${formatCentsAsDollars(balanceDueCents(fresh.price_cents, fresh.deposit_cents))}.` : ''} ${CUSTOMER_ARRIVAL_NOTE}`
         : state === 'refunded' || state === 'needs_review'
           ? bookingResolutionMessage({
               code: parseBookingResolutionCode(
@@ -157,7 +160,11 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
           <h1 className={styles.brand}>{businessName}</h1>
           <div className={styles.form} role="status">
             <h2 className={styles.stepTitle}>
-              {state === 'confirmed' ? "You're booked" : 'Booking status'}
+              {pendingOffice
+                ? 'Waiting for the office'
+                : state === 'confirmed'
+                  ? "You're booked"
+                  : 'Booking status'}
             </h2>
             <p>{message}</p>
           </div>
@@ -205,8 +212,9 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
           <div className={styles.inner}>
             <h1 className={styles.brand}>{businessName}</h1>
             <p className={styles.lead}>
-              Pick a service, tell us about the home, and choose an open time. A card is required
-              before the visit is placed on the calendar.
+              {policy.authorizeQuote
+                ? 'Pick a service, tell us about the home, and choose an open time. Your card is authorized for the quoted price and charged after the visit.'
+                : 'Pick a service, tell us about the home, and choose an open time. A card is required before the visit is placed on the calendar.'}
             </p>
             {offers.length === 0 ? (
               <p className={styles.unavailable}>
@@ -223,7 +231,12 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
                 }))}
                 frequencies={frequencies}
                 collectCard={policy.collectCard}
-                depositConfigured={policy.depositCents > 0}
+                depositConfigured={policy.depositCents > 0 && !policy.authorizeQuote}
+                authorizeQuote={policy.authorizeQuote}
+                priceTerms={displayedPriceTerms(policy.priceTerms)}
+                priceTermsVersion={policy.priceTermsVersion}
+                requirePhotos={policy.requirePhotos}
+                minPhotos={policy.minPhotos}
                 turnstileSiteKey={publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || null}
               />
             )}

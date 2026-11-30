@@ -132,12 +132,13 @@ export function rateLimitAllows(hitCount: number, limit: number): boolean {
   return hitCount <= limit;
 }
 
-/** A visit is placed only after a deposit charge or a saved card. */
+/** A visit is placed only after a deposit, a saved card, or a quote authorization. */
 export function instantBookingPlacesVisit(input: {
   depositCents: number;
   collectCard: boolean;
+  authorizeQuote?: boolean;
 }): boolean {
-  return input.depositCents > 0 || input.collectCard;
+  return input.depositCents > 0 || input.collectCard || input.authorizeQuote === true;
 }
 
 /** A hold with no expiry, or an expiry still in the future, blocks another hold. */

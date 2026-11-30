@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
+import { displayedPriceTerms } from '@/lib/booking/bookingSafeguards';
 import { publicBookingModeFromRow } from '@/lib/booking/publicBookingMode';
 import { capabilitiesForSegment } from '@/lib/tenant/serviceSegment';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
@@ -38,7 +39,7 @@ export default async function TenantBookingRequestsSettingsPage() {
         admin
           .from('tenant_operational_settings')
           .select(
-            'public_booking_mode, public_booking_request_enabled, service_segment, instant_booking_lead_time_hours, instant_booking_window_days, instant_booking_buffer_minutes, instant_booking_slot_step_minutes, instant_booking_deposit_cents, instant_booking_collect_card, instant_booking_allow_recurring, instant_booking_allow_weekly, instant_booking_allow_biweekly, instant_booking_allow_monthly, instant_booking_travel_mph',
+            'public_booking_mode, public_booking_request_enabled, service_segment, instant_booking_lead_time_hours, instant_booking_window_days, instant_booking_buffer_minutes, instant_booking_slot_step_minutes, instant_booking_deposit_cents, instant_booking_collect_card, instant_booking_allow_recurring, instant_booking_allow_weekly, instant_booking_allow_biweekly, instant_booking_allow_monthly, instant_booking_travel_mph, instant_booking_price_terms, instant_booking_price_terms_version, instant_booking_authorize_quote, instant_booking_require_photos, instant_booking_min_photos, instant_booking_approve_large_first_homes, instant_booking_approval_sqft',
           )
           .eq('tenant_id', membership.tenantId)
           .maybeSingle(),
@@ -98,9 +99,14 @@ export default async function TenantBookingRequestsSettingsPage() {
         backLabel="Settings"
         actions={
           bookingEnabled ? (
-            <Link href="/settings/website/leads" className={styles.inlineLink}>
-              View leads
-            </Link>
+            <>
+              <Link href="/settings/booking-requests/review" className={styles.inlineLink}>
+                Review bookings
+              </Link>
+              <Link href="/settings/website/leads" className={styles.inlineLink}>
+                View leads
+              </Link>
+            </>
           ) : undefined
         }
       />
@@ -134,6 +140,12 @@ export default async function TenantBookingRequestsSettingsPage() {
               allowBiweekly={ops?.instant_booking_allow_biweekly ?? true}
               allowMonthly={ops?.instant_booking_allow_monthly ?? true}
               travelMph={ops?.instant_booking_travel_mph ?? 25}
+              authorizeQuote={ops?.instant_booking_authorize_quote ?? false}
+              requirePhotos={ops?.instant_booking_require_photos ?? false}
+              minPhotos={ops?.instant_booking_min_photos ?? 3}
+              approveLargeFirstHomes={ops?.instant_booking_approve_large_first_homes ?? false}
+              approvalSqft={ops?.instant_booking_approval_sqft ?? null}
+              priceTerms={displayedPriceTerms(ops?.instant_booking_price_terms)}
               zones={(zones ?? []).map((zone) => ({
                 id: zone.id,
                 name: zone.name,
