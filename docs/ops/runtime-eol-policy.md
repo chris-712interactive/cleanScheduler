@@ -2,7 +2,7 @@
 
 **Owner:** Platform engineering  
 **Review cadence:** Quarterly (January, April, July, October)  
-**Last updated:** July 14, 2026
+**Last updated:** November 30, 2026
 
 ## Scope
 
@@ -17,12 +17,13 @@ This policy covers runtimes and dependencies used to build, deploy, and operate 
 
 ## Supported versions
 
-| Component  | Supported version                | Source of truth                      |
-| ---------- | -------------------------------- | ------------------------------------ |
-| Node.js    | 22.x LTS (`>=22.22.1`)           | `.nvmrc`, `package.json` engines, CI |
-| Next.js    | 16.x (latest stable patch)       | `package-lock.json`                  |
-| React      | 19.x                             | `package-lock.json`                  |
-| TypeScript | 6.x (hold TS 7 until eslint API) | `package-lock.json`                  |
+| Component  | Supported version                | Source of truth                                            |
+| ---------- | -------------------------------- | ---------------------------------------------------------- |
+| Node.js    | 22.x LTS (`>=22.22.1`)           | `.nvmrc`, `package.json` engines, CI                       |
+| Actions JS | Node 24 majors                   | `.github/workflows/`; see `docs/agents/actions-node-24.md` |
+| Next.js    | 16.x (latest stable patch)       | `package-lock.json`                                        |
+| React      | 19.x                             | `package-lock.json`                                        |
+| TypeScript | 6.x (hold TS 7 until eslint API) | `package-lock.json`                                        |
 
 Production deployments must not run on Node releases past their LTS maintenance end date.
 
@@ -52,9 +53,10 @@ Production deployments must not run on Node releases past their LTS maintenance 
 
 ## Review log
 
-| Date       | Reviewer       | Outcome                                            |
-| ---------- | -------------- | -------------------------------------------------- |
-| 2026-05-24 | Initial policy | Node 22 LTS adopted; Dependabot + CI audit enabled |
+| Date       | Reviewer        | Outcome                                                                   |
+| ---------- | --------------- | ------------------------------------------------------------------------- |
+| 2026-05-24 | Initial policy  | Node 22 LTS adopted; Dependabot + CI audit enabled                        |
+| 2026-11-30 | Actions runtime | JavaScript actions moved to Node 24 majors. App and CI Node stay 22.22.1. |
 
 ## Exceptions
 
