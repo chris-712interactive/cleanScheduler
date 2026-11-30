@@ -25,6 +25,13 @@ export type InstantBookingPolicy = {
   allowBiweekly: boolean;
   allowMonthly: boolean;
   travelMph: number;
+  authorizeQuote: boolean;
+  requirePhotos: boolean;
+  minPhotos: number;
+  approveLargeFirstHomes: boolean;
+  approvalSqft: number | null;
+  priceTerms: string | null;
+  priceTermsVersion: number;
 };
 
 export function instantBookingPolicyFromRow(row: {
@@ -39,6 +46,13 @@ export function instantBookingPolicyFromRow(row: {
   instant_booking_allow_biweekly: boolean;
   instant_booking_allow_monthly: boolean;
   instant_booking_travel_mph: number;
+  instant_booking_authorize_quote?: boolean | null;
+  instant_booking_require_photos?: boolean | null;
+  instant_booking_min_photos?: number | null;
+  instant_booking_approve_large_first_homes?: boolean | null;
+  instant_booking_approval_sqft?: number | null;
+  instant_booking_price_terms?: string | null;
+  instant_booking_price_terms_version?: number | null;
 }): InstantBookingPolicy {
   const step = row.instant_booking_slot_step_minutes;
   return {
@@ -53,6 +67,20 @@ export function instantBookingPolicyFromRow(row: {
     allowBiweekly: row.instant_booking_allow_biweekly,
     allowMonthly: row.instant_booking_allow_monthly,
     travelMph: row.instant_booking_travel_mph,
+    authorizeQuote: row.instant_booking_authorize_quote === true,
+    requirePhotos: row.instant_booking_require_photos === true,
+    minPhotos:
+      row.instant_booking_min_photos != null && row.instant_booking_min_photos >= 1
+        ? Math.min(6, row.instant_booking_min_photos)
+        : 3,
+    approveLargeFirstHomes: row.instant_booking_approve_large_first_homes === true,
+    approvalSqft: row.instant_booking_approval_sqft ?? null,
+    priceTerms: row.instant_booking_price_terms ?? null,
+    priceTermsVersion:
+      row.instant_booking_price_terms_version != null &&
+      row.instant_booking_price_terms_version >= 1
+        ? row.instant_booking_price_terms_version
+        : 1,
   };
 }
 

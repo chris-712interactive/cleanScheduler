@@ -2,7 +2,7 @@
 
 **Status:** Shipped  
 **Tier:** All plans that include `publicBookingRequest` (Starter and above)  
-**Migration:** `0119_instant_online_booking.sql`, then `0120_instant_booking_qa_fixes.sql`, then `0121_instant_booking_round2.sql`, then `0122_instant_booking_paid_failure.sql`
+**Migration:** `0119_instant_online_booking.sql`, then `0120_instant_booking_qa_fixes.sql`, then `0121_instant_booking_round2.sql`, then `0122_instant_booking_paid_failure.sql`, then `0136_instant_booking_size_safeguards.sql`
 
 ## What it is
 
@@ -62,6 +62,17 @@ Preview is rate-limited per IP. Confirm is rate-limited per IP and per email. A 
 | Checkout            | `lib/booking/instantBookingCheckout.ts`                     |
 | Person check        | `lib/booking/turnstile.ts`, `app/book/BookingTurnstile.tsx` |
 | Settings            | `app/tenant/settings/booking-requests/`                     |
+
+## Home-size safeguards
+
+`0136_instant_booking_size_safeguards.sql` extends the same booking. It does not add a second public flow.
+
+- After the address is entered, the page asks the server to prefill bedrooms, bathrooms, and square feet. The server calls RentCast only when `RENTCAST_API_KEY` is set, stores the result for that tenant and address, and falls back to empty fields when the key is missing, the lookup fails, or the monthly cap (50 remote calls) is used up. The customer can edit the prefilled numbers.
+- The booking stores the customer’s numbers and the record’s numbers. A bedroom or bathroom count below the record, or square feet more than 15% below the record, flags the booking for the office. The visit still confirms. The customer sees: “We'll confirm the home details when we arrive.”
+- Confirming requires the price-adjustment terms. The office can edit that text under Online booking → Home details. The acceptance stores the time, the text, and the version.
+- **Authorize the quoted price** is off until the office turns it on, so existing deposit and saved-card checkout stays as it is. When it is on, a visit within six days places a manual-capture card hold for the quoted price on the connected account. A later visit saves the card, and a daily job authorizes it once the visit is inside six days (card holds generally last about seven days). After the visit the office captures the final amount. If the corrected price is higher than the hold, the hold is captured and the difference is charged on the saved card. If that second charge fails, the hold stays captured and the difference remains due.
+- On the visit, the cleaner (or the office) confirms or corrects beds, baths, and square feet. The price is recalculated from the bookable service. The change records who saved it and when, updates the property for the next booking, and resolves the mismatch flag.
+- Two optional gates stay off: require photos at booking, and hold a first-time home at or above a square-foot threshold for office approval. Repeat customers are not held. Pending bookings keep the time reserved and are not on the calendar until someone approves them at Settings → Online booking → Review bookings.
 
 ## Out of scope
 

@@ -65,6 +65,10 @@
     {
       "path": "/api/cron/hiring-desk",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/authorize-upcoming-bookings",
+      "schedule": "0 12 * * *"
     }
   ]
 }

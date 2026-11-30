@@ -35,6 +35,15 @@ import {
   loadInstantSlotsForTenant,
 } from '@/lib/booking/loadInstantSlots';
 import {
+  customerIsRepeat,
+  firstVisitApprovalForBooking,
+  loadCachedPropertyRecord,
+  saveInstantBookingPhotos,
+  stampBookingHomeSize,
+} from '@/lib/booking/bookingSizeRecord';
+import { displayedPriceTerms, validateBookingPhotoFiles } from '@/lib/booking/bookingSafeguards';
+import { normalizePropertyAddressKey } from '@/lib/booking/propertyRecordLookup';
+import {
   depositForPrice,
   priceInstantOffer,
   type InstantPricingMethod,
@@ -120,7 +129,7 @@ async function authorizedInstantTenant(tenantSlug: string) {
   const { data: ops } = await admin
     .from('tenant_operational_settings')
     .select(
-      'public_booking_mode, public_booking_request_enabled, service_segment, instant_booking_lead_time_hours, instant_booking_window_days, instant_booking_buffer_minutes, instant_booking_slot_step_minutes, instant_booking_deposit_cents, instant_booking_collect_card, instant_booking_allow_recurring, instant_booking_allow_weekly, instant_booking_allow_biweekly, instant_booking_allow_monthly, instant_booking_travel_mph',
+      'public_booking_mode, public_booking_request_enabled, service_segment, instant_booking_lead_time_hours, instant_booking_window_days, instant_booking_buffer_minutes, instant_booking_slot_step_minutes, instant_booking_deposit_cents, instant_booking_collect_card, instant_booking_allow_recurring, instant_booking_allow_weekly, instant_booking_allow_biweekly, instant_booking_allow_monthly, instant_booking_travel_mph, instant_booking_price_terms, instant_booking_price_terms_version, instant_booking_authorize_quote, instant_booking_require_photos, instant_booking_min_photos, instant_booking_approve_large_first_homes, instant_booking_approval_sqft',
     )
     .eq('tenant_id', tenant.id)
     .maybeSingle();
@@ -254,7 +263,9 @@ export async function previewInstantBookingAction(
   });
   if ('error' in loaded) return { error: loaded.error };
 
-  const deposit = depositForPrice(priced.amountCents, gated.policy.depositCents);
+  const deposit = gated.policy.authorizeQuote
+    ? 0
+    : depositForPrice(priced.amountCents, gated.policy.depositCents);
   const expiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
   await gated.admin
     .from('tenant_instant_slot_tokens')
@@ -435,6 +446,21 @@ export async function confirmInstantBookingAction(
   ) {
     return { error: 'That service is not available to book.' };
   }
+  if (formData.get('price_terms_accepted') !== 'on') {
+    return { error: 'Agree to the price terms to book this time.' };
+  }
+  const submittedTermsVersion = Number(formData.get('price_terms_version'));
+  if (submittedTermsVersion !== gated.policy.priceTermsVersion) {
+    return { error: 'The price terms were updated. Review them and confirm again.' };
+  }
+  const photoFiles = formData
+    .getAll('booking_photos')
+    .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+  if (gated.policy.requirePhotos) {
+    const photoCheck = validateBookingPhotoFiles(photoFiles, gated.policy.minPhotos);
+    if (!photoCheck.ok) return { error: photoCheck.error };
+  }
+  if (gated.policy.authorizeQuote) prepared.prepared.depositCents = 0;
 
   const smsOptIn = formData.get('sms_opt_in') === 'on';
   const held = await holdInstantBooking(gated.admin, {
@@ -463,8 +489,58 @@ export async function confirmInstantBookingAction(
   if ('error' in held) return { error: held.error };
   await gated.admin.from('tenant_instant_slot_tokens').delete().eq('token', token);
 
-  const needsCheckout = prepared.prepared.depositCents > 0 || gated.policy.collectCard;
+  const customerSize = {
+    bedrooms: optionalWhole(String(formData.get('bedrooms') ?? '')),
+    bathrooms: optionalNumber(String(formData.get('bathrooms') ?? '')),
+    sqft: optionalWhole(String(formData.get('sqft') ?? '')),
+  };
+  const addressKey = normalizePropertyAddressKey({
+    line1: addressLine1,
+    city,
+    state,
+    postalCode,
+  });
+  const record = addressKey
+    ? await loadCachedPropertyRecord(gated.admin, gated.tenant.id, addressKey)
+    : null;
+  const repeatCustomer = await customerIsRepeat(gated.admin, gated.tenant.id, email);
+  const pendingApproval = firstVisitApprovalForBooking({
+    enabled: gated.policy.approveLargeFirstHomes,
+    thresholdSqft: gated.policy.approvalSqft,
+    customerSqft: customerSize.sqft,
+    recordSqft: record?.sqft ?? null,
+    repeatCustomer,
+  });
+  await stampBookingHomeSize(gated.admin, {
+    tenantId: gated.tenant.id,
+    bookingId: held.bookingId,
+    customer: customerSize,
+    record,
+    termsText: displayedPriceTerms(gated.policy.priceTerms),
+    termsVersion: gated.policy.priceTermsVersion,
+    quotedAmountCents: prepared.prepared.priceCents,
+    pendingApproval,
+  });
+  if (gated.policy.requirePhotos) {
+    const savedPhotos = await saveInstantBookingPhotos(gated.admin, {
+      tenantId: gated.tenant.id,
+      bookingId: held.bookingId,
+      files: photoFiles,
+    });
+    if (savedPhotos.error) {
+      await gated.admin
+        .from('tenant_instant_bookings')
+        .delete()
+        .eq('id', held.bookingId)
+        .eq('tenant_id', gated.tenant.id);
+      return { error: savedPhotos.error };
+    }
+  }
+
+  const needsCheckout =
+    prepared.prepared.depositCents > 0 || gated.policy.collectCard || gated.policy.authorizeQuote;
   const cardOnFile =
+    !gated.policy.authorizeQuote &&
     prepared.prepared.depositCents === 0 &&
     gated.policy.collectCard &&
     (await customerHasSavedConnectCard(gated.admin, gated.tenant.id, email));
@@ -480,9 +556,28 @@ export async function confirmInstantBookingAction(
       currency: prepared.prepared.offer.currency || 'usd',
       depositCents: prepared.prepared.depositCents,
       collectCard: gated.policy.collectCard,
+      authorizeQuote: gated.policy.authorizeQuote,
+      priceCents: prepared.prepared.priceCents,
+      startsAt: prepared.prepared.startsAt,
     });
     if ('error' in checkout) return { error: checkout.error };
     return { checkoutUrl: checkout.url };
+  }
+
+  if (pendingApproval) {
+    await gated.admin
+      .from('tenant_instant_bookings')
+      .update({ hold_expires_at: prepared.prepared.startsAt })
+      .eq('id', held.bookingId)
+      .eq('tenant_id', gated.tenant.id);
+    await gated.admin
+      .from('tenant_booking_slot_locks')
+      .update({ expires_at: prepared.prepared.startsAt })
+      .eq('booking_id', held.bookingId)
+      .eq('tenant_id', gated.tenant.id);
+    return {
+      checkoutUrl: `${getPublicOrigin(gated.tenant.slug)}/book?booking=${encodeURIComponent(held.publicToken)}`,
+    };
   }
 
   const attached = await attachBookingCustomer(gated.admin, gated.tenant.id, held.bookingId);

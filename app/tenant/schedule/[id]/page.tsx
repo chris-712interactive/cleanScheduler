@@ -13,8 +13,10 @@ import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
 import { isVisitAssignee } from '@/lib/schedule/visitFieldWork';
 import type { TenantRole } from '@/lib/auth/types';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getVisitRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { VisitDetailCard } from '../VisitDetailCard';
+import { ArrivalSizePanel } from '../ArrivalSizePanel';
 import { createAdminClient } from '@/lib/supabase/server';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
 import { capabilitiesForSegment, defaultPropertyKind } from '@/lib/tenant/serviceSegment';
@@ -297,6 +299,17 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
       ? await loadConsultationRequiredFields(admin, membership.tenantId)
       : [];
 
+  const { data: sizeBookings } = await coverageAdmin
+    .from('tenant_instant_bookings')
+    .select(
+      'id, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, size_mismatch, size_mismatch_resolved_at, arrival_bedrooms, arrival_bathrooms, arrival_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents',
+    )
+    .eq('tenant_id', membership.tenantId)
+    .eq('visit_id', visitId)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  const sizeBooking = sizeBookings?.[0] ?? null;
+
   const jobTypeLabels = isFieldEmployee
     ? []
     : uniqueJobTypeLabels(
@@ -327,6 +340,15 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           Drive on this job: {visitDrive.miles.toFixed(1)} mi
           {visitDrive.cents != null ? ` · $${(visitDrive.cents / 100).toFixed(2)}` : ''}
         </p>
+      ) : null}
+
+      {sizeBooking ? (
+        <ArrivalSizePanel
+          tenantSlug={membership.tenantSlug}
+          visitId={visitId}
+          booking={sizeBooking}
+          canCapture={canManageTeamInvitesAndRoles(actorRole)}
+        />
       ) : null}
 
       <VisitDetailCard
