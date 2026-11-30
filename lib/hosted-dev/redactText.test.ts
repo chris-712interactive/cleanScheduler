@@ -370,8 +370,8 @@ describe('hosted dev workflow contract', () => {
     expect(workflow).toContain('rev-parse origin/dev');
     expect(workflow).not.toContain('merge-base --is-ancestor');
     expect(workflow).toContain('3d3c42e5aac5ba805825da76410c181273ba90b1');
-    expect(workflow).toContain('49933ea5288caeca8642d1e84afbd3f7d6820020');
-    expect(workflow).toContain('ea165f8d65b6e75b540449e92b4886f43607fa02');
+    expect(workflow).toContain('949feb2413d6458794dcd2491c4babbbce0c15c1');
+    expect(workflow).toContain('cf430e030ddbb5b0abf93d22962f4752f3646cd9');
     expect(workflow).toContain('npm ci --ignore-scripts');
     expect(workflow).not.toContain('pull_request');
     expect(workflow).not.toContain('workflow_run');
