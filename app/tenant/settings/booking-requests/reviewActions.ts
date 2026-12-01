@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
@@ -147,6 +148,7 @@ export async function declineInstantBookingAction(
       tenantId: access.tenantId,
       bookingId,
       connectAccountId: account?.stripe_account_id ?? null,
+      attemptKey: randomUUID(),
     },
   );
   if (declined.error) return { error: declined.error };
@@ -155,15 +157,18 @@ export async function declineInstantBookingAction(
   return {};
 }
 
-export async function captureInstantBookingAction(formData: FormData): Promise<void> {
+export async function captureInstantBookingAction(
+  _prev: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
     .toLowerCase();
   const bookingId = String(formData.get('booking_id') ?? '').trim();
   const access = await requireBookingOffice(slug);
-  if ('error' in access || !bookingId) return;
+  if ('error' in access || !bookingId) return { error: 'This charge could not be started.' };
   const auth = await getAuthContext();
-  if (!auth) return;
+  if (!auth) return { error: 'This charge could not be started.' };
   const { data: booking } = await access.admin
     .from('tenant_instant_bookings')
     .select(
@@ -172,14 +177,16 @@ export async function captureInstantBookingAction(formData: FormData): Promise<v
     .eq('id', bookingId)
     .eq('tenant_id', access.tenantId)
     .maybeSingle();
-  if (!booking) return;
+  if (!booking) return { error: 'This booking could not be charged.' };
   const { data: account } = await access.admin
     .from('tenant_stripe_connect_accounts')
     .select('stripe_account_id')
     .eq('tenant_id', access.tenantId)
     .maybeSingle();
   const stripe = getStripe();
-  if (!stripe || !account?.stripe_account_id) return;
+  if (!stripe || !account?.stripe_account_id) {
+    return { error: 'Card payments are not available for this workspace.' };
+  }
   const dueCents = amountDueForBooking({
     priceCents: booking.price_cents,
     quotedAmountCents: booking.quoted_amount_cents,
@@ -227,4 +234,5 @@ export async function captureInstantBookingAction(formData: FormData): Promise<v
   }
   revalidatePath(`/schedule/${booking.visit_id ?? ''}`);
   revalidatePath('/settings/booking-requests/review');
+  return result.error ? { error: result.error } : {};
 }
