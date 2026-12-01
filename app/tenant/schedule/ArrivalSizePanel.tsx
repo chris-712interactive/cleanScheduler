@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { captureChargeLabel } from '@/lib/booking/bookingSafeguards';
 import { saveArrivalSizeAction } from '@/app/tenant/schedule/arrivalSizeActions';
-import { captureInstantBookingAction } from '@/app/tenant/settings/booking-requests/reviewActions';
+import { CaptureBookingForm } from '@/app/tenant/settings/booking-requests/review/CaptureBookingForm';
 import styles from './arrivalSize.module.scss';
 
 type SizeBooking = {
@@ -103,12 +103,12 @@ export function ArrivalSizePanel({
       (booking.authorization_state === 'authorized' ||
         booking.authorization_state === 'setup_saved' ||
         booking.authorization_state === 'captured_extra_due') ? (
-        <form action={captureInstantBookingAction}>
-          <input type="hidden" name="tenant_slug" value={tenantSlug} />
-          <input type="hidden" name="booking_id" value={booking.id} />
-          <input type="hidden" name="charge_attempt" value={chargeAttempt} />
-          <button type="submit">{captureLabel.label}</button>
-        </form>
+        <CaptureBookingForm
+          tenantSlug={tenantSlug}
+          bookingId={booking.id}
+          label={captureLabel.label}
+          chargeAttempt={chargeAttempt}
+        />
       ) : null}
     </section>
   );
