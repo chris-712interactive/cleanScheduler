@@ -117,7 +117,7 @@ Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Us
 
 ## Data model
 
-Migrations are `supabase/migrations/0001_*.sql` through `0136_*.sql` (136 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
+Migrations are `supabase/migrations/0001_*.sql` through `0137_*.sql` (137 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
 
 Regenerate types after a migration is applied: `npm run db:types` writes `lib/supabase/database.types.ts`.
 
@@ -134,7 +134,7 @@ Core rows (later migrations alter these):
 
 Other clusters: email campaigns and suppressions; promotions and wallets; referrals; hiring desk; mileage; instant booking; service zones; marketing site; platform outreach and sales pipeline; passkeys; text-pack ledger (`0131`); route bases and applied routes (`0134`). Quote create idempotency is `tenant_quote_create_requests` (`0127`) and `claim_quote_channel_send` (`0128`). Dispatch apply is `apply_cleaner_dispatch` (`0133`).
 
-Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platform_admin()`, `has_tenant_membership()`, `has_live_support_session()`, `expire_sent_quotes_past_valid_until()`, `apply_tenant_invoice_payment()`, `hold_instant_booking()` / `finalize_instant_booking()`, `consume_text_pack_segments()` / `reserve_sms_segments()`.
+Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platform_admin()`, `has_tenant_membership()`, `has_live_support_session()`, `expire_sent_quotes_past_valid_until()`, `apply_tenant_invoice_payment()`, `hold_instant_booking()` / `finalize_instant_booking()`, `claim_instant_booking_review()` (`0137`, `review_claimed_at` / `review_claimed_by` on `tenant_instant_bookings`), `consume_text_pack_segments()` / `reserve_sms_segments()`.
 
 ## Core flows
 
@@ -274,5 +274,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0136`.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0137`.
 - Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.

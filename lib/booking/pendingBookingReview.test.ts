@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { shouldAttemptBookingNotification } from '@/lib/booking/bookingGuards';
 import {
+  REVIEW_CLAIM_TTL_MS,
+  REVIEW_IN_PROGRESS_MESSAGE,
   approvePendingInstantBooking,
   declineEffects,
   declinePendingInstantBooking,
+  reviewClaimIsActive,
 } from '@/lib/booking/pendingBookingReview';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
@@ -49,7 +53,18 @@ function adminFor(row: Record<string, unknown>, options?: { declineMatches?: num
     return api;
   };
   return {
-    admin: { from } as unknown as SupabaseClient<Database>,
+    admin: {
+      from,
+      rpc: async () => ({
+        data: {
+          claimed: true,
+          reason: 'claimed',
+          review_claimed_at: new Date().toISOString(),
+          review_claimed_by: 'decline',
+        },
+        error: null,
+      }),
+    } as unknown as SupabaseClient<Database>,
     updates,
     deletes,
   };
@@ -576,7 +591,7 @@ describe('decline a pending booking', () => {
       connectAccountId: null,
       attemptKey: 'attempt-1',
     });
-    expect(result).toEqual({ error: 'This booking is no longer waiting for approval.' });
+    expect(result).toEqual({ error: REVIEW_IN_PROGRESS_MESSAGE });
     expect(updates.some((item) => item.table === 'tenant_scheduled_visits')).toBe(false);
     expect(updates.some((item) => item.table === 'recurring_appointment_rules')).toBe(false);
     expect(deletes).not.toContain('tenant_booking_slot_locks');
@@ -658,7 +673,7 @@ describe('decline a pending booking', () => {
           { tenantId: 'tenant-1', bookingId: 'booking-1' },
           { finalize },
         );
-        expect(approved).toEqual({ error: 'This booking is being declined.' });
+        expect(approved).toEqual({ error: REVIEW_IN_PROGRESS_MESSAGE });
         expect(finalize).not.toHaveBeenCalled();
       },
     });
@@ -699,6 +714,205 @@ describe('decline a pending booking', () => {
     expect(updates.some((item) => item.payload.review_status === 'declined')).toBe(false);
     expect(updates.some((item) => item.payload.deposit_refunded === true)).toBe(false);
     expect(deletes).not.toContain('tenant_booking_slot_locks');
+  });
+
+  it('says a failed refund failed, not that it is still processing', async () => {
+    const { admin, updates } = adminFor({
+      id: 'booking-1',
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      review_status: 'pending_approval',
+      recurring_rule_id: null,
+    });
+    const stripe = {
+      paymentIntents: { cancel: vi.fn() },
+      refunds: {
+        list: vi.fn(async () => ({ data: [] })),
+        create: vi.fn(async () => ({ object: 'refund', status: 'failed' })),
+      },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const result = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-1',
+    });
+    expect(result.error).toMatch(/refund failed/i);
+    expect(result.error).not.toMatch(/still processing/);
+    expect(updates.some((item) => item.payload.review_status === 'declined')).toBe(false);
+  });
+
+  it('takes over an expired claim after a crash and declines', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'pending_approval',
+      review_claimed_at: new Date(Date.now() - REVIEW_CLAIM_TTL_MS - 60_000).toISOString(),
+      review_claimed_by: 'decline',
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 0,
+      stripe_payment_intent_id: null,
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const result = await declinePendingInstantBooking(admin, null, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: null,
+      attemptKey: 'attempt-2',
+    });
+    expect(result).toEqual({});
+    expect(row.review_status).toBe('declined');
+    expect(row.review_claimed_at).toBeNull();
+  });
+
+  it('records a refund that Stripe already finished after a crash', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'pending_approval',
+      review_claimed_at: new Date(Date.now() - REVIEW_CLAIM_TTL_MS - 60_000).toISOString(),
+      review_claimed_by: 'decline',
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const stripe = {
+      paymentIntents: { cancel: vi.fn() },
+      refunds: {
+        list: vi.fn(async () => ({
+          data: [{ id: 're_1', object: 'refund', status: 'succeeded' }],
+        })),
+        create: vi.fn(),
+      },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const result = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-2',
+    });
+    expect(result).toEqual({});
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(row.deposit_refunded).toBe(true);
+    expect(row.review_status).toBe('declined');
+  });
+
+  it('finishes approval after finalize and sends the confirmation once', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'confirmed',
+      review_status: 'pending_approval',
+      review_claimed_at: new Date().toISOString(),
+      review_claimed_by: 'approve',
+      visit_id: 'visit-1',
+      notified_at: null,
+      starts_at: '2026-12-08T15:00:00.000Z',
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const finalize = vi.fn();
+    const first = await approvePendingInstantBooking(
+      admin,
+      { tenantId: 'tenant-1', bookingId: 'booking-1' },
+      { finalize },
+    );
+    expect(first).toEqual({ visitId: 'visit-1' });
+    expect(finalize).not.toHaveBeenCalled();
+    expect(row.review_status).toBe('approved');
+    expect(row.review_claimed_at).toBeNull();
+    expect(shouldAttemptBookingNotification({ status: 'confirmed', notifiedAt: null })).toBe(true);
+    row.notified_at = '2026-12-01T00:00:00.000Z';
+    const second = await approvePendingInstantBooking(
+      admin,
+      { tenantId: 'tenant-1', bookingId: 'booking-1' },
+      { finalize },
+    );
+    expect(second).toEqual({ visitId: 'visit-1' });
+    expect(finalize).not.toHaveBeenCalled();
+    expect(
+      shouldAttemptBookingNotification({
+        status: 'confirmed',
+        notifiedAt: row.notified_at as string,
+      }),
+    ).toBe(false);
+  });
+
+  it('tells a second Decline the booking is still being processed', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'pending_approval',
+      review_claimed_at: new Date().toISOString(),
+      review_claimed_by: 'decline',
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const stripe = {
+      paymentIntents: { cancel: vi.fn() },
+      refunds: { list: vi.fn(), create: vi.fn() },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const result = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-2',
+    });
+    expect(result).toEqual({ error: REVIEW_IN_PROGRESS_MESSAGE });
+    expect(result.error).not.toMatch(/no longer waiting/);
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(row.review_status).toBe('pending_approval');
   });
 });
 
@@ -754,5 +968,28 @@ function liveBooking(
     };
     return api;
   };
-  return { from } as unknown as SupabaseClient<Database>;
+  return {
+    from,
+    rpc: async (_name: string, args: { p_actor: 'approve' | 'decline' }) => {
+      const row = read();
+      if (row.review_status !== 'pending_approval' || row.status !== 'hold') {
+        return { data: { claimed: false, reason: 'not_pending' }, error: null };
+      }
+      const claimedAt = typeof row.review_claimed_at === 'string' ? row.review_claimed_at : null;
+      if (reviewClaimIsActive(claimedAt, Date.now())) {
+        return { data: { claimed: false, reason: 'in_progress' }, error: null };
+      }
+      const stamp = new Date().toISOString();
+      write({ ...row, review_claimed_at: stamp, review_claimed_by: args.p_actor });
+      return {
+        data: {
+          claimed: true,
+          reason: 'claimed',
+          review_claimed_at: stamp,
+          review_claimed_by: args.p_actor,
+        },
+        error: null,
+      };
+    },
+  } as unknown as SupabaseClient<Database>;
 }

@@ -6365,6 +6365,8 @@ export type Database = {
           extra_payment_intent_id: string | null;
           balance_due_cents: number;
           review_status: string;
+          review_claimed_at: string | null;
+          review_claimed_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -6429,6 +6431,8 @@ export type Database = {
           extra_payment_intent_id?: string | null;
           balance_due_cents?: number;
           review_status?: string;
+          review_claimed_at?: string | null;
+          review_claimed_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -6493,6 +6497,8 @@ export type Database = {
           extra_payment_intent_id?: string | null;
           balance_due_cents?: number;
           review_status?: string;
+          review_claimed_at?: string | null;
+          review_claimed_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -6905,6 +6911,14 @@ export type Database = {
         Args: {
           p_booking_id: string;
           p_tenant_id: string;
+        };
+        Returns: Json;
+      };
+      claim_instant_booking_review: {
+        Args: {
+          p_booking_id: string;
+          p_tenant_id: string;
+          p_actor: string;
         };
         Returns: Json;
       };
