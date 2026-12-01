@@ -21,6 +21,9 @@ function adminFor(row: Record<string, unknown>, options?: { declineMatches?: num
       eq() {
         return api;
       },
+      is() {
+        return api;
+      },
       update(next: Record<string, unknown>) {
         payload = next;
         updates.push({ table, payload: next });
@@ -30,7 +33,7 @@ function adminFor(row: Record<string, unknown>, options?: { declineMatches?: num
         deletes.push(table);
         return api;
       },
-      maybeSingle: async () => ({ data: row, error: null }),
+      maybeSingle: async () => ({ data: { status: 'hold', ...row }, error: null }),
       then(resolve: (value: { error: null; data: { id: string }[]; count: number }) => void) {
         const missed =
           table === 'tenant_instant_bookings' &&
@@ -578,4 +581,178 @@ describe('decline a pending booking', () => {
     expect(updates.some((item) => item.table === 'recurring_appointment_rules')).toBe(false);
     expect(deletes).not.toContain('tenant_booking_slot_locks');
   });
+
+  it('does not call Stripe when Approve has already committed', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'approved',
+      notified_at: null,
+      visit_id: 'visit-1',
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const stripe = {
+      paymentIntents: { cancel: vi.fn(async () => ({})) },
+      refunds: { list: vi.fn(async () => ({ data: [] })), create: vi.fn() },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const result = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-1',
+    });
+    expect(result).toEqual({ error: 'This booking is not waiting for approval.' });
+    expect(stripe.refunds.list).not.toHaveBeenCalled();
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(stripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    expect(stripe.paymentMethods.detach).not.toHaveBeenCalled();
+  });
+
+  it('refuses approval after Decline has claimed the booking', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'pending_approval',
+      notified_at: null,
+      starts_at: '2026-12-08T15:00:00.000Z',
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 0,
+      stripe_payment_intent_id: null,
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const finalize = vi.fn();
+    const result = await declinePendingInstantBooking(admin, null, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: null,
+      attemptKey: 'attempt-1',
+      afterClaim: async () => {
+        const approved = await approvePendingInstantBooking(
+          admin,
+          { tenantId: 'tenant-1', bookingId: 'booking-1' },
+          { finalize },
+        );
+        expect(approved).toEqual({ error: 'This booking is being declined.' });
+        expect(finalize).not.toHaveBeenCalled();
+      },
+    });
+    expect(result).toEqual({});
+    expect(row.review_status).toBe('declined');
+    expect(finalize).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a refund that requires action as released', async () => {
+    const { admin, updates, deletes } = adminFor({
+      id: 'booking-1',
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      review_status: 'pending_approval',
+      recurring_rule_id: null,
+    });
+    const stripe = {
+      paymentIntents: { cancel: vi.fn() },
+      refunds: {
+        list: vi.fn(async () => ({ data: [] })),
+        create: vi.fn(async () => ({ object: 'refund', status: 'requires_action' })),
+      },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const result = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-1',
+    });
+    expect(result.error).toMatch(/still processing/);
+    expect(updates.some((item) => item.payload.review_status === 'declined')).toBe(false);
+    expect(updates.some((item) => item.payload.deposit_refunded === true)).toBe(false);
+    expect(deletes).not.toContain('tenant_booking_slot_locks');
+  });
 });
+
+function liveBooking(
+  read: () => Record<string, unknown>,
+  write: (next: Record<string, unknown>) => void,
+) {
+  const from = (table: string) => {
+    const filters: { kind: 'eq' | 'is'; column: string; value: unknown }[] = [];
+    let payload: Record<string, unknown> | null = null;
+    const matches = () => {
+      if (table !== 'tenant_instant_bookings') return true;
+      const row = read();
+      return filters.every((filter) => {
+        const current = row[filter.column];
+        if (filter.kind === 'is') {
+          return filter.value == null ? current == null : current === filter.value;
+        }
+        return current === filter.value;
+      });
+    };
+    const api = {
+      select() {
+        return api;
+      },
+      eq(column: string, value: unknown) {
+        filters.push({ kind: 'eq', column, value });
+        return api;
+      },
+      is(column: string, value: unknown) {
+        filters.push({ kind: 'is', column, value });
+        return api;
+      },
+      update(next: Record<string, unknown>) {
+        payload = next;
+        return api;
+      },
+      delete() {
+        return api;
+      },
+      maybeSingle: async () => ({ data: matches() ? { ...read() } : null, error: null }),
+      then(
+        resolve: (value: { error: null; data: Record<string, unknown>[]; count: number }) => void,
+      ) {
+        if (!payload || !matches()) {
+          resolve({ error: null, data: [], count: 0 });
+          return;
+        }
+        const next = { ...read(), ...payload };
+        write(next);
+        resolve({ error: null, data: [next], count: 1 });
+      },
+    };
+    return api;
+  };
+  return { from } as unknown as SupabaseClient<Database>;
+}

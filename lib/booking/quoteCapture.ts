@@ -34,7 +34,24 @@ export type CaptureResult = {
   error?: string;
 };
 
+function needsCustomerAuthentication(error: unknown): boolean {
+  if (typeof error !== 'object' || error == null) return false;
+  const record = error as {
+    code?: unknown;
+    decline_code?: unknown;
+    payment_intent?: { status?: unknown };
+  };
+  if (
+    record.code === 'authentication_required' ||
+    record.decline_code === 'authentication_required'
+  ) {
+    return true;
+  }
+  return record.payment_intent?.status === 'requires_action';
+}
+
 function isCardDeclined(error: unknown): boolean {
+  if (needsCustomerAuthentication(error)) return false;
   if (typeof error !== 'object' || error == null) return false;
   const record = error as { code?: unknown; type?: unknown; decline_code?: unknown };
   if (record.code === 'card_declined') return true;
@@ -153,6 +170,9 @@ export async function executeQuoteCapture(
         balanceDueCents: 0,
       };
     } catch (error) {
+      if (needsCustomerAuthentication(error)) {
+        return { error: cardAuthenticationNotice(input.plan.amountCents, input.plan.amountCents) };
+      }
       if (isCardDeclined(error)) {
         return { error: cardDeclineNotice(input.plan.amountCents, input.plan.amountCents) };
       }
@@ -225,9 +245,11 @@ export async function executeQuoteCapture(
       authorizationState: 'captured_extra_due',
       extraPaymentIntentId: null,
       balanceDueCents: input.plan.extraCents,
-      error: isCardDeclined(error)
-        ? cardDeclineNotice(input.plan.extraCents, input.plan.extraCents)
-        : 'The hold was captured. The difference was not paid.',
+      error: needsCustomerAuthentication(error)
+        ? cardAuthenticationNotice(input.plan.extraCents, input.plan.extraCents)
+        : isCardDeclined(error)
+          ? cardDeclineNotice(input.plan.extraCents, input.plan.extraCents)
+          : 'The hold was captured. The difference was not paid.',
     };
   }
 }

@@ -113,6 +113,25 @@ describe('quote capture', () => {
     ).toBe('Charge $30.00 still due');
   });
 
+  it('says an off-session authentication error is not a decline', async () => {
+    const { stripe, create } = stripeMock();
+    create.mockRejectedValueOnce(
+      Object.assign(new Error('This payment requires authentication.'), {
+        type: 'StripeCardError',
+        code: 'authentication_required',
+        decline_code: 'authentication_required',
+        payment_intent: { status: 'requires_action' },
+      }),
+    );
+    const result = await executeQuoteCapture(stripe, {
+      ...base,
+      plan: { action: 'charge_saved_method', amountCents: 3000 },
+      idempotencyKey: 'booking-balance-booking-1-3000-attempt-3',
+    });
+    expect(result).toEqual({ error: cardAuthenticationNotice(3000, 3000) });
+    expect(String('error' in result ? result.error : '')).not.toMatch(/declined/);
+  });
+
   it('says a remainder that needs authentication is not a decline', async () => {
     const { stripe, create } = stripeMock();
     create.mockResolvedValueOnce({ id: 'pi_extra', status: 'requires_action' });

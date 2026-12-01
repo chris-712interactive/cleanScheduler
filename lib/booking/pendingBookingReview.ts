@@ -56,6 +56,52 @@ async function keepSlotUntilVisit(
     .eq('tenant_id', tenantId);
 }
 
+const DECLINE_IN_PROGRESS_ERROR = 'This booking is being declined.';
+
+/**
+ * notified_at is unused while a booking is still a hold. Approve and Decline
+ * both claim it, and only the update that finds it null proceeds. review_status
+ * cannot store a declining value without a migration.
+ */
+async function claimPendingReview(
+  admin: Admin,
+  tenantId: string,
+  bookingId: string,
+  claimAt: string,
+  startsAt: string | null,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from('tenant_instant_bookings')
+    .update({
+      notified_at: claimAt,
+      ...(startsAt
+        ? { hold_expires_at: startsAt, review_status: 'pending_approval' as const }
+        : {}),
+    })
+    .eq('id', bookingId)
+    .eq('tenant_id', tenantId)
+    .eq('review_status', 'pending_approval')
+    .eq('status', 'hold')
+    .is('notified_at', null)
+    .select('id');
+  return !error && Boolean(data && data.length > 0);
+}
+
+async function releaseReviewClaim(
+  admin: Admin,
+  tenantId: string,
+  bookingId: string,
+  claimAt: string,
+): Promise<void> {
+  await admin
+    .from('tenant_instant_bookings')
+    .update({ notified_at: null })
+    .eq('id', bookingId)
+    .eq('tenant_id', tenantId)
+    .eq('review_status', 'pending_approval')
+    .eq('notified_at', claimAt);
+}
+
 /**
  * Attach the customer and property, then create the visit. review_status stays
  * pending_approval until finalize succeeds, and the slot lock is left in place
@@ -73,34 +119,46 @@ export async function approvePendingInstantBooking(
   const finalize = ports.finalize ?? finalizeInstantBookingRecord;
   const { data: booking } = await admin
     .from('tenant_instant_bookings')
-    .select('id, status, review_status, starts_at')
+    .select('id, status, review_status, starts_at, notified_at')
     .eq('id', input.bookingId)
     .eq('tenant_id', input.tenantId)
     .maybeSingle();
   if (!booking || booking.review_status !== 'pending_approval' || booking.status !== 'hold') {
     return { error: 'This booking is not waiting for approval.' };
   }
+  if (booking.notified_at) return { error: DECLINE_IN_PROGRESS_ERROR };
 
-  await keepSlotUntilVisit(admin, input.tenantId, booking.id, booking.starts_at);
+  const claimAt = new Date().toISOString();
+  const claimed = await claimPendingReview(
+    admin,
+    input.tenantId,
+    booking.id,
+    claimAt,
+    booking.starts_at,
+  );
+  if (!claimed) return { error: DECLINE_IN_PROGRESS_ERROR };
 
   const attached = await attach(admin, input.tenantId, booking.id);
   if ('error' in attached) {
+    await releaseReviewClaim(admin, input.tenantId, booking.id, claimAt);
     await keepSlotUntilVisit(admin, input.tenantId, booking.id, booking.starts_at);
     return { error: attached.error };
   }
 
   const finalized = await finalize(admin, input.tenantId, booking.id);
   if ('error' in finalized) {
+    await releaseReviewClaim(admin, input.tenantId, booking.id, claimAt);
     await keepSlotUntilVisit(admin, input.tenantId, booking.id, booking.starts_at);
     return { error: finalized.error };
   }
 
   await admin
     .from('tenant_instant_bookings')
-    .update({ review_status: 'approved' })
+    .update({ review_status: 'approved', notified_at: null })
     .eq('id', booking.id)
     .eq('tenant_id', input.tenantId)
-    .eq('status', 'confirmed');
+    .eq('status', 'confirmed')
+    .eq('notified_at', claimAt);
 
   return { visitId: finalized.visitId };
 }
@@ -211,18 +269,24 @@ function releaseAlreadyFinished(error: unknown): boolean {
   return code === 'payment_intent_unexpected_state' || code === 'setup_intent_unexpected_state';
 }
 
-type RefundClearance = 'succeeded' | 'pending' | 'failed' | 'absent';
-
-function refundClearance(result: unknown): RefundClearance {
-  if (!result || typeof result !== 'object' || !('status' in result)) return 'absent';
+/** Only a finished refund is released. pending, requires_action, and unknown statuses are not. */
+function refundIsSucceeded(result: unknown): boolean {
+  if (!result || typeof result !== 'object' || !('status' in result)) return false;
   const record = result as { object?: unknown; status?: unknown };
-  if (record.object != null && record.object !== 'refund') return 'absent';
-  if (record.status === 'succeeded') return 'succeeded';
-  if (record.status === 'pending') return 'pending';
-  if (record.status === 'failed' || record.status === 'canceled' || record.status === 'cancelled') {
-    return 'failed';
-  }
-  return 'absent';
+  if (record.object != null && record.object !== 'refund') return false;
+  return record.status === 'succeeded';
+}
+
+/** A failed or canceled refund can be replaced. Any other existing refund is still open. */
+function refundBlocksAnother(result: unknown): boolean {
+  if (!result || typeof result !== 'object' || !('status' in result)) return false;
+  const record = result as { object?: unknown; status?: unknown };
+  if (record.object != null && record.object !== 'refund') return false;
+  if (typeof record.status !== 'string' || record.status.length === 0) return false;
+  if (record.status === 'succeeded') return false;
+  return (
+    record.status !== 'failed' && record.status !== 'canceled' && record.status !== 'cancelled'
+  );
 }
 
 async function releaseOrAlreadyDone(run: () => Promise<unknown>): Promise<boolean> {
@@ -262,18 +326,25 @@ export async function declinePendingInstantBooking(
     bookingId: string;
     connectAccountId: string | null;
     attemptKey: string;
+    afterClaim?: () => Promise<void>;
   },
 ): Promise<{ error?: string }> {
   const { data: booking } = await admin
     .from('tenant_instant_bookings')
     .select(
-      'id, visit_id, authorization_state, deposit_cents, stripe_payment_intent_id, deposit_refunded, stripe_setup_intent_id, stripe_payment_method_id, review_status, recurring_rule_id',
+      'id, status, visit_id, authorization_state, deposit_cents, stripe_payment_intent_id, deposit_refunded, stripe_setup_intent_id, stripe_payment_method_id, review_status, recurring_rule_id',
     )
     .eq('id', input.bookingId)
     .eq('tenant_id', input.tenantId)
     .eq('review_status', 'pending_approval')
     .maybeSingle();
-  if (!booking) return { error: 'This booking is not waiting for approval.' };
+  if (!booking || booking.status !== 'hold')
+    return { error: 'This booking is not waiting for approval.' };
+
+  const claimAt = new Date().toISOString();
+  const claimed = await claimPendingReview(admin, input.tenantId, booking.id, claimAt, null);
+  if (!claimed) return { error: DECLINE_LOST_RACE_ERROR };
+  if (input.afterClaim) await input.afterClaim();
 
   const effects = declineEffects({
     visitId: booking.visit_id,
@@ -285,13 +356,27 @@ export async function declinePendingInstantBooking(
   });
   const account = input.connectAccountId;
   const needsMoney = effects.cancelAuthorization || effects.refundDeposit || effects.cancelSetup;
-  if (needsMoney && (!stripe || !account)) return { error: DECLINE_RELEASE_ERROR };
-
   const paymentIntentId = booking.stripe_payment_intent_id;
   const setupIntentId = booking.stripe_setup_intent_id;
   const attemptKey = input.attemptKey.trim();
-  if (!attemptKey) return { error: DECLINE_RELEASE_ERROR };
   let depositRefunded = booking.deposit_refunded;
+
+  const rememberRefund = async () => {
+    if (!depositRefunded) return;
+    await admin
+      .from('tenant_instant_bookings')
+      .update({ deposit_refunded: true })
+      .eq('id', booking.id)
+      .eq('tenant_id', input.tenantId);
+  };
+
+  const stop = async (error: string) => {
+    await rememberRefund();
+    await releaseReviewClaim(admin, input.tenantId, booking.id, claimAt);
+    return { error };
+  };
+
+  if (!attemptKey || (needsMoney && (!stripe || !account))) return stop(DECLINE_RELEASE_ERROR);
 
   if (stripe && account && effects.cancelAuthorization && paymentIntentId) {
     const released = await releaseOrAlreadyDone(() =>
@@ -304,24 +389,25 @@ export async function declinePendingInstantBooking(
         },
       ),
     );
-    if (!released) return { error: DECLINE_RELEASE_ERROR };
+    if (!released) return stop(DECLINE_RELEASE_ERROR);
   }
 
   if (stripe && account && effects.refundDeposit && paymentIntentId) {
-    let listed: { data?: Array<{ status?: string }> };
+    let listed: { data?: Array<{ status?: string; object?: string }> };
     try {
       listed = await stripe.refunds.list(
         { payment_intent: paymentIntentId, limit: 100 },
         { stripeAccount: account },
       );
     } catch {
-      return { error: DECLINE_RELEASE_ERROR };
+      return stop(DECLINE_RELEASE_ERROR);
     }
-    const clearances = (listed.data ?? []).map((refund) => refundClearance(refund));
-    if (clearances.includes('succeeded')) {
+    const listedRefunds = listed.data ?? [];
+    if (listedRefunds.some((refund) => refundIsSucceeded(refund))) {
       depositRefunded = true;
-    } else if (clearances.includes('pending')) {
-      return { error: DECLINE_REFUND_PENDING_ERROR };
+      await rememberRefund();
+    } else if (listedRefunds.some((refund) => refundBlocksAnother(refund))) {
+      return stop(DECLINE_REFUND_PENDING_ERROR);
     } else {
       try {
         const created = await stripe.refunds.create(
@@ -331,19 +417,12 @@ export async function declinePendingInstantBooking(
             idempotencyKey: declineAttemptKey(attemptKey, booking.id, 'refund'),
           },
         );
-        const clearance = refundClearance(created);
-        if (clearance === 'pending') return { error: DECLINE_REFUND_PENDING_ERROR };
-        if (clearance === 'failed') return { error: DECLINE_RELEASE_ERROR };
+        if (!refundIsSucceeded(created)) return stop(DECLINE_REFUND_PENDING_ERROR);
       } catch (error) {
-        if (!releaseAlreadyFinished(error)) return { error: DECLINE_RELEASE_ERROR };
+        if (!releaseAlreadyFinished(error)) return stop(DECLINE_RELEASE_ERROR);
       }
       depositRefunded = true;
-      await admin
-        .from('tenant_instant_bookings')
-        .update({ deposit_refunded: true })
-        .eq('id', booking.id)
-        .eq('tenant_id', input.tenantId)
-        .eq('review_status', 'pending_approval');
+      await rememberRefund();
     }
   }
 
@@ -352,7 +431,7 @@ export async function declinePendingInstantBooking(
     try {
       setup = await stripe.setupIntents.retrieve(setupIntentId, {}, { stripeAccount: account });
     } catch {
-      return { error: DECLINE_RELEASE_ERROR };
+      return stop(DECLINE_RELEASE_ERROR);
     }
     const setupStatus = setup.status ?? '';
     if (CANCELABLE_SETUP.has(setupStatus)) {
@@ -366,9 +445,9 @@ export async function declinePendingInstantBooking(
           },
         ),
       );
-      if (!released) return { error: DECLINE_RELEASE_ERROR };
+      if (!released) return stop(DECLINE_RELEASE_ERROR);
     } else if (setupStatus !== 'succeeded' && setupStatus !== 'canceled') {
-      return { error: DECLINE_RELEASE_ERROR };
+      return stop(DECLINE_RELEASE_ERROR);
     } else {
       const paymentMethodId = savedPaymentMethodId(booking.stripe_payment_method_id, setup);
       if (paymentMethodId) {
@@ -382,7 +461,7 @@ export async function declinePendingInstantBooking(
             },
           ),
         );
-        if (!detached) return { error: DECLINE_RELEASE_ERROR };
+        if (!detached) return stop(DECLINE_RELEASE_ERROR);
       }
     }
   }
@@ -399,8 +478,9 @@ export async function declinePendingInstantBooking(
     .eq('tenant_id', input.tenantId)
     .eq('review_status', 'pending_approval')
     .select('id');
-  if (saveError) return { error: DECLINE_SAVE_ERROR };
-  if (!declinedRows || declinedRows.length === 0) return { error: DECLINE_LOST_RACE_ERROR };
+  if (saveError || !declinedRows || declinedRows.length === 0) {
+    return stop(saveError ? DECLINE_SAVE_ERROR : DECLINE_LOST_RACE_ERROR);
+  }
 
   if (effects.cancelVisit && booking.visit_id) {
     const { error: visitError } = await admin
