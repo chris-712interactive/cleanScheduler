@@ -10,7 +10,7 @@ export function verifySentWebhookSignature(params: {
   secret: string;
 }): boolean {
   const { rawBody, signature, webhookId, timestamp, secret } = params;
-  if (!signature?.startsWith('v1,') || !webhookId || !timestamp) {
+  if (!signature || !webhookId || !timestamp) {
     return false;
   }
 
@@ -25,15 +25,20 @@ export function verifySentWebhookSignature(params: {
 
   const signedContent = `${webhookId}.${timestamp}.${rawBody}`;
   const expected = `v1,${createHmac('sha256', keyBytes).update(signedContent).digest('base64')}`;
+  return signatureHeaderMatches(signature, expected);
+}
 
-  try {
-    const sigBuf = Buffer.from(signature);
-    const expBuf = Buffer.from(expected);
-    if (sigBuf.length !== expBuf.length) return false;
-    return timingSafeEqual(sigBuf, expBuf);
-  } catch {
-    return false;
+/** v1 sends one `v1,<sig>`. v2 may send several, space-separated, during secret rotation. */
+function signatureHeaderMatches(header: string, expected: string): boolean {
+  const expectedBuf = Buffer.from(expected);
+  let matched = false;
+  for (const candidate of header.trim().split(/\s+/)) {
+    if (!candidate.startsWith('v1,')) continue;
+    const candidateBuf = Buffer.from(candidate);
+    if (candidateBuf.length !== expectedBuf.length) continue;
+    if (timingSafeEqual(candidateBuf, expectedBuf)) matched = true;
   }
+  return matched;
 }
 
 function decodeWebhookSecret(secret: string): Buffer | null {
