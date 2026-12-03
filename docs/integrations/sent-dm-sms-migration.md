@@ -280,7 +280,7 @@ After applying: `npm run db:types`.
 Follow patterns from `app/api/webhooks/stripe/route.ts`:
 
 1. Read **raw body** (`request.text()` or `express.raw` equivalent in Next.js route).
-2. Verify `x-webhook-signature` using `SENT_WEBHOOK_SECRET` (`whsec_` → strip prefix → base64-decode key).
+2. Verify the signature with `SENT_WEBHOOK_SECRET` (`whsec_` → strip prefix → base64-decode key). Version 2 sends `webhook-id`, `webhook-timestamp`, and `webhook-signature` (space-separated `v1,<sig>` values; any one match is enough). Version 1 sends the same scheme on `x-webhook-id`, `x-webhook-timestamp`, and `x-webhook-signature`. A request is accepted when either complete header set verifies.
 3. Reject timestamps older than 5 minutes (replay protection).
 4. Parse JSON; on `event.field === 'message'` and outbound status sub-types, `UPDATE tenant_sms_messages SET delivery_status = $status WHERE provider_message_id = $message_id`.
 5. Return `200` immediately; no heavy work.
