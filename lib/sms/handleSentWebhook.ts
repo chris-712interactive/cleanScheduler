@@ -24,19 +24,41 @@ export function verifySentWebhookRequest(params: {
     return { ok: false, status: 501, error: 'SENT_WEBHOOK_SECRET is not configured.' };
   }
 
-  const valid = verifySentWebhookSignature({
-    rawBody: params.rawBody,
-    signature: params.headers.get('x-webhook-signature'),
-    webhookId: params.headers.get('x-webhook-id'),
-    timestamp: params.headers.get('x-webhook-timestamp'),
-    secret,
-  });
+  const valid =
+    verifySignedHeaderSet(params, secret, {
+      id: 'webhook-id',
+      timestamp: 'webhook-timestamp',
+      signature: 'webhook-signature',
+    }) ||
+    verifySignedHeaderSet(params, secret, {
+      id: 'x-webhook-id',
+      timestamp: 'x-webhook-timestamp',
+      signature: 'x-webhook-signature',
+    });
 
   if (!valid) {
     return { ok: false, status: 401, error: 'Invalid webhook signature.' };
   }
 
   return { ok: true };
+}
+
+function verifySignedHeaderSet(
+  params: { rawBody: string; headers: Headers },
+  secret: string,
+  names: { id: string; timestamp: string; signature: string },
+): boolean {
+  const webhookId = params.headers.get(names.id)?.trim();
+  const timestamp = params.headers.get(names.timestamp)?.trim();
+  const signature = params.headers.get(names.signature)?.trim();
+  if (!webhookId || !timestamp || !signature) return false;
+  return verifySentWebhookSignature({
+    rawBody: params.rawBody,
+    signature,
+    webhookId,
+    timestamp,
+    secret,
+  });
 }
 
 export async function handleSentWebhookEvent(
