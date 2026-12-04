@@ -72,11 +72,13 @@ Office seats count **owner**, **admin**, and **viewer** logins. Field seats coun
 
 | Tier     | Office seats | Field seats |
 | -------- | ------------ | ----------- |
-| Starter  | 2            | 5           |
+| Starter  | 2            | 6           |
 | Business | 2            | 10          |
 | Pro      | 10           | Unlimited   |
 
 Implementation: `lib/billing/teamSeats.ts` (`countTeamSeatUsage`, `assertCanAssignTeamSeat`).
+
+Seat and customer caps are hard limits. An invite or a new customer past the cap does not save. The message names the plan cap and tells the owner to upgrade. There is no $9-per-seat charge and no $5 charge per 100 customers. Office seats stay 2 on Starter and Business, and 10 on Pro. Business stays at 10 field seats. Pro field seats stay unlimited. The trial stays at 8 field seats.
 
 Enforcement (active memberships + pending invites):
 

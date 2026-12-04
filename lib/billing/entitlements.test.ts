@@ -136,7 +136,7 @@ describe('entitlements', () => {
 
   it('exposes seat limits for starter', () => {
     expect(PLATFORM_TIER_ENTITLEMENTS.starter.limits.includedOfficeSeats).toBe(2);
-    expect(PLATFORM_TIER_ENTITLEMENTS.starter.limits.includedFieldSeats).toBe(5);
+    expect(PLATFORM_TIER_ENTITLEMENTS.starter.limits.includedFieldSeats).toBe(6);
   });
 
   it('keeps published prices while mapping routing to plan tiers', () => {
@@ -360,6 +360,7 @@ describe('entitlements', () => {
     );
     expect(message.toLowerCase()).not.toContain('add-on');
     expect(message.toLowerCase()).not.toContain('addon');
+    expect(message).not.toMatch(/\$5|per 100|overage/i);
 
     expect(() => assertLimitNotExceeded('starter', 'maxActiveCustomers', 500)).toThrow(message);
     expect(() => assertLimitNotExceeded('starter', 'maxActiveCustomers', 499)).not.toThrow();

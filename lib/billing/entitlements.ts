@@ -129,7 +129,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
     },
     limits: {
       includedOfficeSeats: 2,
-      includedFieldSeats: 5,
+      includedFieldSeats: 6,
       maxActiveCustomers: 500,
       maxAutomationWorkflows: 3,
       includedSmsCreditsMonthly: 0,
