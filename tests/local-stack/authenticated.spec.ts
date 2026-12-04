@@ -149,3 +149,40 @@ test('customer portal sign-in can request a property', async ({ page }) => {
   await expect(page.getByText('QA portal cottage').first()).toBeVisible();
   await shot(page, 'customer-property-request');
 });
+
+function workspaceDayKey(timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+test('office schedule shows booked visits and keeps the selected week', async ({ page }) => {
+  const day = workspaceDayKey(accounts.timeZone);
+  await signIn(page, residentialOrigin, accounts.residential.owner.email);
+  await page.goto(`${residentialOrigin}/schedule?view=week&date=${day}`);
+  const totals = page.getByRole('region', { name: 'Schedule totals' });
+  await expect(totals).toContainText('This day');
+  await expect(totals).toContainText('This week');
+  await expect(totals).toContainText('$');
+
+  await page
+    .getByRole('link', { name: /Riley Example/ })
+    .filter({ hasText: /AM|PM/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { name: 'Riley Example' })).toBeVisible();
+  await page.getByRole('link', { name: '← Schedule' }).click();
+  await expect(page).toHaveURL(new RegExp(`view=week`));
+  await expect(page).toHaveURL(new RegExp(`date=${day}`));
+
+  await page.goto(`${residentialOrigin}/schedule/new`);
+  await page.locator('#visit_starts').fill(`${day}T10:00`);
+  const booked = page.getByRole('region', { name: 'Already booked this day' });
+  await expect(booked).toBeVisible({ timeout: 15_000 });
+  await expect(booked).toContainText('Riley Example');
+  await expect(booked).toContainText(/Drive time unknown|min drive/);
+  await shot(page, 'office-schedule-day-book');
+});

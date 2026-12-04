@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ScheduleVisitVM } from '@/lib/tenant/scheduleVisitTypes';
 import { propertyKindFamily, type ServiceDirectorySegment } from '@/lib/tenant/serviceSegment';
@@ -25,6 +25,10 @@ import {
 import { VisitStatusPill } from './VisitStatusPill';
 import { ScheduleVisitBlock } from './ScheduleVisitBlock';
 import { FieldEmployeeDayJobs } from './FieldEmployeeDayJobs';
+import { DayBookPanel } from './DayBookPanel';
+import { formatScheduledHours, summarizeScheduleVisits } from '@/lib/schedule/scheduleTotals';
+import { formatUsdFromCents } from '@/lib/format/money';
+import { readScheduleScroll, writeScheduleScroll } from '@/lib/schedule/scheduleViewMemory';
 import {
   PORTAL_INTERACTION_FLOWS,
   endPortalInteraction,
@@ -138,7 +142,15 @@ export function TenantScheduleClient({
   const [segmentFilter, setSegmentFilter] = useState<ServiceDirectorySegment>('all');
   const [isLoading, setIsLoading] = useState(false);
   const [nowLinePct, setNowLinePct] = useState<number | null>(null);
+  const [dragVisit, setDragVisit] = useState<{ id: string; crewUserIds: string[] } | null>(null);
+  const [dragDate, setDragDate] = useState<string | null>(null);
+  const [pinnedBook, setPinnedBook] = useState<{
+    dateKey: string;
+    crewUserIds: string[];
+    excludeVisitId: string;
+  } | null>(null);
   const fetchSeq = useRef(0);
+  const restoredScroll = useRef(false);
 
   useEffect(() => {
     setVisits(initialVisits);
@@ -304,6 +316,58 @@ export function TenantScheduleClient({
     return { kicker: weekday, date: monthDay };
   }, [dateKey, isLocalToday, view, weekDayKeys]);
 
+  const scheduleHref = `/schedule?${buildScheduleQuery({
+    date: dateKey,
+    view,
+    employee: employeeFilter,
+    location: locationFilter,
+  })}`;
+
+  const rememberSchedulePlace = useCallback(() => {
+    writeScheduleScroll(window.sessionStorage, scheduleHref, window.scrollY);
+  }, [scheduleHref]);
+
+  useEffect(() => {
+    if (restoredScroll.current) return;
+    const y = readScheduleScroll(window.sessionStorage, scheduleHref);
+    if (y == null) {
+      restoredScroll.current = true;
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      restoredScroll.current = true;
+      window.scrollTo(0, y);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [scheduleHref]);
+
+  const beginVisitDrag = (visit: ScheduleVisitVM) => (event: DragEvent<HTMLAnchorElement>) => {
+    event.dataTransfer.setData('text/plain', visit.id);
+    event.dataTransfer.effectAllowed = 'move';
+    setDragVisit({ id: visit.id, crewUserIds: visit.assigneeUserIds });
+    setDragDate(null);
+    setPinnedBook(null);
+  };
+
+  const allowVisitDrop = (targetDate: string) => (event: DragEvent<HTMLElement>) => {
+    if (!dragVisit) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragDate(targetDate);
+  };
+
+  const dropVisit = (targetDate: string) => (event: DragEvent<HTMLElement>) => {
+    if (!dragVisit) return;
+    event.preventDefault();
+    setPinnedBook({
+      dateKey: targetDate,
+      crewUserIds: dragVisit.crewUserIds,
+      excludeVisitId: dragVisit.id,
+    });
+    setDragDate(null);
+    setDragVisit(null);
+  };
+
   const dayVisits = useMemo(
     () =>
       filteredVisits
@@ -311,6 +375,17 @@ export function TenantScheduleClient({
         .sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
     [filteredVisits, dateKey, tenantTimezone],
   );
+
+  const weekVisits = useMemo(
+    () =>
+      filteredVisits.filter((visit) =>
+        weekDayKeys.some((key) => visitOverlapsUtcCalendarDay(visit, key)),
+      ),
+    [filteredVisits, weekDayKeys],
+  );
+
+  const dayTotals = useMemo(() => summarizeScheduleVisits(dayVisits), [dayVisits]);
+  const weekTotals = useMemo(() => summarizeScheduleVisits(weekVisits), [weekVisits]);
 
   const visitColumns = useMemo(() => layoutVisitColumns(dayVisits), [dayVisits]);
 
@@ -550,6 +625,31 @@ export function TenantScheduleClient({
         </div>
       ) : null}
 
+      {!fieldEmployeeMode ? (
+        <div className={styles.scheduleTotals} role="region" aria-label="Schedule totals">
+          <p>
+            <span className={styles.scheduleTotalsLabel}>This day</span>
+            <span>{formatScheduledHours(dayTotals.scheduledMinutes)} scheduled</span>
+            <span>{formatUsdFromCents(dayTotals.expectedRevenueCents)} expected</span>
+          </p>
+          {view === 'day' || view === 'today' ? null : (
+            <p>
+              <span className={styles.scheduleTotalsLabel}>This week</span>
+              <span>{formatScheduledHours(weekTotals.scheduledMinutes)} scheduled</span>
+              <span>{formatUsdFromCents(weekTotals.expectedRevenueCents)} expected</span>
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {!fieldEmployeeMode && (dragDate || pinnedBook) ? (
+        <DayBookPanel
+          dateKey={dragDate ?? pinnedBook?.dateKey ?? null}
+          crewUserIds={dragVisit?.crewUserIds ?? pinnedBook?.crewUserIds ?? []}
+          excludeVisitId={dragVisit?.id ?? pinnedBook?.excludeVisitId ?? null}
+        />
+      ) : null}
+
       {showingFieldJobs ? (
         <FieldEmployeeDayJobs
           visits={dayVisits}
@@ -561,6 +661,8 @@ export function TenantScheduleClient({
       {view === 'day' && !showingFieldJobs ? (
         <div
           className={styles.dayBoard}
+          onDragOver={fieldEmployeeMode ? undefined : allowVisitDrop(dateKey)}
+          onDrop={fieldEmployeeMode ? undefined : dropVisit(dateKey)}
           style={{
             minHeight: `${Math.max(480, hours.length * 56)}px`,
             ['--timeline-hours' as string]: hours.length,
@@ -601,6 +703,11 @@ export function TenantScheduleClient({
                   column={placement.column}
                   columnCount={placement.columnCount}
                   distinguishSegments={distinguishSegments}
+                  returnTo={scheduleHref}
+                  draggable={!fieldEmployeeMode && v.status === 'scheduled'}
+                  onDragStart={beginVisitDrag(v)}
+                  onDragEnd={() => setDragDate(null)}
+                  onOpen={rememberSchedulePlace}
                 />
               );
             })}
@@ -620,7 +727,12 @@ export function TenantScheduleClient({
               day: 'numeric',
             });
             return (
-              <div key={k} className={styles.weekColumn}>
+              <div
+                key={k}
+                className={styles.weekColumn}
+                onDragOver={fieldEmployeeMode ? undefined : allowVisitDrop(k)}
+                onDrop={fieldEmployeeMode ? undefined : dropVisit(k)}
+              >
                 <div className={styles.weekColumnHead}>{label}</div>
                 <ul className={styles.weekList}>
                   {dayVisitsWeek.length === 0 ? (
@@ -628,7 +740,14 @@ export function TenantScheduleClient({
                   ) : (
                     dayVisitsWeek.map((v) => (
                       <li key={v.id}>
-                        <Link href={`/schedule/${v.id}`} className={styles.weekItem}>
+                        <Link
+                          href={`/schedule/${v.id}?return=${encodeURIComponent(scheduleHref)}`}
+                          className={styles.weekItem}
+                          draggable={!fieldEmployeeMode && v.status === 'scheduled'}
+                          onDragStart={beginVisitDrag(v)}
+                          onDragEnd={() => setDragDate(null)}
+                          onClick={rememberSchedulePlace}
+                        >
                           <span className={styles.weekItemTop}>
                             <span className={styles.weekItemTitle}>{v.customerName}</span>
                             <VisitStatusPill status={v.status} />
@@ -659,7 +778,12 @@ export function TenantScheduleClient({
               day: 'numeric',
             });
             return (
-              <div key={k} className={styles.weekColumn}>
+              <div
+                key={k}
+                className={styles.weekColumn}
+                onDragOver={fieldEmployeeMode ? undefined : allowVisitDrop(k)}
+                onDrop={fieldEmployeeMode ? undefined : dropVisit(k)}
+              >
                 <div className={styles.weekColumnHead}>{label}</div>
                 <ul className={styles.weekList}>
                   {dayVisitsWeek.length === 0 ? (
@@ -667,7 +791,14 @@ export function TenantScheduleClient({
                   ) : (
                     dayVisitsWeek.map((v) => (
                       <li key={v.id}>
-                        <Link href={`/schedule/${v.id}`} className={styles.weekItem}>
+                        <Link
+                          href={`/schedule/${v.id}?return=${encodeURIComponent(scheduleHref)}`}
+                          className={styles.weekItem}
+                          draggable={!fieldEmployeeMode && v.status === 'scheduled'}
+                          onDragStart={beginVisitDrag(v)}
+                          onDragEnd={() => setDragDate(null)}
+                          onClick={rememberSchedulePlace}
+                        >
                           <span className={styles.weekItemTop}>
                             <span className={styles.weekItemTitle}>{v.customerName}</span>
                             <VisitStatusPill status={v.status} />

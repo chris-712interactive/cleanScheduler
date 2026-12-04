@@ -12,6 +12,7 @@ import { createScheduledVisit, type ScheduleFormState } from './actions';
 import type { QuoteCustomerOption } from '@/app/tenant/quotes/QuoteCreateForm';
 import type { CustomerPropertyGroup } from '@/app/tenant/quotes/QuoteCreateForm';
 import { OFFICE_SET_PRICE_HINT } from '@/lib/billing/resolveVisitExpectedAmount';
+import { DayBookPanel, dateKeyFromDatetimeLocal } from './DayBookPanel';
 import styles from './schedule.module.scss';
 
 const initial: ScheduleFormState = {};
@@ -71,6 +72,7 @@ export function ScheduleVisitForm({
   const [confirmUnavailable, setConfirmUnavailable] = useState(false);
   const [jobTitle, setJobTitle] = useState(defaults?.title?.trim() || 'Visit');
   const [selectedJobType, setSelectedJobType] = useState('');
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
 
   const propertyOptions = useMemo(() => {
     return customerPropertyGroups.find((g) => g.customerId === customerId)?.options ?? [];
@@ -448,6 +450,7 @@ export function ScheduleVisitForm({
             <p className={styles.crewHint}>Use the calendar icon to pick the date and time.</p>
           </div>
           <input type="hidden" name="ends_at" value={endsAt} />
+          <DayBookPanel dateKey={dateKeyFromDatetimeLocal(startsAt)} crewUserIds={assigneeIds} />
           <p className={styles.crewHint}>
             Ends automatically {consultationDurationLabel} after start
             {endsAt ? ` (${new Date(endsAt).toLocaleString()})` : ''}.
@@ -490,6 +493,10 @@ export function ScheduleVisitForm({
         </div>
       )}
 
+      {isConsultation ? null : (
+        <DayBookPanel dateKey={dateKeyFromDatetimeLocal(startsAt)} crewUserIds={assigneeIds} />
+      )}
+
       <div className={styles.formGridFull}>
         <fieldset className={styles.crewFieldset}>
           <legend className={styles.crewLegend}>
@@ -524,6 +531,14 @@ export function ScheduleVisitForm({
                         name="assignee_user_id"
                         value={e.id}
                         className={styles.crewCheck}
+                        checked={assigneeIds.includes(e.id)}
+                        onChange={(event) => {
+                          setAssigneeIds((current) =>
+                            event.target.checked
+                              ? [...current, e.id]
+                              : current.filter((id) => id !== e.id),
+                          );
+                        }}
                       />
                       <span>{e.label}</span>
                       {availability ? (
