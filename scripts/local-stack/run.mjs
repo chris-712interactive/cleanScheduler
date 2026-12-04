@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rlsSmokeSqlPaths } from '../check-rls-smoke.mjs';
 import { assertLocalStackEnv, libpqChildEnv } from './local-only-url.mjs';
 import { startPlainPostgres } from './postgres-fallback.mjs';
 
@@ -260,7 +261,7 @@ async function runDockerStack() {
     const lines = [
       'mode=supabase-docker',
       'rls=passed',
-      'rls_sql_files=9',
+      `rls_sql_files=${rlsSmokeSqlPaths.length}`,
       `playwright_passed=${playwrightPassed}`,
       `playwright_total=${playwrightExpected}`,
       'backfill=passed',
