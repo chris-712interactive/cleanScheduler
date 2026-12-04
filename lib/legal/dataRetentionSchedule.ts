@@ -63,7 +63,7 @@ export const PLATFORM_RETENTION_SCHEDULE: RetentionScheduleRow[] = [
   },
   {
     category: 'Webhook idempotency logs',
-    examples: 'stripe_webhook_events, resend_webhook_events',
+    examples: 'stripe_webhook_events, resend_webhook_events, sent_webhook_events',
     retentionPeriod: 'Up to 90 days after successful processing',
     disposition: 'delete',
     notes:
