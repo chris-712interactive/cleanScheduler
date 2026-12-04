@@ -64,6 +64,9 @@ test('pro office can re-optimize, set a start, and read drive time', async ({ pa
   await signIn(page, proOrigin, accounts.pro.owner.email);
   const response = await page.goto(`${proOrigin}/schedule?view=day&date=${day}`);
   expect(response?.status() ?? 500).toBeLessThan(500);
+  const totals = mainRegion(page, 'Schedule totals');
+  await expect(totals).toContainText('This day');
+  await expect(totals).toContainText('$');
   const reoptimize = mainRegion(page, 'Re-optimize');
   await expect(reoptimize.getByRole('heading', { name: 'Re-optimize', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply re-optimize', exact: true })).toHaveCount(0);

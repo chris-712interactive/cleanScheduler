@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, DragEvent } from 'react';
 import { ScheduleAssigneeAvatars } from '@/components/schedule/ScheduleAssigneeAvatars';
 import { formatVisitTime } from '@/lib/datetime/formatInTimeZone';
 import { compactCalendarAddress } from '@/lib/tenant/formatPropertyAddress';
@@ -22,6 +22,11 @@ export function ScheduleVisitBlock({
   column,
   columnCount,
   distinguishSegments = false,
+  returnTo = null,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
+  onOpen,
 }: {
   visit: ScheduleVisitVM;
   tenantTimezone: string;
@@ -30,6 +35,11 @@ export function ScheduleVisitBlock({
   column: number;
   columnCount: number;
   distinguishSegments?: boolean;
+  returnTo?: string | null;
+  draggable?: boolean;
+  onDragStart?: (event: DragEvent<HTMLAnchorElement>) => void;
+  onDragEnd?: (event: DragEvent<HTMLAnchorElement>) => void;
+  onOpen?: () => void;
 }) {
   const timeLabel = formatTimeRange(visit.starts_at, visit.ends_at, tenantTimezone);
   const addressLabel = visit.siteLine ? compactCalendarAddress(visit.siteLine) : '';
@@ -41,9 +51,17 @@ export function ScheduleVisitBlock({
     width: cardWidth,
   };
 
+  const href = returnTo
+    ? `/schedule/${visit.id}?return=${encodeURIComponent(returnTo)}`
+    : `/schedule/${visit.id}`;
+
   return (
     <Link
-      href={`/schedule/${visit.id}`}
+      href={href}
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onClick={onOpen}
       className={styles.visitCard}
       data-segment={visit.propertyKind ? propertyKindFamily(visit.propertyKind) : undefined}
       style={position}
