@@ -1,15 +1,19 @@
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { createAdminClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/database.types';
-import { isRecurringOccurrenceSkipped } from '@/lib/schedule/recurringOccurrenceSkips';
-import { seriesOccurrenceStarts } from '@/lib/schedule/recurringSeriesSplit';
+import { recurringOccurrencesToInsert } from '@/lib/schedule/recurringOccurrencePlan';
 
 type RuleRow = Database['public']['Tables']['recurring_appointment_rules']['Row'];
 
 /**
  * Materializes `tenant_scheduled_visits` for every active recurring rule into
- * the next `horizon_days` window. Idempotent per (recurring_rule_id, starts_at).
- * Does not email. A series create, change, or cancel sends one customer summary
- * from the office action. Each generated occurrence stays silent.
+ * the next `horizon_days` window. Occurrences expand in the tenant timezone so
+ * the wall clock stays fixed across DST, then are stored as UTC. Inserts only.
+ * A visit or skip already saved for that occurrence, including one stored on
+ * the old UTC grid, is left unchanged and is not inserted again. Idempotent per
+ * (recurring_rule_id, starts_at). Does not email. A series create, change, or
+ * cancel sends one customer summary from the office action. Each generated
+ * occurrence stays silent.
  */
 export async function materializeRecurringVisitsForAllTenants(): Promise<{
   rules: number;
@@ -32,8 +36,22 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
 
   const now = new Date();
   const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const ruleRows = (rules ?? []) as RuleRow[];
+  const timeZoneByTenant = new Map<string, string>();
+  const tenantIds = [...new Set(ruleRows.map((rule) => rule.tenant_id))];
+  if (tenantIds.length > 0) {
+    const { data: tenants, error: tenantError } = await admin
+      .from('tenants')
+      .select('id, timezone')
+      .in('id', tenantIds);
+    if (tenantError) throw new Error(tenantError.message);
+    for (const tenant of tenants ?? []) {
+      const zone = tenant.timezone?.trim();
+      if (zone) timeZoneByTenant.set(tenant.id, zone);
+    }
+  }
 
-  for (const raw of (rules ?? []) as RuleRow[]) {
+  for (const raw of ruleRows) {
     try {
       const anchor = new Date(raw.anchor_starts_at);
       const def = raw.rrule_definition.trim();
@@ -44,22 +62,47 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
       const horizon = Math.min(120, Math.max(1, raw.horizon_days ?? 60));
       const until = new Date(from.getTime());
       until.setUTCDate(until.getUTCDate() + horizon);
-      const dates = seriesOccurrenceStarts({
+      const timeZone = timeZoneByTenant.get(raw.tenant_id) ?? DEFAULT_TENANT_TIMEZONE;
+      const windowStart = new Date(from.getTime() - 2 * 86_400_000).toISOString();
+      const windowEnd = new Date(until.getTime() + 2 * 86_400_000).toISOString();
+      const [{ data: existingVisits, error: visitError }, { data: skips, error: skipError }] =
+        await Promise.all([
+          admin
+            .from('tenant_scheduled_visits')
+            .select('starts_at')
+            .eq('tenant_id', raw.tenant_id)
+            .eq('recurring_rule_id', raw.id)
+            .gte('starts_at', windowStart)
+            .lte('starts_at', windowEnd),
+          admin
+            .from('recurring_appointment_occurrence_skips')
+            .select('starts_at')
+            .eq('recurring_rule_id', raw.id)
+            .gte('starts_at', windowStart)
+            .lte('starts_at', windowEnd),
+        ]);
+      if (visitError) {
+        errors.push(`${raw.id}: ${visitError.message}`);
+        continue;
+      }
+      if (skipError) {
+        errors.push(`${raw.id}: ${skipError.message}`);
+        continue;
+      }
+      const plan = recurringOccurrencesToInsert({
         rruleDefinition: def,
         anchorStartsAt: anchor.toISOString(),
+        timeZone,
         from,
         until,
+        existingStartsAt: (existingVisits ?? []).map((row) => row.starts_at),
+        skippedStartsAt: (skips ?? []).map((row) => row.starts_at),
       });
+      skippedDuplicates += plan.skippedDuplicates;
       const durMs = (raw.visit_duration_minutes ?? 120) * 60 * 1000;
 
-      for (const startsAt of dates) {
-        if (new Date(startsAt).getTime() < anchor.getTime()) continue;
+      for (const startsAt of plan.insertStartsAt) {
         const endsAt = new Date(new Date(startsAt).getTime() + durMs).toISOString();
-
-        if (await isRecurringOccurrenceSkipped(admin, { recurringRuleId: raw.id, startsAt })) {
-          skippedDuplicates += 1;
-          continue;
-        }
 
         const { error: insErr } = await admin.from('tenant_scheduled_visits').insert({
           tenant_id: raw.tenant_id,
