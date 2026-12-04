@@ -179,8 +179,10 @@ test('office schedule shows booked visits and keeps the selected week', async ({
   await expect(page).toHaveURL(new RegExp(`date=${day}`));
 
   await page.goto(`${residentialOrigin}/schedule/new`);
-  await page.locator('#visit_starts').fill(`${day}T10:00`);
-  const booked = page.getByRole('region', { name: 'Already booked this day' });
+  // A route swap can leave a second copy of this form in the document.
+  const form = page.locator('#main form').filter({ visible: true }).first();
+  await form.locator('#visit_starts').fill(`${day}T10:00`);
+  const booked = form.getByRole('region', { name: 'Already booked this day' });
   await expect(booked).toBeVisible({ timeout: 15_000 });
   await expect(booked).toContainText('Riley Example');
   await expect(booked).toContainText(/Drive time unknown|min drive/);
