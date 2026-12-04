@@ -28,6 +28,7 @@ const sqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/apply_cleaner_dispatch.sql'),
   path.join(repoRoot, 'supabase/tests/rls/pro_routing_extras.sql'),
   path.join(repoRoot, 'supabase/tests/rls/instant_booking_size_safeguards.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/split_recurring_series.sql'),
 ];
 
 const databaseUrl = process.env.DATABASE_URL?.trim();
