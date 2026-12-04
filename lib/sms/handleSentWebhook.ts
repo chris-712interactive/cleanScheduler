@@ -61,7 +61,76 @@ function verifySignedHeaderSet(
   });
 }
 
+const sentWebhookHeaderSets = [
+  { id: 'webhook-id', timestamp: 'webhook-timestamp', signature: 'webhook-signature' },
+  { id: 'x-webhook-id', timestamp: 'x-webhook-timestamp', signature: 'x-webhook-signature' },
+] as const;
+
+/** Id from the header set that verifies. Signature checks themselves are unchanged. */
+export function readVerifiedSentWebhookId(params: {
+  rawBody: string;
+  headers: Headers;
+}): string | null {
+  const secret = serverEnv.SENT_WEBHOOK_SECRET?.trim();
+  if (!secret) return null;
+
+  for (const names of sentWebhookHeaderSets) {
+    const webhookId = params.headers.get(names.id)?.trim();
+    const timestamp = params.headers.get(names.timestamp)?.trim();
+    const signature = params.headers.get(names.signature)?.trim();
+    if (!webhookId || !timestamp || !signature) continue;
+    if (
+      verifySentWebhookSignature({
+        rawBody: params.rawBody,
+        signature,
+        webhookId,
+        timestamp,
+        secret,
+      })
+    ) {
+      return webhookId;
+    }
+  }
+
+  return null;
+}
+
 export async function handleSentWebhookEvent(
+  admin: SupabaseClient<Database>,
+  rawBody: string,
+  webhookId: string,
+): Promise<void> {
+  const id = webhookId.trim();
+  if (!id) {
+    throw new Error('Missing webhook id.');
+  }
+
+  const { data: claimed, error: claimError } = await admin.rpc('claim_sent_webhook', {
+    p_webhook_id: id,
+  });
+  if (claimError) {
+    throw new Error(claimError.message);
+  }
+  if (claimed !== true) {
+    return;
+  }
+
+  try {
+    await applySentDeliveryStatus(admin, rawBody);
+  } catch (error) {
+    const { error: releaseError } = await admin
+      .from('sent_webhook_events')
+      .delete()
+      .eq('webhook_id', id);
+    if (releaseError) {
+      const message = error instanceof Error ? error.message : 'Webhook handler failed';
+      throw new Error(`${message} (replay guard release failed: ${releaseError.message})`);
+    }
+    throw error;
+  }
+}
+
+async function applySentDeliveryStatus(
   admin: SupabaseClient<Database>,
   rawBody: string,
 ): Promise<void> {
@@ -82,13 +151,32 @@ export async function handleSentWebhookEvent(
   const deliveryStatus = mapSentMessageStatus(rawStatus);
   if (!deliveryStatus) return;
 
-  const { error } = await admin
+  const { data: matches, error: findError } = await admin
+    .from('tenant_sms_messages')
+    .select('id')
+    .eq('provider_message_id', messageId)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(1);
+
+  if (findError) {
+    throw new Error(findError.message);
+  }
+
+  const row = matches?.[0];
+  if (!row) return;
+
+  const { data: updated, error } = await admin
     .from('tenant_sms_messages')
     .update({ delivery_status: deliveryStatus })
-    .eq('provider_message_id', messageId);
+    .eq('id', row.id)
+    .select('id');
 
   if (error) {
     throw new Error(error.message);
+  }
+  if (!updated || updated.length !== 1) {
+    throw new Error('Delivery status update did not change one row.');
   }
 }
 
