@@ -10,7 +10,6 @@ import {
   buildUtcMonthGrid,
   shiftDateKey,
   shiftDateKeyByMonths,
-  visitOverlapsUtcCalendarDay,
 } from '@/lib/tenant/scheduleDateRange';
 import {
   calendarDateKeyNow,
@@ -26,7 +25,11 @@ import { VisitStatusPill } from './VisitStatusPill';
 import { ScheduleVisitBlock } from './ScheduleVisitBlock';
 import { FieldEmployeeDayJobs } from './FieldEmployeeDayJobs';
 import { DayBookPanel } from './DayBookPanel';
-import { formatScheduledHours, summarizeScheduleVisits } from '@/lib/schedule/scheduleTotals';
+import {
+  formatScheduledHours,
+  summarizeScheduleDay,
+  summarizeScheduleDays,
+} from '@/lib/schedule/scheduleTotals';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { readScheduleScroll, writeScheduleScroll } from '@/lib/schedule/scheduleViewMemory';
 import {
@@ -376,16 +379,14 @@ export function TenantScheduleClient({
     [filteredVisits, dateKey, tenantTimezone],
   );
 
-  const weekVisits = useMemo(
-    () =>
-      filteredVisits.filter((visit) =>
-        weekDayKeys.some((key) => visitOverlapsUtcCalendarDay(visit, key)),
-      ),
-    [filteredVisits, weekDayKeys],
+  const dayTotals = useMemo(
+    () => summarizeScheduleDay(filteredVisits, dateKey, tenantTimezone),
+    [filteredVisits, dateKey, tenantTimezone],
   );
-
-  const dayTotals = useMemo(() => summarizeScheduleVisits(dayVisits), [dayVisits]);
-  const weekTotals = useMemo(() => summarizeScheduleVisits(weekVisits), [weekVisits]);
+  const weekTotals = useMemo(
+    () => summarizeScheduleDays(filteredVisits, weekDayKeys, tenantTimezone),
+    [filteredVisits, weekDayKeys, tenantTimezone],
+  );
 
   const visitColumns = useMemo(() => layoutVisitColumns(dayVisits), [dayVisits]);
 
@@ -719,7 +720,7 @@ export function TenantScheduleClient({
         <div className={styles.weekBoard}>
           {weekDayKeys.map((k) => {
             const dayVisitsWeek = filteredVisits
-              .filter((v) => visitOverlapsUtcCalendarDay(v, k))
+              .filter((v) => visitOverlapsCalendarDay(v, k, tenantTimezone))
               .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
             const label = new Date(`${k}T12:00:00.000Z`).toLocaleDateString(undefined, {
               weekday: 'short',
@@ -770,7 +771,7 @@ export function TenantScheduleClient({
         <div className={styles.weekBoard}>
           {weekDayKeys.map((k) => {
             const dayVisitsWeek = filteredVisits
-              .filter((v) => visitOverlapsUtcCalendarDay(v, k))
+              .filter((v) => visitOverlapsCalendarDay(v, k, tenantTimezone))
               .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
             const label = new Date(`${k}T12:00:00.000Z`).toLocaleDateString(undefined, {
               weekday: 'short',
@@ -829,7 +830,7 @@ export function TenantScheduleClient({
           <div className={styles.monthGrid}>
             {monthCells.map((cell) => {
               const n = filteredVisits.filter((v) =>
-                visitOverlapsUtcCalendarDay(v, cell.key),
+                visitOverlapsCalendarDay(v, cell.key, tenantTimezone),
               ).length;
               const inView = cell.key === dateKey;
               return (
