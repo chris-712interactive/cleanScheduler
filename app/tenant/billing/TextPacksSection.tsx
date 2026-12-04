@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import type { AllowanceWarning } from '@/lib/billing/textPacks';
 import { TEXT_PACKS, TEXTING_UNLOCKS_MESSAGE } from '@/lib/billing/textPacks';
+import { PlatformTaxLines } from '@/components/billing/PlatformTaxLines';
 import { buyTextPack } from './textPackActions';
 import styles from './billing.module.scss';
 
@@ -17,6 +18,7 @@ export function TextPacksSection({
   customerSummary,
   applicantWarning,
   customerWarning,
+  automaticTax = false,
 }: {
   tenantSlug: string;
   textingPaid: boolean;
@@ -29,6 +31,7 @@ export function TextPacksSection({
   customerSummary: string | null;
   applicantWarning: AllowanceWarning | null;
   customerWarning: AllowanceWarning | null;
+  automaticTax?: boolean;
 }) {
   const warning = customerWarning ?? applicantWarning;
 
@@ -93,6 +96,7 @@ export function TextPacksSection({
                 <Button type="submit" variant="secondary">
                   Buy {pack.segmentLabel} for {pack.priceLabel}
                 </Button>
+                <PlatformTaxLines automaticTax={automaticTax} subtotal={pack.priceLabel} />
               </form>
             );
           })}

@@ -6,6 +6,7 @@ import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { publicEnv } from '@/lib/env';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
+import { enableAutomaticTaxOnPlatformSubscription } from '@/lib/billing/platformAutomaticTax';
 import { createPlatformSubscriptionCheckoutUrl } from '@/lib/billing/platformCheckout';
 import { parsePlatformPlanTier } from '@/lib/billing/platformPlanTier';
 import { parsePlatformBillingInterval, resolvePlatformPriceId } from '@/lib/billing/platformPlans';
@@ -135,10 +136,13 @@ export async function openPlatformBillingPortal(formData: FormData): Promise<voi
   const supabase = createTenantPortalDbClient();
   const billingRes = await supabase
     .from('tenant_billing_accounts')
-    .select('stripe_customer_id')
+    .select('stripe_customer_id, stripe_subscription_id')
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
-  const billing = billingRes.data as unknown as Pick<TenantBillingRow, 'stripe_customer_id'> | null;
+  const billing = billingRes.data as unknown as Pick<
+    TenantBillingRow,
+    'stripe_customer_id' | 'stripe_subscription_id'
+  > | null;
 
   if (isOutboundSuppressed()) {
     redirect(
@@ -158,6 +162,16 @@ export async function openPlatformBillingPortal(formData: FormData): Promise<voi
     redirect(
       `${billingPath}?resume=error&message=${encodeURIComponent('Stripe is not configured.')}`,
     );
+  }
+
+  const subscriptionId = billing?.stripe_subscription_id?.trim();
+  if (subscriptionId) {
+    try {
+      await enableAutomaticTaxOnPlatformSubscription(stripe, subscriptionId);
+    } catch {
+      // Manual tax rates on a subscription item can reject this update.
+      // The billing portal still opens. The Tax migration tool covers the rest.
+    }
   }
 
   try {

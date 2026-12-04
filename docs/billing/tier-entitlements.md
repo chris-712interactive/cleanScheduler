@@ -473,6 +473,7 @@ Configure two Stripe event destinations (see Connect section below): platform in
 **Environment**
 
 - `STRIPE_SECRET_KEY` — platform secret (also used to create Express accounts and Checkout on behalf of connected accounts).
+- `STRIPE_AUTOMATIC_TAX` — set to `true` to calculate tax on platform plan Checkout and text-pack Checkout. Unset or any other value leaves it off. Dashboard steps: `docs/billing/stripe-tax.md`. This does not tax a cleaning business's invoices to its own customers.
 - `STRIPE_WEBHOOK_SECRET` — signing secret for destination scoped to **Your account** → `POST /api/webhooks/stripe` (tenant platform subscriptions).
 - `STRIPE_CONNECT_WEBHOOK_SECRET` — signing secret for destination scoped to **Connected accounts** → `POST /api/webhooks/stripe/connect` (invoice pay, customer subs, disputes, payouts). Stripe does not allow both scopes on one destination; register two destinations in the Dashboard.
 - Optional `STRIPE_CONNECT_APPLICATION_FEE_BPS` — platform application fee on invoice Checkout (basis points).
