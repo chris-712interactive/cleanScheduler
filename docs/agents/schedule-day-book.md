@@ -14,7 +14,7 @@ Dragging a visit shows that book. The drop does not write a new time, so it does
 
 ## Totals
 
-`summarizeScheduleDay` adds the portion of each non-canceled visit that falls on that workspace-local day. Expected revenue is counted once, on the visit’s local start day. Week and month columns use the same local date test as the day board, so a 9 p.m. visit in a US timezone stays on that evening’s column and in that week. Week and month also show the selected week, because those views already loaded that range. A day view does not invent a week total from one day of rows. Money uses `formatUsdFromCents`.
+`summarizeScheduleDay` adds the portion of each non-canceled visit that falls on that workspace-local day. Local midnight is resolved once per date in that call. Repeating it per visit held the schedule server render long enough that Apply dispatch was still pending when the local-stack check looked for “Dispatch saved.” Expected revenue is counted once, on the visit’s local start day. Week and month columns use the same local date test as the day board, so a 9 p.m. visit in a US timezone stays on that evening’s column and in that week. Week and month also show the selected week, because those views already loaded that range. A day view does not invent a week total from one day of rows. Money uses `formatUsdFromCents`.
 
 ## Coming back
 

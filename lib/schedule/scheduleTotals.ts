@@ -25,18 +25,31 @@ function localMidnightMs(dateKey: string, timeZone: string): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
+/** One workspace-local midnight search per date. The search walks candidate instants. */
+function midnightLookup(timeZone: string): (dateKey: string) => number | null {
+  const cache = new Map<string, number | null>();
+  return (dateKey: string) => {
+    const hit = cache.get(dateKey);
+    if (hit !== undefined) return hit;
+    const ms = localMidnightMs(dateKey, timeZone);
+    cache.set(dateKey, ms);
+    return ms;
+  };
+}
+
 /** Milliseconds of this visit that fall on one workspace-local calendar day. */
 export function scheduledMsOnLocalDay(
   visit: { starts_at: string; ends_at: string },
   dateKey: string,
   timeZone: string,
+  midnight: (dateKey: string) => number | null = (key) => localMidnightMs(key, timeZone),
 ): number {
   const start = Date.parse(visit.starts_at);
   const end = Date.parse(visit.ends_at);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
   if (!visitTouchesCalendarDayInTimeZone(visit, dateKey, timeZone)) return 0;
-  const dayStart = localMidnightMs(dateKey, timeZone);
-  const dayEnd = localMidnightMs(shiftDateKey(dateKey, 1), timeZone);
+  const dayStart = midnight(dateKey);
+  const dayEnd = midnight(shiftDateKey(dateKey, 1));
   if (dayStart == null || dayEnd == null || dayEnd <= dayStart) return 0;
   return Math.max(0, Math.min(end, dayEnd) - Math.max(start, dayStart));
 }
@@ -59,6 +72,7 @@ export function summarizeScheduleDays(
   timeZone: string,
 ): ScheduleTotals {
   const days = new Set(dateKeys);
+  const midnight = midnightLookup(timeZone);
   let scheduledMs = 0;
   let expectedRevenueCents = 0;
   let visitCount = 0;
@@ -74,7 +88,7 @@ export function summarizeScheduleDays(
         if (visitTouchesCalendarDayInTimeZone(visit, dateKey, timeZone)) touched = true;
         continue;
       }
-      const ms = scheduledMsOnLocalDay(visit, dateKey, timeZone);
+      const ms = scheduledMsOnLocalDay(visit, dateKey, timeZone, midnight);
       if (ms > 0) {
         scheduledMs += ms;
         touched = true;
