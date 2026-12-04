@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
-  notify: vi.fn(async (_admin: unknown, _params: unknown) => ({ emailed: 1 })),
+  notify: vi.fn(async (admin: unknown, params: unknown) => {
+    void admin;
+    void params;
+    return { emailed: 1 };
+  }),
   role: 'employee' as 'employee' | 'owner',
   userId: 'cleaner-1',
   visit: {
