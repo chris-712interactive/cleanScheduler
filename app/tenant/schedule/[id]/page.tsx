@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
@@ -12,7 +13,11 @@ import { formatPropertyAddressLine, formatVisitSiteLine } from '@/lib/tenant/for
 import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
 import { isVisitAssignee } from '@/lib/schedule/visitFieldWork';
 import type { TenantRole } from '@/lib/auth/types';
-import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import {
+  FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE,
+  fieldEmployeeVisitDroppedPath,
+  isFieldEmployeeRole,
+} from '@/lib/tenant/fieldEmployeeAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getVisitRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { VisitDetailCard } from '../VisitDetailCard';
@@ -183,6 +188,10 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   const assigneeUserIds = assignees.map((a) => a.userId);
 
   if (isFieldEmployee && !isVisitAssignee(assigneeUserIds, actorUserId)) {
+    const droppedVisitId = (await cookies()).get(FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE)?.value;
+    if (droppedVisitId === visitId) {
+      redirect(fieldEmployeeVisitDroppedPath());
+    }
     redirect('/schedule?employee=me&access=visit');
   }
 

@@ -20,7 +20,11 @@ import {
 } from '@/lib/tenant/scheduleDateRange';
 import { loadScheduleVisits } from '@/lib/tenant/loadScheduleVisits';
 import type { TenantRole } from '@/lib/auth/types';
-import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import {
+  FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE,
+  isFieldEmployeeRole,
+} from '@/lib/tenant/fieldEmployeeAccess';
+import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { listScheduleRenewalReminders } from '@/lib/tenant/scheduleRenewalQueue';
 import { addDateKey } from '@/lib/mileage/model';
 import { yesterdayNeedsConfirm } from '@/lib/mileage/store';
@@ -73,6 +77,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
   const auth = await getAuthContext();
   const currentUserId = auth?.user.id ?? '';
   const isFieldEmployee = isFieldEmployeeRole(membership.role as TenantRole);
+  const droppedNotice = isFieldEmployee && sp.dropped === '1';
   const tab = isFieldEmployee ? 'schedule' : normalizeScheduleTab(sp.tab);
   const dateKey = normalizeDateKey(sp.date);
   const view = normalizeView(sp.view, { defaultForFieldEmployee: isFieldEmployee });
@@ -272,6 +277,11 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
 
   return (
     <div className={styles.schedulePage}>
+      {droppedNotice ? (
+        <FeedbackToasts
+          messages={[{ title: FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE, variant: 'success' }]}
+        />
+      ) : null}
       <PageHeader
         className={isFieldEmployee ? styles.schedulePageHeaderField : styles.schedulePageHeader}
         title={isFieldEmployee ? (view === 'today' ? 'My jobs' : 'My schedule') : 'Schedule'}
