@@ -8,7 +8,11 @@ import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { createAdminClient } from '@/lib/supabase/server';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { formatNextAppointmentWhen } from '@/lib/datetime/formatInTimeZone';
-import { captureChargeLabel } from '@/lib/booking/bookingSafeguards';
+import {
+  captureChargeLabel,
+  DECLINED_BOOKING_CAPTURE_MESSAGE,
+  DEPOSIT_REFUND_FAILED_MESSAGE,
+} from '@/lib/booking/bookingSafeguards';
 import {
   REVIEW_IN_PROGRESS_MESSAGE,
   reviewClaimIsActive,
@@ -37,7 +41,7 @@ export default async function InstantBookingReviewPage() {
     admin
       .from('tenant_instant_bookings')
       .select(
-        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
+        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, deposit_refund_failed_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
       )
       .eq('tenant_id', membership.tenantId)
       .eq('review_status', 'pending_approval')
@@ -46,7 +50,7 @@ export default async function InstantBookingReviewPage() {
     admin
       .from('tenant_instant_bookings')
       .select(
-        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
+        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, deposit_refund_failed_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
       )
       .eq('tenant_id', membership.tenantId)
       .eq('size_mismatch', true)
@@ -101,7 +105,13 @@ export default async function InstantBookingReviewPage() {
               {canEdit &&
               row.review_status === 'pending_approval' &&
               !reviewClaimIsActive(row.review_claimed_at, Date.now()) ? (
-                <ReviewDecisionForms tenantSlug={membership.tenantSlug} bookingId={row.id} />
+                <ReviewDecisionForms
+                  tenantSlug={membership.tenantSlug}
+                  bookingId={row.id}
+                  refundFailedMessage={
+                    row.deposit_refund_failed_at ? DEPOSIT_REFUND_FAILED_MESSAGE : null
+                  }
+                />
               ) : null}
               {canEdit &&
               row.visit_id &&
@@ -112,6 +122,9 @@ export default async function InstantBookingReviewPage() {
                   tenantSlug={membership.tenantSlug}
                   bookingId={row.id}
                   chargeAttempt={chargeAttempt}
+                  blockedMessage={
+                    row.review_status === 'declined' ? DECLINED_BOOKING_CAPTURE_MESSAGE : null
+                  }
                   label={
                     captureChargeLabel({
                       authorizationState: row.authorization_state,

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DEPOSIT_REFUND_FAILED_MESSAGE } from '@/lib/booking/bookingSafeguards';
 import {
   attachBookingCustomer,
   finalizeInstantBookingRecord,
@@ -210,8 +211,7 @@ const DECLINE_RELEASE_ERROR =
 const DECLINE_REFUND_PENDING_ERROR =
   'The deposit refund is still processing, so this booking is still waiting. Try Decline again after it finishes.';
 
-const DECLINE_REFUND_FAILED_ERROR =
-  'The deposit refund failed, so this booking is still waiting. Try Decline again.';
+const DECLINE_REFUND_FAILED_ERROR = DEPOSIT_REFUND_FAILED_MESSAGE;
 
 const DECLINE_SAVE_ERROR = 'This booking could not be marked declined. Try Decline again.';
 
@@ -362,7 +362,7 @@ export async function declinePendingInstantBooking(
   const { data: booking } = await admin
     .from('tenant_instant_bookings')
     .select(
-      'id, status, visit_id, authorization_state, deposit_cents, stripe_payment_intent_id, deposit_refunded, stripe_setup_intent_id, stripe_payment_method_id, review_status, recurring_rule_id',
+      'id, status, visit_id, authorization_state, deposit_cents, stripe_payment_intent_id, deposit_refunded, deposit_refund_failed_at, stripe_setup_intent_id, stripe_payment_method_id, review_status, recurring_rule_id',
     )
     .eq('id', input.bookingId)
     .eq('tenant_id', input.tenantId)
@@ -403,7 +403,15 @@ export async function declinePendingInstantBooking(
     if (!depositRefunded) return;
     await admin
       .from('tenant_instant_bookings')
-      .update({ deposit_refunded: true })
+      .update({ deposit_refunded: true, deposit_refund_failed_at: null })
+      .eq('id', booking.id)
+      .eq('tenant_id', input.tenantId);
+  };
+
+  const rememberRefundFailure = async () => {
+    await admin
+      .from('tenant_instant_bookings')
+      .update({ deposit_refund_failed_at: new Date().toISOString() })
       .eq('id', booking.id)
       .eq('tenant_id', input.tenantId);
   };
@@ -447,6 +455,7 @@ export async function declinePendingInstantBooking(
     } else if (listedRefunds.some((refund) => refundState(refund) === 'open')) {
       return stop(DECLINE_REFUND_PENDING_ERROR);
     } else {
+      let createdState: RefundState = 'none';
       try {
         const created = await stripe.refunds.create(
           { payment_intent: paymentIntentId },
@@ -455,12 +464,19 @@ export async function declinePendingInstantBooking(
             idempotencyKey: declineAttemptKey(attemptKey, booking.id, 'refund'),
           },
         );
-        const createdState = refundState(created);
-        if (createdState === 'failed') return stop(DECLINE_REFUND_FAILED_ERROR);
-        if (createdState !== 'succeeded') return stop(DECLINE_REFUND_PENDING_ERROR);
+        createdState = refundState(created);
       } catch (error) {
-        if (!releaseAlreadyFinished(error)) return stop(DECLINE_RELEASE_ERROR);
+        if (!releaseAlreadyFinished(error)) {
+          await rememberRefundFailure();
+          return stop(DECLINE_REFUND_FAILED_ERROR);
+        }
+        createdState = 'succeeded';
       }
+      if (createdState === 'failed') {
+        await rememberRefundFailure();
+        return stop(DECLINE_REFUND_FAILED_ERROR);
+      }
+      if (createdState !== 'succeeded') return stop(DECLINE_REFUND_PENDING_ERROR);
       depositRefunded = true;
       await rememberRefund();
     }
@@ -512,6 +528,7 @@ export async function declinePendingInstantBooking(
       status: 'cancelled',
       review_status: 'declined',
       deposit_refunded: depositRefunded,
+      deposit_refund_failed_at: null,
       authorization_state: effects.cancelAuthorization ? 'cancelled' : booking.authorization_state,
       review_claimed_at: null,
       review_claimed_by: null,

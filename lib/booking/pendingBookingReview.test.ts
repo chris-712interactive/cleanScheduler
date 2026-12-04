@@ -217,10 +217,11 @@ describe('decline a pending booking', () => {
       connectAccountId: 'acct_1',
       attemptKey: 'attempt-1',
     });
-    expect(result).toEqual({
-      error:
-        'The deposit or card hold could not be released, so this booking is still waiting. Try Decline again.',
-    });
+    expect(result.error).toMatch(/refund failed/i);
+    expect(result.error).not.toMatch(/still processing/);
+    expect(updates.some((item) => typeof item.payload.deposit_refund_failed_at === 'string')).toBe(
+      true,
+    );
     expect(stripe.refunds.create).toHaveBeenCalledWith(
       { payment_intent: 'pi_deposit' },
       {
@@ -747,6 +748,134 @@ describe('decline a pending booking', () => {
     expect(result.error).toMatch(/refund failed/i);
     expect(result.error).not.toMatch(/still processing/);
     expect(updates.some((item) => item.payload.review_status === 'declined')).toBe(false);
+    expect(updates.some((item) => typeof item.payload.deposit_refund_failed_at === 'string')).toBe(
+      true,
+    );
+  });
+
+  it('stores a failed refund and retries it once with a new idempotency key', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'pending_approval',
+      review_claimed_at: null,
+      review_claimed_by: null,
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      deposit_refund_failed_at: null,
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const refunds: Array<{ object: string; status: string }> = [];
+    const stripe = {
+      paymentIntents: { cancel: vi.fn() },
+      refunds: {
+        list: vi.fn(async () => ({ data: refunds.filter((refund) => refund.status !== 'failed') })),
+        create: vi.fn(
+          async (_params: { payment_intent: string }, options: { idempotencyKey: string }) => {
+            if (options.idempotencyKey.endsWith('attempt-1')) {
+              refunds.push({ object: 'refund', status: 'failed' });
+              return { object: 'refund', status: 'failed' };
+            }
+            const created = { object: 'refund', status: 'succeeded' };
+            refunds.push(created);
+            return created;
+          },
+        ),
+      },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const failed = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-1',
+    });
+    expect(failed.error).toMatch(/refund failed/i);
+    expect(row.review_status).toBe('pending_approval');
+    expect(row.deposit_refunded).toBe(false);
+    expect(typeof row.deposit_refund_failed_at).toBe('string');
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+
+    const retried = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-2',
+    });
+    expect(retried).toEqual({});
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(2);
+    expect(stripe.refunds.create).toHaveBeenNthCalledWith(
+      2,
+      { payment_intent: 'pi_deposit' },
+      {
+        stripeAccount: 'acct_1',
+        idempotencyKey: 'instant-booking-decline-refund-booking-1-attempt-2',
+      },
+    );
+    expect(row.review_status).toBe('declined');
+    expect(row.deposit_refunded).toBe(true);
+    expect(row.deposit_refund_failed_at).toBeNull();
+  });
+
+  it('does not create a second refund when a stored failure is already refunded at Stripe', async () => {
+    let row: Record<string, unknown> = {
+      id: 'booking-1',
+      tenant_id: 'tenant-1',
+      status: 'hold',
+      review_status: 'pending_approval',
+      review_claimed_at: null,
+      review_claimed_by: null,
+      visit_id: null,
+      authorization_state: 'none',
+      deposit_cents: 5000,
+      stripe_payment_intent_id: 'pi_deposit',
+      deposit_refunded: false,
+      deposit_refund_failed_at: '2026-12-01T00:00:00.000Z',
+      stripe_setup_intent_id: null,
+      stripe_payment_method_id: null,
+      recurring_rule_id: null,
+    };
+    const admin = liveBooking(
+      () => row,
+      (next) => {
+        row = next;
+      },
+    );
+    const stripe = {
+      paymentIntents: { cancel: vi.fn() },
+      refunds: {
+        list: vi.fn(async () => ({
+          data: [{ id: 're_done', object: 'refund', status: 'succeeded' }],
+        })),
+        create: vi.fn(),
+      },
+      setupIntents: { retrieve: vi.fn(), cancel: vi.fn() },
+      paymentMethods: { detach: vi.fn() },
+    };
+    const result = await declinePendingInstantBooking(admin, stripe, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      connectAccountId: 'acct_1',
+      attemptKey: 'attempt-2',
+    });
+    expect(result).toEqual({});
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(row.deposit_refunded).toBe(true);
+    expect(row.deposit_refund_failed_at).toBeNull();
+    expect(row.review_status).toBe('declined');
   });
 
   it('takes over an expired claim after a crash and declines', async () => {

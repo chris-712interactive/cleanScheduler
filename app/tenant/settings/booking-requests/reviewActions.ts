@@ -8,6 +8,7 @@ import { notifyInstantBookingConfirmed } from '@/lib/booking/notifyInstantBookin
 import {
   amountDueForBooking,
   bookingNeedsFreshAuthorization,
+  captureBlockedForDeclinedBooking,
   quoteCapturePlan,
 } from '@/lib/booking/bookingSafeguards';
 import {
@@ -172,12 +173,14 @@ export async function captureInstantBookingAction(
   const { data: booking } = await access.admin
     .from('tenant_instant_bookings')
     .select(
-      'id, visit_id, currency, price_cents, quoted_amount_cents, adjusted_amount_cents, authorization_state, authorization_amount_cents, balance_due_cents, stripe_payment_intent_id, stripe_payment_method_id, stripe_customer_id',
+      'id, visit_id, currency, price_cents, quoted_amount_cents, adjusted_amount_cents, authorization_state, authorization_amount_cents, balance_due_cents, stripe_payment_intent_id, stripe_payment_method_id, stripe_customer_id, review_status',
     )
     .eq('id', bookingId)
     .eq('tenant_id', access.tenantId)
     .maybeSingle();
   if (!booking) return { error: 'This booking could not be charged.' };
+  const declinedMessage = captureBlockedForDeclinedBooking(booking.review_status);
+  if (declinedMessage) return { error: declinedMessage };
   const { data: account } = await access.admin
     .from('tenant_stripe_connect_accounts')
     .select('stripe_account_id')
