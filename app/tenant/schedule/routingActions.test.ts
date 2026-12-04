@@ -42,6 +42,7 @@ vi.mock('@/lib/billing/entitlements', async () => {
   const actual = await vi.importActual('@/lib/billing/entitlements');
   const real = actual as {
     isFeatureEnabled: (plan: EntitlementPlanKey, feature: EntitlementFeature) => boolean;
+    isRoutingFeatureEnabled: (plan: EntitlementPlanKey, feature: EntitlementFeature) => boolean;
   };
   return {
     ...(actual as object),
@@ -50,6 +51,10 @@ vi.mock('@/lib/billing/entitlements', async () => {
     isFeatureEnabled: (plan: EntitlementPlanKey, feature: EntitlementFeature) => {
       if (harness.off.includes(feature)) return false;
       return real.isFeatureEnabled(plan, feature);
+    },
+    isRoutingFeatureEnabled: (plan: EntitlementPlanKey, feature: EntitlementFeature) => {
+      if (harness.off.includes(feature)) return false;
+      return real.isRoutingFeatureEnabled(plan, feature);
     },
   };
 });

@@ -3,8 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { getAuthContext } from '@/lib/auth/session';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { isFeatureEnabled, resolveTenantRoutingPlan } from '@/lib/billing/entitlements';
-import { featureUpgradeMessage } from '@/lib/billing/entitlements';
+import {
+  isRoutingFeatureEnabled,
+  resolveTenantRoutingPlan,
+  routingFeatureMessage,
+} from '@/lib/billing/entitlements';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { scheduleVisitsFromDispatch } from '@/lib/email/cleanerScheduleChange';
 import { queueCleanerScheduleNotice } from '@/lib/email/notifyCleanerScheduleChanges';
@@ -60,11 +63,11 @@ export async function applyDispatchAction(
 
   const reoptimize = String(formData.get('mode') ?? '') === 'reoptimize';
   const planKey = await resolveTenantRoutingPlan(admin, membership.tenantId);
-  if (reoptimize && !isFeatureEnabled(planKey, 'routeReoptimization')) {
-    return { error: featureUpgradeMessage('routeReoptimization') };
+  if (reoptimize && !isRoutingFeatureEnabled(planKey, 'routeReoptimization')) {
+    return { error: routingFeatureMessage(planKey, 'routeReoptimization') };
   }
-  if (!isFeatureEnabled(planKey, 'multiCleanerDispatch')) {
-    return { error: featureUpgradeMessage('multiCleanerDispatch') };
+  if (!isRoutingFeatureEnabled(planKey, 'multiCleanerDispatch')) {
+    return { error: routingFeatureMessage(planKey, 'multiCleanerDispatch') };
   }
 
   const { data: tenantRow } = await admin
