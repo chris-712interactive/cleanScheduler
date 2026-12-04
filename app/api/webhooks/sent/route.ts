@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { handleSentWebhookEvent, verifySentWebhookRequest } from '@/lib/sms/handleSentWebhook';
+import {
+  handleSentWebhookEvent,
+  readVerifiedSentWebhookId,
+  verifySentWebhookRequest,
+} from '@/lib/sms/handleSentWebhook';
 import { createAdminClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -11,9 +15,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: verified.error }, { status: verified.status });
   }
 
+  const webhookId = readVerifiedSentWebhookId({ rawBody, headers: request.headers });
+  if (!webhookId) {
+    return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
+  }
+
   try {
     const admin = createAdminClient();
-    await handleSentWebhookEvent(admin, rawBody);
+    await handleSentWebhookEvent(admin, rawBody, webhookId);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Webhook handler failed';
     console.error('[sent webhook]', message);
