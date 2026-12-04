@@ -45,6 +45,7 @@ import { visitCustomerEmailAlreadyLogged } from '@/lib/email/visitCustomerEmailL
 import { parseStoredConsultationIntake } from '@/lib/visits/consultationIntake';
 import { loadConsultationRequiredFields } from '@/lib/tenant/customerConsultation';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
+import { sanitizeScheduleReturn } from '@/lib/schedule/scheduleViewMemory';
 import styles from '../visitDetail.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -60,6 +61,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   const { id: rawId } = await params;
   const sp = await searchParams;
   const fromIssues = sp.from === 'issues';
+  const scheduleReturn = sanitizeScheduleReturn(typeof sp.return === 'string' ? sp.return : null);
   const visitId = rawId.trim();
   if (!UUID_RE.test(visitId)) notFound();
 
@@ -320,7 +322,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
     <>
       <header className={styles.visitPageHeader}>
         <Link
-          href={fromIssues ? SCHEDULE_ISSUES_TAB_HREF : '/schedule'}
+          href={fromIssues ? SCHEDULE_ISSUES_TAB_HREF : (scheduleReturn ?? '/schedule')}
           className={styles.backLink}
         >
           ← {fromIssues ? 'Issues' : 'Schedule'}
