@@ -4,9 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { getAuthContext } from '@/lib/auth/session';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
-  featureUpgradeMessage,
-  isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { scheduleVisitsAfterStopOrder } from '@/lib/email/cleanerScheduleChange';
@@ -56,8 +56,8 @@ export async function applyStopOrderAction(
   }
 
   const planKey = await resolveTenantRoutingPlan(admin, membership.tenantId);
-  if (!isFeatureEnabled(planKey, 'singleCleanerStopOrdering')) {
-    return { error: featureUpgradeMessage('singleCleanerStopOrdering') };
+  if (!isRoutingFeatureEnabled(planKey, 'singleCleanerStopOrdering')) {
+    return { error: routingFeatureMessage(planKey, 'singleCleanerStopOrdering') };
   }
 
   const { data: cleaner, error: cleanerError } = await admin

@@ -317,38 +317,59 @@ test('past_due pro office keeps paid routing tools', async ({ page }) => {
   await shot(page, 'past-due-routing');
 });
 
-test('paused pro office keeps trial routing and the billing portal', async ({ page }) => {
+test('paused pro office locks routing and keeps the billing portal', async ({ page }) => {
   await keepTrafficLocal(page);
   const day = workspaceDayKey(accounts.timeZone);
   const cleanerId = accounts.paused.cleaner.userId;
+  const pausedCopy = 'This subscription is paused. Resume it from Billing to use routing again.';
   await signIn(page, pausedOrigin, accounts.paused.owner.email);
   await page.goto(`${pausedOrigin}/schedule?view=day&date=${day}&employee=${cleanerId}`);
-  await expectUpgrade(page, 'Suggest dispatch', 'Business');
+  for (const heading of ['Suggest dispatch', 'Re-optimize', 'Suggest stop order']) {
+    const region = page.getByRole('region', { name: heading, exact: true });
+    await expect(region).toBeVisible();
+    await expect(region).toContainText(pausedCopy);
+    await expect(region.getByRole('link', { name: 'Billing', exact: true })).toHaveAttribute(
+      'href',
+      '/billing',
+    );
+    await expect(region).not.toContainText('Upgrade your plan');
+  }
   await expect(page.getByRole('button', { name: 'Suggest dispatch', exact: true })).toHaveCount(0);
-  await expectUpgrade(page, 'Re-optimize');
   await expect(page.getByRole('button', { name: 'Re-optimize', exact: true })).toHaveCount(0);
-  const stopOrder = page.getByRole('region', { name: 'Suggest stop order', exact: true });
-  await expect(stopOrder).toBeVisible();
-  await expect(stopOrder).not.toContainText('Upgrade your plan');
-  await page.getByRole('button', { name: 'Suggest stop order', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Suggested stop order' })).toContainText(
-    'Pause east',
+  await expect(page.getByRole('button', { name: 'Suggest stop order', exact: true })).toHaveCount(
+    0,
   );
+
   await page.goto(`${pausedOrigin}/schedule/map?date=${day}`);
   await expect(page.getByRole('heading', { name: 'Day map' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Suggest dispatch', exact: true })).toContainText(
-    'included in the Business plan',
+  const mapNotice = page.getByRole('status').filter({ hasText: pausedCopy });
+  await expect(mapNotice).toContainText(pausedCopy);
+  await expect(mapNotice.getByRole('link', { name: 'Billing', exact: true })).toHaveAttribute(
+    'href',
+    '/billing',
   );
-  await expect(page.getByRole('region', { name: 'Re-optimize', exact: true })).toContainText(
-    'included in the Pro plan',
-  );
-  await expect(
-    page.getByRole('region', { name: 'Suggest stop order', exact: true }),
-  ).not.toContainText('Upgrade your plan');
+  await expect(page.getByRole('region', { name: 'Day map', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Upgrade your plan')).toHaveCount(0);
+
   await page.goto(`${pausedOrigin}/schedule/drive-time`);
-  await expectUpgrade(page, 'Drive time');
+  const driveTime = page.getByRole('region', { name: 'Drive time', exact: true });
+  await expect(driveTime).toContainText(pausedCopy);
+  await expect(driveTime.getByRole('link', { name: 'Billing', exact: true })).toHaveAttribute(
+    'href',
+    '/billing',
+  );
+  await expect(page.getByRole('link', { name: 'Download CSV' })).toHaveCount(0);
+
   await page.goto(`${pausedOrigin}/schedule/starts`);
-  await expectUpgrade(page, 'Start locations');
+  const starts = page.getByRole('region', { name: 'Start locations', exact: true });
+  await expect(starts).toContainText(pausedCopy);
+  await expect(starts.getByRole('link', { name: 'Billing', exact: true })).toHaveAttribute(
+    'href',
+    '/billing',
+  );
+  await expect(page.getByRole('button', { name: 'Save start location', exact: true })).toHaveCount(
+    0,
+  );
 
   const billing = await page.goto(`${pausedOrigin}/billing`);
   expect(billing?.status() ?? 500).toBeLessThan(500);

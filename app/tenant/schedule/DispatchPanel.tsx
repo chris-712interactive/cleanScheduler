@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { PausedRoutingMessage } from '@/components/billing/PausedRoutingMessage';
 import { Button } from '@/components/ui/Button';
 import { dispatchUnassignedNotice } from '@/lib/routing/dispatchPlan';
 import type { DispatchDayView } from '@/lib/routing/loadDispatchPlan';
@@ -14,10 +15,12 @@ export function DispatchPanel({
   tenantSlug,
   proposal,
   upgradeMessage,
+  paused = false,
 }: {
   tenantSlug: string;
   proposal: DispatchDayView | null;
   upgradeMessage?: string | null;
+  paused?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(applyDispatchAction, initial);
@@ -29,7 +32,9 @@ export function DispatchPanel({
         <h2 id="dispatch-heading" className={styles.title}>
           Suggest dispatch
         </h2>
-        <p className={styles.lead}>{upgradeMessage}</p>
+        <p className={styles.lead}>
+          {paused ? <PausedRoutingMessage message={upgradeMessage} /> : upgradeMessage}
+        </p>
       </section>
     );
   }

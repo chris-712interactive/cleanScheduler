@@ -64,7 +64,10 @@ vi.mock('@/lib/auth/session', () => ({
 vi.mock('@/lib/billing/entitlements', () => ({
   featureUpgradeMessage: () =>
     'This feature is included in the Pro plan. Upgrade your plan to use it.',
+  routingFeatureMessage: () =>
+    'This feature is included in the Pro plan. Upgrade your plan to use it.',
   isFeatureEnabled: () => harness.plan === 'pro',
+  isRoutingFeatureEnabled: () => harness.plan === 'pro',
   resolveTenantEntitlementPlan: async () => harness.plan,
   resolveTenantRoutingPlan: async () => harness.plan,
 }));

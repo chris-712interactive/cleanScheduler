@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
-  featureUpgradeMessage,
-  isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { getPortalContext } from '@/lib/portal';
 import { driveTimeReportCsv } from '@/lib/routing/driveTimeReport';
@@ -23,8 +23,11 @@ export async function GET(request: Request) {
   }
   const admin = createAdminClient();
   const plan = await resolveTenantRoutingPlan(admin, membership.tenantId);
-  if (!isFeatureEnabled(plan, 'driveTimeReports')) {
-    return NextResponse.json({ error: featureUpgradeMessage('driveTimeReports') }, { status: 403 });
+  if (!isRoutingFeatureEnabled(plan, 'driveTimeReports')) {
+    return NextResponse.json(
+      { error: routingFeatureMessage(plan, 'driveTimeReports') },
+      { status: 403 },
+    );
   }
   const url = new URL(request.url);
   const from = url.searchParams.get('from')?.trim() ?? '';

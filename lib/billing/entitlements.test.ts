@@ -11,11 +11,14 @@ import {
   EntitlementGateError,
   featureUpgradeMessage,
   isFeatureEnabled,
+  isRoutingFeatureEnabled,
   limitUpgradeMessage,
+  PAUSED_ROUTING_MESSAGE,
   PLATFORM_TIER_ENTITLEMENTS,
   resolveTenantEntitlementPlan,
   resolveTenantRoutingPlan,
   ROUTING_ENTITLEMENT_FEATURES,
+  routingFeatureMessage,
   routingFeaturesForPlan,
   routingPlanFromBillingRow,
   TRIAL_ENTITLEMENTS,
@@ -203,7 +206,7 @@ describe('entitlements', () => {
         platform_plan: 'pro',
         stripe_subscription_status: 'paused',
       }),
-    ).toBe('trial');
+    ).toBe('subscription_paused');
     expect(
       isTenantPortalSuspended(
         resolveTenantSubscriptionAccess({
@@ -256,16 +259,28 @@ describe('entitlements', () => {
     ).toBe(false);
   });
 
-  it('gives a paused subscription trial routing and keeps past_due on the paid tier', async () => {
+  it('locks every routing tool when the raw Stripe status is paused and keeps trial and past_due', async () => {
     const tenantId = 'tenant-1';
     const paused = {
       status: 'active',
       platform_plan: 'pro',
       stripe_subscription_status: ' paused ',
     };
-    expect(routingFeaturesForPlan(routingPlanFromBillingRow(paused))).toEqual(
-      routingFeaturesForPlan('trial'),
-    );
+    const locked = {
+      dayMap: false,
+      singleCleanerStopOrdering: false,
+      multiCleanerDispatch: false,
+      routeReoptimization: false,
+      multipleStartLocations: false,
+      driveTimeReports: false,
+    };
+    expect(routingPlanFromBillingRow(paused)).toBe('subscription_paused');
+    expect(routingFeaturesForPlan(routingPlanFromBillingRow(paused))).toEqual(locked);
+    expect(routingFeaturesForPlan('subscription_paused')).toEqual(locked);
+    for (const feature of ROUTING_ENTITLEMENT_FEATURES) {
+      expect(isRoutingFeatureEnabled('subscription_paused', feature)).toBe(false);
+      expect(routingFeatureMessage('subscription_paused', feature)).toBe(PAUSED_ROUTING_MESSAGE);
+    }
     expect(routingFeaturesForPlan('trial')).toEqual({
       dayMap: true,
       singleCleanerStopOrdering: true,
@@ -274,7 +289,20 @@ describe('entitlements', () => {
       multipleStartLocations: false,
       driveTimeReports: false,
     });
-    expect(await resolveTenantRoutingPlan(billingAdmin(paused), tenantId)).toBe('trial');
+    expect(routingFeatureMessage('trial', 'dayMap')).toBe(featureUpgradeMessage('dayMap'));
+    expect(await resolveTenantRoutingPlan(billingAdmin(paused), tenantId)).toBe(
+      'subscription_paused',
+    );
+    expect(
+      await resolveTenantRoutingPlan(
+        billingAdmin({
+          status: 'trialing',
+          platform_plan: 'pro',
+          stripe_subscription_status: null,
+        }),
+        tenantId,
+      ),
+    ).toBe('trial');
     expect(await resolveTenantEntitlementPlan(billingAdmin(paused), tenantId)).toBe('pro');
     expect(
       await resolveTenantRoutingPlan(
