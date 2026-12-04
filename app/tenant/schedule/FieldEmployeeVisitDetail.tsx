@@ -1,7 +1,6 @@
 'use client';
 
-import { useActionState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useActionState } from 'react';
 import { MapPin, Navigation, Phone } from 'lucide-react';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { googleMapsDirectionsUrl } from '@/lib/geo/googleMapsDirectionsUrl';
@@ -80,11 +79,7 @@ export function FieldEmployeeVisitDetail({
     Boolean(visit.checkedInAt) && visit.status !== 'cancelled' && defaultAmountCents != null;
   const canDrop = visit.status === 'scheduled' && !visit.checkedInAt;
   const [dropState, dropAction, dropPending] = useActionState(dropAssignedVisitAction, dropInitial);
-  const router = useRouter();
-  useFeedbackToast([{ error: dropState.error, success: dropState.success, pending: dropPending }]);
-  useEffect(() => {
-    if (dropState.redirectTo) router.replace(dropState.redirectTo);
-  }, [dropState.redirectTo, router]);
+  useFeedbackToast([{ error: dropState.error, pending: dropPending }]);
 
   return (
     <div className={styles.fieldVisit}>

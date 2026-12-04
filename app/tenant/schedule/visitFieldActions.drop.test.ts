@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
+  redirectUrl: '',
   notify: vi.fn(async (admin: unknown, params: unknown) => {
     void admin;
     void params;
@@ -39,6 +40,19 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => {
+    harness.redirectUrl = url;
+    throw new Error('NEXT_REDIRECT');
+  },
+}));
+
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    set: () => {},
+  }),
+}));
 
 vi.mock('@/lib/auth/tenantAccess', () => ({
   requireTenantPortalAccess: async () => ({
@@ -134,6 +148,7 @@ describe('dropAssignedVisitAction', () => {
   beforeEach(() => {
     harness.notify.mockReset();
     harness.notify.mockResolvedValue({ emailed: 1 });
+    harness.redirectUrl = '';
     harness.role = 'employee';
     harness.userId = 'cleaner-1';
     harness.visit = {
@@ -154,10 +169,9 @@ describe('dropAssignedVisitAction', () => {
     harness.assigneeReads = 0;
   });
 
-  it('emails the office after the cleaner is removed and still succeeds if mail throws', async () => {
-    const result = await dropAssignedVisitAction({}, form());
-    expect(result.success).toMatch(/office has been told/);
-    expect(result.redirectTo).toBe('/schedule?employee=me&view=today');
+  it('emails the office and redirects to today even when mail throws', async () => {
+    await expect(dropAssignedVisitAction({}, form())).rejects.toThrow('NEXT_REDIRECT');
+    expect(harness.redirectUrl).toBe('/schedule?employee=me&view=today&dropped=1');
     expect(harness.notify).toHaveBeenCalledTimes(1);
     expect(harness.notify.mock.calls[0]?.[1]).toMatchObject({
       tenantId: 'tenant-1',
@@ -166,9 +180,11 @@ describe('dropAssignedVisitAction', () => {
     });
 
     harness.assigneeReads = 0;
+    harness.redirectUrl = '';
     harness.notify.mockRejectedValueOnce(new Error('resend down'));
-    const again = await dropAssignedVisitAction({}, form());
-    expect(again.success).toMatch(/office has been told/);
+    await expect(dropAssignedVisitAction({}, form())).rejects.toThrow('NEXT_REDIRECT');
+    expect(harness.redirectUrl).toContain('view=today');
+    expect(harness.redirectUrl).not.toContain('access=visit');
   });
 
   it('does not email when the save is refused or the cleaner is not assigned', async () => {

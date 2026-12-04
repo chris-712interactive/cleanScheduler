@@ -1,6 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
@@ -25,7 +27,12 @@ import { featureGateErrorMessage } from '@/lib/billing/tenantFeatureGate';
 import { saveVisitProofPhotosFromForm } from '@/lib/visits/visitProofPhotos';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
 import { buildCreateQuotePath } from '@/lib/tenant/customerConsultation';
-import { fieldEmployeeHomePath, isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import {
+  FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE,
+  fieldEmployeeHomePath,
+  fieldEmployeeVisitDroppedPath,
+  isFieldEmployeeRole,
+} from '@/lib/tenant/fieldEmployeeAccess';
 import {
   checkInLocationUpdateFields,
   parseCheckInLocationFromFormData,
@@ -229,11 +236,18 @@ export async function dropAssignedVisitAction(
     );
   }
 
-  revalidateVisitPaths(visitId);
-  return {
-    success: 'You are off this visit. The office has been told.',
-    redirectTo: fieldEmployeeHomePath(),
-  };
+  // Do not revalidate this visit. That refresh hits the "no longer assigned"
+  // guard and replaces the drop redirect with /schedule?employee=me&access=visit.
+  const jar = await cookies();
+  jar.set(FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE, visitId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: false,
+    path: '/',
+    maxAge: 30,
+  });
+  revalidatePath('/schedule');
+  redirect(fieldEmployeeVisitDroppedPath());
 }
 
 export async function saveConsultationIntakeAction(
