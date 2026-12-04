@@ -1,12 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { visitOverlapsCalendarDay } from '@/app/tenant/schedule/scheduleTimelineUtils';
 import { formatUsdFromCents } from '@/lib/format/money';
+
+vi.mock('@/lib/datetime/parseTenantDatetimeLocal', async () => {
+  const actual = await vi.importActual('@/lib/datetime/parseTenantDatetimeLocal');
+  const parsed = actual as {
+    parseTenantDatetimeLocalToIso: (raw: string, timeZone?: string) => string | null;
+  };
+  return {
+    ...parsed,
+    parseTenantDatetimeLocalToIso: vi.fn(parsed.parseTenantDatetimeLocalToIso),
+  };
+});
 import {
   formatScheduledHours,
   summarizeScheduleDay,
   summarizeScheduleDays,
 } from '@/lib/schedule/scheduleTotals';
 import { utcWeekDayKeys } from '@/lib/tenant/scheduleDateRange';
+import { parseTenantDatetimeLocalToIso } from '@/lib/datetime/parseTenantDatetimeLocal';
 
 const NY = 'America/New_York';
 
@@ -103,6 +115,20 @@ describe('schedule totals', () => {
     expect(weekTotals.expectedRevenueCents).toBe(8000);
     expect(week).toContain(tuesday);
     expect(week).toContain(wednesday);
+  });
+
+  it('looks up each local midnight once while totaling a week of visits', () => {
+    const week = utcWeekDayKeys('2026-12-06');
+    const visits = Array.from({ length: 20 }, (_, index) => ({
+      starts_at: new Date(Date.parse('2026-12-06T15:00:00.000Z') + index * 60_000).toISOString(),
+      ends_at: new Date(Date.parse('2026-12-06T16:00:00.000Z') + index * 60_000).toISOString(),
+      status: 'scheduled' as const,
+      expectedAmountCents: 1000,
+    }));
+    vi.mocked(parseTenantDatetimeLocalToIso).mockClear();
+    const totals = summarizeScheduleDays(visits, week, NY);
+    expect(totals.scheduledMinutes).toBe(20 * 60);
+    expect(vi.mocked(parseTenantDatetimeLocalToIso).mock.calls.length).toBeLessThanOrEqual(8);
   });
 
   it('treats a blank day as zero hours and zero revenue', () => {
