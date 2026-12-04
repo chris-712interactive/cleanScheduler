@@ -24,9 +24,8 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     await handleSentWebhookEvent(admin, rawBody, webhookId);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Webhook handler failed';
-    console.error('[sent webhook]', message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[sent webhook]', err);
+    return NextResponse.json({ error: 'Webhook handler failed.' }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });
