@@ -117,7 +117,7 @@ Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Us
 
 ## Data model
 
-Migrations are `supabase/migrations/0001_*.sql` through `0137_*.sql` (137 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
+Migrations are `supabase/migrations/0001_*.sql` through `0138_*.sql` (138 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
 
 Regenerate types after a migration is applied: `npm run db:types` writes `lib/supabase/database.types.ts`.
 
@@ -134,7 +134,7 @@ Core rows (later migrations alter these):
 
 Other clusters: email campaigns and suppressions; promotions and wallets; referrals; hiring desk; mileage; instant booking; service zones; marketing site; platform outreach and sales pipeline; passkeys; text-pack ledger (`0131`); route bases and applied routes (`0134`). Quote create idempotency is `tenant_quote_create_requests` (`0127`) and `claim_quote_channel_send` (`0128`). Dispatch apply is `apply_cleaner_dispatch` (`0133`).
 
-Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platform_admin()`, `has_tenant_membership()`, `has_live_support_session()`, `expire_sent_quotes_past_valid_until()`, `apply_tenant_invoice_payment()`, `hold_instant_booking()` / `finalize_instant_booking()`, `claim_instant_booking_review()` (`0137`, `review_claimed_at` / `review_claimed_by` on `tenant_instant_bookings`), `consume_text_pack_segments()` / `reserve_sms_segments()`.
+Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platform_admin()`, `has_tenant_membership()`, `has_live_support_session()`, `expire_sent_quotes_past_valid_until()`, `apply_tenant_invoice_payment()`, `hold_instant_booking()` / `finalize_instant_booking()`, `claim_instant_booking_review()` (`0137`, `review_claimed_at` / `review_claimed_by` on `tenant_instant_bookings`), `split_recurring_series()` (`0138`, one transaction for a this-and-future series edit; returns `split`, `not_found`, or `conflict`), `consume_text_pack_segments()` / `reserve_sms_segments()`.
 
 ## Core flows
 
@@ -215,7 +215,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 
 ## Gotchas
 
-- Series split is not one database transaction. `commitRecurringSeriesSplit` inserts the new rule, updates visits and crew, writes skips, then closes the old rule. A later failure runs an undo. If the undo fails, that text is appended to the error. Completed, checked-in, and invoiced visits are left in place.
+- Series split is one transaction. `commitRecurringSeriesSplit` calls `split_recurring_series` (`supabase/migrations/0138_split_recurring_series.sql`) with the service role. The function row-locks the source series, checks every row belongs to that tenant, and returns `split`, `not_found`, or `conflict`. A write that fails rolls back inside the function. The same new series id returns `split` again when the saved rows already match. Completed, checked-in, and invoiced visits are left in place because the plan never includes them. Apply `0138` by hand. Do not apply it from an agent.
 - The materializer expands RRULEs in UTC. `seriesOccurrenceStarts` uses `rrulestr(..., { tzid: 'UTC' })`. Weekly instances that are not on the calendar yet can shift an hour across DST. "This and future" matches already-saved visits by workspace-local weekday and clock so a 9:00 AM visit stays put. Monthly clamps 29–31 to the last day of the month at the anchor's UTC clock (`lib/schedule/recurringSeriesSplit.ts`).
 - Quote create does not roll back after the RPC returns an id. Entry-code encryption needs `PROPERTY_ACCESS_CODE_KEY`. Missing `0127` / `0128` fails closed instead of inserting. Do not resume from a client-supplied previous quote id (`docs/agents/quote-create-partial-save.md`).
 - `createClient()` and `createTenantPortalDbClient()` are different. Portal UI that "sees no rows" is often the cookie client, not an empty table. Service-role reads must still filter `tenant_id`.
@@ -274,5 +274,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0137`.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0138`.
 - Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.

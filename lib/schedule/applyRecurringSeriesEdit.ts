@@ -445,23 +445,6 @@ export async function applyRecurringSeriesEdit(
       ? plan.rewrites.map((rewrite) => ({ visitId: rewrite.id, userIds: nextCrew }))
       : null,
     skips: skipRows,
-    restoreVisits: plan.rewrites.map((rewrite) => {
-      const current = byId.get(rewrite.id);
-      return {
-        id: rewrite.id,
-        recurring_rule_id: rule.id,
-        starts_at: current?.starts_at ?? rewrite.startsAt,
-        ends_at: current?.ends_at ?? rewrite.endsAt,
-        title: current?.title ?? nextTitle,
-        notes: current?.notes ?? null,
-        expected_amount_cents: current?.expected_amount_cents ?? null,
-        staffing_status: current?.staffing_status ?? 'assigned',
-      };
-    }),
-    restoreAssignees: plan.rewrites.map((rewrite) => ({
-      visitId: rewrite.id,
-      userIds: [...(crewByVisit.get(rewrite.id) ?? [])],
-    })),
   });
   if (!committed.ok) return { ok: false, error: committed.error };
 
@@ -500,17 +483,6 @@ export async function applyRecurringSeriesEdit(
   };
 }
 
-type VisitRestore = {
-  id: string;
-  recurring_rule_id: string;
-  starts_at: string;
-  ends_at: string;
-  title: string;
-  notes: string | null;
-  expected_amount_cents: number | null;
-  staffing_status: Database['public']['Tables']['tenant_scheduled_visits']['Row']['staffing_status'];
-};
-
 export type SeriesSplitCommit = {
   tenantId: string;
   newRule: Database['public']['Tables']['recurring_appointment_rules']['Insert'];
@@ -522,136 +494,125 @@ export type SeriesSplitCommit = {
   }>;
   replaceCrew: Array<{ visitId: string; userIds: string[] }> | null;
   skips: Array<{ recurring_rule_id: string; starts_at: string; visit_id: string | null }>;
-  restoreVisits: VisitRestore[];
-  restoreAssignees: Array<{ visitId: string; userIds: string[] }>;
 };
 
+const SERIES_SAVE_ERROR = 'Could not save the series.';
+
+type SplitRpcStatus = {
+  status?: string;
+  new_series_id?: string | null;
+  message?: string | null;
+};
+
+function readSplitPayload(data: unknown): SplitRpcStatus {
+  if (typeof data === 'string') {
+    try {
+      return readSplitPayload(JSON.parse(data) as unknown);
+    } catch {
+      return {};
+    }
+  }
+  if (!data || typeof data !== 'object') return {};
+  return data as SplitRpcStatus;
+}
+
 /**
- * Writes the split, then undoes every write if a later step fails.
- * The old series is closed last, so a failed close still rolls the new series back.
+ * Maps `split_recurring_series` to the save result the schedule page already shows.
+ * `split` is success. `not_found` is the missing-series message. `conflict` keeps
+ * the database message when the function sends one.
+ */
+export function mapRecurringSeriesSplitRpc(
+  data: unknown,
+  error: { message: string } | null,
+  expectedNewRuleId: string,
+): { ok: true } | { ok: false; error: string } {
+  if (error) return { ok: false, error: error.message || SERIES_SAVE_ERROR };
+  const payload = readSplitPayload(data);
+  if (payload.status === 'split' && payload.new_series_id === expectedNewRuleId) {
+    return { ok: true };
+  }
+  if (payload.status === 'not_found') return { ok: false, error: 'Series not found.' };
+  if (payload.status === 'conflict') {
+    const message = payload.message?.trim();
+    return { ok: false, error: message || SERIES_SAVE_ERROR };
+  }
+  return { ok: false, error: SERIES_SAVE_ERROR };
+}
+
+/**
+ * One `split_recurring_series` call. The database function commits the new series,
+ * visit rows, crew, skips, and the closed source series together, or leaves them unchanged.
  */
 export async function commitRecurringSeriesSplit(
   admin: Admin,
   input: SeriesSplitCommit,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const newRuleId = input.newRule.id;
-  if (!newRuleId) return { ok: false, error: 'Could not save the series.' };
-
-  let inserted = false;
-  let crewStarted = false;
-  let skipsWritten = false;
-
-  const rollback = async (): Promise<string | null> => {
-    const problems: string[] = [];
-    for (const visit of input.restoreVisits) {
-      const restored = await admin
-        .from('tenant_scheduled_visits')
-        .update({
-          recurring_rule_id: visit.recurring_rule_id,
-          starts_at: visit.starts_at,
-          ends_at: visit.ends_at,
-          title: visit.title,
-          notes: visit.notes,
-          expected_amount_cents: visit.expected_amount_cents,
-          staffing_status: visit.staffing_status,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', visit.id)
-        .eq('tenant_id', input.tenantId);
-      if (restored.error) problems.push(restored.error.message);
-    }
-    if (crewStarted) {
-      for (const row of input.restoreAssignees) {
-        const removed = await admin
-          .from('tenant_scheduled_visit_assignees')
-          .delete()
-          .eq('visit_id', row.visitId);
-        if (removed.error) problems.push(removed.error.message);
-        if (row.userIds.length === 0) continue;
-        const created = await admin
-          .from('tenant_scheduled_visit_assignees')
-          .insert(row.userIds.map((userId) => ({ visit_id: row.visitId, user_id: userId })));
-        if (created.error) problems.push(created.error.message);
-      }
-    }
-    if (skipsWritten) {
-      for (const skip of input.skips) {
-        const removed = await admin
-          .from('recurring_appointment_occurrence_skips')
-          .delete()
-          .eq('recurring_rule_id', skip.recurring_rule_id)
-          .eq('starts_at', skip.starts_at);
-        if (removed.error) problems.push(removed.error.message);
-      }
-    }
-    if (inserted) {
-      const removed = await admin
-        .from('recurring_appointment_rules')
-        .delete()
-        .eq('id', newRuleId)
-        .eq('tenant_id', input.tenantId);
-      if (removed.error) problems.push(removed.error.message);
-    }
-    return problems.length > 0 ? problems.join('; ') : null;
-  };
-
-  const fail = async (message: string) => {
-    const undo = await rollback();
-    return { ok: false as const, error: undo ? `${message} Undo failed: ${undo}` : message };
-  };
-
-  const insertedRule = await admin
-    .from('recurring_appointment_rules')
-    .insert(input.newRule)
-    .select('id')
-    .single();
-  if (insertedRule.error || !insertedRule.data) {
-    return { ok: false, error: insertedRule.error?.message ?? 'Could not save the series.' };
+  const oldRrule = input.oldRulePatch.rrule_definition;
+  const oldActive = input.oldRulePatch.is_active;
+  if (
+    !newRuleId ||
+    !input.newRule.customer_id ||
+    !input.newRule.rrule_definition ||
+    !input.newRule.anchor_starts_at ||
+    !oldRrule ||
+    typeof oldActive !== 'boolean'
+  ) {
+    return { ok: false, error: SERIES_SAVE_ERROR };
   }
-  inserted = true;
 
+  const visits = [];
   for (const patch of input.visitPatches) {
-    const saved = await admin
-      .from('tenant_scheduled_visits')
-      .update(patch.update)
-      .eq('id', patch.id)
-      .eq('tenant_id', input.tenantId)
-      .eq('recurring_rule_id', input.oldRuleId);
-    if (saved.error) return fail(saved.error.message);
-  }
-
-  if (input.replaceCrew) {
-    crewStarted = true;
-    for (const row of input.replaceCrew) {
-      const removed = await admin
-        .from('tenant_scheduled_visit_assignees')
-        .delete()
-        .eq('visit_id', row.visitId);
-      if (removed.error) return fail(removed.error.message);
-      if (row.userIds.length === 0) continue;
-      const created = await admin
-        .from('tenant_scheduled_visit_assignees')
-        .insert(row.userIds.map((userId) => ({ visit_id: row.visitId, user_id: userId })));
-      if (created.error) return fail(created.error.message);
+    const startsAt = patch.update.starts_at;
+    const endsAt = patch.update.ends_at;
+    if (typeof startsAt !== 'string' || typeof endsAt !== 'string') {
+      return { ok: false, error: SERIES_SAVE_ERROR };
     }
+    visits.push({
+      id: patch.id,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      set_title: patch.update.title !== undefined,
+      title: patch.update.title ?? null,
+      set_notes: patch.update.notes !== undefined,
+      notes: patch.update.notes ?? null,
+      set_price: patch.update.expected_amount_cents !== undefined,
+      expected_amount_cents: patch.update.expected_amount_cents ?? null,
+      set_staffing: patch.update.staffing_status !== undefined,
+      staffing_status: patch.update.staffing_status ?? null,
+    });
   }
 
-  if (input.skips.length > 0) {
-    const skipped = await admin
-      .from('recurring_appointment_occurrence_skips')
-      .upsert(input.skips, { onConflict: 'recurring_rule_id,starts_at', ignoreDuplicates: true });
-    if (skipped.error) return fail(skipped.error.message);
-    skipsWritten = true;
-  }
+  const { data, error } = await admin.rpc('split_recurring_series', {
+    p_tenant_id: input.tenantId,
+    p_old_rule_id: input.oldRuleId,
+    p_split: {
+      new_rule: {
+        id: newRuleId,
+        customer_id: input.newRule.customer_id,
+        property_id: input.newRule.property_id ?? null,
+        quote_id: input.newRule.quote_id ?? null,
+        expected_amount_cents: input.newRule.expected_amount_cents ?? null,
+        title: input.newRule.title ?? 'Recurring visit',
+        rrule_definition: input.newRule.rrule_definition,
+        anchor_starts_at: input.newRule.anchor_starts_at,
+        visit_duration_minutes: input.newRule.visit_duration_minutes ?? 120,
+        horizon_days: input.newRule.horizon_days ?? 60,
+        is_active: input.newRule.is_active ?? true,
+      },
+      old_rule: {
+        rrule_definition: oldRrule,
+        is_active: oldActive,
+      },
+      visits,
+      crew: input.replaceCrew
+        ? input.replaceCrew.map((row) => ({ visit_id: row.visitId, user_ids: row.userIds }))
+        : null,
+      skips: input.skips,
+    },
+  });
 
-  const closed = await admin
-    .from('recurring_appointment_rules')
-    .update(input.oldRulePatch)
-    .eq('id', input.oldRuleId)
-    .eq('tenant_id', input.tenantId);
-  if (closed.error) return fail(closed.error.message);
-
-  return { ok: true };
+  return mapRecurringSeriesSplitRpc(data, error, newRuleId);
 }
 
 async function loadChips(
