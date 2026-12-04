@@ -6922,6 +6922,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      split_recurring_series: {
+        Args: {
+          p_tenant_id: string;
+          p_old_rule_id: string;
+          p_split: Json;
+        };
+        Returns: Json;
+      };
       expire_sent_quotes_past_valid_until: {
         Args: Record<PropertyKey, never>;
         Returns: number;
