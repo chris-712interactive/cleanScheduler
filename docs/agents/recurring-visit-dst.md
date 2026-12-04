@@ -8,7 +8,9 @@ Product copy: `docs/product/recurring-series-email.md` (clock time of a repeatin
 
 `rrule` still runs on a floating UTC calendar: the anchor's local year, month, day, hour, and minute are the `DTSTART`. `UNTIL` stays a real UTC instant and is applied after the conversion, because comparing it to the floating dates would cut the series in the wrong place. Monthly days that do not exist (the 29th, 30th, and 31st) still clamp to the last day of that month, at the same local clock.
 
-The series split planner uses the same list, so a "this and future" skip points at the occurrence the materializer will generate.
+The series split planner uses the same list, so a "this and future" skip points at the occurrence the materializer will generate. Visits already stored on the UTC grid still count as that series (`legacyGrid` in `planRecurringSeriesSplit`), so an edit does not treat them as moved exceptions.
+
+The materializer batch-loads the rule's visits and skips for the horizon, then `recurringOccurrencesToInsert` drops a wall-clock occurrence when that row or skip matches it. The match is the same occurrence index from the anchor, or the same local date when the old-grid instant is the only one that day. Rows are not updated. A fresh rule with no saved rows inserts the wall-clock instants.
 
 ## Missing hour and repeated hour
 

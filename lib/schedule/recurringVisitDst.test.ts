@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseTenantDatetimeLocalToIso } from '@/lib/datetime/parseTenantDatetimeLocal';
+import { recurringOccurrencesToInsert } from '@/lib/schedule/recurringOccurrencePlan';
 import { seriesOccurrenceStarts, zonedCivil } from '@/lib/schedule/recurringSeriesSplit';
 
 const NY = 'America/New_York';
@@ -164,12 +165,121 @@ describe('seriesOccurrenceStarts wall clock across US DST 2027', () => {
 });
 
 describe('recurring visit materializer', () => {
-  it('expands in the tenant timezone and does not rewrite saved visits', () => {
+  const weekly = 'FREQ=WEEKLY;BYDAY=MO;INTERVAL=1';
+
+  function legacyAndWall(anchorLocal: string, from: string, until: string) {
+    const anchorStartsAt = at(anchorLocal, NY);
+    const range = { from: new Date(from), until: new Date(until) };
+    const legacy = seriesOccurrenceStarts({
+      rruleDefinition: weekly,
+      anchorStartsAt,
+      ...range,
+    });
+    const wall = seriesOccurrenceStarts({
+      rruleDefinition: weekly,
+      anchorStartsAt,
+      ...range,
+      timeZone: NY,
+    });
+    return { anchorStartsAt, ...range, legacy, wall };
+  }
+
+  it('does not insert a second visit when the old UTC grid already has that occurrence', () => {
+    const winter = legacyAndWall(
+      '2026-06-01T09:00',
+      '2026-12-01T00:00:00.000Z',
+      '2027-02-01T00:00:00.000Z',
+    );
+    const drifted = winter.legacy.filter((iso) => !winter.wall.includes(iso));
+    expect(drifted.length).toBeGreaterThan(0);
+    expect(drifted).toContain('2026-12-07T13:00:00.000Z');
+    const winterPlan = recurringOccurrencesToInsert({
+      rruleDefinition: weekly,
+      anchorStartsAt: winter.anchorStartsAt,
+      timeZone: NY,
+      from: winter.from,
+      until: winter.until,
+      existingStartsAt: winter.legacy,
+      skippedStartsAt: [],
+    });
+    expect(winterPlan.insertStartsAt).toEqual([]);
+
+    const spring = legacyAndWall(
+      '2027-03-01T09:00',
+      '2027-03-01T00:00:00.000Z',
+      '2027-04-01T00:00:00.000Z',
+    );
+    const springDrift = spring.legacy.filter((iso) => !spring.wall.includes(iso));
+    expect(springDrift).toContain('2027-03-15T14:00:00.000Z');
+    const springPlan = recurringOccurrencesToInsert({
+      rruleDefinition: weekly,
+      anchorStartsAt: spring.anchorStartsAt,
+      timeZone: NY,
+      from: spring.from,
+      until: spring.until,
+      existingStartsAt: spring.legacy,
+      skippedStartsAt: [],
+    });
+    expect(springPlan.insertStartsAt).toEqual([]);
+    expect(spring.wall).toContain(at('2027-03-15T09:00', NY));
+  });
+
+  it('keeps an old-grid skip from bringing that occurrence back', () => {
+    const { anchorStartsAt, from, until, legacy, wall } = legacyAndWall(
+      '2026-06-01T09:00',
+      '2026-12-01T00:00:00.000Z',
+      '2027-01-20T00:00:00.000Z',
+    );
+    const skippedLegacy = '2026-12-07T13:00:00.000Z';
+    expect(legacy).toContain(skippedLegacy);
+    const plan = recurringOccurrencesToInsert({
+      rruleDefinition: weekly,
+      anchorStartsAt,
+      timeZone: NY,
+      from,
+      until,
+      existingStartsAt: [],
+      skippedStartsAt: [skippedLegacy],
+    });
+    expect(plan.insertStartsAt).not.toContain(at('2026-12-07T09:00', NY));
+    expect(plan.insertStartsAt).not.toContain(skippedLegacy);
+    expect(plan.insertStartsAt).toContain(at('2026-12-14T09:00', NY));
+    expect(plan.insertStartsAt.every((iso) => wall.includes(iso) || iso.endsWith('Z'))).toBe(true);
+    expect(zonedCivil(plan.insertStartsAt[0] ?? '', NY)?.hour).toBe(9);
+  });
+
+  it('inserts a fresh rule on the wall clock', () => {
+    const { anchorStartsAt, from, until, legacy, wall } = legacyAndWall(
+      '2026-06-01T09:00',
+      '2026-12-01T00:00:00.000Z',
+      '2027-01-20T00:00:00.000Z',
+    );
+    const plan = recurringOccurrencesToInsert({
+      rruleDefinition: weekly,
+      anchorStartsAt,
+      timeZone: NY,
+      from,
+      until,
+      existingStartsAt: [],
+      skippedStartsAt: [],
+    });
+    expect(plan.insertStartsAt).toEqual(
+      wall.filter((iso) => new Date(iso) >= from && new Date(iso) <= until),
+    );
+    expect(plan.insertStartsAt).toContain(at('2026-12-07T09:00', NY));
+    expect(plan.insertStartsAt).not.toContain('2026-12-07T13:00:00.000Z');
+    expect(legacy).toContain('2026-12-07T13:00:00.000Z');
+    expect(plan.insertStartsAt.every((iso) => zonedCivil(iso, NY)?.hour === 9)).toBe(true);
+  });
+
+  it('loads saved visits and skips once per rule and does not rewrite them', () => {
     const source = readFileSync(
       join(process.cwd(), 'lib/schedule/recurringVisitMaterialize.ts'),
       'utf8',
     );
-    expect(source).toContain('timeZone:');
+    expect(source).toContain('recurringOccurrencesToInsert');
+    expect(source).toContain(".gte('starts_at'");
+    expect(source).not.toContain('isRecurringOccurrenceSkipped');
     expect(source).not.toContain('.update(');
     expect(source).not.toContain('.upsert(');
   });

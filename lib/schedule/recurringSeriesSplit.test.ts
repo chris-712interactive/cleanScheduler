@@ -94,6 +94,43 @@ describe('planRecurringSeriesSplit', () => {
     expect(plan.newSkips).not.toContain('2026-03-09T15:00:00.000Z');
   });
 
+  it('still treats a visit saved on the old UTC grid as part of the series', () => {
+    const anchor = at('2027-03-01T09:00');
+    const legacy = seriesOccurrenceStarts({
+      rruleDefinition: WEEKLY,
+      anchorStartsAt: anchor,
+      from: new Date('2027-03-01T00:00:00.000Z'),
+      until: new Date('2027-04-01T00:00:00.000Z'),
+    });
+    const drifted = legacy.find((iso) => iso === '2027-03-15T14:00:00.000Z');
+    expect(drifted).toBeTruthy();
+    const plan = planRecurringSeriesSplit({
+      timeZone: TZ,
+      rruleDefinition: WEEKLY,
+      anchorStartsAt: anchor,
+      editedVisitId: 'first',
+      splitStartsAt: anchor,
+      editedStartsAt: at('2027-03-01T09:00'),
+      editedEndsAt: at('2027-03-01T11:00'),
+      movedVisitIds: [],
+      visits: [
+        visit('first', anchor, at('2027-03-01T11:00')),
+        visit('later', drifted ?? '', at('2027-03-15T16:00:00.000Z')),
+      ],
+    });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const later = plan.rewrites.find((row) => row.id === 'later');
+    expect(later?.preserveWindow).toBe(false);
+    expect(zonedCivil(later?.startsAt ?? '', TZ)).toMatchObject({
+      year: 2027,
+      month: 3,
+      day: 15,
+      hour: 9,
+      minute: 0,
+    });
+  });
+
   it('keeps an overnight window across the spring-forward weekend', () => {
     const saturday = 'FREQ=WEEKLY;BYDAY=SA;INTERVAL=1';
     const first = at('2026-03-07T22:00');

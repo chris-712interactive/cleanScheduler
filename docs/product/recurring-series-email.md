@@ -2,7 +2,7 @@
 
 A customer gets **one** email when the office creates, changes, or cancels a repeating visit series. Visits the nightly job adds from that series are not emailed one by one.
 
-A repeating visit stays on the same clock time in the workspace timezone. A 9:00 AM visit is still 9:00 AM after daylight saving starts or ends. Visits already on the calendar keep the time they were saved with. On the morning the clocks spring forward, a start time that does not exist moves ahead by the skipped hour, so 2:30 AM becomes 3:30 AM. On the morning the clocks fall back, a start time that happens twice uses the first time that clock shows it.
+A repeating visit stays on the same clock time in the workspace timezone. A 9:00 AM visit is still 9:00 AM after daylight saving starts or ends. Visits already on the calendar keep the time they were saved with. A visit or a cancellation saved on the old clock is not added a second time. On the morning the clocks spring forward, a start time that does not exist moves ahead by the skipped hour, so 2:30 AM becomes 3:30 AM. On the morning the clocks fall back, a start time that happens twice uses the first time that clock shows it.
 
 ## When it sends
 

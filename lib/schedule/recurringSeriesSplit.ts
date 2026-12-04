@@ -676,6 +676,7 @@ export function planRecurringSeriesSplit(input: {
   const until = new Date(latestMs + (horizonDays + 21) * 86_400_000);
 
   let oldGrid: string[] = [];
+  let legacyGrid: string[] = [];
   let newRrule = '';
   let newGrid: string[] = [];
   try {
@@ -685,6 +686,14 @@ export function planRecurringSeriesSplit(input: {
       from,
       until,
       timeZone: input.timeZone,
+    });
+    // Rows saved before wall-clock expansion sit on this UTC grid. They are
+    // still this series, so an edit does not treat them as moved exceptions.
+    legacyGrid = seriesOccurrenceStarts({
+      rruleDefinition: input.rruleDefinition,
+      anchorStartsAt: input.anchorStartsAt,
+      from,
+      until,
     });
     newRrule = openSeriesRrule(input.rruleDefinition, input.editedStartsAt, input.timeZone);
     newGrid = seriesOccurrenceStarts({
@@ -700,7 +709,9 @@ export function planRecurringSeriesSplit(input: {
 
   const freq = parseRruleParts(input.rruleDefinition).FREQ ?? '';
   const gridMs = new Set(
-    oldGrid.map((iso) => instantMs(iso)).filter((ms): ms is number => ms != null),
+    [...oldGrid, ...legacyGrid]
+      .map((iso) => instantMs(iso))
+      .filter((ms): ms is number => ms != null),
   );
   const movedIds = new Set(input.movedVisitIds);
   const rewrites: SeriesSplitRewrite[] = [];
