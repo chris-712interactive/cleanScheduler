@@ -1747,6 +1747,21 @@ export type Database = {
           },
         ];
       };
+      sent_webhook_events: {
+        Row: {
+          webhook_id: string;
+          created_at: string;
+        };
+        Insert: {
+          webhook_id: string;
+          created_at?: string;
+        };
+        Update: {
+          webhook_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       stripe_webhook_events: {
         Row: {
           id: string;
@@ -6913,6 +6928,12 @@ export type Database = {
           p_tenant_id: string;
         };
         Returns: Json;
+      };
+      claim_sent_webhook: {
+        Args: {
+          p_webhook_id: string;
+        };
+        Returns: boolean;
       };
       claim_instant_booking_review: {
         Args: {

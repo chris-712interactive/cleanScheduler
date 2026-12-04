@@ -29,6 +29,7 @@ const sqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/pro_routing_extras.sql'),
   path.join(repoRoot, 'supabase/tests/rls/instant_booking_size_safeguards.sql'),
   path.join(repoRoot, 'supabase/tests/rls/split_recurring_series.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/sent_webhook_replay_guard.sql'),
 ];
 
 const databaseUrl = process.env.DATABASE_URL?.trim();
