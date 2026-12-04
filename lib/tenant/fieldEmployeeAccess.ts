@@ -24,6 +24,16 @@ export function fieldEmployeeHomePath(): string {
   return '/schedule?employee=me&view=today';
 }
 
+/** Short-lived marker so the visit page does not replace a successful drop with the access redirect. */
+export const FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE = 'cs_visit_dropped';
+
+export const FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE =
+  'You are off this visit. The office has been told.';
+
+export function fieldEmployeeVisitDroppedPath(): string {
+  return `${fieldEmployeeHomePath()}&dropped=1`;
+}
+
 export function fieldEmployeeAccountPath(): string {
   return '/settings/account';
 }

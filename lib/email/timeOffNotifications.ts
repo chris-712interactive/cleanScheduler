@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
+import { formatDateTimeInTimeZone, formatVisitWindow } from '@/lib/datetime/formatInTimeZone';
+import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { emailDeliveryFields, platformEmailBrand } from '@/lib/email/emailBrand';
 import { emailSubjectLine } from '@/lib/email/emailSubject';
 import { escapeHtmlLite } from '@/lib/email/escapeHtml';
@@ -612,4 +613,116 @@ export async function notifyOfficeOfTimeOffCancellation(
     (address) => ['cancelled', params.tenantId, params.requestId, address],
   );
   return { emailed };
+}
+
+function cleanerVisitDropKey(parts: string[]): string {
+  const digest = createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
+  return `cleaner-visit-drop-${digest}`;
+}
+
+function customerDisplayName(value: unknown): string {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || typeof row !== 'object') return 'Customer';
+  return formatCustomerDisplayName(
+    row as { first_name?: string | null; last_name?: string | null; full_name?: string | null },
+  );
+}
+
+/**
+ * One note to the office when an assigned cleaner drops a visit.
+ * The visit stays on the schedule. The cleaner is not copied.
+ * A failed send does not throw.
+ */
+export async function notifyOfficeOfCleanerVisitDrop(
+  admin: Admin,
+  params: { tenantId: string; visitId: string; cleanerUserId: string },
+): Promise<{ emailed: number }> {
+  if (!isResendConfigured() && !isOutboundSuppressed()) return { emailed: 0 };
+
+  const tenantId = params.tenantId.trim();
+  const visitId = params.visitId.trim();
+  const cleanerUserId = params.cleanerUserId.trim();
+  const { data: visit } = await admin
+    .from('tenant_scheduled_visits')
+    .select('id, title, starts_at, ends_at, customer_id')
+    .eq('id', visitId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (!visit) return { emailed: 0 };
+
+  const [workspace, reviewers, fallbackEmails, memberName, timeZone, customerResult] =
+    await Promise.all([
+      loadWorkspace(admin, tenantId),
+      loadReviewerContacts(admin, tenantId),
+      loadFallbackEmails(admin, tenantId),
+      loadMemberName(admin, cleanerUserId),
+      loadTenantTimezone(admin, tenantId),
+      admin
+        .from('customers')
+        .select('customer_identities(first_name, last_name, full_name)')
+        .eq('id', visit.customer_id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle(),
+    ]);
+  if (!workspace) return { emailed: 0 };
+
+  const selected = selectTimeOffNotifyEmails({
+    reviewers,
+    excludeUserId: cleanerUserId,
+    fallbackEmails,
+  });
+  const recipients: string[] = [];
+  for (const address of selected) {
+    if (await addressSuppressed(admin, tenantId, address)) continue;
+    recipients.push(address);
+  }
+  if (recipients.length === 0) return { emailed: 0 };
+
+  const customerName = customerDisplayName(customerResult.data?.customer_identities);
+  const title = visit.title.trim() || 'Visit';
+  const when = formatVisitWindow(visit.starts_at, visit.ends_at, timeZone);
+  const visitUrl = tenantWorkspaceUrl(workspace.slug, `/schedule/${visitId}`);
+  const text = [
+    `${memberName} dropped a visit and needs someone else to take it.`,
+    '',
+    `Customer: ${customerName}`,
+    `Service: ${title}`,
+    `When: ${when}`,
+    '',
+    'The visit is still on the schedule.',
+    '',
+    `Open the visit: ${visitUrl}`,
+  ].join('\n');
+  const html = wrapTransactionalEmailHtml({
+    preheader: `${memberName} dropped a visit`,
+    bodyHtml: `
+      <p><strong>${escapeHtmlLite(memberName)}</strong> dropped a visit and needs someone else to take it.</p>
+      <ul style="padding-left:20px;margin:16px 0;">
+        <li>Customer: ${escapeHtmlLite(customerName)}</li>
+        <li>Service: ${escapeHtmlLite(title)}</li>
+        <li>When: ${escapeHtmlLite(when)}</li>
+      </ul>
+      <p>The visit is still on the schedule.</p>
+      ${emailButtonHtml({ href: visitUrl, label: 'Open the visit' })}
+    `.trim(),
+  });
+  const subject = emailSubjectLine(`${workspace.name}: ${memberName} dropped a visit`);
+  const results = await Promise.all(
+    recipients.map(async (to) => {
+      const sent = await sendTransactionalEmail({
+        to,
+        subject,
+        text,
+        html,
+        ...emailDeliveryFields(platformEmailBrand()),
+        idempotencyKey: cleanerVisitDropKey([tenantId, visitId, cleanerUserId, to]),
+      });
+      if (sent.ok) return 1;
+      if (!('suppressed' in sent && sent.suppressed)) {
+        console.error('[cleanerVisitDrop] email failed:', sent.error);
+      }
+      return 0;
+    }),
+  );
+  return { emailed: results.reduce<number>((sum, count) => sum + count, 0) };
 }
