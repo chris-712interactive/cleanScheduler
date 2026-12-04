@@ -1,17 +1,24 @@
 'use client';
 
+import { useActionState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { MapPin, Navigation, Phone } from 'lucide-react';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { googleMapsDirectionsUrl } from '@/lib/geo/googleMapsDirectionsUrl';
 import { formatDateTimeInTimeZone, formatVisitTime } from '@/lib/datetime/formatInTimeZone';
+import { Button } from '@/components/ui/Button';
+import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { VisitChecklistPanel } from './VisitChecklistPanel';
 import { VisitFieldWorkPanel } from './VisitFieldWorkPanel';
 import { VisitProofPhotos } from '@/components/visits/VisitProofPhotos';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
 import { ConsultationIntakeForm } from './ConsultationIntakeForm';
+import { dropAssignedVisitAction, type VisitFieldActionState } from './visitFieldActions';
 import type { VisitDetailSnapshot } from './VisitDetailCard';
 import type { TenantServiceSegment } from '@/lib/tenant/serviceSegment';
 import styles from './visitDetail.module.scss';
+
+const dropInitial: VisitFieldActionState = {};
 
 function statusLabel(visit: VisitDetailSnapshot): string {
   if (visit.status === 'completed') return 'Done';
@@ -71,6 +78,13 @@ export function FieldEmployeeVisitDetail({
   const finishedAt = clockTime(visit.completedAt, visit.tenantTimezone);
   const showAmountDue =
     Boolean(visit.checkedInAt) && visit.status !== 'cancelled' && defaultAmountCents != null;
+  const canDrop = visit.status === 'scheduled' && !visit.checkedInAt;
+  const [dropState, dropAction, dropPending] = useActionState(dropAssignedVisitAction, dropInitial);
+  const router = useRouter();
+  useFeedbackToast([{ error: dropState.error, success: dropState.success, pending: dropPending }]);
+  useEffect(() => {
+    if (dropState.redirectTo) router.replace(dropState.redirectTo);
+  }, [dropState.redirectTo, router]);
 
   return (
     <div className={styles.fieldVisit}>
@@ -118,6 +132,19 @@ export function FieldEmployeeVisitDetail({
             </a>
           ) : null}
         </div>
+      ) : null}
+
+      {canDrop ? (
+        <form action={dropAction} className={styles.fieldWorkStack}>
+          <p className={styles.fieldVisitMoment}>
+            The visit stays on the schedule. The office is emailed so someone else can take it.
+          </p>
+          <input type="hidden" name="tenant_slug" value={visit.tenantSlug} />
+          <input type="hidden" name="visit_id" value={visit.visitId} />
+          <Button type="submit" variant="secondary" fullWidth disabled={dropPending}>
+            {dropPending ? 'Updating…' : "I can't take this visit"}
+          </Button>
+        </form>
       ) : null}
 
       {visit.visitPurpose === 'consultation' ? (

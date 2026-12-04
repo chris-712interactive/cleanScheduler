@@ -30,6 +30,7 @@ import {
   checkInLocationUpdateFields,
   parseCheckInLocationFromFormData,
 } from '@/lib/schedule/checkInLocation';
+import { notifyOfficeOfCleanerVisitDrop } from '@/lib/email/timeOffNotifications';
 import { maybeSendVisitOnMyWayEmail } from '@/lib/email/visitOnMyWayEmail';
 import { maybeSendVisitReviewRequestEmail } from '@/lib/email/visitReviewRequestEmail';
 import {
@@ -163,6 +164,76 @@ export async function notifyCustomerOnOurWayAction(
 
   revalidateVisitPaths(visitId);
   return { success: 'Customer notified that you are on the way.' };
+}
+
+/** Assigned field employee leaves the crew. The visit stays scheduled. Mail cannot undo the drop. */
+export async function dropAssignedVisitAction(
+  _prev: VisitFieldActionState,
+  formData: FormData,
+): Promise<VisitFieldActionState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const visitId = String(formData.get('visit_id') ?? '').trim();
+  if (!slug || !visitId) return { error: 'Missing visit.' };
+
+  const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
+  if (!isFieldEmployeeRole(membership.role as TenantRole)) {
+    return { error: 'Only the assigned cleaner can drop this visit.' };
+  }
+  const auth = await getAuthContext();
+  if (!auth) return { error: 'Not signed in.' };
+
+  const admin = createAdminClient();
+  const loaded = await loadVisitForActor(admin, membership.tenantId, visitId);
+  if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
+  if (loaded.visit.status !== 'scheduled' || loaded.visit.checked_in_at) {
+    return { error: 'This visit can no longer be dropped.' };
+  }
+  if (!isVisitAssignee(loaded.assigneeIds, auth.user.id)) {
+    return { error: 'Only the assigned cleaner can drop this visit.' };
+  }
+
+  const { error: deleteError } = await admin
+    .from('tenant_scheduled_visit_assignees')
+    .delete()
+    .eq('visit_id', visitId)
+    .eq('user_id', auth.user.id);
+  if (deleteError) return { error: deleteError.message };
+
+  const { data: remaining, error: remainingError } = await admin
+    .from('tenant_scheduled_visit_assignees')
+    .select('user_id')
+    .eq('visit_id', visitId);
+  if (!remainingError && (remaining ?? []).length === 0) {
+    await admin
+      .from('tenant_scheduled_visits')
+      .update({
+        staffing_status: 'needs_staffing',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', visitId)
+      .eq('tenant_id', membership.tenantId);
+  }
+
+  try {
+    await notifyOfficeOfCleanerVisitDrop(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+      cleanerUserId: auth.user.id,
+    });
+  } catch (emailError) {
+    console.error(
+      '[cleanerVisitDrop] email failed:',
+      emailError instanceof Error ? emailError.message : 'unknown',
+    );
+  }
+
+  revalidateVisitPaths(visitId);
+  return {
+    success: 'You are off this visit. The office has been told.',
+    redirectTo: fieldEmployeeHomePath(),
+  };
 }
 
 export async function saveConsultationIntakeAction(
