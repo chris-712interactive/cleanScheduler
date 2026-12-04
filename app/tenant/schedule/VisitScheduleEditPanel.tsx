@@ -20,6 +20,7 @@ import {
 } from './actions';
 import { RecurringScopeForm } from './RecurringEditScopeDialog';
 import type { EmployeeOption } from './ScheduleVisitForm';
+import { DayBookPanel, dateKeyFromDatetimeLocal } from './DayBookPanel';
 import styles from './schedule.module.scss';
 
 const initial: ScheduleFormState = {};
@@ -395,6 +396,12 @@ export function VisitScheduleEditPanel({
               </div>
             )}
           </div>
+
+          <DayBookPanel
+            dateKey={dateKeyFromDatetimeLocal(startsLocal)}
+            crewUserIds={[...selectedIds]}
+            excludeVisitId={visitId}
+          />
 
           <div className={styles.visitRescheduleActions}>
             <button
