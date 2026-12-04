@@ -18,6 +18,14 @@ Product copy is `docs/product/cleaner-schedule-email.md`.
 - Stop order loads visit rows before the writes and applies the new numbers with `scheduleVisitsAfterStopOrder` only after every update succeeds.
 - Quote auto-schedule and instant booking call the same queue. Instant booking sends only when `finalize_instant_booking` reports `finalized: true`.
 
+## Cleaner drops a visit
+
+- `dropAssignedVisitAction` in `app/tenant/schedule/visitFieldActions.ts` runs only for `tenant_memberships.role` `employee`, and only when that user is on `tenant_scheduled_visit_assignees`. The role check is before the admin client. Checked-in, completed, and cancelled visits are refused before the delete.
+- The delete removes that one assignee row. When no assignees remain, `staffing_status` becomes `needs_staffing`. The visit status stays `scheduled`.
+- After the delete, the action sets a 30-second httpOnly cookie `cs_visit_dropped` to that visit id and `redirect()`s to `/schedule?employee=me&view=today&dropped=1`. It does not revalidate `/schedule/[id]`. That refresh was winning the race and the visit page sent the cleaner to `access=visit` before the success note. If that page still renders, the same cookie sends this visit to the today URL. Any other visit still uses `access=visit`. The schedule page shows the success toast from `dropped=1`.
+- `notifyOfficeOfCleanerVisitDrop` in `lib/email/timeOffNotifications.ts` runs after that delete. It uses `sendTransactionalEmail`, `platformEmailBrand()`, and the same owner/admin recipient list as a time-off request. The window is `formatVisitWindow` in `tenants.timezone`. User-supplied names and the visit title go through `escapeHtmlLite`. The idempotency key is `cleaner-visit-drop-` plus a sha256 of tenant, visit, cleaner, and recipient. No outbox table. No migration.
+- A thrown send is logged and the action still returns success. `OUTBOUND_SUPPRESSED=1` still calls `sendTransactionalEmail`, which returns before a client is constructed.
+
 ## Gaps
 
 - Recurring materialization does not assign crew.

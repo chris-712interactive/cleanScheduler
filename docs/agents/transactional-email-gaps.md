@@ -17,6 +17,14 @@ Product copy is `docs/product/recurring-series-email.md` and `docs/product/time-
 
 `seriesCreateIdempotencyId` is the insert id. It is a UUID from tenant, customer, repeat rule, anchor instant, and the two-minute bucket. Two concurrent creates collide on the primary key (`23505`) and the loser does not email. The earlier read of recent rows still covers a row that was saved with a random id. No migration and no new unique index.
 
-## Still not emailed
+## Already present (left in place)
 
+- Office one-off create, time change, and delete already email the customer (`notifyCustomerOfficeVisitCreated`, `notifyCustomerOfficeVisitRescheduled`, `notifyCustomerOfficeVisitCancelled`) and the assigned cleaner (`queueCleanerScheduleNotice` on those same saves).
+- A repeating instant booking already sends `notifyCustomerRecurringSeries` with action `created` from `finalizeInstantBookingRecord` when `finalized` is true and `recurring_rule_id` is set.
+- Deleting one series date already emails the customer (`notifyCustomerSeriesOccurrenceSkipped`) and the assigned cleaner (the same schedule notice, kind `cancelled`).
+- Approving or denying an hour-change request already emails the requester (`notifyCleanerOfHoursChangeDecision`).
 - Approving a customer's reschedule request already sends `notifyCustomerRescheduleResolved`. The new window, and the previous window when the send site still has it, use `formatVisitWindow` in `tenants.timezone`. That path does not also send the office time-change or occurrence-move note. A skipped series date uses the same helper for the full window. A Resend failure on the approval note does not fail the request save.
+
+## What this change added
+
+- A field employee dropping their own assignment emails the office (`notifyOfficeOfCleanerVisitDrop`). The visit is not cancelled. See `docs/agents/cleaner-schedule-email.md`.
