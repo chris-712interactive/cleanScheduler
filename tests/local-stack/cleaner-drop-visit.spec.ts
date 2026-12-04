@@ -36,6 +36,22 @@ async function visitRow(id: string) {
   return { visit: data, assigneeIds: (assignees ?? []).map((row) => row.user_id) };
 }
 
+async function setStaffing(id: string, staffing: 'assigned' | 'needs_staffing') {
+  const { error } = await localAdmin()
+    .from('tenant_scheduled_visits')
+    .update({ staffing_status: staffing })
+    .eq('id', id)
+    .eq('tenant_id', accounts.residential.tenantId);
+  if (error) throw new Error(error.message);
+}
+
+async function restoreAssignee(id: string, userId: string) {
+  const { error } = await localAdmin()
+    .from('tenant_scheduled_visit_assignees')
+    .upsert({ visit_id: id, user_id: userId }, { onConflict: 'visit_id,user_id' });
+  if (error) throw new Error(error.message);
+}
+
 async function signIn(page: Page, email: string) {
   await page.goto(`${residentialOrigin}/sign-in`);
   await expect(page.getByRole('heading', { name: /sign in to clean scheduler/i })).toBeVisible();
@@ -47,30 +63,41 @@ async function signIn(page: Page, email: string) {
 
 test('last assignee dropping a visit keeps it scheduled and opens today', async ({ page }) => {
   if (!dropVisit?.id) throw new Error('Route west is not in the local-stack seed.');
+  const cleanerId = accounts.residential.cleaner.userId;
   const before = await visitRow(dropVisit.id);
-  expect(before.visit).toMatchObject({ status: 'scheduled', staffing_status: 'assigned' });
-  expect(before.assigneeIds).toEqual([accounts.residential.cleaner.userId]);
+  expect(before.visit?.status).toBe('scheduled');
+  expect(before.assigneeIds).toEqual([cleanerId]);
+  const originalStaffing =
+    before.visit?.staffing_status === 'assigned' ? 'assigned' : 'needs_staffing';
+  await setStaffing(dropVisit.id, 'assigned');
 
-  await signIn(page, accounts.residential.cleaner.email);
-  await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
-  await expect(page.getByRole('button', { name: "I can't take this visit" })).toBeVisible();
-  await page.getByRole('button', { name: "I can't take this visit" }).click();
+  try {
+    await signIn(page, accounts.residential.cleaner.email);
+    await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
+    await expect(page.getByRole('button', { name: "I can't take this visit" })).toBeVisible();
+    await page.getByRole('button', { name: "I can't take this visit" }).click();
 
-  await expect(page).toHaveURL(/\/schedule\?/, { timeout: 30_000 });
-  const landed = new URL(page.url());
-  expect(landed.pathname).toBe('/schedule');
-  expect(landed.searchParams.get('employee')).toBe('me');
-  expect(landed.searchParams.get('view')).toBe('today');
-  expect(landed.searchParams.get('dropped')).toBe('1');
-  expect(landed.searchParams.get('access')).toBeNull();
-  await expect(page.getByText('You are off this visit. The office has been told.')).toBeVisible();
+    await expect(page).toHaveURL(/\/schedule\?/, { timeout: 30_000 });
+    const landed = new URL(page.url());
+    expect(landed.pathname).toBe('/schedule');
+    expect(landed.searchParams.get('employee')).toBe('me');
+    expect(landed.searchParams.get('view')).toBe('today');
+    expect(landed.searchParams.get('dropped')).toBe('1');
+    expect(landed.searchParams.get('access')).toBeNull();
+    await expect(
+      page.getByText('You are off this visit. The office has been told.', { exact: true }).first(),
+    ).toBeVisible();
 
-  const after = await visitRow(dropVisit.id);
-  expect(after.visit).toMatchObject({ status: 'scheduled', staffing_status: 'needs_staffing' });
-  expect(after.assigneeIds).toEqual([]);
+    const after = await visitRow(dropVisit.id);
+    expect(after.visit).toMatchObject({ status: 'scheduled', staffing_status: 'needs_staffing' });
+    expect(after.assigneeIds).toEqual([]);
 
-  await signIn(page, accounts.residential.owner.email);
-  await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
-  await expect(page.getByText('Scheduled', { exact: true })).toBeVisible();
-  await expect(page.getByText('Unassigned', { exact: true })).toBeVisible();
+    await signIn(page, accounts.residential.owner.email);
+    await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
+    await expect(page.getByText('Scheduled', { exact: true })).toBeVisible();
+    await expect(page.getByText('Unassigned', { exact: true })).toBeVisible();
+  } finally {
+    await restoreAssignee(dropVisit.id, cleanerId);
+    await setStaffing(dropVisit.id, originalStaffing);
+  }
 });

@@ -393,7 +393,6 @@ async function seedVisits(admin, workspace, userIds) {
           ends_at: window.endsAt,
           status: 'scheduled',
           visit_purpose: 'service',
-          staffing_status: spec.assignee ? 'assigned' : 'needs_staffing',
         },
         { onConflict: 'id' },
       ),
