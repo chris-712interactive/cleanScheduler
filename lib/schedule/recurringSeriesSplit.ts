@@ -1,4 +1,5 @@
 import { rrulestr } from 'rrule';
+import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
 import { parseTenantDatetimeLocalToIso } from '@/lib/datetime/parseTenantDatetimeLocal';
 
 /**
@@ -44,8 +45,7 @@ export type SeriesSplitPlan =
       oldSkips: string[];
       /**
        * Instants on the new series the materializer must skip. Used when a
-       * kept exception, a protected visit, or a local-time shift does not land
-       * on the UTC RRULE instant.
+       * kept exception or a protected visit does not land on the series occurrence.
        */
       newSkips: string[];
     }
@@ -196,94 +196,261 @@ function parseUtcCompact(value: string): Date | null {
   );
 }
 
+const WALL_CLOCK_PAD_MS = 36 * 60 * 60 * 1000;
+
+function civilLabel(civil: {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}): string {
+  return `${civil.year}-${pad(civil.month)}-${pad(civil.day)}T${pad(civil.hour)}:${pad(civil.minute)}`;
+}
+
+function addCivilMinutes(
+  civil: { year: number; month: number; day: number; hour: number; minute: number },
+  minutes: number,
+): { year: number; month: number; day: number; hour: number; minute: number } {
+  const utc = new Date(
+    Date.UTC(civil.year, civil.month - 1, civil.day, civil.hour, civil.minute + minutes),
+  );
+  return {
+    year: utc.getUTCFullYear(),
+    month: utc.getUTCMonth() + 1,
+    day: utc.getUTCDate(),
+    hour: utc.getUTCHours(),
+    minute: utc.getUTCMinutes(),
+  };
+}
+
+function sameWallClock(
+  iso: string,
+  civil: { year: number; month: number; day: number; hour: number; minute: number },
+  timeZone: string,
+): boolean {
+  return isoToLocalDatetimeLocalValue(iso, timeZone) === civilLabel(civil);
+}
+
+function zoneOffsetMs(utcMs: number, timeZone: string): number | null {
+  const civil = zonedCivil(new Date(utcMs).toISOString(), timeZone);
+  if (!civil) return null;
+  const localAsUtc = Date.UTC(civil.year, civil.month - 1, civil.day, civil.hour, civil.minute, 0);
+  return localAsUtc - utcMs;
+}
+
+function preferEarlierInstant(
+  iso: string,
+  civil: { year: number; month: number; day: number; hour: number; minute: number },
+  timeZone: string,
+): string {
+  const ms = new Date(iso).getTime();
+  let best = ms;
+  for (const minutes of [30, 60, 90, 120]) {
+    const earlier = ms - minutes * 60_000;
+    if (earlier < best && sameWallClock(new Date(earlier).toISOString(), civil, timeZone)) {
+      best = earlier;
+    }
+  }
+  return new Date(best).toISOString();
+}
+
 /**
- * Months the UTC RRULE skips because BYMONTHDAY does not exist.
- * The instant keeps the anchor's UTC clock, on the last valid day.
+ * Civil time in `timeZone` to a UTC instant.
+ *
+ * A repeated hour (fall back) uses the earlier instant: the first time that
+ * clock time occurs. A missing hour (spring forward) moves forward by the
+ * length of the gap, so 2:30 becomes 3:30 when one hour is skipped. This is
+ * the same choice as `Temporal`'s `compatible` disambiguation.
+ */
+function wallClockToUtcIso(
+  civil: { year: number; month: number; day: number; hour: number; minute: number },
+  timeZone: string,
+  allowGapShift = true,
+): string | null {
+  const localAsUtc = Date.UTC(civil.year, civil.month - 1, civil.day, civil.hour, civil.minute, 0);
+  const offGuess = zoneOffsetMs(localAsUtc, timeZone);
+  if (offGuess == null) return null;
+  const utc1 = localAsUtc - offGuess;
+  const off1 = zoneOffsetMs(utc1, timeZone);
+  if (off1 == null) return null;
+  if (off1 === offGuess && sameWallClock(new Date(utc1).toISOString(), civil, timeZone)) {
+    return preferEarlierInstant(new Date(utc1).toISOString(), civil, timeZone);
+  }
+  const utc2 = localAsUtc - off1;
+  const candidates = [utc1, utc2].filter((ms) =>
+    sameWallClock(new Date(ms).toISOString(), civil, timeZone),
+  );
+  if (candidates.length > 0) {
+    return new Date(Math.min(...candidates)).toISOString();
+  }
+  if (!allowGapShift) return null;
+  const shift = Math.abs(off1 - offGuess);
+  if (shift === 0 || shift > 3 * 60 * 60 * 1000) return null;
+  return wallClockToUtcIso(addCivilMinutes(civil, Math.round(shift / 60_000)), timeZone, false);
+}
+
+function withinOccurrenceWindow(
+  ms: number,
+  anchorMs: number,
+  from: Date,
+  until: Date,
+  ruleUntil: Date | null,
+): boolean {
+  if (ms < anchorMs || ms < from.getTime() || ms > until.getTime()) return false;
+  return ruleUntil == null || ms <= ruleUntil.getTime();
+}
+
+/**
+ * Months the RRULE skips because BYMONTHDAY does not exist.
+ * The instant keeps the anchor's wall-clock time, on the last valid day.
  */
 function clampedMonthlyStarts(params: {
-  anchor: Date;
+  anchorCivil: ZonedCivil;
+  anchorMs: number;
   byMonthDay: number;
   interval: number;
   from: Date;
   until: Date;
   ruleUntil: Date | null;
+  timeZone: string;
   existing: Set<number>;
 }): string[] {
-  const startIndex = params.anchor.getUTCFullYear() * 12 + params.anchor.getUTCMonth();
-  const hour = params.anchor.getUTCHours();
-  const minute = params.anchor.getUTCMinutes();
-  const second = params.anchor.getUTCSeconds();
+  const startIndex = params.anchorCivil.year * 12 + (params.anchorCivil.month - 1);
   const extras: string[] = [];
-  let year = params.anchor.getUTCFullYear();
-  let month = params.anchor.getUTCMonth();
+  let year = params.anchorCivil.year;
+  let month = params.anchorCivil.month;
   for (let step = 0; step < 240; step += 1) {
-    const index = year * 12 + month;
+    const index = year * 12 + (month - 1);
     const delta = index - startIndex;
     if (delta >= 0 && delta % params.interval === 0) {
-      const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      const last = lastDayOfMonth(year, month);
       const requested = params.byMonthDay < 0 ? last + params.byMonthDay + 1 : params.byMonthDay;
       if (requested > last || requested < 1) {
-        const day = clampMonthDay(year, month + 1, params.byMonthDay);
-        const clamped = new Date(Date.UTC(year, month, day, hour, minute, second));
-        const ms = clamped.getTime();
-        const withinUntil = params.ruleUntil == null || ms <= params.ruleUntil.getTime();
-        if (
-          withinUntil &&
-          ms >= params.anchor.getTime() &&
-          ms >= params.from.getTime() &&
-          ms <= params.until.getTime() &&
-          !params.existing.has(ms)
-        ) {
-          extras.push(clamped.toISOString());
-          params.existing.add(ms);
+        const day = clampMonthDay(year, month, params.byMonthDay);
+        const iso = wallClockToUtcIso(
+          {
+            year,
+            month,
+            day,
+            hour: params.anchorCivil.hour,
+            minute: params.anchorCivil.minute,
+          },
+          params.timeZone,
+        );
+        if (iso) {
+          const ms = new Date(iso).getTime();
+          if (
+            withinOccurrenceWindow(
+              ms,
+              params.anchorMs,
+              params.from,
+              params.until,
+              params.ruleUntil,
+            ) &&
+            !params.existing.has(ms)
+          ) {
+            extras.push(iso);
+            params.existing.add(ms);
+          }
         }
       }
     }
     month += 1;
-    if (month > 11) {
-      month = 0;
+    if (month > 12) {
+      month = 1;
       year += 1;
     }
-    if (Date.UTC(year, month, 1) > params.until.getTime() + 32 * 86_400_000) break;
+    if (Date.UTC(year, month - 1, 1) > params.until.getTime() + 40 * 86_400_000) break;
   }
   return extras;
 }
 
 /**
- * Occurrences between two instants. Weekly rules use the UTC RRULE.
- * Monthly BYMONTHDAY rules use that RRULE and, when the day does not exist,
- * the last day of that month at the anchor's UTC clock.
+ * Occurrences between two instants. The RRULE is expanded in `timeZone` so the
+ * wall clock stays fixed across DST, then each occurrence is stored as UTC.
+ * Omitted `timeZone` means UTC. A missing local hour moves forward by the gap.
+ * A repeated local hour uses the earlier instant. Monthly BYMONTHDAY rules add
+ * the last valid day of a short month at that same wall clock.
  */
 export function seriesOccurrenceStarts(params: {
   rruleDefinition: string;
   anchorStartsAt: string;
   from: Date;
   until: Date;
+  timeZone?: string;
 }): string[] {
   const anchor = new Date(params.anchorStartsAt);
   if (Number.isNaN(anchor.getTime())) return [];
   const definition = params.rruleDefinition.trim();
   if (!definition) return [];
-  const full = `DTSTART:${dtstartIcalLine(anchor)}\nRRULE:${definition}`;
-  const rule = rrulestr(full, { tzid: 'UTC' });
-  const generated = rule
-    .between(params.from, params.until, true)
-    .filter((dt) => dt.getTime() >= anchor.getTime())
-    .map((dt) => dt.toISOString());
+  const timeZone = safeTimeZone(params.timeZone ?? 'UTC');
+  const anchorCivil = zonedCivil(params.anchorStartsAt, timeZone);
+  if (!anchorCivil) return [];
+
   const parts = parseRruleParts(definition);
+  const ruleUntil = parts.UNTIL ? parseUtcCompact(parts.UNTIL) : null;
+  const floatingRule =
+    parts.UNTIL && ruleUntil
+      ? rruleKeysInOrder(definition)
+          .filter((key) => key !== 'UNTIL')
+          .map((key) => `${key}=${parts[key]}`)
+          .join(';')
+      : definition;
+  if (!floatingRule) return [];
+
+  const floatingAnchor = new Date(
+    Date.UTC(
+      anchorCivil.year,
+      anchorCivil.month - 1,
+      anchorCivil.day,
+      anchorCivil.hour,
+      anchorCivil.minute,
+      0,
+    ),
+  );
+  const full = `DTSTART:${dtstartIcalLine(floatingAnchor)}\nRRULE:${floatingRule}`;
+  const rule = rrulestr(full, { tzid: 'UTC' });
+  const generated: string[] = [];
+  const existing = new Set<number>();
+  for (const dt of rule.between(
+    new Date(params.from.getTime() - WALL_CLOCK_PAD_MS),
+    new Date(params.until.getTime() + WALL_CLOCK_PAD_MS),
+    true,
+  )) {
+    const iso = wallClockToUtcIso(
+      {
+        year: dt.getUTCFullYear(),
+        month: dt.getUTCMonth() + 1,
+        day: dt.getUTCDate(),
+        hour: dt.getUTCHours(),
+        minute: dt.getUTCMinutes(),
+      },
+      timeZone,
+    );
+    if (!iso) continue;
+    const ms = new Date(iso).getTime();
+    if (!withinOccurrenceWindow(ms, anchor.getTime(), params.from, params.until, ruleUntil))
+      continue;
+    if (existing.has(ms)) continue;
+    existing.add(ms);
+    generated.push(iso);
+  }
+
   const byMonthDay = Number(parts.BYMONTHDAY);
   if (parts.FREQ !== 'MONTHLY' || !Number.isFinite(byMonthDay) || byMonthDay === 0) {
-    return generated;
+    return generated.sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
   }
   const interval = Number(parts.INTERVAL || '1');
-  const existing = new Set(generated.map((iso) => new Date(iso).getTime()));
   const extras = clampedMonthlyStarts({
-    anchor,
+    anchorCivil,
+    anchorMs: anchor.getTime(),
     byMonthDay,
     interval: Number.isFinite(interval) && interval > 0 ? interval : 1,
     from: params.from,
     until: params.until,
-    ruleUntil: parts.UNTIL ? parseUtcCompact(parts.UNTIL) : null,
+    ruleUntil,
+    timeZone,
     existing,
   });
   return [...generated, ...extras].sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
@@ -374,9 +541,8 @@ function matchesSeriesLocalSlot(
 
 /**
  * A future visit keeps its window when a skip row points at it, or when it is
- * neither an RRULE instant nor the series' local weekday and time. Local time
- * is the match so a 9:00 AM visit stays on the series across DST even though
- * the materializer expands the rule in UTC.
+ * neither a series occurrence nor the series' local weekday and time. Local
+ * time is the match so a 9:00 AM visit stays on the series across DST.
  */
 function isMovedVisit(
   visit: SplitVisit,
@@ -510,10 +676,20 @@ export function planRecurringSeriesSplit(input: {
   const until = new Date(latestMs + (horizonDays + 21) * 86_400_000);
 
   let oldGrid: string[] = [];
+  let legacyGrid: string[] = [];
   let newRrule = '';
   let newGrid: string[] = [];
   try {
     oldGrid = seriesOccurrenceStarts({
+      rruleDefinition: input.rruleDefinition,
+      anchorStartsAt: input.anchorStartsAt,
+      from,
+      until,
+      timeZone: input.timeZone,
+    });
+    // Rows saved before wall-clock expansion sit on this UTC grid. They are
+    // still this series, so an edit does not treat them as moved exceptions.
+    legacyGrid = seriesOccurrenceStarts({
       rruleDefinition: input.rruleDefinition,
       anchorStartsAt: input.anchorStartsAt,
       from,
@@ -525,6 +701,7 @@ export function planRecurringSeriesSplit(input: {
       anchorStartsAt: input.editedStartsAt,
       from,
       until,
+      timeZone: input.timeZone,
     });
   } catch {
     return { ok: false, error: 'This repeat rule cannot be split.' };
@@ -532,7 +709,9 @@ export function planRecurringSeriesSplit(input: {
 
   const freq = parseRruleParts(input.rruleDefinition).FREQ ?? '';
   const gridMs = new Set(
-    oldGrid.map((iso) => instantMs(iso)).filter((ms): ms is number => ms != null),
+    [...oldGrid, ...legacyGrid]
+      .map((iso) => instantMs(iso))
+      .filter((ms): ms is number => ms != null),
   );
   const movedIds = new Set(input.movedVisitIds);
   const rewrites: SeriesSplitRewrite[] = [];
