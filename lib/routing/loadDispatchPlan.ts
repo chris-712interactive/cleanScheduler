@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { routingFeaturesForPlan, type EntitlementPlanKey } from '@/lib/billing/entitlements';
+import { routingFeaturesForPlan, type RoutingPlanKey } from '@/lib/billing/entitlements';
 import { visitTouchesCalendarDayInTimeZone } from '@/lib/datetime/tenantCalendarDay';
 import {
   effectiveSchedulingFacts,
@@ -142,7 +142,7 @@ export async function loadDispatchPlan(params: {
   tenantId: string;
   dateKey: string;
   timeZone: string;
-  plan: EntitlementPlanKey;
+  plan: RoutingPlanKey;
 }): Promise<DispatchDayView | null> {
   const tenantId = params.tenantId.trim();
   if (!tenantId) return null;

@@ -1,6 +1,6 @@
 # Suggest stop order
 
-Owners and admins can suggest a stop order for one cleaner's day. It is included on Starter, Business, Pro, and the free trial. The screen is not locked behind a higher tier.
+Owners and admins can suggest a stop order for one cleaner's day. It is included on Starter, Business, Pro, and the free trial. A paused Stripe subscription locks it and says to resume from Billing. The screen is not locked behind a higher tier.
 
 ## Where
 

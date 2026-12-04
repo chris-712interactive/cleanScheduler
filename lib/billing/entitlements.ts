@@ -7,6 +7,16 @@ import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 /** Paid tier or the fixed DB-only free-trial profile. */
 export type EntitlementPlanKey = PlatformPlanTier | 'trial';
 
+/**
+ * Routing gate. `subscription_paused` is not a plan: the portal stays on the
+ * mapped tier, and every routing flag is off.
+ */
+export type RoutingPlanKey = EntitlementPlanKey | 'subscription_paused';
+
+/** Same shape as the texting lock: name the pause, and say where to resume. */
+export const PAUSED_ROUTING_MESSAGE =
+  'This subscription is paused. Resume it from Billing to use routing again.';
+
 export type EntitlementFeature =
   | 'rolePermissions'
   | 'jobCosting'
@@ -392,6 +402,22 @@ export function isFeatureEnabled(plan: EntitlementPlanKey, feature: EntitlementF
   return getEntitlementsForPlan(plan).features[feature];
 }
 
+export function isRoutingFeatureEnabled(
+  plan: RoutingPlanKey,
+  feature: RoutingEntitlementFeature,
+): boolean {
+  return routingFeaturesForPlan(plan)[feature];
+}
+
+/** Upgrade sentence for a plan gap. A paused subscription uses {@link PAUSED_ROUTING_MESSAGE}. */
+export function routingFeatureMessage(
+  plan: RoutingPlanKey,
+  feature: RoutingEntitlementFeature,
+): string {
+  if (plan === 'subscription_paused') return PAUSED_ROUTING_MESSAGE;
+  return featureUpgradeMessage(feature);
+}
+
 /** Routing tools. Prices stay on the plan; these flags are the only gate. */
 export const ROUTING_ENTITLEMENT_FEATURES = [
   'dayMap',
@@ -404,9 +430,19 @@ export const ROUTING_ENTITLEMENT_FEATURES = [
 
 export type RoutingEntitlementFeature = (typeof ROUTING_ENTITLEMENT_FEATURES)[number];
 
+const PAUSED_ROUTING_FEATURES: Record<RoutingEntitlementFeature, boolean> = {
+  dayMap: false,
+  singleCleanerStopOrdering: false,
+  multiCleanerDispatch: false,
+  routeReoptimization: false,
+  multipleStartLocations: false,
+  driveTimeReports: false,
+};
+
 export function routingFeaturesForPlan(
-  plan: EntitlementPlanKey,
+  plan: RoutingPlanKey,
 ): Record<RoutingEntitlementFeature, boolean> {
+  if (plan === 'subscription_paused') return { ...PAUSED_ROUTING_FEATURES };
   const features = getEntitlementsForPlan(plan).features;
   return {
     dayMap: features.dayMap,
@@ -472,12 +508,13 @@ export function entitlementPlanFromBillingRow(row: BillingEntitlementRow): Entit
 
 /**
  * Routing plan. Stripe `paused` is stored as mapped `active` and does not suspend the portal.
- * The raw status already on the billing row drops routing to {@link TRIAL_ENTITLEMENTS}.
+ * The raw status already on the billing row locks every routing flag.
  * A null raw status keeps the mapped plan, including when migration 0132 is not applied yet.
+ * Trial and `past_due` are unchanged.
  */
-export function routingPlanFromBillingRow(row: BillingEntitlementRow): EntitlementPlanKey {
+export function routingPlanFromBillingRow(row: BillingEntitlementRow): RoutingPlanKey {
   const raw = row?.stripe_subscription_status?.trim().toLowerCase() ?? '';
-  if (raw === 'paused') return 'trial';
+  if (raw === 'paused') return 'subscription_paused';
   return entitlementPlanFromBillingRow(row);
 }
 
@@ -505,11 +542,11 @@ export async function resolveTenantEntitlementPlan(
   return entitlementPlanFromBillingRow(await loadMappedBillingRow(admin, tenantId));
 }
 
-/** Routing flags. Paused Stripe subscriptions use the trial routing profile. */
+/** Routing flags. Raw Stripe `paused` returns `subscription_paused` and locks every routing tool. */
 export async function resolveTenantRoutingPlan(
   admin: SupabaseClient<Database>,
   tenantId: string,
-): Promise<EntitlementPlanKey> {
+): Promise<RoutingPlanKey> {
   const first = await admin
     .from('tenant_billing_accounts')
     .select('platform_plan, status, stripe_subscription_status')
