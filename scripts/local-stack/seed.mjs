@@ -463,6 +463,112 @@ function localWindow(timeZone, ymd, startHour, startMinute, endHour, endMinute) 
   };
 }
 
+async function seedInstantBookingReview(admin, workspace, userIds) {
+  const ownerId = userIds[workspace.owner.email];
+  if (!ownerId) throw new Error(`No seeded owner for ${workspace.slug}.`);
+  const today = zonedYmd(accounts.timeZone, new Date());
+  const day = addCalendarDays(today.year, today.month, today.day, 21);
+  const approveWindow = localWindow(accounts.timeZone, day, 9, 0, 10, 0);
+  const declineWindow = localWindow(accounts.timeZone, day, 11, 0, 12, 0);
+  const shared = {
+    tenant_id: workspace.tenantId,
+    assignee_user_id: ownerId,
+    frequency: 'one_time',
+    duration_minutes: 60,
+    price_cents: 12000,
+    deposit_cents: 0,
+    currency: 'usd',
+    customer_id: workspace.customers.riley.id,
+    property_id: workspace.properties.home.id,
+    customer_email: workspace.customers.riley.email,
+    authorization_state: 'none',
+    deposit_refunded: false,
+  };
+  const approveId = '11111111-1111-4111-8111-111111111801';
+  const declineId = '11111111-1111-4111-8111-111111111802';
+  const declinedCaptureId = '11111111-1111-4111-8111-111111111803';
+  const rows = [
+    {
+      ...shared,
+      id: approveId,
+      public_token: 'qalocalapprove',
+      status: 'hold',
+      review_status: 'pending_approval',
+      customer_name: 'Pending Approve Example',
+      title: 'Approve instant booking',
+      starts_at: approveWindow.startsAt,
+      ends_at: approveWindow.endsAt,
+      hold_expires_at: approveWindow.startsAt,
+      visit_id: null,
+      size_mismatch: false,
+    },
+    {
+      ...shared,
+      id: declineId,
+      public_token: 'qalocaldecline',
+      status: 'hold',
+      review_status: 'pending_approval',
+      customer_name: 'Pending Decline Example',
+      title: 'Decline instant booking',
+      starts_at: declineWindow.startsAt,
+      ends_at: declineWindow.endsAt,
+      hold_expires_at: declineWindow.startsAt,
+      visit_id: null,
+      size_mismatch: false,
+    },
+    {
+      ...shared,
+      id: declinedCaptureId,
+      public_token: 'qalocaldeclined',
+      status: 'cancelled',
+      review_status: 'declined',
+      customer_name: 'Declined Capture Example',
+      title: 'Declined instant booking',
+      starts_at: approveWindow.startsAt,
+      ends_at: approveWindow.endsAt,
+      hold_expires_at: null,
+      visit_id: '11111111-1111-4111-8111-111111111404',
+      authorization_state: 'authorized',
+      authorization_amount_cents: 12000,
+      size_mismatch: true,
+      size_mismatch_reasons: ['sqft_below_record'],
+    },
+  ];
+  await must(
+    admin.from('tenant_booking_slot_locks').delete().in('booking_id', [approveId, declineId]),
+    'clear instant booking locks',
+  );
+  for (const row of rows) {
+    await must(
+      admin.from('tenant_instant_bookings').upsert(row, { onConflict: 'id' }),
+      `instant booking ${row.public_token}`,
+    );
+  }
+  await must(
+    admin.from('tenant_booking_slot_locks').insert([
+      {
+        tenant_id: workspace.tenantId,
+        assignee_user_id: ownerId,
+        booking_id: approveId,
+        starts_at: approveWindow.startsAt,
+        ends_at: approveWindow.endsAt,
+        expires_at: approveWindow.startsAt,
+        buffer_minutes: 0,
+      },
+      {
+        tenant_id: workspace.tenantId,
+        assignee_user_id: ownerId,
+        booking_id: declineId,
+        starts_at: declineWindow.startsAt,
+        ends_at: declineWindow.endsAt,
+        expires_at: declineWindow.startsAt,
+        buffer_minutes: 0,
+      },
+    ]),
+    'instant booking locks',
+  );
+}
+
 async function seedRecurringSeries(admin, workspace, userIds) {
   const series = workspace.recurring;
   if (!series) return [];
@@ -675,6 +781,7 @@ export async function seedLocalStack(env = process.env) {
     residentialUsers[accounts.residential.portalUser.email],
   );
   const residentialVisitIds = await seedVisits(admin, accounts.residential, residentialUsers);
+  await seedInstantBookingReview(admin, accounts.residential, residentialUsers);
   residentialVisitIds.push(
     ...(await seedRecurringSeries(admin, accounts.residential, residentialUsers)),
   );

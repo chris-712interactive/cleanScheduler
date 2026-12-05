@@ -313,7 +313,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   const { data: sizeBookings } = await coverageAdmin
     .from('tenant_instant_bookings')
     .select(
-      'id, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, size_mismatch, size_mismatch_resolved_at, arrival_bedrooms, arrival_bathrooms, arrival_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents',
+      'id, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, size_mismatch, size_mismatch_resolved_at, arrival_bedrooms, arrival_bathrooms, arrival_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, review_status',
     )
     .eq('tenant_id', membership.tenantId)
     .eq('visit_id', visitId)

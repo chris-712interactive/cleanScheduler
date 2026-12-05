@@ -202,6 +202,21 @@ export function cardDeclineNotice(attemptedCents: number, remainderCents: number
   return `${officeMoney(attemptedCents)} was declined. ${officeMoney(remainderCents)} is still due.`;
 }
 
+/** Shown on the review list after a decline refund fails, and on the retry. */
+export const DEPOSIT_REFUND_FAILED_MESSAGE =
+  'The deposit refund failed, so this booking is still waiting. Retry the refund.';
+
+/** Shown on the capture form when the office already declined the booking. */
+export const DECLINED_BOOKING_CAPTURE_MESSAGE =
+  'This booking was declined, so the card was not charged.';
+
+export function captureBlockedForDeclinedBooking(
+  reviewStatus: string | null | undefined,
+): string | null {
+  if (reviewStatus === 'declined') return DECLINED_BOOKING_CAPTURE_MESSAGE;
+  return null;
+}
+
 /** The bank asked the customer to confirm the charge. This is not a decline. */
 export function cardAuthenticationNotice(attemptedCents: number, remainderCents: number): string {
   return `${officeMoney(attemptedCents)} needs customer authentication. ${officeMoney(remainderCents)} is still due.`;

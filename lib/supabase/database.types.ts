@@ -6350,6 +6350,8 @@ export type Database = {
           invoice_id: string | null;
           resolution_code: string | null;
           deposit_refunded: boolean;
+          deposit_refund_failed_at: string | null;
+          deposit_refund_pending_at: string | null;
           customer_bedrooms: number | null;
           customer_bathrooms: number | null;
           customer_sqft: number | null;
@@ -6416,6 +6418,8 @@ export type Database = {
           invoice_id?: string | null;
           resolution_code?: string | null;
           deposit_refunded?: boolean;
+          deposit_refund_failed_at?: string | null;
+          deposit_refund_pending_at?: string | null;
           customer_bedrooms?: number | null;
           customer_bathrooms?: number | null;
           customer_sqft?: number | null;
@@ -6482,6 +6486,8 @@ export type Database = {
           invoice_id?: string | null;
           resolution_code?: string | null;
           deposit_refunded?: boolean;
+          deposit_refund_failed_at?: string | null;
+          deposit_refund_pending_at?: string | null;
           customer_bedrooms?: number | null;
           customer_bathrooms?: number | null;
           customer_sqft?: number | null;
