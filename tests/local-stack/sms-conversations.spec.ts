@@ -19,9 +19,10 @@ test('office sees the seeded text thread and another workspace does not', async 
   await page.goto(`${proOrigin}/messages/texts`);
 
   const thread = page.getByRole('region', { name: 'Text thread' });
+  const lane = page.getByRole('link', { name: /Lane Sample/ });
   await expect(page.getByRole('heading', { name: 'Text messages' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Lane Sample/ })).toBeVisible();
-  await expect(page.getByText('1 unread')).toBeVisible();
+  await expect(lane).toBeVisible();
+  await expect(lane.getByText('1 unread')).toBeVisible();
   await expect(thread.getByText('Can you come Thursday?')).toBeVisible();
   await expect(thread.getByText('On our way Thursday.')).toBeVisible();
   await expect(thread.getByText('Delivered', { exact: true })).toBeVisible();
