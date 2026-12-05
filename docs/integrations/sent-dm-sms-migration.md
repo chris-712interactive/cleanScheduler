@@ -282,9 +282,9 @@ Follow patterns from `app/api/webhooks/stripe/route.ts`:
 1. Read **raw body** (`request.text()` or `express.raw` equivalent in Next.js route).
 2. Verify the signature with `SENT_WEBHOOK_SECRET` (`whsec_` → strip prefix → base64-decode key). Version 2 sends `webhook-id`, `webhook-timestamp`, and `webhook-signature` (space-separated `v1,<sig>` values; any one match is enough). Version 1 sends the same scheme on `x-webhook-id`, `x-webhook-timestamp`, and `x-webhook-signature`. A request is accepted when either complete header set verifies.
 3. Reject timestamps older than 5 minutes (replay protection).
-4. Parse JSON; on `event.field === 'message'` and outbound status sub-types, update `delivery_status` on the single `tenant_sms_messages` row that owns `provider_message_id` (unique when not null; the handler updates that row by `id`).
-5. Return `200` immediately; no heavy work.
-6. **Idempotency:** `claim_sent_webhook` inserts the verified webhook id once (`sent_webhook_events`). A repeat returns 200 and does not update again. A handler failure deletes that id so Sent can retry.
+4. Parse JSON; on `event.field === 'message'` and outbound status sub-types, update `delivery_status` on the single `tenant_sms_messages` row that owns `provider_message_id` (unique when not null; the handler updates that row by `id`). Status only moves forward: `queued` → `sent` → `delivered` → `read`. `failed` replaces `queued` or `sent` only. A later `sent` after `delivered` does not write. The write matches the status that was just read, then re-reads once if nothing changed.
+5. Return `200` when the event was applied or intentionally ignored. A handler failure returns `500` with `{ "error": "Webhook handler failed." }` and does not put the exception text in the body. A delivery that matches no SMS row is a failure only when the envelope `timestamp` (ISO 8601 event creation time) is within 15 minutes. An older, missing, or unparseable envelope time returns 200 and keeps the replay claim. The `webhook-timestamp` header is not that clock.
+6. **Idempotency:** `claim_sent_webhook` inserts the verified webhook id once (`sent_webhook_events`). A repeat returns 200 and does not update again. A handler failure deletes that id so Sent can retry. A recent miss (no row yet for that provider message id, envelope still inside 15 minutes) is a handler failure, so the same webhook id can update the row once the send path has stored it.
 
 Inbound (`message.received`): log only in Phase 1; wire to Messages product in a later phase.
 

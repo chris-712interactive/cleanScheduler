@@ -18,7 +18,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
-const sqlPaths = [
+export const rlsSmokeSqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/tenant_isolation.sql'),
   path.join(repoRoot, 'supabase/tests/rls/tenant_quotes_member_read.sql'),
   path.join(repoRoot, 'supabase/tests/rls/support_session_tenant_read.sql'),
@@ -32,52 +32,62 @@ const sqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/sent_webhook_replay_guard.sql'),
 ];
 
-const databaseUrl = process.env.DATABASE_URL?.trim();
-const required = process.env.RLS_SMOKE_REQUIRED === '1';
+function runRlsSmokeCheck() {
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  const required = process.env.RLS_SMOKE_REQUIRED === '1';
 
-if (!databaseUrl) {
-  if (required) {
-    console.error('check:rls-smoke — failed (DATABASE_URL is required for this run)');
-    process.exit(1);
+  if (!databaseUrl) {
+    if (required) {
+      console.error('check:rls-smoke — failed (DATABASE_URL is required for this run)');
+      process.exit(1);
+    }
+    console.log('check:rls-smoke — skipped (DATABASE_URL not set)');
+    process.exit(0);
   }
-  console.log('check:rls-smoke — skipped (DATABASE_URL not set)');
-  process.exit(0);
-}
 
-let target;
-try {
-  target = localPgTarget(databaseUrl);
-} catch (error) {
-  const message = error instanceof LocalOnlyUrlError ? error.message : 'DATABASE_URL was refused.';
-  console.error(`check:rls-smoke — refused: ${message}`);
-  process.exit(1);
-}
-
-const psqlEnv = libpqChildEnv(process.env, { password: target.password });
-
-for (const sqlPath of sqlPaths) {
-  if (!existsSync(sqlPath)) {
-    console.error(`check:rls-smoke — missing ${sqlPath}`);
+  let target;
+  try {
+    target = localPgTarget(databaseUrl);
+  } catch (error) {
+    const message =
+      error instanceof LocalOnlyUrlError ? error.message : 'DATABASE_URL was refused.';
+    console.error(`check:rls-smoke — refused: ${message}`);
     process.exit(1);
   }
 
-  const result = spawnSync(
-    'psql',
-    localPsqlArgs(target, ['-v', 'ON_ERROR_STOP=1', '-f', sqlPath]),
-    {
-      stdio: 'inherit',
-      env: psqlEnv,
-    },
-  );
+  const psqlEnv = libpqChildEnv(process.env, { password: target.password });
 
-  if (result.error) {
-    console.error('check:rls-smoke — psql not available:', result.error.message);
-    process.exit(1);
+  for (const sqlPath of rlsSmokeSqlPaths) {
+    if (!existsSync(sqlPath)) {
+      console.error(`check:rls-smoke — missing ${sqlPath}`);
+      process.exit(1);
+    }
+
+    const result = spawnSync(
+      'psql',
+      localPsqlArgs(target, ['-v', 'ON_ERROR_STOP=1', '-f', sqlPath]),
+      {
+        stdio: 'inherit',
+        env: psqlEnv,
+      },
+    );
+
+    if (result.error) {
+      console.error('check:rls-smoke — psql not available:', result.error.message);
+      process.exit(1);
+    }
+
+    if ((result.status ?? 1) !== 0) {
+      process.exit(result.status ?? 1);
+    }
   }
 
-  if ((result.status ?? 1) !== 0) {
-    process.exit(result.status ?? 1);
-  }
+  console.log(`check:rls-smoke — passed ${rlsSmokeSqlPaths.length} SQL files`);
 }
 
-console.log(`check:rls-smoke — passed ${sqlPaths.length} SQL files`);
+const invokedDirectly =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  runRlsSmokeCheck();
+}
