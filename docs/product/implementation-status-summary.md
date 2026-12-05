@@ -20,7 +20,7 @@ Use this file as the handoff snapshot for new AI sessions. Detailed specs live u
 - Email overdue invoice + visit reminders on all plans; SMS stays Pro (`0083`, `/api/cron/visit-reminders`)
 - Lite public booking request at `{slug}/book` (`0084`, `publicBookingRequest`)
 - Proof-of-service photos on all plans (portal share stays Pro)
-- On-my-way + post-visit review-request emails (`0085`); Starter seats 2 office / 5 field
+- On-my-way + post-visit review-request emails (`0085`); Starter seats 2 office / 6 field
 - Visit checklists, guest invoice pay, richer `/book`, crew Today CTAs (`0086`)
 - Consultation checklists per service type + consultation notes → property site notes (`0087`)
 - Service zones for CRM geography on properties; directory filter/search (`0088`)
