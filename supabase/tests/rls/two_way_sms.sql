@@ -86,6 +86,7 @@ DECLARE
   tenant_a uuid;
   tenant_b uuid;
   conversation_a uuid;
+  conversation_b uuid;
   own_count integer;
   cross_count integer;
   anon_select boolean;
@@ -142,12 +143,18 @@ BEGIN
     tenant_id, contact_phone_e164, tenant_number_e164, unmatched, last_message_preview
   ) VALUES (
     tenant_b, '+15555550123', '+15555550111', true, 'Other workspace'
-  );
+  ) RETURNING id INTO conversation_b;
 
   INSERT INTO public.tenant_sms_conversation_messages (
     tenant_id, conversation_id, direction, body, provider_message_id, channel, occurred_at
   ) VALUES (
     tenant_a, conversation_a, 'inbound', 'Can you come Thursday?', 'rls-sms-msg-a', 'sms', now()
+  );
+
+  INSERT INTO public.tenant_sms_conversation_messages (
+    tenant_id, conversation_id, direction, body, provider_message_id, channel, occurred_at
+  ) VALUES (
+    tenant_b, conversation_b, 'inbound', 'Other workspace text', 'rls-sms-msg-b', 'sms', now()
   );
 
   INSERT INTO public.tenant_sms_opt_outs (tenant_id, phone_e164, opted_out, event_at, source)
@@ -188,7 +195,7 @@ BEGIN
   WHERE tenant_id = tenant_a;
   SELECT count(*) INTO cross_count
   FROM public.tenant_sms_conversation_messages
-  WHERE body = 'Can you come Thursday?' AND tenant_id = tenant_b;
+  WHERE body = 'Other workspace text';
   IF own_count IS DISTINCT FROM 1 OR cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'message read leaked (own %, other %)', own_count, cross_count;
   END IF;
