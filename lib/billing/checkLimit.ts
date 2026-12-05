@@ -19,7 +19,7 @@ import type { Database } from '@/lib/supabase/database.types';
 
 type Admin = SupabaseClient<Database>;
 
-/** Limits surfaced in utilization banners and soft-stop modals. */
+/** Limits surfaced in utilization banners and the upgrade prompt. */
 export type MeteredLimitKey =
   | 'includedOfficeSeats'
   | 'includedFieldSeats'

@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { PausedRoutingMessage } from '@/components/billing/PausedRoutingMessage';
 import {
-  featureUpgradeMessage,
-  isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { todayKey } from '@/lib/mileage/store';
@@ -54,12 +55,18 @@ export default async function DriveTimeReportPage({
   }
 
   const plan = await resolveTenantRoutingPlan(admin, membership.tenantId);
-  if (!isFeatureEnabled(plan, 'driveTimeReports')) {
+  if (!isRoutingFeatureEnabled(plan, 'driveTimeReports')) {
     return (
       <>
         <PageHeader title="Drive time" backHref="/schedule" backLabel="Schedule" />
         <section className={styles.panel} aria-label="Drive time">
-          <p className={styles.lead}>{featureUpgradeMessage('driveTimeReports')}</p>
+          <p className={styles.lead}>
+            {plan === 'subscription_paused' ? (
+              <PausedRoutingMessage message={routingFeatureMessage(plan, 'driveTimeReports')} />
+            ) : (
+              routingFeatureMessage(plan, 'driveTimeReports')
+            )}
+          </p>
         </section>
       </>
     );

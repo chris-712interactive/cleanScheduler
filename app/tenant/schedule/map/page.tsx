@@ -12,10 +12,11 @@ import {
   resolveDayMapStyleUrl,
 } from '@/lib/schedule/dayMap';
 import { loadDayMap } from '@/lib/schedule/loadDayMap';
+import { PausedRoutingMessage } from '@/components/billing/PausedRoutingMessage';
 import {
-  featureUpgradeMessage,
-  isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { loadSavedRouteFingerprint } from '@/lib/routing/appliedRoutes';
 import { loadDispatchPlan } from '@/lib/routing/loadDispatchPlan';
@@ -56,11 +57,17 @@ export default async function DayMapPage({ searchParams }: PageProps) {
   }
 
   const entitlementPlan = await resolveTenantRoutingPlan(createAdminClient(), membership.tenantId);
-  if (!isFeatureEnabled(entitlementPlan, 'dayMap')) {
+  if (!isRoutingFeatureEnabled(entitlementPlan, 'dayMap')) {
     return (
       <div className={styles.page}>
         <PageHeader title="Day map" backHref="/schedule" backLabel="Schedule" />
-        <p className={styles.notice}>{featureUpgradeMessage('dayMap')}</p>
+        <p className={styles.notice} role="status">
+          {entitlementPlan === 'subscription_paused' ? (
+            <PausedRoutingMessage message={routingFeatureMessage(entitlementPlan, 'dayMap')} />
+          ) : (
+            routingFeatureMessage(entitlementPlan, 'dayMap')
+          )}
+        </p>
       </div>
     );
   }
@@ -80,9 +87,9 @@ export default async function DayMapPage({ searchParams }: PageProps) {
   });
   const styleUrl = resolveDayMapStyleUrl(process.env.NEXT_PUBLIC_MAP_STYLE_URL);
   const officeCanRoute = canApplyStopOrder(membership.role);
-  const stopOrderEnabled = isFeatureEnabled(entitlementPlan, 'singleCleanerStopOrdering');
-  const dispatchEnabled = isFeatureEnabled(entitlementPlan, 'multiCleanerDispatch');
-  const reoptimizeEnabled = isFeatureEnabled(entitlementPlan, 'routeReoptimization');
+  const stopOrderEnabled = isRoutingFeatureEnabled(entitlementPlan, 'singleCleanerStopOrdering');
+  const dispatchEnabled = isRoutingFeatureEnabled(entitlementPlan, 'multiCleanerDispatch');
+  const reoptimizeEnabled = isRoutingFeatureEnabled(entitlementPlan, 'routeReoptimization');
   const dispatchPlan =
     officeCanRoute && dispatchEnabled
       ? await loadDispatchPlan({
@@ -221,19 +228,32 @@ export default async function DayMapPage({ searchParams }: PageProps) {
           <DispatchPanel
             tenantSlug={membership.tenantSlug}
             proposal={dispatchPlan}
-            upgradeMessage={dispatchEnabled ? null : featureUpgradeMessage('multiCleanerDispatch')}
+            upgradeMessage={
+              dispatchEnabled
+                ? null
+                : routingFeatureMessage(entitlementPlan, 'multiCleanerDispatch')
+            }
+            paused={entitlementPlan === 'subscription_paused'}
           />
           <ReoptimizePanel
             tenantSlug={membership.tenantSlug}
             offer={reoptimizeOffer}
-            upgradeMessage={reoptimizeEnabled ? null : featureUpgradeMessage('routeReoptimization')}
+            upgradeMessage={
+              reoptimizeEnabled
+                ? null
+                : routingFeatureMessage(entitlementPlan, 'routeReoptimization')
+            }
+            paused={entitlementPlan === 'subscription_paused'}
           />
           <StopOrderPanel
             tenantSlug={membership.tenantSlug}
             proposal={stopOrder}
             upgradeMessage={
-              stopOrderEnabled ? null : featureUpgradeMessage('singleCleanerStopOrdering')
+              stopOrderEnabled
+                ? null
+                : routingFeatureMessage(entitlementPlan, 'singleCleanerStopOrdering')
             }
+            paused={entitlementPlan === 'subscription_paused'}
           />
         </>
       ) : null}

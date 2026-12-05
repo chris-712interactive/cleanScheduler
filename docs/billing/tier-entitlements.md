@@ -72,11 +72,13 @@ Office seats count **owner**, **admin**, and **viewer** logins. Field seats coun
 
 | Tier     | Office seats | Field seats |
 | -------- | ------------ | ----------- |
-| Starter  | 2            | 5           |
+| Starter  | 2            | 6           |
 | Business | 2            | 10          |
 | Pro      | 10           | Unlimited   |
 
 Implementation: `lib/billing/teamSeats.ts` (`countTeamSeatUsage`, `assertCanAssignTeamSeat`).
+
+Seat and customer caps are hard limits. An invite or a new customer past the cap does not save. The message names the plan cap and tells the owner to upgrade. There is no $9-per-seat charge and no $5 charge per 100 customers. Office seats stay 2 on Starter and Business, and 10 on Pro. Business stays at 10 field seats. Pro field seats stay unlimited. The trial stays at 8 field seats.
 
 Enforcement (active memberships + pending invites):
 
@@ -288,7 +290,7 @@ Routing is included in the plan. It is not a separate purchase. Every capability
 | Multiple start locations     | `multipleStartLocations`    | No      | No       | Yes | No    |
 | Drive-time reports           | `driveTimeReports`          | No      | No       | Yes | No    |
 
-Prices stay $39 / $129 / $299. A trial (`status = trialing`) uses `TRIAL_ENTITLEMENTS` even when a legacy `platform_plan` is set, so trial routing matches Starter. `past_due` keeps the paid tier. A canceled or inactive workspace is locked by portal access before these actions run. Stripe `paused` is stored as mapped `active`, so the portal stays open. Routing reads the raw `stripe_subscription_status` and uses the trial routing flags while that value is `paused`. Saved home and named start locations are read by the solver only when `multipleStartLocations` is on. Otherwise the day starts at the office, then the first stop, with no return. See `docs/agents/routing-entitlements.md` and `docs/product/pro-routing.md`.
+Prices stay $39 / $129 / $299. A trial (`status = trialing`) uses `TRIAL_ENTITLEMENTS` even when a legacy `platform_plan` is set, so trial routing matches Starter. `past_due` keeps the paid tier. A canceled or inactive workspace is locked by portal access before these actions run. Stripe `paused` is stored as mapped `active`, so the portal stays open. Routing reads the raw `stripe_subscription_status` and turns off every routing flag while that value is `paused`. The screen says the subscription is paused and links to Billing. Saved home and named start locations are read by the solver only when `multipleStartLocations` is on. Otherwise the day starts at the office, then the first stop, with no return. See `docs/agents/routing-entitlements.md` and `docs/product/pro-routing.md`.
 
 Blocked features use `This feature is included in the <Plan> plan. Upgrade your plan to use it.` Limit errors name the current plan and say to upgrade the plan. There is no add-on SKU, add-on flag, or add-on grant.
 
