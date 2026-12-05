@@ -94,8 +94,9 @@ test('last assignee dropping a visit keeps it scheduled and opens today', async 
 
     await signIn(page, accounts.residential.owner.email);
     await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
-    await expect(page.getByText('Scheduled', { exact: true })).toBeVisible();
-    await expect(page.getByText('Unassigned', { exact: true })).toBeVisible();
+    const visit = page.locator('#main');
+    await expect(visit.getByText('Scheduled', { exact: true }).first()).toBeVisible();
+    await expect(visit.getByText('Unassigned', { exact: true }).first()).toBeVisible();
   } finally {
     await restoreAssignee(dropVisit.id, cleanerId);
     await setStaffing(dropVisit.id, originalStaffing);
