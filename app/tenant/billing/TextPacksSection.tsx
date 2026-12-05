@@ -90,7 +90,7 @@ export function TextPacksSection({
           {(Object.keys(TEXT_PACKS) as Array<keyof typeof TEXT_PACKS>).map((key) => {
             const pack = TEXT_PACKS[key];
             return (
-              <form key={key} action={buyTextPack}>
+              <form key={key} action={buyTextPack} className={styles.textPackForm}>
                 <input type="hidden" name="tenant_slug" value={tenantSlug} />
                 <input type="hidden" name="pack_key" value={key} />
                 <Button type="submit" variant="secondary">

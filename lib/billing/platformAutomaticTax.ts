@@ -65,21 +65,38 @@ export async function ensurePlatformPriceTaxCode(
   await stripe.products.update(product.id, { tax_code: PLATFORM_SAAS_TAX_CODE });
 }
 
+function subscriptionCustomerId(
+  customer: Stripe.Subscription['customer'] | null | undefined,
+): string | null {
+  if (!customer) return null;
+  if (typeof customer === 'string') return customer;
+  if ('id' in customer && typeof customer.id === 'string') return customer.id;
+  return null;
+}
+
 /**
- * Turns automatic tax on for an existing platform subscription and clears manual tax rates.
- * No-ops when the env flag is off or tax is already enabled.
+ * Turns automatic tax on for one platform subscription.
+ * Clears subscription and item tax rates without a proration.
+ * Skips the write when the flag is off, tax is already on, or the subscription
+ * customer is not the tenant's Stripe customer.
  */
 export async function enableAutomaticTaxOnPlatformSubscription(
   stripe: Pick<Stripe, 'subscriptions'>,
   subscriptionId: string,
+  expectedCustomerId: string,
 ): Promise<void> {
   if (!isPlatformAutomaticTaxEnabled()) return;
   const id = subscriptionId.trim();
-  if (!id) return;
+  const expectedCustomer = expectedCustomerId.trim();
+  if (!id || !expectedCustomer) return;
   const current = await stripe.subscriptions.retrieve(id);
+  if (subscriptionCustomerId(current.customer) !== expectedCustomer) return;
   if (current.automatic_tax?.enabled) return;
+  const items = current.items?.data ?? [];
   await stripe.subscriptions.update(id, {
     automatic_tax: { enabled: true },
     default_tax_rates: '',
+    proration_behavior: 'none',
+    ...(items.length > 0 ? { items: items.map((item) => ({ id: item.id, tax_rates: '' })) } : {}),
   });
 }

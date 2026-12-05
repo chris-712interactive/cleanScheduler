@@ -18,7 +18,7 @@ export function PlatformTaxLines({
       {items.map((item) => (
         <span key={item.key} className={styles.line}>
           <span>{item.key}</span>
-          <span>{item.value}</span>
+          <span className={styles.value}>{item.value}</span>
         </span>
       ))}
     </span>

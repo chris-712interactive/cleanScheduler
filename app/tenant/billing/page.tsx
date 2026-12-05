@@ -19,7 +19,9 @@ import type { StatusTone } from '@/components/ui/StatusPill';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { canManagePlatformBilling } from '@/lib/billing/platformBillingAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import type { TenantRole } from '@/lib/auth/types';
 import {
   PLATFORM_PLAN_DESCRIPTIONS,
@@ -249,7 +251,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   const onTrial = subscriptionAccess === 'trialing';
   const showSubscribePicker =
     canManageSubscription && (mustSubscribe || onTrial) && subscriptionAccess !== 'active';
-  const canManagePlan =
+  const canManagePlanBase =
     Boolean(billing?.stripe_customer_id) &&
     subscriptionAccess === 'active' &&
     billing?.status !== 'canceled';
@@ -282,12 +284,20 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   });
 
   const admin = createAdminClient();
-  const [entitlementPlan, packBalance, generalUsed, applicantUsed] = await Promise.all([
-    resolveTenantEntitlementPlan(admin, membership.tenantId),
-    readTextPackBalance(admin, membership.tenantId),
-    countSmsSegmentsUsedThisMonth(admin, membership.tenantId),
-    countApplicantSmsSegmentsUsedThisMonth(admin, membership.tenantId),
-  ]);
+  const [entitlementPlan, packBalance, generalUsed, applicantUsed, platformPermissions] =
+    await Promise.all([
+      resolveTenantEntitlementPlan(admin, membership.tenantId),
+      readTextPackBalance(admin, membership.tenantId),
+      countSmsSegmentsUsedThisMonth(admin, membership.tenantId),
+      countApplicantSmsSegmentsUsedThisMonth(admin, membership.tenantId),
+      resolveMembershipPermissions(admin, membership),
+    ]);
+  const canManagePlan =
+    canManagePlanBase &&
+    canManagePlatformBilling({
+      role: membership.role as TenantRole,
+      permissions: platformPermissions,
+    });
   const textingPaid = canUseTexting(billing?.status, billing?.stripe_subscription_status);
   const entitlements = getEntitlementsForPlan(entitlementPlan);
   const customerTexting = textingPaid && entitlements.features.smsCommunication;

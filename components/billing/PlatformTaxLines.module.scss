@@ -1,14 +1,25 @@
 .wrap {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--space-1);
+  width: 100%;
+  max-width: 100%;
   margin-top: var(--space-2);
 }
 
 .line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  width: 100%;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+.value {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

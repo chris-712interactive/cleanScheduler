@@ -201,27 +201,53 @@ describe('platform automatic tax', () => {
     });
   });
 
-  it('enables automatic tax on a platform subscription and clears manual rates', async () => {
+  it('enables automatic tax, clears item tax rates, and does not prorate', async () => {
     vi.stubEnv('STRIPE_AUTOMATIC_TAX', 'true');
-    retrieveSub.mockResolvedValue({ id: 'sub_123', automatic_tax: { enabled: false } });
+    retrieveSub.mockResolvedValue({
+      id: 'sub_123',
+      customer: 'cus_123',
+      automatic_tax: { enabled: false },
+      items: { data: [{ id: 'si_1', tax_rates: [{ id: 'txr_old' }] }] },
+    });
     updateSub.mockResolvedValue({ id: 'sub_123' });
 
-    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123');
+    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123', 'cus_123');
 
     expect(updateSub).toHaveBeenCalledWith('sub_123', {
       automatic_tax: { enabled: true },
       default_tax_rates: '',
+      proration_behavior: 'none',
+      items: [{ id: 'si_1', tax_rates: '' }],
     });
 
     updateSub.mockClear();
-    retrieveSub.mockResolvedValue({ id: 'sub_123', automatic_tax: { enabled: true } });
-    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123');
+    retrieveSub.mockResolvedValue({
+      id: 'sub_123',
+      customer: { id: 'cus_123' },
+      automatic_tax: { enabled: true },
+      items: { data: [] },
+    });
+    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123', 'cus_123');
+    expect(updateSub).not.toHaveBeenCalled();
+  });
+
+  it('skips the subscription update when the customer does not match', async () => {
+    vi.stubEnv('STRIPE_AUTOMATIC_TAX', 'true');
+    retrieveSub.mockResolvedValue({
+      id: 'sub_123',
+      customer: 'cus_other',
+      automatic_tax: { enabled: false },
+      items: { data: [{ id: 'si_1', tax_rates: [] }] },
+    });
+
+    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123', 'cus_123');
+
     expect(updateSub).not.toHaveBeenCalled();
   });
 
   it('does not update a subscription when the flag is off', async () => {
     vi.stubEnv('STRIPE_AUTOMATIC_TAX', '');
-    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123');
+    await enableAutomaticTaxOnPlatformSubscription(stripe as never, 'sub_123', 'cus_123');
     expect(retrieveSub).not.toHaveBeenCalled();
   });
 });

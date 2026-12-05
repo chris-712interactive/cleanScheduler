@@ -2,11 +2,16 @@
 
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { publicEnv } from '@/lib/env';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
+import {
+  PLATFORM_BILLING_PORTAL_DENIED,
+  canManagePlatformBilling,
+} from '@/lib/billing/platformBillingAccess';
 import { enableAutomaticTaxOnPlatformSubscription } from '@/lib/billing/platformAutomaticTax';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { createPlatformSubscriptionCheckoutUrl } from '@/lib/billing/platformCheckout';
 import { parsePlatformPlanTier } from '@/lib/billing/platformPlanTier';
 import { parsePlatformBillingInterval, resolvePlatformPriceId } from '@/lib/billing/platformPlans';
@@ -133,6 +138,14 @@ export async function openPlatformBillingPortal(formData: FormData): Promise<voi
   const tenantOrigin = buildTenantOrigin(membership.tenantSlug, requestOrigin);
   const billingPath = `${tenantOrigin.replace(/\/$/, '')}/billing`;
 
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManagePlatformBilling({ role: membership.role, permissions })) {
+    redirect(
+      `${billingPath}?resume=error&message=${encodeURIComponent(PLATFORM_BILLING_PORTAL_DENIED)}`,
+    );
+  }
+
   const supabase = createTenantPortalDbClient();
   const billingRes = await supabase
     .from('tenant_billing_accounts')
@@ -167,27 +180,30 @@ export async function openPlatformBillingPortal(formData: FormData): Promise<voi
   const subscriptionId = billing?.stripe_subscription_id?.trim();
   if (subscriptionId) {
     try {
-      await enableAutomaticTaxOnPlatformSubscription(stripe, subscriptionId);
+      await enableAutomaticTaxOnPlatformSubscription(stripe, subscriptionId, customerId);
     } catch {
-      // Manual tax rates on a subscription item can reject this update.
-      // The billing portal still opens. The Tax migration tool covers the rest.
+      // A rejected tax update must not block the portal. The Tax migration tool covers the rest.
     }
   }
 
+  let portalUrl: string | null = null;
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: billingPath,
     });
-    if (!session.url) {
-      redirect(
-        `${billingPath}?resume=error&message=${encodeURIComponent('Could not open billing portal.')}`,
-      );
-    }
-    redirect(session.url);
+    portalUrl = session.url;
   } catch {
     redirect(
       `${billingPath}?resume=error&message=${encodeURIComponent('Could not open billing portal.')}`,
     );
   }
+
+  if (!portalUrl) {
+    redirect(
+      `${billingPath}?resume=error&message=${encodeURIComponent('Could not open billing portal.')}`,
+    );
+  }
+
+  redirect(portalUrl);
 }

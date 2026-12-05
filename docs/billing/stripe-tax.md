@@ -24,7 +24,7 @@ When `STRIPE_AUTOMATIC_TAX=true`:
 - Checkout collects a tax ID (`tax_id_collection.enabled`). A business tax ID is what Stripe uses for cross-border business-to-business treatment. Without one, Stripe Tax can treat the sale as business-to-consumer.
 - A new customer uses `billing_address_collection=auto`. Checkout collects the address Stripe Tax needs. In the United States that is a full address, not a country code alone.
 - A returning customer (an existing Stripe customer id) uses `billing_address_collection=required` and `customer_update` with `address=auto` and `name=auto`, so the address and legal name entered at checkout replace the saved customer values.
-- Opening **Manage plan in Stripe** sets `automatic_tax.enabled` on that workspace's platform subscription and clears subscription-level manual tax rates. Item-level manual tax rates can still make that update fail. The billing portal opens either way.
+- Opening **Manage plan in Stripe** is limited to an owner, an admin, or a role with `billing.manage`. It sets `automatic_tax.enabled` on that workspace's platform subscription when the subscription customer matches the tenant's Stripe customer. The update clears subscription and item tax rates and sets `proration_behavior` to `none`. A rejected update still opens the portal.
 - There is no other platform `subscriptions.create` path. New subscriptions are created by Checkout, which carries automatic tax onto the subscription.
 
 Connect invoice Checkout, customer-subscription Checkout, and guest pay are unchanged.
@@ -46,7 +46,7 @@ Stripe Tax only calculates tax in jurisdictions where a registration is **Collec
 5. On each platform Price, confirm `tax_behavior` is exclusive (or leave it unset and set the account default to exclusive).
 6. On each platform Product, set the tax code to `txcd_10103001`, or leave it empty and let the first taxed checkout write it.
 7. In Vercel, set `STRIPE_AUTOMATIC_TAX` to `true` for that environment only. Production uses the live Stripe account. Dev uses the sandbox. Do not put a secret in this variable.
-8. Existing live subscriptions created before the flag was on do not pick up tax by themselves. Stripe's [tax migration tool](https://docs.stripe.com/billing/taxes/migration) is live mode only. **Manage plan in Stripe** also turns automatic tax on for that one subscription when the flag is on. Exclusive tax can raise the next invoice where Florida (or another active registration) applies.
+8. Existing live subscriptions created before the flag was on do not pick up tax by themselves. Stripe's [tax migration tool](https://docs.stripe.com/billing/taxes/migration) is live mode only. **Manage plan in Stripe**, for an owner, admin, or billing manager, also turns automatic tax on for that one subscription when the flag is on and the Stripe customer matches. That update does not prorate. Exclusive tax can raise the next invoice where Florida (or another active registration) applies.
 
 Threshold monitoring (Dashboard → Tax → Locations → Needs attention) watches live charges and can flag other jurisdictions. It does not watch sandbox payments, and it does not cover physical-presence obligations. Treat it as a prompt to talk with a tax advisor, not as a decision that a new registration is required.
 
