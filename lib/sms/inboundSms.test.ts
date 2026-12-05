@@ -21,6 +21,7 @@ type ConversationRow = {
   contact_phone_e164: string;
   tenant_number_e164: string;
   unmatched: boolean;
+  customer_link: string | null;
   unread_count: number;
   last_message_preview: string;
 };
@@ -111,7 +112,7 @@ function createStore() {
     return api;
   }
 
-  return { from, conversations, messages, optOuts };
+  return { from, conversations, messages, optOuts, customers };
 }
 
 function filterValue(filters: [string, unknown][], column: string): unknown {
@@ -192,6 +193,7 @@ function execute(
         contact_phone_e164: String(payload.contact_phone_e164),
         tenant_number_e164: String(payload.tenant_number_e164),
         unmatched: Boolean(payload.unmatched),
+        customer_link: (payload.customer_link as string | null) ?? null,
         unread_count: 0,
         last_message_preview: '',
       };
@@ -207,7 +209,13 @@ function execute(
     }
     return {
       one: {
-        data: rows[0] ? { id: rows[0].id, customer_id: rows[0].customer_id } : null,
+        data: rows[0]
+          ? {
+              id: rows[0].id,
+              customer_id: rows[0].customer_id,
+              customer_link: rows[0].customer_link,
+            }
+          : null,
         error: null,
       },
       many: { data: rows, error: null },
@@ -320,6 +328,60 @@ describe('applyInboundSmsWebhook', () => {
     });
     expect(store.messages).toHaveLength(1);
     expect(store.conversations.some((row) => row.tenant_id === 'tenant-b')).toBe(false);
+  });
+
+  it('clears the customer when a later reply matches more than one person', async () => {
+    const store = createStore();
+    await applyInboundSmsWebhook(store as never, inboundEvent('Can you come Thursday?', 'msg-1'));
+    expect(store.conversations[0]).toMatchObject({ customer_id: 'lane', unmatched: false });
+
+    store.customers.push({ id: 'other', tenant_id: 'tenant-a', phone: '5555550123' });
+    await applyInboundSmsWebhook(
+      store as never,
+      inboundEvent('Still Thursday?', 'msg-2', '2026-12-01T16:00:00Z'),
+    );
+
+    expect(store.messages).toHaveLength(2);
+    expect(store.conversations[0]).toMatchObject({
+      customer_id: null,
+      customer_link: null,
+      unmatched: true,
+    });
+  });
+
+  it('does not store the first of two customers on the first text', async () => {
+    const store = createStore();
+    store.customers.push({ id: 'other', tenant_id: 'tenant-a', phone: '5555550123' });
+    await applyInboundSmsWebhook(
+      store as never,
+      inboundEvent('Which account is this?', 'msg-shared'),
+    );
+    expect(store.conversations).toHaveLength(1);
+    expect(store.conversations[0]).toMatchObject({
+      customer_id: null,
+      customer_link: null,
+      unmatched: true,
+    });
+  });
+
+  it('keeps a staff choice while the later text still matches only that customer', async () => {
+    const store = createStore();
+    await applyInboundSmsWebhook(store as never, inboundEvent('Can you come Thursday?', 'msg-1'));
+    store.conversations[0]!.customer_id = 'lane';
+    store.conversations[0]!.customer_link = 'staff';
+
+    await applyInboundSmsWebhook(
+      store as never,
+      inboundEvent('See you then', 'msg-2', '2026-12-01T16:00:00Z'),
+    );
+    expect(store.conversations[0]).toMatchObject({ customer_id: 'lane', customer_link: 'staff' });
+
+    store.customers.push({ id: 'other', tenant_id: 'tenant-a', phone: '5555550123' });
+    await applyInboundSmsWebhook(
+      store as never,
+      inboundEvent('Which of us?', 'msg-3', '2026-12-01T17:00:00Z'),
+    );
+    expect(store.conversations[0]).toMatchObject({ customer_id: null, customer_link: null });
   });
 
   it('stores an unknown sender as unmatched and does not insert a redelivery', async () => {

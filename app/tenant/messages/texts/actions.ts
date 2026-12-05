@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { phoneLookupVariants } from '@/lib/sms/inboundSmsMatch';
 import { normalizePhoneToE164 } from '@/lib/sms/normalizePhoneNumber';
 import { sendConversationReply } from '@/lib/sms/sendConversationReply';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -103,4 +104,69 @@ export async function saveSmsInboundNumberAction(
 
   revalidatePath('/messages/texts');
   return { success: phone ? 'Receiving number saved.' : 'Receiving number cleared.' };
+}
+
+export async function assignSmsConversationCustomerAction(
+  _previous: SmsActionState,
+  formData: FormData,
+): Promise<SmsActionState> {
+  const tenantSlug = slugOf(formData);
+  const conversationId = String(formData.get('conversation_id') ?? '').trim();
+  const customerId = String(formData.get('customer_id') ?? '').trim();
+  if (!tenantSlug || !conversationId || !customerId) {
+    return { error: 'Choose a customer before saving.' };
+  }
+
+  const membership = await requireTenantPortalAccess(tenantSlug, '/messages/texts');
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canReplyToSupportThreads(permissions)) {
+    return { error: 'Your role can view conversations but not assign a customer.' };
+  }
+
+  const { data: conversation, error: conversationError } = await admin
+    .from('tenant_sms_conversations')
+    .select('id, contact_phone_e164')
+    .eq('id', conversationId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (conversationError || !conversation) {
+    return { error: 'That conversation could not be found.' };
+  }
+
+  const contact = normalizePhoneToE164(conversation.contact_phone_e164);
+  if (!contact) return { error: 'That customer does not use this number.' };
+
+  const { data: customer, error: customerError } = await admin
+    .from('customers')
+    .select('id, customer_identities!inner(phone)')
+    .eq('id', customerId)
+    .eq('tenant_id', membership.tenantId)
+    .in('customer_identities.phone', phoneLookupVariants(contact))
+    .maybeSingle();
+  if (customerError || !customer) {
+    return { error: 'That customer does not use this number.' };
+  }
+
+  const identity = customer.customer_identities as
+    { phone: string | null } | { phone: string | null }[] | null;
+  const person = Array.isArray(identity) ? identity[0] : identity;
+  if (normalizePhoneToE164(person?.phone ?? '') !== contact) {
+    return { error: 'That customer does not use this number.' };
+  }
+
+  const { error } = await admin
+    .from('tenant_sms_conversations')
+    .update({
+      customer_id: customerId,
+      customer_link: 'staff',
+      unmatched: false,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', conversationId)
+    .eq('tenant_id', membership.tenantId);
+  if (error) return { error: 'That customer could not be assigned.' };
+
+  revalidatePath('/messages/texts');
+  return { success: 'Customer assigned.' };
 }

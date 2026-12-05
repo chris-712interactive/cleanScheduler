@@ -33,6 +33,8 @@ export type SmsInboundNumber = {
   phoneE164: string;
 };
 
+export type SmsCustomerLinkSource = 'match' | 'staff';
+
 export type SmsInboundMatch =
   | { status: 'no_tenant' }
   | {
@@ -43,11 +45,23 @@ export type SmsInboundMatch =
       tenantNumber: string;
     }
   | {
+      status: 'ambiguous';
+      tenantId: string;
+      contactPhone: string;
+      tenantNumber: string;
+    }
+  | {
       status: 'unmatched';
       tenantId: string;
       contactPhone: string;
       tenantNumber: string;
     };
+
+export type SmsConversationLink = {
+  customerId: string | null;
+  unmatched: boolean;
+  link: SmsCustomerLinkSource | null;
+};
 
 type Envelope = {
   field?: unknown;
@@ -170,6 +184,10 @@ export function matchSmsInbound(input: {
     customerIds.add(customer.customerId);
   }
 
+  if (customerIds.size > 1) {
+    return { status: 'ambiguous', tenantId, contactPhone, tenantNumber };
+  }
+
   if (customerIds.size !== 1) {
     return { status: 'unmatched', tenantId, contactPhone, tenantNumber };
   }
@@ -181,6 +199,39 @@ export function matchSmsInbound(input: {
     contactPhone,
     tenantNumber,
   };
+}
+
+/**
+ * An automatic link is stored only for exactly one customer.
+ * Two or more matches clear any previous customer, including a staff choice,
+ * so the office picks again. A staff choice stays when this message is
+ * unambiguous (exactly one customer, and it is that choice) or when nobody
+ * matches and the number is still unassigned in the book.
+ */
+export function nextSmsCustomerLink(input: {
+  match: Exclude<SmsInboundMatch, { status: 'no_tenant' }>;
+  currentCustomerId: string | null;
+  currentLink: SmsCustomerLinkSource | null;
+}): SmsConversationLink {
+  if (input.match.status === 'matched') {
+    const sameStaffChoice =
+      input.currentLink === 'staff' && input.currentCustomerId === input.match.customerId;
+    return {
+      customerId: input.match.customerId,
+      unmatched: false,
+      link: sameStaffChoice ? 'staff' : 'match',
+    };
+  }
+
+  if (input.match.status === 'ambiguous') {
+    return { customerId: null, unmatched: true, link: null };
+  }
+
+  if (input.currentLink === 'staff' && input.currentCustomerId) {
+    return { customerId: input.currentCustomerId, unmatched: false, link: 'staff' };
+  }
+
+  return { customerId: null, unmatched: true, link: null };
 }
 
 function asEnvelope(raw: unknown): Envelope | null {

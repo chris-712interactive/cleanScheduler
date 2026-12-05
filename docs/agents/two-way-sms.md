@@ -14,7 +14,7 @@ Sources: [Events reference](https://docs.sent.dm/start/webhooks/event-types), [R
 
 `tenant_operational_settings.sms_inbound_e164` is unique. The inbound `outbound_number` (or consent `to`) must equal that column. No matching workspace means the event is acknowledged and not stored. A stored thread always has that workspace's `tenant_id`.
 
-The contact number is matched to `customer_identities.phone` only inside that workspace, after E.164 normalization. Exactly one customer links the thread. Zero or several customers leave `customer_id` null and `unmatched` true. The same phone on another workspace is never attached.
+The contact number is matched to `customer_identities.phone` only inside that workspace, after E.164 normalization. Exactly one customer links the thread (`customer_link = match`). Zero customers leave it unassigned. Two or more customers leave `customer_id` null and `unmatched` true, and the office chooses on `/messages/texts` (`customer_link = staff`). A later text clears that choice when the number matches more than one customer again. A staff choice stays when the later text still matches that one customer, or when the number matches nobody. The same phone on another workspace is never attached.
 
 ## Opt-out
 

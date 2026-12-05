@@ -28,6 +28,15 @@ test('office sees the seeded text thread and another workspace does not', async 
   await expect(page.getByRole('textbox', { name: 'Reply' })).toBeVisible();
   await expect(page.getByText(/Dec 1, 2026,\s+10:00\s+AM/)).toBeVisible();
 
+  await page.goto(`${proOrigin}/messages/texts?conversation=33333333-3333-4333-8333-333333333804`);
+  await expect(page.getByRole('heading', { name: 'Unassigned number' })).toBeVisible();
+  await expect(page.getByText('Which account is this?')).toBeVisible();
+  await expect(page.getByText('More than one customer has this number.')).toBeVisible();
+  const customer = page.getByLabel('Customer');
+  await expect(customer.locator('option', { hasText: 'Ada Share' })).toHaveCount(1);
+  await expect(customer.locator('option', { hasText: 'Bea Share' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Customer profile' })).toHaveCount(0);
+
   await signIn(page, commercialOrigin, accounts.commercial.owner.email);
   await page.goto(`${commercialOrigin}/messages/texts`);
   await expect(page.getByRole('heading', { name: 'Text messages' })).toBeVisible();

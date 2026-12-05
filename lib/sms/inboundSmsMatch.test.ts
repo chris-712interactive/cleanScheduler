@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   matchSmsInbound,
+  nextSmsCustomerLink,
   parseSentConsentEvent,
   parseSentInboundMessage,
   phoneLookupVariants,
@@ -139,18 +140,16 @@ describe('matchSmsInbound', () => {
     ).toBe('no_tenant');
   });
 
-  it('leaves the thread unmatched when two customers in the workspace share the phone', () => {
-    expect(
-      matchSmsInbound({
-        contactPhone: '+15555550123',
-        tenantNumber: '+15555550100',
-        inboundNumbers: numbers,
-        customers: [
-          ...customers,
-          { tenantId: 'tenant-a', customerId: 'other', phone: '5555550123' },
-        ],
-      }).status,
-    ).toBe('unmatched');
+  it('does not attach the first customer when two customers share the phone', () => {
+    const match = matchSmsInbound({
+      contactPhone: '+15555550123',
+      tenantNumber: '+15555550100',
+      inboundNumbers: numbers,
+      customers: [...customers, { tenantId: 'tenant-a', customerId: 'other', phone: '5555550123' }],
+    });
+    expect(match.status).toBe('ambiguous');
+    expect(match).not.toMatchObject({ customerId: 'lane' });
+    expect(match).not.toMatchObject({ customerId: 'other' });
   });
 });
 
@@ -169,6 +168,60 @@ describe('sms keywords and consent order', () => {
     expect(consentEventReplaces('2026-12-01T15:00:00Z', '2026-12-01T15:00:00Z')).toBe(false);
     expect(consentEventReplaces('2026-12-01T15:00:00Z', '2026-12-01T14:00:00Z')).toBe(false);
     expect(consentEventReplaces('2026-12-01T15:00:00Z', 'not-a-time')).toBe(false);
+  });
+
+  it('keeps a staff choice on a later message only while the match stays that one customer', () => {
+    const matched = {
+      status: 'matched' as const,
+      tenantId: 'tenant-a',
+      customerId: 'lane',
+      contactPhone: '+15555550123',
+      tenantNumber: '+15555550100',
+    };
+    const ambiguous = {
+      status: 'ambiguous' as const,
+      tenantId: 'tenant-a',
+      contactPhone: '+15555550123',
+      tenantNumber: '+15555550100',
+    };
+    const unknown = {
+      status: 'unmatched' as const,
+      tenantId: 'tenant-a',
+      contactPhone: '+15555550123',
+      tenantNumber: '+15555550100',
+    };
+
+    expect(
+      nextSmsCustomerLink({
+        match: matched,
+        currentCustomerId: 'lane',
+        currentLink: 'staff',
+      }),
+    ).toEqual({ customerId: 'lane', unmatched: false, link: 'staff' });
+
+    expect(
+      nextSmsCustomerLink({
+        match: ambiguous,
+        currentCustomerId: 'lane',
+        currentLink: 'staff',
+      }),
+    ).toEqual({ customerId: null, unmatched: true, link: null });
+
+    expect(
+      nextSmsCustomerLink({
+        match: ambiguous,
+        currentCustomerId: 'lane',
+        currentLink: 'match',
+      }),
+    ).toEqual({ customerId: null, unmatched: true, link: null });
+
+    expect(
+      nextSmsCustomerLink({
+        match: unknown,
+        currentCustomerId: 'lane',
+        currentLink: 'staff',
+      }),
+    ).toEqual({ customerId: 'lane', unmatched: false, link: 'staff' });
   });
 
   it('builds lookup variants without dropping the E.164 form', () => {

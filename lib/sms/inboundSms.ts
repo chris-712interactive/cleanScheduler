@@ -3,9 +3,11 @@ import type { Database } from '@/lib/supabase/database.types';
 import { truncateSmsBodyPreview } from '@/lib/sms/estimateSmsSegments';
 import {
   matchSmsInbound,
+  nextSmsCustomerLink,
   parseSentConsentEvent,
   parseSentInboundMessage,
   phoneLookupVariants,
+  type SmsCustomerLinkSource,
   type SmsCustomerPhone,
   type SmsInboundNumber,
 } from '@/lib/sms/inboundSmsMatch';
@@ -151,14 +153,20 @@ async function ensureConversation(
   if (findError) throw new Error(findError.message);
   if (existing) return existing.id;
 
+  const initialLink = nextSmsCustomerLink({
+    match,
+    currentCustomerId: null,
+    currentLink: null,
+  });
   const { data: created, error: insertError } = await admin
     .from('tenant_sms_conversations')
     .insert({
       tenant_id: match.tenantId,
-      customer_id: match.status === 'matched' ? match.customerId : null,
+      customer_id: initialLink.customerId,
+      customer_link: initialLink.link,
       contact_phone_e164: match.contactPhone,
       tenant_number_e164: match.tenantNumber,
-      unmatched: match.status !== 'matched',
+      unmatched: initialLink.unmatched,
       last_message_preview: '',
       unread_count: 0,
     })
@@ -236,20 +244,39 @@ async function refreshConversation(
   if (countError) throw new Error(countError.message);
   if (latest.error) throw new Error(latest.error.message);
 
-  const customerId = match.status === 'matched' ? match.customerId : null;
+  const { data: current, error: currentError } = await admin
+    .from('tenant_sms_conversations')
+    .select('customer_id, customer_link')
+    .eq('id', conversationId)
+    .eq('tenant_id', match.tenantId)
+    .maybeSingle();
+  if (currentError) throw new Error(currentError.message);
+
+  const link = nextSmsCustomerLink({
+    match,
+    currentCustomerId: current?.customer_id ?? null,
+    currentLink: normalizeCustomerLink(current?.customer_link),
+  });
   const { error } = await admin
     .from('tenant_sms_conversations')
     .update({
       unread_count: count ?? 0,
       last_message_at: latest.data?.occurred_at ?? new Date().toISOString(),
       last_message_preview: truncateSmsBodyPreview(latest.data?.body ?? ''),
-      ...(customerId ? { customer_id: customerId, unmatched: false } : {}),
+      customer_id: link.customerId,
+      customer_link: link.link,
+      unmatched: link.unmatched,
       updated_at: new Date().toISOString(),
     })
     .eq('id', conversationId)
     .eq('tenant_id', match.tenantId);
 
   if (error) throw new Error(error.message);
+}
+
+function normalizeCustomerLink(value: string | null | undefined): SmsCustomerLinkSource | null {
+  if (value === 'match' || value === 'staff') return value;
+  return null;
 }
 
 export async function writeSmsConsent(

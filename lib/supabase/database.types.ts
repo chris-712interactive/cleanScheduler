@@ -5886,6 +5886,7 @@ export type Database = {
           contact_phone_e164: string;
           tenant_number_e164: string;
           unmatched: boolean;
+          customer_link: string | null;
           last_message_at: string;
           last_message_preview: string;
           unread_count: number;
@@ -5899,6 +5900,7 @@ export type Database = {
           contact_phone_e164: string;
           tenant_number_e164: string;
           unmatched?: boolean;
+          customer_link?: string | null;
           last_message_at?: string;
           last_message_preview?: string;
           unread_count?: number;
@@ -5912,6 +5914,7 @@ export type Database = {
           contact_phone_e164?: string;
           tenant_number_e164?: string;
           unmatched?: boolean;
+          customer_link?: string | null;
           last_message_at?: string;
           last_message_preview?: string;
           unread_count?: number;

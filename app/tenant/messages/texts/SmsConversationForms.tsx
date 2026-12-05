@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { Button } from '@/components/ui/Button';
 import {
+  assignSmsConversationCustomerAction,
   replyToSmsConversationAction,
   saveSmsInboundNumberAction,
   type SmsActionState,
@@ -43,6 +44,46 @@ export function SmsReplyBox({
       />
       <Button type="submit" disabled={disabled || pending}>
         {pending ? 'Sending…' : 'Send text'}
+      </Button>
+    </form>
+  );
+}
+
+export function SmsCustomerPicker({
+  tenantSlug,
+  conversationId,
+  choices,
+}: {
+  tenantSlug: string;
+  conversationId: string;
+  choices: { id: string; name: string }[];
+}) {
+  const [state, formAction, pending] = useActionState(assignSmsConversationCustomerAction, initial);
+  useFeedbackToast({ error: state.error, success: state.success, pending });
+
+  return (
+    <form action={formAction} className={styles.numberForm}>
+      <input type="hidden" name="tenant_slug" value={tenantSlug} />
+      <input type="hidden" name="conversation_id" value={conversationId} />
+      <label className={styles.replyLabel} htmlFor="sms-customer">
+        Customer
+      </label>
+      <select
+        id="sms-customer"
+        name="customer_id"
+        className={styles.numberInput}
+        required
+        disabled={pending}
+      >
+        <option value="">Choose a customer</option>
+        {choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.name}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" variant="secondary" disabled={pending}>
+        {pending ? 'Saving…' : 'Assign customer'}
       </Button>
     </form>
   );

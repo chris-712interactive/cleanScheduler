@@ -2,7 +2,7 @@
 
 A customer who replies to the business text number shows up under **Text messages** (`/messages/texts`) for people who can already open Messages.
 
-The list shows the customer name, or "Unknown sender" when the number is not on exactly one customer in that workspace. Each row can show an unread count. The thread shows inbound texts and texts the business sent to that number, with the time and a delivery label when Sent has reported one (Queued, Sent, Delivered, Read, Failed).
+The list shows the customer name. When the number is on two or more customers, the thread stays unassigned and the office picks one. A later text clears that choice if the number still matches more than one customer. Each row can show an unread count. The thread shows inbound texts and texts the business sent to that number, with the time and a delivery label when Sent has reported one (Queued, Sent, Delivered, Read, Failed).
 
 Someone who can reply in portal Messages can type a reply. The reply uses the same texting plan, monthly allowance, text pack, and outbound suppression as other customer texts. A number that texted STOP (or CANCEL, UNSUBSCRIBE, QUIT, or END) is not texted again until they text START, UNSTOP, or SUBSCRIBE. HELP does not change that.
 

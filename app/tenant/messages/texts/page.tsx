@@ -16,7 +16,7 @@ import {
   hasPermission,
   resolveMembershipPermissions,
 } from '@/lib/tenant/resolveMembershipPermissions';
-import { SmsInboundNumberForm, SmsReplyBox } from './SmsConversationForms';
+import { SmsCustomerPicker, SmsInboundNumberForm, SmsReplyBox } from './SmsConversationForms';
 import styles from './texts.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -116,6 +116,8 @@ export default async function TenantSmsTextsPage({ searchParams }: PageProps) {
                 <p className={styles.threadPhone}>{page.thread.contactPhone}</p>
                 {page.thread.customerId ? (
                   <Link href={`/customers/${page.thread.customerId}`}>Customer profile</Link>
+                ) : page.thread.choices.length >= 2 ? (
+                  <p className={styles.unmatched}>More than one customer has this number.</p>
                 ) : (
                   <p className={styles.unmatched}>No customer matched this number.</p>
                 )}
@@ -134,6 +136,13 @@ export default async function TenantSmsTextsPage({ searchParams }: PageProps) {
                   </li>
                 ))}
               </ol>
+              {page.thread.choices.length >= 2 && canReply ? (
+                <SmsCustomerPicker
+                  tenantSlug={membership.tenantSlug}
+                  conversationId={page.thread.id}
+                  choices={page.thread.choices}
+                />
+              ) : null}
               {canReply && smsAllowed ? (
                 <SmsReplyBox
                   tenantSlug={membership.tenantSlug}

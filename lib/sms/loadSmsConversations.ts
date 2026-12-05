@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
-import type { InboundSmsChannel } from '@/lib/sms/inboundSmsMatch';
+import { phoneLookupVariants, type InboundSmsChannel } from '@/lib/sms/inboundSmsMatch';
+import { normalizePhoneToE164 } from '@/lib/sms/normalizePhoneNumber';
 
 type Admin = SupabaseClient<Database>;
 
@@ -22,6 +23,8 @@ export type SmsThreadEntry = {
   statusLabel: string;
 };
 
+export type SmsCustomerChoice = { id: string; name: string };
+
 export type SmsThread = {
   id: string;
   title: string;
@@ -29,6 +32,7 @@ export type SmsThread = {
   contactPhone: string;
   channel: InboundSmsChannel;
   unmatched: boolean;
+  choices: SmsCustomerChoice[];
   entries: SmsThreadEntry[];
 };
 
@@ -78,7 +82,7 @@ export async function loadSmsConversationPage(
 
   const conversations: SmsConversationListItem[] = (rows ?? []).map((row) => ({
     id: row.id,
-    title: names.get(row.customer_id ?? '') ?? 'Unknown sender',
+    title: row.customer_id ? (names.get(row.customer_id) ?? 'Customer') : 'Unassigned number',
     preview: row.last_message_preview || row.contact_phone_e164,
     unreadCount: row.unread_count,
     unmatched: row.unmatched,
@@ -91,6 +95,9 @@ export async function loadSmsConversationPage(
       : (conversations[0]?.id ?? null);
 
   const thread = selectedId ? await loadThread(admin, tenantId, selectedId, timeZone, names) : null;
+  if (thread && !thread.customerId) {
+    thread.choices = await loadCustomerChoices(admin, tenantId, thread.contactPhone);
+  }
 
   return {
     inboundNumber: settings?.sms_inbound_e164 ?? null,
@@ -190,13 +197,55 @@ async function loadThread(
 
   return {
     id: conversation.id,
-    title: names.get(conversation.customer_id ?? '') ?? 'Unknown sender',
+    title: conversation.customer_id
+      ? (names.get(conversation.customer_id) ?? 'Customer')
+      : 'Unassigned number',
     customerId: conversation.customer_id,
+    choices: [],
     contactPhone: conversation.contact_phone_e164,
     channel,
     unmatched: conversation.unmatched,
     entries,
   };
+}
+
+async function loadCustomerChoices(
+  admin: Admin,
+  tenantId: string,
+  phone: string,
+): Promise<SmsCustomerChoice[]> {
+  const target = normalizePhoneToE164(phone);
+  if (!target) return [];
+  const { data, error } = await admin
+    .from('customers')
+    .select('id, customer_identities!inner(phone, full_name, first_name, last_name)')
+    .eq('tenant_id', tenantId)
+    .in('customer_identities.phone', phoneLookupVariants(target));
+  if (error || !data) return [];
+
+  const choices: SmsCustomerChoice[] = [];
+  for (const row of data) {
+    const identity = row.customer_identities as
+      | {
+          phone: string | null;
+          full_name: string | null;
+          first_name: string | null;
+          last_name: string | null;
+        }
+      | {
+          phone: string | null;
+          full_name: string | null;
+          first_name: string | null;
+          last_name: string | null;
+        }[]
+      | null;
+    const person = Array.isArray(identity) ? identity[0] : identity;
+    if (normalizePhoneToE164(person?.phone ?? '') !== target) continue;
+    const full = person?.full_name?.trim();
+    const built = [person?.first_name, person?.last_name].filter(Boolean).join(' ').trim();
+    choices.push({ id: row.id, name: full || built || 'Customer' });
+  }
+  return choices.length >= 2 ? choices : [];
 }
 
 function outboundStatusLabel(status: string, delivery: string | null): string {
