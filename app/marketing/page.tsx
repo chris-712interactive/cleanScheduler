@@ -12,6 +12,7 @@ import { PersonaCards } from '@/components/marketing/PersonaCards';
 import { PricingTable } from '@/components/marketing/PricingTable';
 import { SocialProof } from '@/components/marketing/SocialProof';
 import { ThreePortals } from '@/components/marketing/ThreePortals';
+import { isPlatformAutomaticTaxEnabled } from '@/lib/billing/platformAutomaticTax';
 import { getPlatformPricingDisplay } from '@/lib/billing/platformPricing';
 import { buildHomePageJsonLd } from '@/lib/marketing/seoJsonLd';
 import {
@@ -61,6 +62,7 @@ export const metadata: Metadata = {
 
 export default async function MarketingHome() {
   const tiers = await getPlatformPricingDisplay();
+  const automaticTax = isPlatformAutomaticTaxEnabled();
   const homeJsonLd = buildHomePageJsonLd(getPublicOrigin(null), MARKETING_FAQ, {
     title: pageTitle,
     description: pageDescription,
@@ -139,7 +141,7 @@ export default async function MarketingHome() {
                   Pick the plan that fits your team today. Upgrade anytime as you grow.
                 </p>
               </Stack>
-              <PricingTable tiers={tiers} />
+              <PricingTable tiers={tiers} automaticTax={automaticTax} />
             </Stack>
           </Container>
         </section>

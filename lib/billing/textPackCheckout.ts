@@ -1,3 +1,8 @@
+import {
+  ensurePlatformPriceTaxCode,
+  isPlatformAutomaticTaxEnabled,
+  platformCheckoutTaxParams,
+} from '@/lib/billing/platformAutomaticTax';
 import { textPackPriceId, type TextPackKey } from '@/lib/billing/textPacks';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { getStripe } from '@/lib/stripe/server';
@@ -17,6 +22,15 @@ export async function createTextPackCheckoutUrl(params: {
   if (!stripe || !priceId) return null;
 
   const existingCustomerId = params.stripeCustomerId?.trim() || null;
+
+  if (isPlatformAutomaticTaxEnabled()) {
+    try {
+      await ensurePlatformPriceTaxCode(stripe, priceId);
+    } catch {
+      // The Dashboard tax code still applies. A product write must not block checkout.
+    }
+  }
+
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     ...(existingCustomerId
@@ -31,6 +45,7 @@ export async function createTextPackCheckoutUrl(params: {
     },
     success_url: `${params.successUrl}${params.successUrl.includes('?') ? '&' : '?'}checkout=text_pack`,
     cancel_url: params.cancelUrl,
+    ...platformCheckoutTaxParams(existingCustomerId),
   });
 
   return session.url;

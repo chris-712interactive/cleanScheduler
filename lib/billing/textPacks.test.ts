@@ -435,6 +435,15 @@ describe('text pack purchase and webhook', () => {
     expect(admin.ledger.balance).toBe(1000);
 
     expect(parseTextPackCredit(creditInput({ amountTotal: 100 })).action).toBe('ignore');
+    expect(
+      parseTextPackCredit(creditInput({ amountSubtotal: 1500, amountTotal: 1605 })).action,
+    ).toBe('credit');
+    expect(
+      parseTextPackCredit(creditInput({ amountSubtotal: 1400, amountTotal: 1500 })).action,
+    ).toBe('ignore');
+    expect(
+      parseTextPackCredit(creditInput({ amountSubtotal: 1500, amountTotal: 100 })).action,
+    ).toBe('ignore');
     expect(parseTextPackCredit(creditInput({ paymentStatus: 'unpaid' })).action).toBe('ignore');
     expect(
       parseTextPackCredit(creditInput({ metadata: { kind: 'subscribe', tenant_id: TENANT } }))

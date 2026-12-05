@@ -12,6 +12,7 @@ export interface PricingTableProps {
   showIntervalToggle?: boolean;
   compact?: boolean;
   id?: string;
+  automaticTax?: boolean;
 }
 
 function buildTrialHref(tier: PlatformPlanTier): string {
@@ -23,6 +24,7 @@ export function PricingTable({
   showIntervalToggle = true,
   compact = false,
   id,
+  automaticTax = false,
 }: PricingTableProps) {
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'annual'>('monthly');
   const savingsExample = tiers.find((tier) => tier.isMostPopular) ?? tiers[0];
@@ -69,12 +71,16 @@ export function PricingTable({
             billingInterval={billingInterval}
             ctaHref={buildTrialHref(tier.tier)}
             compact={compact}
+            automaticTax={automaticTax}
           />
         ))}
       </div>
 
       <p className={styles.footnote}>
-        All plans include a 7-day free trial with no credit card required. Prices shown in USD.
+        All plans include a 7-day free trial with no credit card required. Prices shown in USD
+        {automaticTax
+          ? ' before tax. Tax is calculated at checkout from the billing address.'
+          : '.'}
       </p>
     </section>
   );

@@ -19,14 +19,18 @@ import type { StatusTone } from '@/components/ui/StatusPill';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { canManagePlatformBilling } from '@/lib/billing/platformBillingAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import type { TenantRole } from '@/lib/auth/types';
 import {
   PLATFORM_PLAN_DESCRIPTIONS,
   PLATFORM_PLAN_LABELS,
   parsePlatformPlanTier,
 } from '@/lib/billing/platformPlanTier';
+import { isPlatformAutomaticTaxEnabled } from '@/lib/billing/platformAutomaticTax';
 import { getPlatformPricingDisplay, formatPlanPriceUsd } from '@/lib/billing/platformPricing';
+import { PlatformTaxLines } from '@/components/billing/PlatformTaxLines';
 import {
   canAccessCustomerBillingTools,
   canAccessStripeConnect,
@@ -236,6 +240,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   const planKey = parsePlatformPlanTier(String(billing?.platform_plan ?? ''));
   const planLabel = planKey ? PLATFORM_PLAN_LABELS[planKey] : null;
   const planTagline = planKey ? PLATFORM_PLAN_DESCRIPTIONS[planKey] : null;
+  const automaticTax = isPlatformAutomaticTaxEnabled();
   const pricingTiers = await getPlatformPricingDisplay();
   const currentPlanPricing = planKey
     ? (pricingTiers.find((tier) => tier.tier === planKey) ?? null)
@@ -246,7 +251,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   const onTrial = subscriptionAccess === 'trialing';
   const showSubscribePicker =
     canManageSubscription && (mustSubscribe || onTrial) && subscriptionAccess !== 'active';
-  const canManagePlan =
+  const canManagePlanBase =
     Boolean(billing?.stripe_customer_id) &&
     subscriptionAccess === 'active' &&
     billing?.status !== 'canceled';
@@ -279,12 +284,20 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   });
 
   const admin = createAdminClient();
-  const [entitlementPlan, packBalance, generalUsed, applicantUsed] = await Promise.all([
-    resolveTenantEntitlementPlan(admin, membership.tenantId),
-    readTextPackBalance(admin, membership.tenantId),
-    countSmsSegmentsUsedThisMonth(admin, membership.tenantId),
-    countApplicantSmsSegmentsUsedThisMonth(admin, membership.tenantId),
-  ]);
+  const [entitlementPlan, packBalance, generalUsed, applicantUsed, platformPermissions] =
+    await Promise.all([
+      resolveTenantEntitlementPlan(admin, membership.tenantId),
+      readTextPackBalance(admin, membership.tenantId),
+      countSmsSegmentsUsedThisMonth(admin, membership.tenantId),
+      countApplicantSmsSegmentsUsedThisMonth(admin, membership.tenantId),
+      resolveMembershipPermissions(admin, membership),
+    ]);
+  const canManagePlan =
+    canManagePlanBase &&
+    canManagePlatformBilling({
+      role: membership.role as TenantRole,
+      permissions: platformPermissions,
+    });
   const textingPaid = canUseTexting(billing?.status, billing?.stripe_subscription_status);
   const entitlements = getEntitlementsForPlan(entitlementPlan);
   const customerTexting = textingPaid && entitlements.features.smsCommunication;
@@ -419,6 +432,9 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
                     {planLabel ?? (onTrial ? 'Free trial' : 'No plan selected')}
                   </p>
                   <p className={styles.planHeroLead}>{statusLine}</p>
+                  {planAmount ? (
+                    <PlatformTaxLines automaticTax={automaticTax} subtotal={planAmount} />
+                  ) : null}
                   {planTagline && !onTrial ? (
                     <p className={styles.planHeroTagline}>{planTagline}</p>
                   ) : null}
@@ -463,6 +479,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
                   tenantSlug={membership.tenantSlug}
                   pricingTiers={pricingTiers}
                   submitLabel={mustSubscribe ? 'Subscribe now' : 'Subscribe with Stripe'}
+                  automaticTax={automaticTax}
                 />
               ) : null}
             </div>
@@ -481,6 +498,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
           customerSummary={customerSummary}
           applicantWarning={applicantPackWarning}
           customerWarning={customerPackWarning}
+          automaticTax={automaticTax}
         />
 
         {customerBillingUnlocked ? (
