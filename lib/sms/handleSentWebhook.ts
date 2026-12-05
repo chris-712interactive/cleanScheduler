@@ -18,19 +18,27 @@ export type SentWebhookDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'faile
 const deliveryProgress = ['queued', 'sent', 'delivered', 'read'] as const;
 
 /**
- * How long a signed delivery may 500 when it matches no SMS row.
- * Sent signs `webhook-timestamp` for that attempt
- * (https://docs.sent.dm/start/webhooks/event-types). Version 2 retries a
- * non-2xx after 5 seconds, 5 minutes, 30 minutes, and 2 hours (five attempts),
- * then marks the event failed. If every delivery keeps failing for an hour
- * after the first event runs out of retries, Sent turns the endpoint off.
+ * How long an unmatched delivery may 500, measured from the envelope
+ * `timestamp` (ISO 8601 event creation time:
+ * https://docs.sent.dm/start/webhooks/event-types). The signed
+ * `webhook-timestamp` header is per attempt, and signature verification
+ * rejects it when it is more than 300 seconds off, so that header cannot age
+ * a retry. Version 2 retries a non-2xx after 5 seconds, 5 minutes, 30 minutes,
+ * and 2 hours (five attempts), then marks the event failed. If every delivery
+ * keeps failing for an hour after the first event runs out of retries, Sent
+ * turns the endpoint off.
  */
 export const SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS = 15 * 60 * 1000;
 
-export function sentWebhookUnmatchedIsRecent(webhookTimestamp: string, nowMs: number): boolean {
-  const seconds = Number.parseInt(webhookTimestamp, 10);
-  if (!Number.isFinite(seconds)) return false;
-  const ageMs = nowMs - seconds * 1000;
+export function sentWebhookUnmatchedIsRecent(
+  envelopeTimestamp: string | undefined,
+  nowMs: number,
+): boolean {
+  const raw = envelopeTimestamp?.trim();
+  if (!raw) return false;
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return false;
+  const ageMs = nowMs - parsed;
   if (ageMs < 0) return true;
   return ageMs <= SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS;
 }
@@ -54,6 +62,8 @@ export function sentDeliveryStatusAdvances(
 type SentWebhookPayload = {
   field?: string;
   sub_type?: string;
+  /** ISO 8601 event creation time. Not the per-attempt webhook-timestamp header. */
+  timestamp?: string;
   payload?: {
     message_id?: string;
     message_status?: string;
@@ -153,7 +163,6 @@ export async function handleSentWebhookEvent(
   admin: SupabaseClient<Database>,
   rawBody: string,
   webhookId: string,
-  webhookTimestamp: string,
   nowMs: number = Date.now(),
 ): Promise<void> {
   const id = webhookId.trim();
@@ -172,7 +181,7 @@ export async function handleSentWebhookEvent(
   }
 
   try {
-    await applySentDeliveryStatus(admin, rawBody, id, webhookTimestamp, nowMs);
+    await applySentDeliveryStatus(admin, rawBody, id, nowMs);
   } catch (error) {
     const { error: releaseError } = await admin
       .from('sent_webhook_events')
@@ -190,7 +199,6 @@ async function applySentDeliveryStatus(
   admin: SupabaseClient<Database>,
   rawBody: string,
   webhookId: string,
-  webhookTimestamp: string,
   nowMs: number,
 ): Promise<void> {
   let event: SentWebhookPayload;
@@ -224,7 +232,7 @@ async function applySentDeliveryStatus(
 
   const row = matches?.[0];
   if (!row) {
-    if (sentWebhookUnmatchedIsRecent(webhookTimestamp, nowMs)) {
+    if (sentWebhookUnmatchedIsRecent(event.timestamp, nowMs)) {
       throw new Error('No SMS row for this provider message id.');
     }
     console.warn(

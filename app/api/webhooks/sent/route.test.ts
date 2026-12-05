@@ -160,11 +160,16 @@ describe('POST /api/webhooks/sent', () => {
     expect(JSON.stringify(payload)).not.toContain('No SMS row');
   });
 
-  it('returns 500 and releases the claim when a recent delivery matches no SMS row', async () => {
+  it('returns 500 and releases the claim when the envelope timestamp is recent', async () => {
     harness.matchRow = false;
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rawBody = JSON.stringify({
+      field: 'message',
+      timestamp: new Date().toISOString(),
+      payload: { message_id: 'msg_1', message_status: 'DELIVERED' },
+    });
 
-    const response = await POST(signedRequest(body, webhookId));
+    const response = await POST(signedRequest(rawBody, webhookId));
     const payload = await response.json();
 
     expect(response.status).toBe(500);
@@ -174,17 +179,19 @@ describe('POST /api/webhooks/sent', () => {
     expect(errorSpy).toHaveBeenCalled();
   });
 
-  it('returns 200 and keeps the claim when the signed timestamp is older than the retry window', async () => {
+  it('returns 200 and keeps the claim when the header is fresh and the envelope timestamp is old', async () => {
     harness.matchRow = false;
-    const request = signedRequest(body, 'wh_old_miss');
-    const signedAt = Number(request.headers.get('webhook-timestamp')) * 1000;
-    let clockReads = 0;
-    vi.spyOn(Date, 'now').mockImplementation(() => {
-      clockReads += 1;
-      if (clockReads <= 2) return signedAt;
-      return signedAt + 16 * 60 * 1000;
-    });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rawBody = JSON.stringify({
+      field: 'message',
+      timestamp: new Date(Date.now() - 16 * 60 * 1000).toISOString(),
+      payload: { message_id: 'msg_1', message_status: 'DELIVERED' },
+    });
+
+    const request = signedRequest(rawBody, 'wh_old_envelope');
+    expect(
+      Math.abs(Date.now() / 1000 - Number(request.headers.get('webhook-timestamp'))),
+    ).toBeLessThanOrEqual(300);
 
     const response = await POST(request);
     const payload = await response.json();

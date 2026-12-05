@@ -18,25 +18,32 @@ type SmsRow = {
   delivery_status: string | null;
 };
 
-function deliveryBody(messageId: string, status: string): string {
-  return JSON.stringify({
+function deliveryBody(
+  messageId: string,
+  status: string,
+  envelopeTimestamp?: string | null,
+): string {
+  const event: {
+    field: string;
+    timestamp?: string;
+    payload: { message_id: string; message_status: string };
+  } = {
     field: 'message',
     payload: { message_id: messageId, message_status: status },
-  });
-}
-
-function recentWebhookTimestamp(nowMs = Date.now()): string {
-  return String(Math.floor(nowMs / 1000));
+  };
+  if (envelopeTimestamp !== null) {
+    event.timestamp = envelopeTimestamp ?? new Date().toISOString();
+  }
+  return JSON.stringify(event);
 }
 
 function applyEvent(
   admin: ReturnType<typeof createAdmin>,
   body: string,
   webhookId: string,
-  webhookTimestamp = recentWebhookTimestamp(),
   nowMs = Date.now(),
 ) {
-  return handleSentWebhookEvent(admin as never, body, webhookId, webhookTimestamp, nowMs);
+  return handleSentWebhookEvent(admin as never, body, webhookId, nowMs);
 }
 
 function createAdmin(
@@ -179,12 +186,13 @@ function createAdmin(
 }
 
 describe('sentWebhookUnmatchedIsRecent', () => {
-  it('treats a signed timestamp inside the window as recent and one second past it as old', () => {
-    const nowSec = 1_700_000_000;
-    const nowMs = nowSec * 1000;
-    const windowSec = SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS / 1000;
-    expect(sentWebhookUnmatchedIsRecent(String(nowSec - windowSec), nowMs)).toBe(true);
-    expect(sentWebhookUnmatchedIsRecent(String(nowSec - windowSec - 1), nowMs)).toBe(false);
+  it('ages the envelope timestamp and treats a missing or unparseable value as not recent', () => {
+    const nowMs = 1_700_000_000_000;
+    const recent = new Date(nowMs - SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS).toISOString();
+    const old = new Date(nowMs - SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS - 1000).toISOString();
+    expect(sentWebhookUnmatchedIsRecent(recent, nowMs)).toBe(true);
+    expect(sentWebhookUnmatchedIsRecent(old, nowMs)).toBe(false);
+    expect(sentWebhookUnmatchedIsRecent(undefined, nowMs)).toBe(false);
     expect(sentWebhookUnmatchedIsRecent('not-a-timestamp', nowMs)).toBe(false);
   });
 });
@@ -395,22 +403,26 @@ describe('handleSentWebhookEvent', () => {
     expect(admin.releases).toEqual([]);
   });
 
-  it('releases the claim for a recent miss and keeps it for an older miss', async () => {
+  it('releases the claim for a recent envelope and keeps it when the envelope is old or missing', async () => {
     const nowMs = 1_700_000_000_000;
-    const recent = String(Math.floor(nowMs / 1000));
-    const old = String(Math.floor((nowMs - SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS) / 1000) - 1);
+    const recent = new Date(nowMs).toISOString();
+    const old = new Date(nowMs - SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS - 1000).toISOString();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const recentAdmin = createAdmin([]);
     await expect(
-      applyEvent(recentAdmin, deliveryBody('msg-recent', 'DELIVERED'), 'wh_recent', recent, nowMs),
+      applyEvent(recentAdmin, deliveryBody('msg-recent', 'DELIVERED', recent), 'wh_recent', nowMs),
     ).rejects.toThrow('No SMS row for this provider message id.');
     expect(recentAdmin.releases).toEqual(['wh_recent']);
 
     const oldAdmin = createAdmin([]);
-    await applyEvent(oldAdmin, deliveryBody('msg-old', 'SENT'), 'wh_old', old, nowMs);
+    await applyEvent(oldAdmin, deliveryBody('msg-old', 'SENT', old), 'wh_old', nowMs);
     expect(oldAdmin.releases).toEqual([]);
     expect(oldAdmin.updates).toEqual([]);
+
+    const missingAdmin = createAdmin([]);
+    await applyEvent(missingAdmin, deliveryBody('msg-blank', 'SENT', null), 'wh_blank', nowMs);
+    expect(missingAdmin.releases).toEqual([]);
     expect(warn).toHaveBeenCalled();
   });
 });
