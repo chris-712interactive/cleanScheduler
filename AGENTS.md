@@ -117,7 +117,7 @@ Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Us
 
 ## Data model
 
-Migrations are `supabase/migrations/0001_*.sql` through `0139_*.sql` (139 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
+Migrations are `supabase/migrations/0001_*.sql` through `0141_*.sql` (141 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
 
 Regenerate types after a migration is applied: `npm run db:types` writes `lib/supabase/database.types.ts`.
 
@@ -275,5 +275,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0139`.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0141`.
 - Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.

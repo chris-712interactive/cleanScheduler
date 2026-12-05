@@ -9,8 +9,10 @@ import {
   nextPriceTermsVersion,
   propertySizeMismatch,
   captureChargeLabel,
+  captureBlockedForDeclinedBooking,
   cardAuthenticationNotice,
   cardDeclineNotice,
+  DECLINED_BOOKING_CAPTURE_MESSAGE,
   quoteCapturePlan,
   requiresFirstVisitApproval,
   validateBookingPhotoFiles,
@@ -221,6 +223,13 @@ describe('booking safeguards', () => {
         now,
       ),
     ).toBe(false);
+  });
+
+  it('tells the office a declined booking was not charged', () => {
+    expect(captureBlockedForDeclinedBooking('declined')).toBe(DECLINED_BOOKING_CAPTURE_MESSAGE);
+    expect(captureBlockedForDeclinedBooking('pending_approval')).toBeNull();
+    expect(captureBlockedForDeclinedBooking('approved')).toBeNull();
+    expect(captureBlockedForDeclinedBooking(null)).toBeNull();
   });
 
   it('requires the configured number of photos', () => {
