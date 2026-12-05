@@ -130,11 +130,17 @@
 .checkoutRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-3);
-  align-items: center;
 }
 
 .checkoutHint {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 18rem;
+  min-width: min(100%, 18rem);
+  max-width: 100%;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }

@@ -948,7 +948,18 @@ $date-range-control-height: 2.75rem;
 .textPackActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-3);
+}
+
+.textPackForm {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 18rem;
+  min-width: min(100%, 18rem);
+  max-width: 100%;
+  margin: 0;
 }
 
 .auditForm {

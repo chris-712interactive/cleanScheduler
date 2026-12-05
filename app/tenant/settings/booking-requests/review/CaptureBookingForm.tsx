@@ -13,13 +13,19 @@ export function CaptureBookingForm({
   bookingId,
   label,
   chargeAttempt,
+  blockedMessage,
 }: {
   tenantSlug: string;
   bookingId: string;
   label: string;
   chargeAttempt: string;
+  blockedMessage?: string | null;
 }) {
   const [state, submit, pending] = useActionState(captureInstantBookingAction, initial);
+
+  if (blockedMessage) {
+    return <p role="alert">{blockedMessage}</p>;
+  }
 
   return (
     <form action={submit}>

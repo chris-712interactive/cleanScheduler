@@ -34,7 +34,7 @@ Customer texts stay on Pro and use `includedSmsCreditsMonthly` (25,000). Applica
 
 Migration `0131_text_pack_ledger.sql` holds the ledger. Members can select their tenant. Authenticated cannot insert, update, or call `consume_text_pack_segments`. If the table is missing, monthly allowance texting still works and packs show as unavailable.
 
-Checkout is one-time. `STRIPE_PRICE_TEXT_PACK_1000` and `STRIPE_PRICE_TEXT_PACK_2500` must both be set or the buy buttons stay hidden. Credits are inserted from `checkout.session.completed` when the amount matches $15 or $35 and the session id is new. The browser return does not add segments.
+Checkout is one-time. `STRIPE_PRICE_TEXT_PACK_1000` and `STRIPE_PRICE_TEXT_PACK_2500` must both be set or the buy buttons stay hidden. Credits are inserted from `checkout.session.completed` when the pre-tax subtotal matches $15 or $35 and the session id is new. `amount_subtotal` is that check when Stripe sends it, so sales tax can raise `amount_total` without dropping the credit. Events that only have `amount_total` still have to match the pack price exactly. The browser return does not add segments.
 
 ## Copy
 

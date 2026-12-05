@@ -10,6 +10,7 @@ import {
 import type { PlatformPricingTier } from '@/lib/billing/platformPricing';
 import { computeAnnualSavingsPercent, formatPlanPriceUsd } from '@/lib/billing/platformPricing';
 import { resumePlatformSubscriptionCheckout } from '@/app/tenant/billing/actions';
+import { PlatformTaxLines } from '@/components/billing/PlatformTaxLines';
 import styles from './SubscribePlanPicker.module.scss';
 
 export type BillingIntervalChoice = 'month' | 'year';
@@ -18,10 +19,12 @@ export function SubscribePlanPicker({
   tenantSlug,
   pricingTiers,
   submitLabel,
+  automaticTax = false,
 }: {
   tenantSlug: string;
   pricingTiers: PlatformPricingTier[];
   submitLabel: string;
+  automaticTax?: boolean;
 }) {
   const [interval, setInterval] = useState<BillingIntervalChoice>('month');
   const [selectedTier, setSelectedTier] = useState<PlatformPlanTier>('business');
@@ -109,6 +112,14 @@ export function SubscribePlanPicker({
                   ) : (
                     <span className={styles.tierBilledAs}>Billed monthly</span>
                   )}
+                  <PlatformTaxLines
+                    automaticTax={automaticTax}
+                    subtotal={
+                      interval === 'year'
+                        ? `${formatPlanPriceUsd(tier.annualPriceUsd, { showCents: true })}/year`
+                        : `${formatPlanPriceUsd(tier.monthlyPriceUsd, { showCents: true })}/month`
+                    }
+                  />
                   <span className={styles.tierDesc}>{PLATFORM_PLAN_DESCRIPTIONS[tier.tier]}</span>
                 </span>
               </label>
@@ -122,11 +133,21 @@ export function SubscribePlanPicker({
           {submitLabel}
         </Button>
         {selectedPricing ? (
-          <span className={styles.checkoutHint}>
-            {PLATFORM_PLAN_LABELS[selectedTier]} ·{' '}
-            {formatPlanPriceUsd(displayAmount, { showCents: true })}/mo
-            {interval === 'year' ? ' (annual billing)' : ''}
-          </span>
+          <div className={styles.checkoutHint}>
+            <span>
+              {PLATFORM_PLAN_LABELS[selectedTier]} ·{' '}
+              {formatPlanPriceUsd(displayAmount, { showCents: true })}/mo
+              {interval === 'year' ? ' (annual billing)' : ''}
+            </span>
+            <PlatformTaxLines
+              automaticTax={automaticTax}
+              subtotal={
+                interval === 'year'
+                  ? `${formatPlanPriceUsd(selectedPricing.annualPriceUsd, { showCents: true })}/year`
+                  : `${formatPlanPriceUsd(selectedPricing.monthlyPriceUsd, { showCents: true })}/month`
+              }
+            />
+          </div>
         ) : null}
       </div>
     </form>
