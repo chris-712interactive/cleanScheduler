@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { PausedRoutingMessage } from '@/components/billing/PausedRoutingMessage';
 import { Button } from '@/components/ui/Button';
 import { describeStopOrderPanel } from '@/lib/routing/panelCopy';
 import type { CleanerStopOrderView } from '@/lib/routing/types';
@@ -13,10 +14,12 @@ export function StopOrderPanel({
   tenantSlug,
   proposal,
   upgradeMessage,
+  paused = false,
 }: {
   tenantSlug: string;
   proposal: CleanerStopOrderView | null;
   upgradeMessage?: string | null;
+  paused?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(applyStopOrderAction, initial);
@@ -30,7 +33,9 @@ export function StopOrderPanel({
         <h2 id="stop-order-heading" className={styles.title}>
           Suggest stop order
         </h2>
-        <p className={styles.lead}>{upgradeMessage}</p>
+        <p className={styles.lead}>
+          {paused ? <PausedRoutingMessage message={upgradeMessage} /> : upgradeMessage}
+        </p>
       </section>
     );
   }

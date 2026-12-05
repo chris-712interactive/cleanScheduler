@@ -2,7 +2,7 @@
 
 Routing stays part of the plan. It is not a separate purchase. Starter includes the day map and a stop order for one cleaner. Business adds dispatch for the whole crew. Pro adds the three tools on this page.
 
-Starter, Business, and the free trial see: "This feature is included in the Pro plan. Upgrade your plan to use it." They do not see a way to buy an add-on. A paused Stripe subscription stays signed in and keeps the day map and one-cleaner stop order. Dispatch, re-optimize, extra start locations, and drive time show the same upgrade sentence until the subscription is active again. A past-due subscription keeps the tools on its plan.
+Starter, Business, and the free trial see: "This feature is included in the Pro plan. Upgrade your plan to use it." They do not see a way to buy an add-on. A paused Stripe subscription stays signed in and locks the day map, stop order, dispatch, re-optimize, extra start locations, and drive time. Those screens say "This subscription is paused. Resume it from Billing to use routing again." Billing is a link to `/billing`. A past-due subscription keeps the tools on its plan. The free trial still has the day map and one-cleaner stop order.
 
 Field employees do not see these tools. Opening Start locations or Drive time sends them back to their jobs. A field employee still edits their own home from Account. They do not see another person's home.
 

@@ -4,7 +4,7 @@ vi.mock('@/lib/env', () => ({
   serverEnv: { SENT_WEBHOOK_SECRET: 'whsec_dGVzdA==' },
 }));
 
-import { handleSentWebhookEvent } from '@/lib/sms/handleSentWebhook';
+import { handleSentWebhookEvent, sentDeliveryStatusAdvances } from '@/lib/sms/handleSentWebhook';
 
 type SmsRow = {
   id: string;
@@ -49,7 +49,7 @@ function createAdmin(rows: SmsRow[], options?: { updateFailures?: number }) {
 
       return {
         select(columns: string) {
-          if (columns !== 'id') throw new Error(columns);
+          if (columns !== 'id, delivery_status') throw new Error(columns);
           const state: { provider?: string; orders: [string, boolean][] } = { orders: [] };
           const chain = {
             eq(column: string, value: string) {
@@ -75,7 +75,7 @@ function createAdmin(rows: SmsRow[], options?: { updateFailures?: number }) {
                   return 0;
                 })
                 .slice(0, count)
-                .map((row) => ({ id: row.id }));
+                .map((row) => ({ id: row.id, delivery_status: row.delivery_status }));
               return Promise.resolve({ data: matched, error: null });
             },
           };
@@ -117,6 +117,22 @@ function createAdmin(rows: SmsRow[], options?: { updateFailures?: number }) {
 
   return admin;
 }
+
+describe('sentDeliveryStatusAdvances', () => {
+  it('follows queued, sent, delivered, then read, and allows failed only before delivery', () => {
+    expect(sentDeliveryStatusAdvances(null, 'queued')).toBe(true);
+    expect(sentDeliveryStatusAdvances('queued', 'sent')).toBe(true);
+    expect(sentDeliveryStatusAdvances('sent', 'delivered')).toBe(true);
+    expect(sentDeliveryStatusAdvances('delivered', 'read')).toBe(true);
+    expect(sentDeliveryStatusAdvances('queued', 'failed')).toBe(true);
+    expect(sentDeliveryStatusAdvances('sent', 'failed')).toBe(true);
+    expect(sentDeliveryStatusAdvances('delivered', 'sent')).toBe(false);
+    expect(sentDeliveryStatusAdvances('delivered', 'failed')).toBe(false);
+    expect(sentDeliveryStatusAdvances('read', 'delivered')).toBe(false);
+    expect(sentDeliveryStatusAdvances('failed', 'delivered')).toBe(false);
+    expect(sentDeliveryStatusAdvances('sent', 'sent')).toBe(false);
+  });
+});
 
 describe('handleSentWebhookEvent', () => {
   beforeEach(() => {
@@ -215,5 +231,63 @@ describe('handleSentWebhookEvent', () => {
     expect(admin.updates).toEqual([
       { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', delivery_status: 'delivered' },
     ]);
+  });
+
+  it('does not move a delivered message back to sent', async () => {
+    const rows: SmsRow[] = [
+      {
+        id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        created_at: '2026-04-01T00:00:00.000Z',
+        provider_message_id: 'msg-order',
+        delivery_status: 'queued',
+      },
+    ];
+    const admin = createAdmin(rows);
+
+    await handleSentWebhookEvent(
+      admin as never,
+      deliveryBody('msg-order', 'DELIVERED'),
+      'wh_delivered',
+    );
+    await handleSentWebhookEvent(admin as never, deliveryBody('msg-order', 'SENT'), 'wh_sent_late');
+    await handleSentWebhookEvent(
+      admin as never,
+      deliveryBody('msg-order', 'FAILED'),
+      'wh_failed_late',
+    );
+
+    expect(admin.updates).toEqual([
+      { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', delivery_status: 'delivered' },
+    ]);
+    expect(rows[0]?.delivery_status).toBe('delivered');
+    expect(admin.releases).toEqual([]);
+  });
+
+  it('releases the claim when no SMS row matches so the same webhook id can retry', async () => {
+    const rows: SmsRow[] = [];
+    const admin = createAdmin(rows);
+
+    await expect(
+      handleSentWebhookEvent(admin as never, deliveryBody('msg-later', 'DELIVERED'), 'wh_missing'),
+    ).rejects.toThrow('No SMS row for this provider message id.');
+    expect(admin.updates).toEqual([]);
+    expect(admin.releases).toEqual(['wh_missing']);
+
+    rows.push({
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      created_at: '2026-04-02T00:00:00.000Z',
+      provider_message_id: 'msg-later',
+      delivery_status: 'queued',
+    });
+
+    await handleSentWebhookEvent(
+      admin as never,
+      deliveryBody('msg-later', 'DELIVERED'),
+      'wh_missing',
+    );
+    expect(admin.updates).toEqual([
+      { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', delivery_status: 'delivered' },
+    ]);
+    expect(rows[0]?.delivery_status).toBe('delivered');
   });
 });

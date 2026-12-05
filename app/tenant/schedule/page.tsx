@@ -6,10 +6,11 @@ import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
 import {
-  featureUpgradeMessage,
   isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantPlanTier,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import {
@@ -216,10 +217,11 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
       : null;
 
   const officeCanRoute = canApplyStopOrder(membership.role);
-  const dayMapEnabled = isFeatureEnabled(routingPlan, 'dayMap');
-  const stopOrderEnabled = isFeatureEnabled(routingPlan, 'singleCleanerStopOrdering');
-  const dispatchEnabled = isFeatureEnabled(routingPlan, 'multiCleanerDispatch');
-  const reoptimizeEnabled = isFeatureEnabled(routingPlan, 'routeReoptimization');
+  const routingPaused = routingPlan === 'subscription_paused';
+  const dayMapEnabled = isRoutingFeatureEnabled(routingPlan, 'dayMap');
+  const stopOrderEnabled = isRoutingFeatureEnabled(routingPlan, 'singleCleanerStopOrdering');
+  const dispatchEnabled = isRoutingFeatureEnabled(routingPlan, 'multiCleanerDispatch');
+  const reoptimizeEnabled = isRoutingFeatureEnabled(routingPlan, 'routeReoptimization');
   const dispatchPlan =
     officeCanRoute && dispatchEnabled && tab === 'schedule' && view === 'day'
       ? await loadDispatchPlan({
@@ -311,7 +313,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
               <Button as="a" href={`/schedule/fill?date=${dateKey}`} variant="secondary">
                 Fill schedule
               </Button>
-              {dayMapEnabled ? (
+              {dayMapEnabled || routingPaused ? (
                 <Button as="a" href={`/schedule/map?date=${dateKey}`} variant="secondary">
                   Day map
                 </Button>
@@ -385,7 +387,10 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         <DispatchPanel
           tenantSlug={membership.tenantSlug}
           proposal={dispatchEnabled ? dispatchPlan : null}
-          upgradeMessage={dispatchEnabled ? null : featureUpgradeMessage('multiCleanerDispatch')}
+          upgradeMessage={
+            dispatchEnabled ? null : routingFeatureMessage(routingPlan, 'multiCleanerDispatch')
+          }
+          paused={routingPaused}
         />
       ) : null}
 
@@ -393,7 +398,10 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         <ReoptimizePanel
           tenantSlug={membership.tenantSlug}
           offer={reoptimizeOffer}
-          upgradeMessage={reoptimizeEnabled ? null : featureUpgradeMessage('routeReoptimization')}
+          upgradeMessage={
+            reoptimizeEnabled ? null : routingFeatureMessage(routingPlan, 'routeReoptimization')
+          }
+          paused={routingPaused}
         />
       ) : null}
 
@@ -402,8 +410,11 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
           tenantSlug={membership.tenantSlug}
           proposal={stopOrder}
           upgradeMessage={
-            stopOrderEnabled ? null : featureUpgradeMessage('singleCleanerStopOrdering')
+            stopOrderEnabled
+              ? null
+              : routingFeatureMessage(routingPlan, 'singleCleanerStopOrdering')
           }
+          paused={routingPaused}
         />
       ) : null}
 

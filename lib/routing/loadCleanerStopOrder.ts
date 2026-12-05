@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { routingFeaturesForPlan, type EntitlementPlanKey } from '@/lib/billing/entitlements';
+import { routingFeaturesForPlan, type RoutingPlanKey } from '@/lib/billing/entitlements';
 import type { Database } from '@/lib/supabase/database.types';
 import { visitTouchesCalendarDayInTimeZone } from '@/lib/datetime/tenantCalendarDay';
 import { dayMapMissingReasonLabel, describeDayMapVisit } from '@/lib/schedule/dayMap';
@@ -27,7 +27,7 @@ export async function loadCleanerStopOrder(params: {
   timeZone: string;
   cleanerUserId: string;
   cleanerName: string;
-  plan: EntitlementPlanKey;
+  plan: RoutingPlanKey;
 }): Promise<CleanerStopOrderView | null> {
   const tenantId = params.tenantId.trim();
   const cleanerUserId = params.cleanerUserId.trim();

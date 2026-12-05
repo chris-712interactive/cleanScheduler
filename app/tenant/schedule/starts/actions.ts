@@ -4,9 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { getAuthContext } from '@/lib/auth/session';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
-  featureUpgradeMessage,
-  isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { sameGeocodeAddress } from '@/lib/geo/censusGeocode';
 import { geocodeColumnsForAddress } from '@/lib/geo/ensurePropertyGeocoded';
@@ -73,8 +73,8 @@ async function officeGate(
   if (actorError) return { error: 'Could not confirm your role.' };
   if (!canApplyStopOrder(actor?.role)) return { error: 'Only the office can set start locations.' };
   const plan = await resolveTenantRoutingPlan(admin, membership.tenantId);
-  if (!isFeatureEnabled(plan, 'multipleStartLocations')) {
-    return { error: featureUpgradeMessage('multipleStartLocations') };
+  if (!isRoutingFeatureEnabled(plan, 'multipleStartLocations')) {
+    return { error: routingFeatureMessage(plan, 'multipleStartLocations') };
   }
   return { admin, tenantId: membership.tenantId };
 }
