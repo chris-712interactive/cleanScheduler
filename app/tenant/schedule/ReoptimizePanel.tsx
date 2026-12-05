@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { PausedRoutingMessage } from '@/components/billing/PausedRoutingMessage';
 import { Button } from '@/components/ui/Button';
 import type { ReoptimizeOffer } from '@/lib/routing/reoptimize';
 import { applyDispatchAction, type ApplyDispatchState } from './dispatchActions';
@@ -12,10 +13,12 @@ export function ReoptimizePanel({
   tenantSlug,
   offer,
   upgradeMessage,
+  paused = false,
 }: {
   tenantSlug: string;
   offer: ReoptimizeOffer | null;
   upgradeMessage?: string | null;
+  paused?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(applyDispatchAction, initial);
@@ -27,7 +30,9 @@ export function ReoptimizePanel({
         <h2 id="reoptimize-heading" className={styles.title}>
           Re-optimize
         </h2>
-        <p className={styles.lead}>{upgradeMessage}</p>
+        <p className={styles.lead}>
+          {paused ? <PausedRoutingMessage message={upgradeMessage} /> : upgradeMessage}
+        </p>
       </section>
     );
   }

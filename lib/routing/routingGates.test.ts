@@ -90,8 +90,8 @@ describe('routing engine gates', () => {
     harness.optimizeCalls = 0;
   });
 
-  it('does not call the dispatch engine for Starter or the trial', async () => {
-    for (const plan of ['starter', 'trial'] as const) {
+  it('does not call the dispatch engine for Starter, the trial, or a paused subscription', async () => {
+    for (const plan of ['starter', 'trial', 'subscription_paused'] as const) {
       const tables: string[] = [];
       await expect(
         loadDispatchPlan({
@@ -122,6 +122,19 @@ describe('routing engine gates', () => {
       }),
     ).resolves.toBeNull();
     expect(tables).toEqual([]);
+    const pausedTables: string[] = [];
+    await expect(
+      loadCleanerStopOrder({
+        supabase: countingClient(pausedTables),
+        tenantId: 'tenant-1',
+        dateKey: '2026-06-01',
+        timeZone: 'America/New_York',
+        cleanerUserId: cleanerId,
+        cleanerName: 'Drew',
+        plan: 'subscription_paused',
+      }),
+    ).resolves.toBeNull();
+    expect(pausedTables).toEqual([]);
     expect(harness.optimizeCalls).toBe(0);
   });
 
