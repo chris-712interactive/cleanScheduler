@@ -8,6 +8,7 @@ import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { MarketingNav } from '@/components/marketing/MarketingNav';
 import { PricingComparisonMatrix } from '@/components/marketing/PricingComparisonMatrix';
 import { PricingTable } from '@/components/marketing/PricingTable';
+import { isPlatformAutomaticTaxEnabled } from '@/lib/billing/platformAutomaticTax';
 import { getPlatformPricingDisplay } from '@/lib/billing/platformPricing';
 import { buildMarketingPageMetadata } from '@/lib/marketing/marketingPageMetadata';
 import { buildPricingPageJsonLd } from '@/lib/marketing/seoJsonLd';
@@ -27,6 +28,7 @@ export const metadata: Metadata = buildMarketingPageMetadata({
 
 export default async function PricingPage() {
   const tiers = await getPlatformPricingDisplay();
+  const automaticTax = isPlatformAutomaticTaxEnabled();
   const pricingJsonLd = buildPricingPageJsonLd(
     getPublicOrigin(null),
     tiers.map((tier) => ({
@@ -68,7 +70,7 @@ export default async function PricingPage() {
 
         <section className={styles.pricingSection}>
           <Container size="lg">
-            <PricingTable tiers={tiers} id="pricing" />
+            <PricingTable tiers={tiers} id="pricing" automaticTax={automaticTax} />
           </Container>
         </section>
 

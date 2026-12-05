@@ -1,6 +1,11 @@
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import {
+  ensurePlatformPriceTaxCode,
+  isPlatformAutomaticTaxEnabled,
+  platformCheckoutTaxParams,
+} from '@/lib/billing/platformAutomaticTax';
+import {
   resolvePlatformPriceId,
   type PlatformBillingInterval,
   type PlatformPlanTier,
@@ -36,6 +41,14 @@ export async function createPlatformSubscriptionCheckoutUrl(
   if (!stripe || !priceId) return null;
   const existingCustomerId = params.stripeCustomerId?.trim() || null;
 
+  if (isPlatformAutomaticTaxEnabled()) {
+    try {
+      await ensurePlatformPriceTaxCode(stripe, priceId);
+    } catch {
+      // The Dashboard tax code still applies. A product write must not block checkout.
+    }
+  }
+
   const subscriptionMetadata = {
     tenant_id: params.tenantId,
     tenant_slug: params.tenantSlug,
@@ -59,6 +72,7 @@ export async function createPlatformSubscriptionCheckoutUrl(
     },
     success_url: `${params.successUrl}${params.successUrl.includes('?') ? '&' : '?'}checkout=success`,
     cancel_url: params.cancelUrl,
+    ...platformCheckoutTaxParams(existingCustomerId),
   });
 
   return session.url;
