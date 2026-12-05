@@ -115,16 +115,16 @@ BEGIN
   VALUES (tenant_a, member_id, 'owner', true);
 
   UPDATE public.tenant_operational_settings
-  SET sms_inbound_e164 = '+15555550100'
+  SET sms_inbound_e164 = '+15555550110'
   WHERE tenant_id = tenant_a;
 
   UPDATE public.tenant_operational_settings
-  SET sms_inbound_e164 = '+15555550999'
+  SET sms_inbound_e164 = '+15555550111'
   WHERE tenant_id = tenant_b;
 
   BEGIN
     UPDATE public.tenant_operational_settings
-    SET sms_inbound_e164 = '+15555550100'
+    SET sms_inbound_e164 = '+15555550110'
     WHERE tenant_id = tenant_b;
     RAISE EXCEPTION 'two workspaces stored the same receiving number';
   EXCEPTION
@@ -135,13 +135,13 @@ BEGIN
   INSERT INTO public.tenant_sms_conversations (
     tenant_id, contact_phone_e164, tenant_number_e164, unmatched, last_message_preview
   ) VALUES (
-    tenant_a, '+15555550123', '+15555550100', false, 'Thursday'
+    tenant_a, '+15555550123', '+15555550110', false, 'Thursday'
   ) RETURNING id INTO conversation_a;
 
   INSERT INTO public.tenant_sms_conversations (
     tenant_id, contact_phone_e164, tenant_number_e164, unmatched, last_message_preview
   ) VALUES (
-    tenant_b, '+15555550123', '+15555550999', true, 'Other workspace'
+    tenant_b, '+15555550123', '+15555550111', true, 'Other workspace'
   );
 
   INSERT INTO public.tenant_sms_conversation_messages (
@@ -203,7 +203,7 @@ BEGIN
     INSERT INTO public.tenant_sms_conversations (
       tenant_id, contact_phone_e164, tenant_number_e164
     ) VALUES (
-      tenant_a, '+15555550198', '+15555550100'
+      tenant_a, '+15555550198', '+15555550110'
     );
     RAISE EXCEPTION 'authenticated insert should be rejected';
   EXCEPTION
