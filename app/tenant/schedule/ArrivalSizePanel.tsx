@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
-import { captureChargeLabel } from '@/lib/booking/bookingSafeguards';
+import {
+  captureChargeLabel,
+  DECLINED_BOOKING_CAPTURE_MESSAGE,
+} from '@/lib/booking/bookingSafeguards';
 import { saveArrivalSizeAction } from '@/app/tenant/schedule/arrivalSizeActions';
 import { CaptureBookingForm } from '@/app/tenant/settings/booking-requests/review/CaptureBookingForm';
 import styles from './arrivalSize.module.scss';
@@ -24,6 +27,7 @@ type SizeBooking = {
   authorization_state: string;
   authorization_amount_cents: number | null;
   balance_due_cents: number;
+  review_status: string;
 };
 
 function sizeText(bedrooms: number | null, bathrooms: number | null, sqft: number | null): string {
@@ -108,6 +112,9 @@ export function ArrivalSizePanel({
           bookingId={booking.id}
           label={captureLabel.label}
           chargeAttempt={chargeAttempt}
+          blockedMessage={
+            booking.review_status === 'declined' ? DECLINED_BOOKING_CAPTURE_MESSAGE : null
+          }
         />
       ) : null}
     </section>
