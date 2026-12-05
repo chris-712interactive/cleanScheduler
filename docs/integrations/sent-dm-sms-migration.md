@@ -286,7 +286,7 @@ Follow patterns from `app/api/webhooks/stripe/route.ts`:
 5. Return `200` when the event was applied or intentionally ignored. A handler failure returns `500` with `{ "error": "Webhook handler failed." }` and does not put the exception text in the body. A delivery that matches no SMS row is a failure only when the envelope `timestamp` (ISO 8601 event creation time) is within 15 minutes. An older, missing, or unparseable envelope time returns 200 and keeps the replay claim. The `webhook-timestamp` header is not that clock.
 6. **Idempotency:** `claim_sent_webhook` inserts the verified webhook id once (`sent_webhook_events`). A repeat returns 200 and does not update again. A handler failure deletes that id so Sent can retry. A recent miss (no row yet for that provider message id, envelope still inside 15 minutes) is a handler failure, so the same webhook id can update the row once the send path has stored it.
 
-Inbound (`message.received`): log only in Phase 1; wire to Messages product in a later phase.
+Inbound (`message.received`): stored on the workspace thread. See `docs/agents/two-way-sms.md`.
 
 ---
 

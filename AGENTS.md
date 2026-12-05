@@ -51,7 +51,7 @@ Top level:
 - `styles/` — global SCSS, tokens, mixins. Feature styles are `*.module.scss` beside components.
 - `supabase/migrations/` — ordered SQL. `supabase/tests/rls/` — RLS fixtures. `supabase/seed/` — local seed, not the prod baseline. `supabase/scripts/` — prod baseline builder.
 - `lib/supabase/database.types.ts` — generated DB types (`npm run db:types`). Do not hand-edit.
-- `lib/email/` — Resend HTML and send helpers. `lib/sms/` — sent.dm.
+- `lib/email/` — Resend HTML and send helpers. `lib/sms/` — sent.dm sends, delivery webhooks, and inbound replies.
 - `docs/product/` — what the product does. `docs/agents/` — agent notes. `docs/ops/`, `docs/security/`, `docs/billing/` — ops, IAM, plans.
 - `tests/smoke/`, `tests/local-stack/`, `tests/hosted-dev/` — Playwright. Unit tests live next to source as `*.test.ts`.
 - `scripts/` — migration checks, local-stack runner, hosted-dev runner, geocode backfill, one-off admin scripts.
@@ -73,7 +73,7 @@ Top level:
 - `billing/` plans, entitlements, trials, Connect, invoices, text packs, usage. `stripe/` webhook verify and mirrors. `plaid/` bank link and sync.
 - `schedule/` visits, RRULE materializer, series split, day map, reminders. `routing/` stop order and Valhalla/VROOM client. `geo/` Census then Geocodio.
 - `customers/`, `customer/`, `visits/`, `booking/` — CRM, portal helpers, proof photos, instant book. `campaigns/` email campaigns. `messaging/` support threads. `sms/` transactional texts.
-- `email/` all outbound mail. `outbound/` `OUTBOUND_SUPPRESSED`. `portal/` host labels, white-label domains. `tenant/`, `tenantSite/` workspace and public site.
+- `email/` all outbound mail. `sms/` transactional texts, Sent webhooks, and two-way replies. `outbound/` `OUTBOUND_SUPPRESSED`. `portal/` host labels, white-label domains. `tenant/`, `tenantSite/` workspace and public site.
 - `hiring/`, `mileage/`, `referrals/`, `promotions/`, `reports/`, `integrations/` API keys and webhooks. `security/` access-code crypto. `hosted-dev/` deployment identity and RLS fixture guards.
 - `csv/` exports. `datetime/` workspace clocks. `format/` display strings. `forms/` shared form parsing. `help/` in-app help copy. `hooks/` client hooks. `images/` avatar resize. `legal/` policy text. `marketing/` public page data. `people/` shared person fields. `performance/` portal timing. `profile/` user profile writes. `ui/` class-name helpers.
 - `lib/supabase/server.ts` — `createClient` (anon, cookies), `createAdminClient` (service role), `createTenantPortalDbClient` (service role alias for portal reads). `lib/supabase/browser.ts` — browser anon client.
@@ -105,7 +105,7 @@ Hard rules:
 - Do not widen the auth cookie domain to a parent. A session on `admin.<apex>` is not sent to `<slug>.<apex>`. Support entry is a one-time hashed handoff at `app/tenant/auth/masquerade-handoff/route.ts` (`lib/auth/masqueradeHandoff.ts`). Direct tenant reads also need a live `masquerade_sessions` row (`has_live_support_session`, migration `0126_support_session_tenant_rls.sql`).
 - Do not weaken `platformAdminFixtureBlock` in `lib/hosted-dev/rlsAssertions.ts`. It rejects a fixture access token whose JWT is platform admin or the service role before a cross-tenant query runs.
 
-RLS: policies use `has_tenant_membership()`, `is_platform_admin()`, `has_live_support_session()`, and `can_read_hiring_desk()` (migrations `0001`, `0125`, `0126`). `authenticated` is not granted `SELECT` on `tenant_memberships` (the helper is security definer; a table grant would recurse). Smoke SQL: `supabase/tests/rls/` (eleven files). `hosted_dev_cross_tenant.sql` runs only in the isolated hosted-dev job.
+RLS: policies use `has_tenant_membership()`, `is_platform_admin()`, `has_live_support_session()`, and `can_read_hiring_desk()` (migrations `0001`, `0125`, `0126`). `authenticated` is not granted `SELECT` on `tenant_memberships` (the helper is security definer; a table grant would recurse). Smoke SQL: `supabase/tests/rls/` (twelve files). `hosted_dev_cross_tenant.sql` runs only in the isolated hosted-dev job.
 
 Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Use it only after an authorization check, and scope tenant queries by `membership.tenantId`:
 
@@ -117,7 +117,7 @@ Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Us
 
 ## Data model
 
-Migrations are `supabase/migrations/0001_*.sql` through `0141_*.sql` (141 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
+Migrations are `supabase/migrations/0001_*.sql` through `0142_*.sql` (142 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
 
 Regenerate types after a migration is applied: `npm run db:types` writes `lib/supabase/database.types.ts`.
 
@@ -134,7 +134,7 @@ Core rows (later migrations alter these):
 
 Other clusters: email campaigns and suppressions; promotions and wallets; referrals; hiring desk; mileage; instant booking; service zones; marketing site; platform outreach and sales pipeline; passkeys; text-pack ledger (`0131`); route bases and applied routes (`0134`). Quote create idempotency is `tenant_quote_create_requests` (`0127`) and `claim_quote_channel_send` (`0128`). Dispatch apply is `apply_cleaner_dispatch` (`0133`).
 
-Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platform_admin()`, `has_tenant_membership()`, `has_live_support_session()`, `expire_sent_quotes_past_valid_until()`, `apply_tenant_invoice_payment()`, `hold_instant_booking()` / `finalize_instant_booking()`, `claim_instant_booking_review()` (`0137`, `review_claimed_at` / `review_claimed_by` on `tenant_instant_bookings`), `split_recurring_series()` (`0138`, one transaction for a this-and-future series edit; returns `split`, `not_found`, or `conflict`), `claim_sent_webhook()` (`0139`, one insert-on-conflict for a Sent webhook id), `consume_text_pack_segments()` / `reserve_sms_segments()`.
+Helpers agents hit often: `current_tenant_id()`, `current_app_role()`, `is_platform_admin()`, `has_tenant_membership()`, `has_live_support_session()`, `expire_sent_quotes_past_valid_until()`, `apply_tenant_invoice_payment()`, `hold_instant_booking()` / `finalize_instant_booking()`, `claim_instant_booking_review()` (`0137`, `review_claimed_at` / `review_claimed_by` on `tenant_instant_bookings`), `split_recurring_series()` (`0138`, one transaction for a this-and-future series edit; returns `split`, `not_found`, or `conflict`), `claim_sent_webhook()` (`0139`, one insert-on-conflict for a Sent webhook id), `consume_text_pack_segments()` / `reserve_sms_segments()`. Two-way SMS tables are `0142`: `tenant_sms_conversations`, `tenant_sms_conversation_messages`, and `tenant_sms_opt_outs`, plus `tenant_operational_settings.sms_inbound_e164`.
 
 ## Core flows
 
@@ -152,7 +152,7 @@ Invoicing. Tenant screens under `app/tenant/billing/` (`actions.ts`, `invoiceChe
 
 Stripe billing. Platform subscription prices resolve in `lib/billing/platformPlans.ts` (monthly, then yearly, then legacy `STRIPE_PLATFORM_PRICE_*`). Checkout: `lib/billing/platformCheckout.ts`. Webhook: `app/api/webhooks/stripe/route.ts` → `lib/stripe/handleStripeWebhook.ts` (platform secret vs Connect secret). Entitlement source of truth: `lib/billing/entitlements.ts`. Gates: `lib/billing/tenantFeatureGate.ts`, `requireFeature.ts`. Trial expiry cron: `app/api/cron/expire-stale-trials/route.ts`. Text packs: `lib/billing/textPackCheckout.ts`, `docs/agents/text-packs.md`. Platform Stripe Tax (subscriptions and text packs only) is off until `STRIPE_AUTOMATIC_TAX=true`: `lib/billing/platformAutomaticTax.ts`, `docs/billing/stripe-tax.md`, `docs/agents/stripe-tax.md`. `docs/billing/tier-entitlements.md`.
 
-Email and SMS. Send path: `lib/email/resend.ts` (`sendTransactionalEmail`) and `lib/sms/sendTransactionalSms.ts`. Brand: `lib/email/emailBrand.ts`. Visit reminders (email and SMS, about 23–25 hours out): `lib/schedule/visitReminders.ts`, cron `app/api/cron/visit-reminders/route.ts`. `app/api/cron/visit-sms-reminders/route.ts` is the same handler, kept as an alias; `vercel.json` schedules `visit-reminders` only. Invoice reminders: `lib/billing/invoiceReminders.ts`. Sent delivery status: `app/api/webhooks/sent/route.ts` verifies v2 `webhook-*` headers and v1 `x-webhook-*` headers with `SENT_WEBHOOK_SECRET` (`docs/agents/sent-webhook-v2.md`). `OUTBOUND_SUPPRESSED=1` returns before a provider client is built (`lib/outbound/suppression.ts`). It also skips Stripe, Plaid, customer webhooks, and the routing engine. It cannot turn on when `VERCEL_ENV=production`. `docs/ops/outbound-suppression.md`.
+Email and SMS. Send path: `lib/email/resend.ts` (`sendTransactionalEmail`) and `lib/sms/sendTransactionalSms.ts`. Brand: `lib/email/emailBrand.ts`. Visit reminders (email and SMS, about 23–25 hours out): `lib/schedule/visitReminders.ts`, cron `app/api/cron/visit-reminders/route.ts`. `app/api/cron/visit-sms-reminders/route.ts` is the same handler, kept as an alias; `vercel.json` schedules `visit-reminders` only. Invoice reminders: `lib/billing/invoiceReminders.ts`. Sent delivery status and inbound replies: `app/api/webhooks/sent/route.ts` verifies v2 `webhook-*` headers and v1 `x-webhook-*` headers with `SENT_WEBHOOK_SECRET` (`docs/agents/sent-webhook-v2.md`, `docs/agents/two-way-sms.md`). Office threads are `/messages/texts`. `OUTBOUND_SUPPRESSED=1` returns before a provider client is built (`lib/outbound/suppression.ts`). It also skips Stripe, Plaid, customer webhooks, and the routing engine. It cannot turn on when `VERCEL_ENV=production`. `docs/ops/outbound-suppression.md`.
 
 Customer portal. Routes in `app/customer/`. Invites: table `customer_portal_invites` and `app/customer/complete-invite/`. White-label host registration: `lib/portal/vercelProjectDomains.ts` and `app/api/cron/verify-customer-portal-domains/route.ts`. Messages: `app/customer/messages/` and `app/tenant/messages/actions.ts`. Tenant REST is `app/api/v1/` (Pro, hashed keys in `tenant_api_keys`). Outbound webhooks retry on `app/api/cron/deliver-tenant-webhooks/route.ts`.
 
@@ -215,6 +215,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 
 ## Gotchas
 
+- Two-way SMS needs `0142` applied by hand. `sms_inbound_e164` is the Sent number for that workspace (`payload.outbound_number` on `message.received`, `payload.to` on contact consent). Do not apply `0142` from an agent.
 - Series split is one transaction. `commitRecurringSeriesSplit` calls `split_recurring_series` (`supabase/migrations/0138_split_recurring_series.sql`) with the service role. The function row-locks the source series, checks every row belongs to that tenant, and returns `split`, `not_found`, or `conflict`. A write that fails rolls back inside the function. The same new series id returns `split` again when the saved rows already match. Completed, checked-in, and invoiced visits are left in place because the plan never includes them. Apply `0138` by hand. Do not apply it from an agent.
 - The materializer expands RRULEs in the tenant timezone. `seriesOccurrenceStarts` keeps the wall clock across DST and stores UTC. Already saved visits are not rewritten, including rows and skips still stored on the old UTC grid. A missing local hour moves forward by the gap; a repeated hour uses the earlier instant (`docs/agents/recurring-visit-dst.md`). "This and future" still matches saved visits by workspace-local weekday and clock. Monthly clamps 29–31 to the last day of the month at that same local clock (`lib/schedule/recurringSeriesSplit.ts`).
 - Quote create does not roll back after the RPC returns an id. Entry-code encryption needs `PROPERTY_ACCESS_CODE_KEY`. Missing `0127` / `0128` fails closed instead of inserting. Do not resume from a client-supplied previous quote id (`docs/agents/quote-create-partial-save.md`).
@@ -249,6 +250,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Invoice, Connect, guest pay      | `app/tenant/billing/`, `lib/stripe/handleStripeWebhook.ts`, `app/pay/[token]/`                                                                                       |
 | Plan gate or trial               | `lib/billing/entitlements.ts`, `lib/billing/tenantFeatureGate.ts`, `lib/billing/trial.ts`                                                                            |
 | Email or SMS not sent            | `lib/email/resend.ts`, `lib/sms/sendTransactionalSms.ts`, `lib/sms/handleSentWebhook.ts`, `lib/outbound/suppression.ts`                                              |
+| Two-way SMS                      | `lib/sms/inboundSms.ts`, `app/api/webhooks/sent/route.ts`, `app/tenant/messages/texts/`, `docs/agents/two-way-sms.md`                                                |
 | Customer cannot see a quote      | `app/customer/`, `customer_portal_invites`, RLS in `supabase/tests/rls/tenant_quotes_member_read.sql`                                                                |
 | White-label domain               | `app/tenant/settings/customer-portal/actions.ts`, `lib/portal/vercelProjectDomains.ts`                                                                               |
 | Public booking                   | `app/book/`, `lib/booking/`                                                                                                                                          |
@@ -265,7 +267,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Plaid reconciliation             | `app/tenant/billing/bank-connection/actions.ts`, `lib/plaid/server.ts`, `app/api/webhooks/plaid/route.ts`                                                            |
 | Platform outreach                | `lib/admin/outreachActions.ts`, `app/admin/outreach/`, `app/api/cron/outreach-send/route.ts`                                                                         |
 
-Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/actions-node-24.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`.
+Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/actions-node-24.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`, `two-way-sms.md`.
 
 ## Do not
 
@@ -275,5 +277,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0141`.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0142`.
 - Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.

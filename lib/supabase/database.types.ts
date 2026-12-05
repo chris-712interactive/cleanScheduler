@@ -2430,6 +2430,7 @@ export type Database = {
           recurring_starts_after_initial: boolean;
           allow_same_day_initial_recurring: boolean;
           messaging_channels: string[];
+          sms_inbound_e164: string | null;
           public_booking_request_enabled: boolean;
           public_booking_mode: Database['public']['Enums']['public_booking_mode'];
           instant_booking_lead_time_hours: number;
@@ -2494,6 +2495,7 @@ export type Database = {
           recurring_starts_after_initial?: boolean;
           allow_same_day_initial_recurring?: boolean;
           messaging_channels?: string[];
+          sms_inbound_e164?: string | null;
           public_booking_request_enabled?: boolean;
           public_booking_mode?: Database['public']['Enums']['public_booking_mode'];
           instant_booking_lead_time_hours?: number;
@@ -2558,6 +2560,7 @@ export type Database = {
           recurring_starts_after_initial?: boolean;
           allow_same_day_initial_recurring?: boolean;
           messaging_channels?: string[];
+          sms_inbound_e164?: string | null;
           public_booking_request_enabled?: boolean;
           public_booking_mode?: Database['public']['Enums']['public_booking_mode'];
           instant_booking_lead_time_hours?: number;
@@ -5870,6 +5873,155 @@ export type Database = {
             foreignKeyName: 'tenant_marketing_site_settings_tenant_id_fkey';
             columns: ['tenant_id'];
             isOneToOne: true;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_sms_conversations: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          customer_id: string | null;
+          contact_phone_e164: string;
+          tenant_number_e164: string;
+          unmatched: boolean;
+          last_message_at: string;
+          last_message_preview: string;
+          unread_count: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          customer_id?: string | null;
+          contact_phone_e164: string;
+          tenant_number_e164: string;
+          unmatched?: boolean;
+          last_message_at?: string;
+          last_message_preview?: string;
+          unread_count?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          customer_id?: string | null;
+          contact_phone_e164?: string;
+          tenant_number_e164?: string;
+          unmatched?: boolean;
+          last_message_at?: string;
+          last_message_preview?: string;
+          unread_count?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_sms_conversations_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_sms_conversations_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_sms_conversation_messages: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          conversation_id: string;
+          direction: string;
+          body: string;
+          provider_message_id: string | null;
+          channel: string;
+          keyword_action: string | null;
+          occurred_at: string;
+          read_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          conversation_id: string;
+          direction: string;
+          body?: string;
+          provider_message_id?: string | null;
+          channel: string;
+          keyword_action?: string | null;
+          occurred_at: string;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          conversation_id?: string;
+          direction?: string;
+          body?: string;
+          provider_message_id?: string | null;
+          channel?: string;
+          keyword_action?: string | null;
+          occurred_at?: string;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_sms_conversation_messages_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_sms_conversation_messages_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_sms_conversations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_sms_opt_outs: {
+        Row: {
+          tenant_id: string;
+          phone_e164: string;
+          opted_out: boolean;
+          event_at: string;
+          source: string;
+          updated_at: string;
+        };
+        Insert: {
+          tenant_id: string;
+          phone_e164: string;
+          opted_out: boolean;
+          event_at: string;
+          source: string;
+          updated_at?: string;
+        };
+        Update: {
+          tenant_id?: string;
+          phone_e164?: string;
+          opted_out?: boolean;
+          event_at?: string;
+          source?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_sms_opt_outs_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
             referencedRelation: 'tenants';
             referencedColumns: ['id'];
           },

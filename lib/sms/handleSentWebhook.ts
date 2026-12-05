@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serverEnv } from '@/lib/env';
 import type { Database } from '@/lib/supabase/database.types';
+import { applyInboundSmsWebhook, applySmsConsentWebhook } from '@/lib/sms/inboundSms';
 import { verifySentWebhookSignature } from '@/lib/sms/verifySentWebhook';
 
 export type SentWebhookDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'read';
@@ -181,7 +182,7 @@ export async function handleSentWebhookEvent(
   }
 
   try {
-    await applySentDeliveryStatus(admin, rawBody, id, nowMs);
+    await dispatchSentWebhook(admin, rawBody, id, nowMs);
   } catch (error) {
     const { error: releaseError } = await admin
       .from('sent_webhook_events')
@@ -193,6 +194,39 @@ export async function handleSentWebhookEvent(
     }
     throw error;
   }
+}
+
+async function dispatchSentWebhook(
+  admin: SupabaseClient<Database>,
+  rawBody: string,
+  webhookId: string,
+  nowMs: number,
+): Promise<void> {
+  let event: { field?: unknown; event?: unknown; sub_type?: unknown };
+  try {
+    event = JSON.parse(rawBody) as { field?: unknown; event?: unknown; sub_type?: unknown };
+  } catch {
+    throw new Error('Invalid webhook JSON.');
+  }
+
+  const eventName = typeof event.event === 'string' ? event.event : '';
+  const subType = typeof event.sub_type === 'string' ? event.sub_type : '';
+  if (
+    event.field === 'message' &&
+    (eventName === 'message.received' || subType === 'message.received')
+  ) {
+    await applyInboundSmsWebhook(admin, rawBody);
+    return;
+  }
+  if (
+    event.field === 'contact' &&
+    (eventName === 'contact.opt_out' || eventName === 'contact.opt_in')
+  ) {
+    await applySmsConsentWebhook(admin, rawBody);
+    return;
+  }
+
+  await applySentDeliveryStatus(admin, rawBody, webhookId, nowMs);
 }
 
 async function applySentDeliveryStatus(
