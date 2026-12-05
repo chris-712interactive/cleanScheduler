@@ -18,20 +18,21 @@ test('office sees the seeded text thread and another workspace does not', async 
   await signIn(page, proOrigin, accounts.pro.owner.email);
   await page.goto(`${proOrigin}/messages/texts`);
 
+  const thread = page.getByRole('region', { name: 'Text thread' });
   await expect(page.getByRole('heading', { name: 'Text messages' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Lane Sample/ })).toBeVisible();
   await expect(page.getByText('1 unread')).toBeVisible();
-  await expect(page.getByText('Can you come Thursday?')).toBeVisible();
-  await expect(page.getByText('On our way Thursday.')).toBeVisible();
-  await expect(page.getByText('Delivered', { exact: true })).toBeVisible();
-  await expect(page.getByText('Received', { exact: true })).toBeVisible();
+  await expect(thread.getByText('Can you come Thursday?')).toBeVisible();
+  await expect(thread.getByText('On our way Thursday.')).toBeVisible();
+  await expect(thread.getByText('Delivered', { exact: true })).toBeVisible();
+  await expect(thread.getByText('Received', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Reply' })).toBeVisible();
-  await expect(page.getByText(/Dec 1, 2026,\s+10:00\s+AM/)).toBeVisible();
+  await expect(thread.getByText(/Dec 1, 2026,\s+10:00\s+AM/)).toBeVisible();
 
   await page.goto(`${proOrigin}/messages/texts?conversation=33333333-3333-4333-8333-333333333804`);
-  await expect(page.getByRole('heading', { name: 'Unassigned number' })).toBeVisible();
-  await expect(page.getByText('Which account is this?')).toBeVisible();
-  await expect(page.getByText('More than one customer has this number.')).toBeVisible();
+  await expect(thread.getByRole('heading', { name: 'Unassigned number' })).toBeVisible();
+  await expect(thread.getByText('Which account is this?')).toBeVisible();
+  await expect(thread.getByText('More than one customer has this number.')).toBeVisible();
   const customer = page.getByLabel('Customer');
   await expect(customer.locator('option', { hasText: 'Ada Share' })).toHaveCount(1);
   await expect(customer.locator('option', { hasText: 'Bea Share' })).toHaveCount(1);
