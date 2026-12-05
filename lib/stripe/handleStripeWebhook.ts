@@ -52,6 +52,7 @@ export async function dispatchStripeWebhookEvent(
           mode: session.mode,
           paymentStatus: session.payment_status,
           amountTotal: session.amount_total,
+          amountSubtotal: session.amount_subtotal,
           currency: session.currency,
           metadata: session.metadata,
         });

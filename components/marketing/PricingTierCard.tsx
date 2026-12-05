@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import type { PlatformPricingTier } from '@/lib/billing/platformPricing';
 import { computeAnnualSavingsPercent, formatPlanPriceUsd } from '@/lib/billing/platformPricing';
+import { PlatformTaxLines } from '@/components/billing/PlatformTaxLines';
 import styles from './PricingTierCard.module.scss';
 
 export interface PricingTierCardProps {
@@ -12,6 +13,7 @@ export interface PricingTierCardProps {
   ctaHref: string;
   ctaLabel?: string;
   compact?: boolean;
+  automaticTax?: boolean;
 }
 
 export function PricingTierCard({
@@ -20,6 +22,7 @@ export function PricingTierCard({
   ctaHref,
   ctaLabel = 'Start 7-day trial',
   compact = false,
+  automaticTax = false,
 }: PricingTierCardProps) {
   const displayPrice =
     billingInterval === 'annual' ? tier.annualEffectiveMonthlyUsd : tier.monthlyPriceUsd;
@@ -59,6 +62,14 @@ export function PricingTierCard({
         ) : (
           <p className={styles.priceNote}>Billed monthly · 7-day free trial</p>
         )}
+        <PlatformTaxLines
+          automaticTax={automaticTax}
+          subtotal={
+            billingInterval === 'annual'
+              ? `${formatPlanPriceUsd(tier.annualPriceUsd, { showCents: true })}/year`
+              : `${formatPlanPriceUsd(tier.monthlyPriceUsd, { showCents: true })}/month`
+          }
+        />
       </div>
 
       {!compact ? (

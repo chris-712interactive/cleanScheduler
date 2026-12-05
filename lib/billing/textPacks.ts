@@ -311,6 +311,8 @@ export function parseTextPackCredit(input: {
   mode: string | null | undefined;
   paymentStatus: string | null | undefined;
   amountTotal: number | null | undefined;
+  /** Pre-tax amount. When set, tax may make amountTotal larger than the pack price. */
+  amountSubtotal?: number | null | undefined;
   currency: string | null | undefined;
   metadata: { kind?: string | null; tenant_id?: string | null; pack_key?: string | null } | null;
 }): TextPackCredit {
@@ -326,7 +328,14 @@ export function parseTextPackCredit(input: {
   const pack = TEXT_PACKS[packKey];
   const currency = input.currency?.trim().toLowerCase() ?? '';
   if (currency && currency !== 'usd') return { action: 'ignore' };
-  if (input.amountTotal !== pack.amountCents) return { action: 'ignore' };
+  if (typeof input.amountSubtotal === 'number') {
+    if (input.amountSubtotal !== pack.amountCents) return { action: 'ignore' };
+    if (typeof input.amountTotal === 'number' && input.amountTotal < input.amountSubtotal) {
+      return { action: 'ignore' };
+    }
+  } else if (input.amountTotal !== pack.amountCents) {
+    return { action: 'ignore' };
+  }
 
   return {
     action: 'credit',

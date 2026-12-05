@@ -163,6 +163,12 @@ const serverEnvSchema = z.object({
   STRIPE_PRICE_TEXT_PACK_1000: z.string().optional(),
   /** One-time Stripe Price for a 2,500-segment text pack ($35). Unset hides the buy button. */
   STRIPE_PRICE_TEXT_PACK_2500: z.string().optional(),
+  /**
+   * `true` enables Stripe Tax on platform subscription and text-pack Checkout.
+   * Leave unset until Stripe Tax and a registration are active in that environment.
+   * Does not tax invoices a cleaning business sends to its own customers.
+   */
+  STRIPE_AUTOMATIC_TAX: z.string().optional(),
   STRIPE_CONNECT_CLIENT_ID: z.string().optional(),
   /** Optional platform fee on tenant invoice Checkout (basis points, e.g. 100 = 1%). Max 10000. */
   STRIPE_CONNECT_APPLICATION_FEE_BPS: z.string().optional(),
