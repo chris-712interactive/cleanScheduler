@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
@@ -29,6 +29,7 @@ import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
 import { buildCreateQuotePath } from '@/lib/tenant/customerConsultation';
 import {
   FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE,
+  fieldEmployeeVisitDroppedCookieSecure,
   fieldEmployeeHomePath,
   fieldEmployeeVisitDroppedPath,
   isFieldEmployeeRole,
@@ -239,10 +240,15 @@ export async function dropAssignedVisitAction(
   // Do not revalidate this visit. That refresh hits the "no longer assigned"
   // guard and replaces the drop redirect with /schedule?employee=me&access=visit.
   const jar = await cookies();
+  const headerList = await headers();
   jar.set(FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE, visitId, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: false,
+    secure: fieldEmployeeVisitDroppedCookieSecure({
+      nodeEnv: process.env.NODE_ENV,
+      appEnv: process.env.NEXT_PUBLIC_APP_ENV,
+      forwardedProto: headerList.get('x-forwarded-proto'),
+    }),
     path: '/',
     maxAge: 30,
   });
