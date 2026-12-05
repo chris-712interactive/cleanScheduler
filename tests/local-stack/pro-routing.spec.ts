@@ -87,21 +87,22 @@ test('pro office can re-optimize, set a start, and read drive time', async ({ pa
   await expect(page.getByText('Start location saved.')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('list', { name: 'Start locations' })).toContainText('South shed');
-  await page.getByLabel('Start for Sam Route').selectOption({ label: 'South shed' });
+  const bases = page.getByRole('region', { name: 'Cleaner start and end' });
+  await bases.getByLabel('Start for Sam Route').selectOption({ label: 'South shed' });
   await page.getByRole('button', { name: 'Save start for Sam Route', exact: true }).click();
   await expect(page.getByText('Saved the default start.')).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Start for Sam Route').locator('option:checked')).toHaveText(
+  await expect(bases.getByLabel('Start for Sam Route').locator('option:checked')).toHaveText(
     'South shed',
   );
-  await expect(page.getByLabel('End for Sam Route').locator('option:checked')).toHaveText(
+  await expect(bases.getByLabel('End for Sam Route').locator('option:checked')).toHaveText(
     'No return',
   );
   await expect(
-    page.getByText('Saved default start for Sam Route: South shed', { exact: true }),
+    bases.getByText('Saved default start for Sam Route: South shed', { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText('Saved default end for Sam Route: No return', { exact: true }),
+    bases.getByText('Saved default end for Sam Route: No return', { exact: true }),
   ).toBeVisible();
   const main = page.locator('#main');
   await main.getByRole('button', { name: 'Edit South shed', exact: true }).click();
@@ -113,7 +114,7 @@ test('pro office can re-optimize, set a start, and read drive time', async ({ pa
     main.getByText('44 New Shed Road, Asheville, NC, 28801', { exact: true }),
   ).toBeVisible();
   await expect(
-    main.getByLabel('Start for Sam Route', { exact: true }).locator('option:checked'),
+    bases.getByLabel('Start for Sam Route', { exact: true }).locator('option:checked'),
   ).toHaveText('South shed');
   await page.getByLabel('Location name').fill('North shed');
   await page.getByLabel('Street').fill('18 North Road');
@@ -146,7 +147,7 @@ test('pro office can re-optimize, set a start, and read drive time', async ({ pa
   ).toBeVisible();
   await expect(main.getByText(/nomatch/i)).toHaveCount(0);
   await expect(
-    main.getByLabel('Start for Sam Route', { exact: true }).locator('option:checked'),
+    bases.getByLabel('Start for Sam Route', { exact: true }).locator('option:checked'),
   ).toHaveText('South shed');
   for (const text of otherTenant) {
     await expect(page.getByText(text)).toHaveCount(0);
