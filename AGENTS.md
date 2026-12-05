@@ -224,7 +224,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 - `platformAdminFixtureBlock` is a test guard, not something to bypass when a fixture user was wrongly marked platform admin. Fix the fixture.
 - `OUTBOUND_SUPPRESSED` on the test runner does not open hosted-dev writes. The deployment must report `outboundSuppressed: true` from `GET /api/health/deployment`. Production refuses the flag.
 - `vercel.json` does not schedule `visit-sms-reminders`. That route is an alias of `visit-reminders`, which sends both channels.
-- Sent delivery status moves only along `queued` → `sent` → `delivered` → `read`. `failed` replaces `queued` or `sent` and then sticks. A webhook whose provider message id matches no SMS row drops its replay claim and the route returns a generic 500. Details: `docs/agents/sent-webhook-v2.md`.
+- Sent delivery status moves only along `queued` → `sent` → `delivered` → `read`. `failed` replaces `queued` or `sent` and then sticks. The write is conditional on the status just read, with one re-read if it loses that race. A webhook whose provider message id matches no SMS row drops its replay claim and returns a generic 500 only when the envelope `timestamp` is within 15 minutes. The header timestamp is not that clock. Details: `docs/agents/sent-webhook-v2.md`.
 - `npm run check:rls-smoke` with no `DATABASE_URL` is a skip. `test:local-stack` without Docker is a failure, not a skipped pass.
 - Google geocode helpers under `lib/geo/googleGeocode.ts` build map links. They do not persist coordinates.
 - `UpgradeOrAddOnModal` is a file name only. The dialog upgrades the plan. Do not add a `tenant_addons` table (`docs/agents/plan-tier-not-addons.md`).
