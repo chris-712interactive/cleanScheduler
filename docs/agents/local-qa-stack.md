@@ -17,3 +17,5 @@ Migration `0129` is applied to the disposable database because it is a file in `
 Auth cookies stay host-only. The browser isolation check is on `qa-residential`: Quinn Example is absent from the directory, search, and the direct customer URL.
 
 `tests/local-stack/authenticated.spec.ts` reads the text pack block with `page.locator('#main').getByRole('region', { name: 'Text packs' }).first()`. The page source has one `#text-packs`. A route swap can leave a second copy in the document, and `locator('#text-packs')` then fails Playwright strict mode. The visible region in `#main` is the one the test checks.
+
+`tests/local-stack/cleaner-drop-visit.spec.ts` checks the visit stayed scheduled on the appointment overview status pill (`[data-tone]`), which is the `StatusPill` for `visit.status`. `overview.getByText('Scheduled', { exact: true })` matched two label spans in that overview during local-stack (run 47467006054) and failed strict mode. Do not silence that with `.first()` on the text query.
