@@ -94,9 +94,11 @@ test('last assignee dropping a visit keeps it scheduled and opens today', async 
 
     await signIn(page, accounts.residential.owner.email);
     await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
-    // The day list and this visit can both say Scheduled. The overview is this visit.
+    // Exact "Scheduled" matches two label spans inside this overview. The status pill is this visit.
     const overview = page.getByLabel('Appointment overview');
-    await expect(overview.getByText('Scheduled', { exact: true })).toBeVisible();
+    const status = overview.locator('[data-tone]');
+    await expect(status).toBeVisible();
+    await expect(status).toHaveText('Scheduled');
     await expect(overview.getByText('Unassigned', { exact: true })).toBeVisible();
   } finally {
     await restoreAssignee(dropVisit.id, cleanerId);
