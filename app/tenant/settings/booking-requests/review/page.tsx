@@ -14,6 +14,7 @@ import {
   DEPOSIT_REFUND_FAILED_MESSAGE,
 } from '@/lib/booking/bookingSafeguards';
 import {
+  DEPOSIT_REFUND_PENDING_MESSAGE,
   REVIEW_IN_PROGRESS_MESSAGE,
   reviewClaimIsActive,
 } from '@/lib/booking/pendingBookingReview';
@@ -41,7 +42,7 @@ export default async function InstantBookingReviewPage() {
     admin
       .from('tenant_instant_bookings')
       .select(
-        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, deposit_refund_failed_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
+        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, deposit_refund_failed_at, deposit_refund_pending_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
       )
       .eq('tenant_id', membership.tenantId)
       .eq('review_status', 'pending_approval')
@@ -50,7 +51,7 @@ export default async function InstantBookingReviewPage() {
     admin
       .from('tenant_instant_bookings')
       .select(
-        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, deposit_refund_failed_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
+        'id, customer_name, title, starts_at, status, review_status, review_claimed_at, deposit_refund_failed_at, deposit_refund_pending_at, customer_bedrooms, customer_bathrooms, customer_sqft, record_bedrooms, record_bathrooms, record_sqft, quoted_amount_cents, adjusted_amount_cents, price_cents, authorization_state, authorization_amount_cents, balance_due_cents, visit_id, size_mismatch, size_mismatch_resolved_at',
       )
       .eq('tenant_id', membership.tenantId)
       .eq('size_mismatch', true)
@@ -111,6 +112,19 @@ export default async function InstantBookingReviewPage() {
                   refundFailedMessage={
                     row.deposit_refund_failed_at ? DEPOSIT_REFUND_FAILED_MESSAGE : null
                   }
+                  refundPendingMessage={
+                    !row.deposit_refund_failed_at && row.deposit_refund_pending_at
+                      ? DEPOSIT_REFUND_PENDING_MESSAGE
+                      : null
+                  }
+                />
+              ) : null}
+              {canEdit && row.review_status === 'declined' && row.deposit_refund_failed_at ? (
+                <ReviewDecisionForms
+                  tenantSlug={membership.tenantSlug}
+                  bookingId={row.id}
+                  hideApprove
+                  refundFailedMessage={DEPOSIT_REFUND_FAILED_MESSAGE}
                 />
               ) : null}
               {canEdit &&

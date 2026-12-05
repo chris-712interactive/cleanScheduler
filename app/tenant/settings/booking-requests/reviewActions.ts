@@ -13,14 +13,11 @@ import {
 } from '@/lib/booking/bookingSafeguards';
 import {
   approvePendingInstantBooking,
+  captureInstantBookingCharge,
   declinePendingInstantBooking,
   type DeclineStripe,
 } from '@/lib/booking/pendingBookingReview';
-import {
-  createManualAuthorization,
-  executeQuoteCapture,
-  type QuoteStripe,
-} from '@/lib/booking/quoteCapture';
+import { createManualAuthorization, type QuoteStripe } from '@/lib/booking/quoteCapture';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getStripe } from '@/lib/stripe/server';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -202,21 +199,29 @@ export async function captureInstantBookingAction(
     balanceDueCents: booking.balance_due_cents,
   });
   const attempt = String(formData.get('charge_attempt') ?? '').trim() || booking.id;
-  const result = await executeQuoteCapture(stripe as unknown as QuoteStripe, {
-    plan,
-    paymentIntentId: booking.stripe_payment_intent_id,
-    paymentMethodId: booking.stripe_payment_method_id,
-    customerId: booking.stripe_customer_id,
-    connectAccountId: account.stripe_account_id,
-    currency: booking.currency || 'usd',
-    bookingId: booking.id,
-    tenantId: access.tenantId,
-    idempotencyKey:
-      booking.authorization_state === 'captured_extra_due'
-        ? `booking-balance-${booking.id}-${booking.balance_due_cents}-${attempt}`
-        : undefined,
-  });
-  if ('authorizationState' in result) {
+  const outcome = await captureInstantBookingCharge(
+    access.admin,
+    stripe as unknown as QuoteStripe & DeclineStripe,
+    {
+      tenantId: access.tenantId,
+      bookingId: booking.id,
+      reviewStatus: booking.review_status,
+      heldPaymentIntentId: booking.stripe_payment_intent_id,
+      paymentMethodId: booking.stripe_payment_method_id,
+      customerId: booking.stripe_customer_id,
+      connectAccountId: account.stripe_account_id,
+      currency: booking.currency || 'usd',
+      plan,
+      adjustedAmountCents: booking.adjusted_amount_cents ?? dueCents,
+      attemptKey: attempt,
+      idempotencyKey:
+        booking.authorization_state === 'captured_extra_due'
+          ? `booking-balance-${booking.id}-${booking.balance_due_cents}-${attempt}`
+          : undefined,
+    },
+  );
+  const result = outcome.result;
+  if (!outcome.wroteBooking && 'authorizationState' in result) {
     await access.admin
       .from('tenant_instant_bookings')
       .update({
