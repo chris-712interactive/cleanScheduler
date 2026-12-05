@@ -19,7 +19,7 @@ Customer guide: [hiring-desk-guide.pdf](hiring-desk-guide.pdf), regenerated with
 | Paid-shadow record             | —       | Yes (phase 2)                      | Yes (phase 2)                      | —     |
 | Background-check product       | —       | No                                 | No                                 | —     |
 
-Business is the plan a 2–30 person cleaning company is sold. That is who sits on sixty applications and five arrivals. The desk is an office workflow on top of team invites, the schedule, and payroll export, which are already Business and above. Starter is the small-team fallback (5 field seats, no payroll export). A company that hires often enough to need this desk is already a Business conversation.
+Business is the plan a 2–30 person cleaning company is sold. That is who sits on sixty applications and five arrivals. The desk is an office workflow on top of team invites, the schedule, and payroll export, which are already Business and above. Starter is the small-team fallback (6 field seats, no payroll export). A company that hires often enough to need this desk is already a Business conversation.
 
 The desk is a plan feature, not a separate checkout item. The workflow has no per-applicant cost when it runs on email. Text messages stay on Pro. A background-check vendor flow is not mapped to a tier until there is a vendor agreement.
 

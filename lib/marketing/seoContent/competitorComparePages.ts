@@ -110,7 +110,7 @@ export const COMPETITOR_COMPARE_PAGES: SeoMarketingPage[] = [
         title: 'Pricing reality check',
         paragraphs: [
           `Pricing last verified ${PRICING_VERIFIED}. Jobber publishes tiered plans: Core from about $39/mo for one user, Connect from about $119/mo for up to five users, Grow from about $199/mo, and Plus at about $599/mo. Additional users and annual vs monthly billing change the total quickly.`,
-          'Clean Scheduler Starter is $39/mo with one office seat and three field seats. Business is $129/mo with two office seats, ten field seats, customer portal, payroll export, and bank reconciliation. Pro is $299/mo with advanced analytics, SMS, and white-label portal.',
+          'Clean Scheduler Starter is $39/mo with two office seats and six field seats. Business is $129/mo with two office seats, ten field seats, customer portal, payroll export, and bank reconciliation. Pro is $299/mo with ten office seats, unlimited field seats, advanced analytics, SMS, and a white-label portal. Past a seat or customer cap, the workspace upgrades its plan. There is no per-seat or per-100-customer charge.',
           'For a five-person cleaning team, Jobber Connect or Grow is often $119–$249/mo before payment processing fees. Clean Scheduler Business at $129/mo includes more field seats and bookkeeper-focused reports — compare the feature matrix on our pricing page before deciding.',
         ],
         link: { href: '/pricing', label: 'View Clean Scheduler pricing' },
@@ -264,7 +264,7 @@ export const COMPETITOR_COMPARE_PAGES: SeoMarketingPage[] = [
           'Customer portal for reschedule requests, invoice payment, and visit history (Business+)',
           'Bank deposit reconciliation for Zelle and ACH — not just card processing',
           'Collections reports, payment audits, and sales tax summary for month-end close',
-          'No per-seat math on Starter — three field seats included at $39/mo',
+          'Starter is $39/mo with two office seats and six field seats included. A larger crew upgrades the plan.',
           'Scales to 5,000+ active customers on Business without appointment caps',
         ],
         link: { href: '/start-trial', label: 'Start a 7-day free trial' },

@@ -452,7 +452,7 @@ Note: Concerns raised by the prospective tenant (section 14) have been folded in
 - Customer portal: Dashboard, Schedule (read + reschedule-request), Billing (view + pay outstanding), Messages (two-way support threads), Settings.
 - Founder admin: Dashboard (key metrics), Inquiries (list + filters + manual status), Customers/Tenants (list + detail + manual onboard), Settings (skeleton), basic masquerade with audit log.
 - Foundation: subdomain routing, Supabase Auth, RLS everywhere, pgsodium for encrypted columns, Stripe + Stripe Connect + webhooks, **Resend** transactional email.
-- **Pricing & gating infrastructure (section 15)**: plan features live in `lib/billing/entitlements.ts` for Starter, Business, and Pro. Do not add `tenant_addons` or a separate feature purchase. Server-side `requireFeature` + `checkLimit` utilities; soft-stop upgrade modal with the 80%/95%/100% utilization warnings; nightly usage-rollup cron. Prices are $39 / $129 / $299.
+- **Pricing & gating infrastructure (section 15)**: plan features live in `lib/billing/entitlements.ts` for Starter, Business, and Pro. Do not add `tenant_addons` or a separate feature purchase. Server-side `requireFeature` + `checkLimit` utilities block a seat or customer past the plan cap and point the owner at an upgrade. Utilization warnings still fire at 80% / 95% / 100%. Nightly usage-rollup cron. Prices are $39 / $129 / $299. Starter includes 6 field seats. There is no $9-per-seat charge and no $5 charge per 100 customers.
 
 **Phase 2 — Comms, Reconciliation & Ops**
 
@@ -572,8 +572,8 @@ _(None open from the last round — add new rows here when tradeoffs reappear.)_
 - `[supabase/functions/stripe-connect-webhook/index.ts](supabase/functions/stripe-connect-webhook/index.ts)` — Stripe Connect webhook handling tenant connected-account events: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.*`, `account.updated` (drives the `stripe_connect_status` transitions), payout events.
 - `[lib/billing/requireConnect.ts](lib/billing/requireConnect.ts)` — server-side feature-gate utility used by every Connect-dependent server action and Route Handler; returns a typed `ConnectGateResult` so UIs can render the right inline upgrade prompt.
 - `[components/billing/ConnectStatusBanner.tsx](components/billing/ConnectStatusBanner.tsx)` + `[components/billing/PaymentSetupEducation.tsx](components/billing/PaymentSetupEducation.tsx)` — persistent status banner + the verbose education / skip-flow screen at Settings > Billing > Payment Setup.
-- `[lib/billing/features.ts](lib/billing/features.ts)` + `[lib/billing/requireFeature.ts](lib/billing/requireFeature.ts)` + `[lib/billing/checkLimit.ts](lib/billing/checkLimit.ts)` — feature-key enum, server-side gate utility, and typed quota checker driving the soft-stop overage flow per section 15.
-- `[components/billing/UpgradeOrAddOnModal.tsx](components/billing/UpgradeOrAddOnModal.tsx)` — soft-stop modal shown when a tenant trips a seat or customer ceiling, with "Upgrade tier" and "Add a seat" CTAs that resume the original action on success.
+- `[lib/billing/features.ts](lib/billing/features.ts)` + `[lib/billing/requireFeature.ts](lib/billing/requireFeature.ts)` + `[lib/billing/checkLimit.ts](lib/billing/checkLimit.ts)` — feature-key enum, server-side gate utility, and typed quota checker. A seat or customer past the plan cap is refused. The message tells the owner to upgrade. There is no per-seat or per-100-customer charge.
+- `[components/billing/UpgradeOrAddOnModal.tsx](components/billing/UpgradeOrAddOnModal.tsx)` — upgrade prompt when a workspace hits a plan limit. The only action is "Upgrade plan", which links to `/billing`. There is no "Add a seat" purchase.
 - `[supabase/functions/usage-rollup/index.ts](supabase/functions/usage-rollup/index.ts)` — nightly Vercel Cron rollup populating `tenant_usage_snapshots`.
 - `[supabase/seed/plans.ts](supabase/seed/plans.ts)` — seeds the three strawman plans (Starter / Pro / Business) with placeholder prices and feature-key mappings per section 15.
 - `[supabase/functions/plaid-sync/index.ts](supabase/functions/plaid-sync/index.ts)` — Phase 2 daily Plaid transactions sync + match-suggestion generator.
@@ -837,13 +837,13 @@ Three flat-priced tiers, monthly with optional annual prepay (default 17% off = 
 - 2FA, audit log, RLS isolation, pgsodium encryption.
 - Light/dark mode + a11y compliance.
 
-### Overage policy — soft-stop with upsell
+### Plan limits — hard stop with an upgrade prompt
 
-When a tenant hits a seat or customer ceiling, we **don't break their day**. Instead:
+When a workspace hits a seat or customer ceiling, the invite or the new customer does not save.
 
-- The triggering action (e.g., "Invite Employee", "Add Customer") opens a non-blocking modal:
-  - **Primary CTA**: "Upgrade to [next tier]" — opens a comparison + upgrade flow that resumes the original action on success.
-  - **Only CTA**: "Upgrade plan" — opens billing so the workspace moves to the next tier. Do not offer a per-seat or per-customer Stripe item. Extra capacity comes from Starter, Business, or Pro limits only.
+- The triggering action (for example "Invite employee" or "Add customer") stops.
+- The message names the current plan cap and tells the owner to upgrade.
+- **Only CTA**: "Upgrade plan" — opens billing so the workspace moves to the next tier. Do not offer a per-seat or per-customer Stripe item. Extra capacity comes from Starter, Business, or Pro limits only. The retired $9-per-seat and $5-per-100-customer charges stay retired.
 - Inline warning banners at 80% / 95% / 100% utilization keep tenants informed before they hit the wall.
 - A daily `tenant_usage_snapshots` rollup feeds:
   - the founder admin's "expansion candidates" dashboard,
@@ -865,7 +865,7 @@ Even with TBD prices, we build all of this now so launch-day pricing is a config
 
 - `[lib/billing/features.ts](lib/billing/features.ts)` — feature-key enum, the source of truth for what's gateable. Strawman keys: `recurring_billing`, `kanban_customization`, `custom_roles`, `email_campaigns`, `plaid_reconciliation`, `payroll_exports`, `sales_tax_summary`, `sms_outbound`, `sms_inbound`, `branded_email`, `phone_support`.
 - `[lib/billing/requireFeature.ts](lib/billing/requireFeature.ts)` — server-side gate utility, mirrors `requireConnect.ts`. Every gated server action calls `await requireFeature(tenantId, 'recurring_billing')` and gets a typed `FeatureGateResult` so UIs can render either the feature or an upsell prompt.
-- `[lib/billing/checkLimit.ts](lib/billing/checkLimit.ts)` — quota checker that enforces seat/customer ceilings and returns a typed `LimitCheckResult` driving the soft-stop modal.
+- `[lib/billing/checkLimit.ts](lib/billing/checkLimit.ts)` — quota checker that enforces seat and customer ceilings and returns a typed `LimitCheckResult`. Over the cap, the action stops and the owner is told to upgrade.
 - `[supabase/functions/usage-rollup/index.ts](supabase/functions/usage-rollup/index.ts)` — Vercel Cron target running nightly to populate `tenant_usage_snapshots`.
 
 **Seeding**
@@ -877,7 +877,7 @@ Even with TBD prices, we build all of this now so launch-day pricing is a config
 - Final price points per tier (Starter / Pro / Business).
 - Annual discount percentage (default 17%).
 - Whether to introduce a forever-free Solo tier (1 user / 25 customers / manual-only) after we see early adoption metrics.
-- Decided: no per-resource add-on pricing. Seat and customer ceilings stay on the plan. The old $9/seat and $5/100-customer figures are not products.
+- Decided: no per-resource add-on pricing. Seat and customer ceilings are hard limits on the plan. Past the cap, the action stops and the owner upgrades. The retired $9-per-seat and $5-per-100-customer charges are not products.
 - Volume discounts for multi-location / franchise tenants.
 - Founder-level launch promo codes (e.g., "FOUNDING50" — 50% off year one for first 100 tenants).
 - Marketing-page tier comparison copy & "most popular" badge placement.
