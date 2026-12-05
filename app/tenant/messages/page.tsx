@@ -115,7 +115,10 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
           </span>
           <div>
             <h1 className={styles.compactTitle}>Messages</h1>
-            <p className={styles.compactHint}>Customer conversations from the portal.</p>
+            <p className={styles.compactHint}>
+              Customer conversations from the portal.{' '}
+              <Link href="/messages/texts">Text messages</Link>
+            </p>
           </div>
         </div>
         {customerId ? (

@@ -757,6 +757,170 @@ async function seedRoutingExtras(admin, workspace, userIds) {
   }
 }
 
+async function seedSmsConversation(admin, workspace) {
+  const lane = workspace.customers.lane;
+  if (!lane) throw new Error(`No Lane customer to seed texts for ${workspace.slug}.`);
+  const contactPhone = '+15555550123';
+  const tenantNumber = '+15555550100';
+  const occurredAt = '2026-12-01T15:00:00.000Z';
+
+  await must(
+    admin.from('customer_identities').update({ phone: contactPhone }).eq('id', lane.identityId),
+    `sms phone ${workspace.slug}`,
+  );
+  await must(
+    admin
+      .from('tenant_operational_settings')
+      .update({ sms_inbound_e164: tenantNumber })
+      .eq('tenant_id', workspace.tenantId),
+    `sms number ${workspace.slug}`,
+  );
+  await must(
+    admin.from('tenant_sms_conversations').upsert(
+      {
+        id: '33333333-3333-4333-8333-333333333801',
+        tenant_id: workspace.tenantId,
+        customer_id: lane.id,
+        contact_phone_e164: contactPhone,
+        tenant_number_e164: tenantNumber,
+        unmatched: false,
+        last_message_at: occurredAt,
+        last_message_preview: 'Can you come Thursday?',
+        unread_count: 1,
+      },
+      { onConflict: 'id' },
+    ),
+    `sms conversation ${workspace.slug}`,
+  );
+  await must(
+    admin.from('tenant_sms_conversation_messages').upsert(
+      {
+        id: '33333333-3333-4333-8333-333333333802',
+        tenant_id: workspace.tenantId,
+        conversation_id: '33333333-3333-4333-8333-333333333801',
+        direction: 'inbound',
+        body: 'Can you come Thursday?',
+        provider_message_id: 'local-stack-sms-inbound-lane',
+        channel: 'sms',
+        occurred_at: occurredAt,
+      },
+      { onConflict: 'id' },
+    ),
+    `sms inbound ${workspace.slug}`,
+  );
+  await must(
+    admin.from('tenant_sms_messages').upsert(
+      {
+        id: '33333333-3333-4333-8333-333333333803',
+        tenant_id: workspace.tenantId,
+        to_phone_e164: contactPhone,
+        body_preview: 'On our way Thursday.',
+        segment_count: 1,
+        purpose: 'visit_reminder',
+        status: 'sent',
+        provider_message_id: 'local-stack-sms-outbound-lane',
+        delivery_status: 'delivered',
+        channel: 'sms',
+        created_at: '2026-12-01T14:00:00.000Z',
+      },
+      { onConflict: 'id' },
+    ),
+    `sms outbound ${workspace.slug}`,
+  );
+
+  const sharedPhone = '+15555550140';
+  const shared = [
+    {
+      identityId: '33333333-3333-4333-8333-333333333111',
+      customerId: '33333333-3333-4333-8333-333333333211',
+      firstName: 'Ada',
+      lastName: 'Share',
+      email: 'ada.share.pro@example.test',
+    },
+    {
+      identityId: '33333333-3333-4333-8333-333333333112',
+      customerId: '33333333-3333-4333-8333-333333333212',
+      firstName: 'Bea',
+      lastName: 'Share',
+      email: 'bea.share.pro@example.test',
+    },
+  ];
+  for (const person of shared) {
+    await must(
+      admin.from('customer_identities').upsert(
+        {
+          id: person.identityId,
+          email: person.email,
+          first_name: person.firstName,
+          last_name: person.lastName,
+          full_name: `${person.firstName} ${person.lastName}`,
+          phone: sharedPhone,
+        },
+        { onConflict: 'id' },
+      ),
+      `shared identity ${person.email}`,
+    );
+    await must(
+      admin.from('customers').upsert(
+        {
+          id: person.customerId,
+          tenant_id: workspace.tenantId,
+          customer_identity_id: person.identityId,
+          status: 'active',
+        },
+        { onConflict: 'id' },
+      ),
+      `shared customer ${person.email}`,
+    );
+    await must(
+      admin.from('customer_tenant_links').upsert(
+        {
+          customer_identity_id: person.identityId,
+          tenant_id: workspace.tenantId,
+          customer_id: person.customerId,
+          is_primary: true,
+        },
+        { onConflict: 'customer_identity_id,tenant_id' },
+      ),
+      `shared link ${person.email}`,
+    );
+  }
+  await must(
+    admin.from('tenant_sms_conversations').upsert(
+      {
+        id: '33333333-3333-4333-8333-333333333804',
+        tenant_id: workspace.tenantId,
+        customer_id: null,
+        customer_link: null,
+        contact_phone_e164: sharedPhone,
+        tenant_number_e164: tenantNumber,
+        unmatched: true,
+        last_message_at: '2026-12-01T14:30:00.000Z',
+        last_message_preview: 'Which account is this?',
+        unread_count: 0,
+      },
+      { onConflict: 'id' },
+    ),
+    `ambiguous sms conversation ${workspace.slug}`,
+  );
+  await must(
+    admin.from('tenant_sms_conversation_messages').upsert(
+      {
+        id: '33333333-3333-4333-8333-333333333805',
+        tenant_id: workspace.tenantId,
+        conversation_id: '33333333-3333-4333-8333-333333333804',
+        direction: 'inbound',
+        body: 'Which account is this?',
+        provider_message_id: 'local-stack-sms-inbound-shared',
+        channel: 'sms',
+        occurred_at: '2026-12-01T14:30:00.000Z',
+      },
+      { onConflict: 'id' },
+    ),
+    `ambiguous sms inbound ${workspace.slug}`,
+  );
+}
+
 export async function seedLocalStack(env = process.env) {
   assertLocalStackEnv(env);
   const url = env.NEXT_PUBLIC_SUPABASE_URL.trim();
@@ -807,6 +971,7 @@ export async function seedLocalStack(env = process.env) {
     accounts.pro.cleaner,
   ]);
   await seedRoutingExtras(admin, accounts.pro, proUsers);
+  await seedSmsConversation(admin, accounts.pro);
 
   const trialUsers = await seedTenant(admin, accounts.trial, [
     accounts.trial.owner,
