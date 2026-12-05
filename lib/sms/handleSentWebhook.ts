@@ -17,6 +17,24 @@ export type SentWebhookDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'faile
  */
 const deliveryProgress = ['queued', 'sent', 'delivered', 'read'] as const;
 
+/**
+ * How long a signed delivery may 500 when it matches no SMS row.
+ * Sent signs `webhook-timestamp` for that attempt
+ * (https://docs.sent.dm/start/webhooks/event-types). Version 2 retries a
+ * non-2xx after 5 seconds, 5 minutes, 30 minutes, and 2 hours (five attempts),
+ * then marks the event failed. If every delivery keeps failing for an hour
+ * after the first event runs out of retries, Sent turns the endpoint off.
+ */
+export const SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS = 15 * 60 * 1000;
+
+export function sentWebhookUnmatchedIsRecent(webhookTimestamp: string, nowMs: number): boolean {
+  const seconds = Number.parseInt(webhookTimestamp, 10);
+  if (!Number.isFinite(seconds)) return false;
+  const ageMs = nowMs - seconds * 1000;
+  if (ageMs < 0) return true;
+  return ageMs <= SENT_WEBHOOK_UNMATCHED_RETRY_WINDOW_MS;
+}
+
 export function sentDeliveryStatusAdvances(
   current: string | null | undefined,
   next: SentWebhookDeliveryStatus,
@@ -94,11 +112,11 @@ const sentWebhookHeaderSets = [
   { id: 'x-webhook-id', timestamp: 'x-webhook-timestamp', signature: 'x-webhook-signature' },
 ] as const;
 
-/** Id from the header set that verifies. Signature checks themselves are unchanged. */
-export function readVerifiedSentWebhookId(params: {
+/** Id and timestamp from the header set that verifies. Signature checks are unchanged. */
+export function readVerifiedSentWebhook(params: {
   rawBody: string;
   headers: Headers;
-}): string | null {
+}): { webhookId: string; timestamp: string } | null {
   const secret = serverEnv.SENT_WEBHOOK_SECRET?.trim();
   if (!secret) return null;
 
@@ -116,17 +134,27 @@ export function readVerifiedSentWebhookId(params: {
         secret,
       })
     ) {
-      return webhookId;
+      return { webhookId, timestamp };
     }
   }
 
   return null;
 }
 
+/** Id from the header set that verifies. Signature checks themselves are unchanged. */
+export function readVerifiedSentWebhookId(params: {
+  rawBody: string;
+  headers: Headers;
+}): string | null {
+  return readVerifiedSentWebhook(params)?.webhookId ?? null;
+}
+
 export async function handleSentWebhookEvent(
   admin: SupabaseClient<Database>,
   rawBody: string,
   webhookId: string,
+  webhookTimestamp: string,
+  nowMs: number = Date.now(),
 ): Promise<void> {
   const id = webhookId.trim();
   if (!id) {
@@ -144,7 +172,7 @@ export async function handleSentWebhookEvent(
   }
 
   try {
-    await applySentDeliveryStatus(admin, rawBody);
+    await applySentDeliveryStatus(admin, rawBody, id, webhookTimestamp, nowMs);
   } catch (error) {
     const { error: releaseError } = await admin
       .from('sent_webhook_events')
@@ -161,6 +189,9 @@ export async function handleSentWebhookEvent(
 async function applySentDeliveryStatus(
   admin: SupabaseClient<Database>,
   rawBody: string,
+  webhookId: string,
+  webhookTimestamp: string,
+  nowMs: number,
 ): Promise<void> {
   let event: SentWebhookPayload;
   try {
@@ -193,24 +224,58 @@ async function applySentDeliveryStatus(
 
   const row = matches?.[0];
   if (!row) {
-    throw new Error('No SMS row for this provider message id.');
-  }
-  if (!sentDeliveryStatusAdvances(row.delivery_status, deliveryStatus)) {
+    if (sentWebhookUnmatchedIsRecent(webhookTimestamp, nowMs)) {
+      throw new Error('No SMS row for this provider message id.');
+    }
+    console.warn(
+      '[sent webhook] no SMS row for an older delivery event; keeping the replay claim',
+      webhookId,
+    );
     return;
   }
 
-  const { data: updated, error } = await admin
+  await advanceDeliveryStatus(admin, row, deliveryStatus);
+}
+
+type SmsDeliveryRow = { id: string; delivery_status: string | null };
+
+async function advanceDeliveryStatus(
+  admin: SupabaseClient<Database>,
+  row: SmsDeliveryRow,
+  deliveryStatus: SentWebhookDeliveryStatus,
+): Promise<void> {
+  if (!sentDeliveryStatusAdvances(row.delivery_status, deliveryStatus)) return;
+
+  if (await compareAndSetDeliveryStatus(admin, row, deliveryStatus)) return;
+
+  const { data: latestRows, error: rereadError } = await admin
+    .from('tenant_sms_messages')
+    .select('id, delivery_status')
+    .eq('id', row.id)
+    .limit(1);
+  if (rereadError) throw new Error(rereadError.message);
+
+  const latest = latestRows?.[0];
+  if (!latest || !sentDeliveryStatusAdvances(latest.delivery_status, deliveryStatus)) return;
+
+  await compareAndSetDeliveryStatus(admin, latest, deliveryStatus);
+}
+
+async function compareAndSetDeliveryStatus(
+  admin: SupabaseClient<Database>,
+  row: SmsDeliveryRow,
+  deliveryStatus: SentWebhookDeliveryStatus,
+): Promise<boolean> {
+  const expected = row.delivery_status;
+  const base = admin
     .from('tenant_sms_messages')
     .update({ delivery_status: deliveryStatus })
-    .eq('id', row.id)
-    .select('id');
-
-  if (error) {
-    throw new Error(error.message);
-  }
-  if (!updated || updated.length !== 1) {
-    throw new Error('Delivery status update did not change one row.');
-  }
+    .eq('id', row.id);
+  const filtered =
+    expected == null ? base.is('delivery_status', null) : base.eq('delivery_status', expected);
+  const { data: updated, error } = await filtered.select('id');
+  if (error) throw new Error(error.message);
+  return updated?.length === 1;
 }
 
 function mapSentMessageStatus(raw: string): SentWebhookDeliveryStatus | null {

@@ -9,6 +9,8 @@ const { keyBytes, secret } = vi.hoisted(() => {
 const harness = vi.hoisted(() => ({
   adminCalls: 0,
   updateError: null as string | null,
+  matchRow: true,
+  deleted: [] as string[],
 }));
 
 vi.mock('@/lib/env', () => ({
@@ -27,7 +29,8 @@ vi.mock('@/lib/supabase/server', () => ({
           return {
             delete() {
               return {
-                eq() {
+                eq(_column: string, value: string) {
+                  harness.deleted.push(value);
                   return Promise.resolve({ data: null, error: null });
                 },
               };
@@ -45,6 +48,7 @@ vi.mock('@/lib/supabase/server', () => ({
                 return chain;
               },
               limit() {
+                if (!harness.matchRow) return Promise.resolve({ data: [], error: null });
                 return Promise.resolve({
                   data: [
                     {
@@ -59,24 +63,27 @@ vi.mock('@/lib/supabase/server', () => ({
             return chain;
           },
           update() {
-            return {
+            const chain = {
               eq() {
-                return {
-                  select() {
-                    if (harness.updateError) {
-                      return Promise.resolve({
-                        data: null,
-                        error: { message: harness.updateError },
-                      });
-                    }
-                    return Promise.resolve({
-                      data: [{ id: '11111111-1111-4111-8111-111111111111' }],
-                      error: null,
-                    });
-                  },
-                };
+                return chain;
+              },
+              is() {
+                return chain;
+              },
+              select() {
+                if (harness.updateError) {
+                  return Promise.resolve({
+                    data: null,
+                    error: { message: harness.updateError },
+                  });
+                }
+                return Promise.resolve({
+                  data: [{ id: '11111111-1111-4111-8111-111111111111' }],
+                  error: null,
+                });
               },
             };
+            return chain;
           },
         };
       },
@@ -113,6 +120,8 @@ describe('POST /api/webhooks/sent', () => {
   beforeEach(() => {
     harness.adminCalls = 0;
     harness.updateError = null;
+    harness.matchRow = true;
+    harness.deleted = [];
     vi.restoreAllMocks();
   });
 
@@ -148,5 +157,41 @@ describe('POST /api/webhooks/sent', () => {
     expect(
       errorSpy.mock.calls.some((args) => args.some((arg) => String(arg).includes(databaseError))),
     ).toBe(true);
+    expect(JSON.stringify(payload)).not.toContain('No SMS row');
+  });
+
+  it('returns 500 and releases the claim when a recent delivery matches no SMS row', async () => {
+    harness.matchRow = false;
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await POST(signedRequest(body, webhookId));
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({ error: 'Webhook handler failed.' });
+    expect(JSON.stringify(payload)).not.toContain('No SMS row');
+    expect(harness.deleted).toEqual([webhookId]);
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('returns 200 and keeps the claim when the signed timestamp is older than the retry window', async () => {
+    harness.matchRow = false;
+    const request = signedRequest(body, 'wh_old_miss');
+    const signedAt = Number(request.headers.get('webhook-timestamp')) * 1000;
+    let clockReads = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      clockReads += 1;
+      if (clockReads <= 2) return signedAt;
+      return signedAt + 16 * 60 * 1000;
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ ok: true });
+    expect(harness.deleted).toEqual([]);
+    expect(warn).toHaveBeenCalled();
   });
 });
