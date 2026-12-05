@@ -109,7 +109,9 @@ A warning appears at 80% of the monthly allowance and again at 100%, with a link
 - Metering via `tenant_sms_messages.segment_count` — `lib/billing/smsCredits.ts`
 - Settings toggles — Settings → Operations (Pro only)
 
-**Not yet built:** SMS marketing campaigns, inbound/two-way SMS.
+**Implemented (Pro, after migration `0142`):** customer replies land on `/messages/texts`. See `docs/product/two-way-sms.md`.
+
+**Not yet built:** SMS marketing campaigns.
 
 ## API & webhooks (Pro)
 

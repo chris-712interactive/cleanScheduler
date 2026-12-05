@@ -21,6 +21,7 @@ function adminWithReservation(options?: {
   fromPack?: number;
   channels?: string[];
   logFails?: boolean;
+  optedOut?: boolean;
 }) {
   const releases: { id: string; refund: boolean }[] = [];
   const refunds: number[] = [];
@@ -48,6 +49,9 @@ function adminWithReservation(options?: {
         }
         if (table === 'tenant_operational_settings') {
           return { data: { messaging_channels: options?.channels ?? ['sms'] }, error: null };
+        }
+        if (table === 'tenant_sms_opt_outs') {
+          return { data: options?.optedOut ? { opted_out: true } : null, error: null };
         }
         return { data: null, error: null };
       };
@@ -182,5 +186,24 @@ describe('sendTransactionalSms pack release', () => {
         loggedChannels: new Set(['sms']),
       }),
     ).toBe(1);
+  });
+
+  it('does not send or reserve credits when the number is opted out', async () => {
+    const admin = adminWithReservation({ optedOut: true });
+    const result = await sendTransactionalSms({
+      admin: admin as never,
+      tenantId: TENANT,
+      toPhone: '4155552671',
+      payload: {
+        purpose: 'visit_reminder',
+        tenantName: 'Acme',
+        visitTitle: 'Weekly',
+        when: 'Tue 9am',
+      },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/opted out/i);
+    expect(send).not.toHaveBeenCalled();
+    expect(admin.releases).toEqual([]);
   });
 });

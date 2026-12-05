@@ -10,6 +10,7 @@ import type { SmsMeter } from '@/lib/billing/textPacks';
 import type { Database } from '@/lib/supabase/database.types';
 import { estimateSmsSegmentCount, truncateSmsBodyPreview } from '@/lib/sms/estimateSmsSegments';
 import { normalizePhoneToE164 } from '@/lib/sms/normalizePhoneNumber';
+import { SMS_OPTED_OUT_MESSAGE, smsNumberIsOptedOut } from '@/lib/sms/smsOptOut';
 import { resolveMessagingChannels, type MessagingChannel } from '@/lib/sms/sentMessagingChannels';
 import { isOutboundSuppressed, suppressedProviderResult } from '@/lib/outbound/suppression';
 import {
@@ -52,6 +53,10 @@ export async function sendTransactionalSms(params: {
   const to = normalizePhoneToE164(params.toPhone);
   if (!to) {
     return { ok: false, error: 'Invalid phone number.' };
+  }
+
+  if (await smsNumberIsOptedOut(params.admin, params.tenantId, to)) {
+    return { ok: false, error: SMS_OPTED_OUT_MESSAGE };
   }
 
   const segmentPerChannel = estimateSmsSegmentCount(bodyPreview);
