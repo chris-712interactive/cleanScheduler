@@ -72,7 +72,7 @@ export const FOR_PAGES: SeoMarketingPage[] = [
       {
         question: 'Can solo owner-operators use Clean Scheduler?',
         answer:
-          'Yes. Starter plans include the core quote → schedule → invoice workflow. Add field seats as you hire cleaners.',
+          'Yes. Starter includes the core quote, schedule, and invoice workflow, with two office seats and six field seats. A larger crew upgrades to Business or Pro.',
       },
       {
         question: 'Do my customers get a portal?',

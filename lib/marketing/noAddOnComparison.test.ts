@@ -31,7 +31,7 @@ describe('no add-on comparison', () => {
     expect(row('Multi-cleaner dispatch').cleanScheduler).toBe('Business and Pro');
     expect(row('Online booking').cleanScheduler).toBe('All plans');
     expect(row('Per-user fees').cleanScheduler).toContain('No per-user fee');
-    expect(row('Per-user fees').cleanScheduler).toContain('5 field seats');
+    expect(row('Per-user fees').cleanScheduler).toContain('6 field seats');
     expect(row('Per-user fees').cleanScheduler).toContain('unlimited field seats');
   });
 

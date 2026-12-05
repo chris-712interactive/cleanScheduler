@@ -224,6 +224,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 - `platformAdminFixtureBlock` is a test guard, not something to bypass when a fixture user was wrongly marked platform admin. Fix the fixture.
 - `OUTBOUND_SUPPRESSED` on the test runner does not open hosted-dev writes. The deployment must report `outboundSuppressed: true` from `GET /api/health/deployment`. Production refuses the flag.
 - `vercel.json` does not schedule `visit-sms-reminders`. That route is an alias of `visit-reminders`, which sends both channels.
+- Sent delivery status moves only along `queued` → `sent` → `delivered` → `read`. `failed` replaces `queued` or `sent` and then sticks. A webhook whose provider message id matches no SMS row drops its replay claim and the route returns a generic 500. Details: `docs/agents/sent-webhook-v2.md`.
 - `npm run check:rls-smoke` with no `DATABASE_URL` is a skip. `test:local-stack` without Docker is a failure, not a skipped pass.
 - Google geocode helpers under `lib/geo/googleGeocode.ts` build map links. They do not persist coordinates.
 - `UpgradeOrAddOnModal` is a file name only. The dialog upgrades the plan. Do not add a `tenant_addons` table (`docs/agents/plan-tier-not-addons.md`).
@@ -264,7 +265,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Plaid reconciliation             | `app/tenant/billing/bank-connection/actions.ts`, `lib/plaid/server.ts`, `app/api/webhooks/plaid/route.ts`                                                            |
 | Platform outreach                | `lib/admin/outreachActions.ts`, `app/admin/outreach/`, `app/api/cron/outreach-send/route.ts`                                                                         |
 
-Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/actions-node-24.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`.
+Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/actions-node-24.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`.
 
 ## Do not
 

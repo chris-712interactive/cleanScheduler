@@ -1,9 +1,10 @@
 import { PageHeader } from '@/components/portal/PageHeader';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { PausedRoutingMessage } from '@/components/billing/PausedRoutingMessage';
 import {
-  featureUpgradeMessage,
-  isFeatureEnabled,
+  isRoutingFeatureEnabled,
   resolveTenantRoutingPlan,
+  routingFeatureMessage,
 } from '@/lib/billing/entitlements';
 import { canApplyStopOrder } from '@/lib/routing/locks';
 import {
@@ -38,12 +39,20 @@ export default async function RouteStartsPage() {
   }
 
   const plan = await resolveTenantRoutingPlan(admin, membership.tenantId);
-  if (!isFeatureEnabled(plan, 'multipleStartLocations')) {
+  if (!isRoutingFeatureEnabled(plan, 'multipleStartLocations')) {
     return (
       <>
         <PageHeader title="Start locations" backHref="/schedule" backLabel="Schedule" />
         <section className={styles.panel} aria-label="Start locations">
-          <p className={styles.lead}>{featureUpgradeMessage('multipleStartLocations')}</p>
+          <p className={styles.lead}>
+            {plan === 'subscription_paused' ? (
+              <PausedRoutingMessage
+                message={routingFeatureMessage(plan, 'multipleStartLocations')}
+              />
+            ) : (
+              routingFeatureMessage(plan, 'multipleStartLocations')
+            )}
+          </p>
         </section>
       </>
     );

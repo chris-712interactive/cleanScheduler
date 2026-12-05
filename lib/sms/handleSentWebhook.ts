@@ -5,6 +5,34 @@ import { verifySentWebhookSignature } from '@/lib/sms/verifySentWebhook';
 
 export type SentWebhookDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'read';
 
+/**
+ * Sent publishes this path: queued → sent → delivered → read.
+ * `failed` replaces only `queued` or `sent`. `failed` and `read` are terminal.
+ *
+ * The envelope `timestamp` is the event time, and `payload.updated_at` is the
+ * status time, but `tenant_sms_messages` does not store either. The signed
+ * `webhook-timestamp` is when that HTTP delivery was made, so a retry of an
+ * older status can look newer. Rank follows the published path instead of
+ * those clocks. There is no migration for an event-time column.
+ */
+const deliveryProgress = ['queued', 'sent', 'delivered', 'read'] as const;
+
+export function sentDeliveryStatusAdvances(
+  current: string | null | undefined,
+  next: SentWebhookDeliveryStatus,
+): boolean {
+  if (current == null || current.trim() === '') return true;
+  if (current === next) return false;
+  if (next === 'failed') return current === 'queued' || current === 'sent';
+  if (current === 'failed') return false;
+
+  const currentIndex = deliveryProgress.indexOf(current as (typeof deliveryProgress)[number]);
+  const nextIndex = deliveryProgress.indexOf(next as (typeof deliveryProgress)[number]);
+  if (currentIndex === -1) return true;
+  if (nextIndex === -1) return false;
+  return nextIndex > currentIndex;
+}
+
 type SentWebhookPayload = {
   field?: string;
   sub_type?: string;
@@ -153,7 +181,7 @@ async function applySentDeliveryStatus(
 
   const { data: matches, error: findError } = await admin
     .from('tenant_sms_messages')
-    .select('id')
+    .select('id, delivery_status')
     .eq('provider_message_id', messageId)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
@@ -164,7 +192,12 @@ async function applySentDeliveryStatus(
   }
 
   const row = matches?.[0];
-  if (!row) return;
+  if (!row) {
+    throw new Error('No SMS row for this provider message id.');
+  }
+  if (!sentDeliveryStatusAdvances(row.delivery_status, deliveryStatus)) {
+    return;
+  }
 
   const { data: updated, error } = await admin
     .from('tenant_sms_messages')

@@ -37,6 +37,8 @@ const harness = vi.hoisted(() => ({
   assignees: ['cleaner-1'] as string[],
   deleteError: null as { message: string } | null,
   assigneeReads: 0,
+  forwardedProto: null as string | null,
+  cookieSets: [] as Array<{ name: string; value: string; options: Record<string, unknown> }>,
 }));
 
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
@@ -50,8 +52,12 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({
-    set: () => {},
+    set: (name: string, value: string, options: Record<string, unknown>) => {
+      harness.cookieSets.push({ name, value, options });
+    },
   }),
+  headers: async () =>
+    new Headers(harness.forwardedProto ? { 'x-forwarded-proto': harness.forwardedProto } : {}),
 }));
 
 vi.mock('@/lib/auth/tenantAccess', () => ({
@@ -136,6 +142,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 import { dropAssignedVisitAction } from '@/app/tenant/schedule/visitFieldActions';
+import { FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE } from '@/lib/tenant/fieldEmployeeAccess';
 
 function form() {
   const data = new FormData();
@@ -167,11 +174,28 @@ describe('dropAssignedVisitAction', () => {
     harness.assignees = ['cleaner-1'];
     harness.deleteError = null;
     harness.assigneeReads = 0;
+    harness.forwardedProto = null;
+    harness.cookieSets = [];
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('NEXT_PUBLIC_APP_ENV', 'local');
   });
 
   it('emails the office and redirects to today even when mail throws', async () => {
     await expect(dropAssignedVisitAction({}, form())).rejects.toThrow('NEXT_REDIRECT');
     expect(harness.redirectUrl).toBe('/schedule?employee=me&view=today&dropped=1');
+    expect(harness.cookieSets).toEqual([
+      {
+        name: FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE,
+        value: 'visit-1',
+        options: {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: false,
+          path: '/',
+          maxAge: 30,
+        },
+      },
+    ]);
     expect(harness.notify).toHaveBeenCalledTimes(1);
     expect(harness.notify.mock.calls[0]?.[1]).toMatchObject({
       tenantId: 'tenant-1',
@@ -185,6 +209,15 @@ describe('dropAssignedVisitAction', () => {
     await expect(dropAssignedVisitAction({}, form())).rejects.toThrow('NEXT_REDIRECT');
     expect(harness.redirectUrl).toContain('view=today');
     expect(harness.redirectUrl).not.toContain('access=visit');
+  });
+
+  it('marks the drop cookie secure on a hosted production request', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_APP_ENV', 'prod');
+    harness.forwardedProto = 'http';
+    await expect(dropAssignedVisitAction({}, form())).rejects.toThrow('NEXT_REDIRECT');
+    expect(harness.cookieSets[0]?.options.secure).toBe(true);
+    expect(harness.cookieSets[0]?.options.domain).toBeUndefined();
   });
 
   it('does not email when the save is refused or the cleaner is not assigned', async () => {

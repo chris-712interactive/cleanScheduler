@@ -27,6 +27,22 @@ export function fieldEmployeeHomePath(): string {
 /** Short-lived marker so the visit page does not replace a successful drop with the access redirect. */
 export const FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE = 'cs_visit_dropped';
 
+/**
+ * Secure on hosted HTTPS (dev and prod run `next start` with an app env other
+ * than `local`). Local HTTP, including the local-stack Playwright server,
+ * stays insecure so Chromium stores the cookie. A forwarded `http` proto cannot
+ * turn the flag off on those hosted deployments. No cookie domain is set.
+ */
+export function fieldEmployeeVisitDroppedCookieSecure(input: {
+  nodeEnv: string | undefined;
+  appEnv: string | undefined;
+  forwardedProto: string | null | undefined;
+}): boolean {
+  if (input.nodeEnv === 'production' && input.appEnv !== 'local') return true;
+  const proto = input.forwardedProto?.split(',')[0]?.trim().toLowerCase();
+  return proto === 'https';
+}
+
 export const FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE =
   'You are off this visit. The office has been told.';
 
