@@ -63,10 +63,20 @@ export const metadata: Metadata = {
 export default async function MarketingHome() {
   const tiers = await getPlatformPricingDisplay();
   const automaticTax = isPlatformAutomaticTaxEnabled();
-  const homeJsonLd = buildHomePageJsonLd(getPublicOrigin(null), MARKETING_FAQ, {
-    title: pageTitle,
-    description: pageDescription,
-  });
+  const homeJsonLd = buildHomePageJsonLd(
+    getPublicOrigin(null),
+    MARKETING_FAQ,
+    {
+      title: pageTitle,
+      description: pageDescription,
+    },
+    tiers.map((tier) => ({
+      tier: tier.tier,
+      displayName: tier.displayName,
+      monthlyPriceUsd: tier.monthlyPriceUsd,
+      annualEffectiveMonthlyUsd: tier.annualEffectiveMonthlyUsd,
+    })),
+  );
 
   return (
     <>
