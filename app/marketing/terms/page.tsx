@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/portal/PageHeader';
 import { Container } from '@/components/layout/Container';
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { buildMarketingPageMetadata } from '@/lib/marketing/marketingPageMetadata';
-import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED, PRODUCT_NAME } from '@/lib/legal/site';
+import { LEGAL_CONTACT_EMAIL, PRIVACY_TERMS_LAST_UPDATED, PRODUCT_NAME } from '@/lib/legal/site';
 import styles from '../legal.module.scss';
 
 export const metadata = buildMarketingPageMetadata({
@@ -25,7 +25,7 @@ export default function TermsOfServicePage() {
           />
 
           <article className={styles.doc}>
-            <p className={styles.meta}>Last updated: {LEGAL_LAST_UPDATED}</p>
+            <p className={styles.meta}>Last updated: {PRIVACY_TERMS_LAST_UPDATED}</p>
 
             <p>
               These Terms of Service (&quot;Terms&quot;) govern your access to and use of{' '}
@@ -176,7 +176,20 @@ export default function TermsOfServicePage() {
               our <Link href="/data-retention">Data Retention &amp; Disposal Policy</Link>.
             </p>
 
-            <h2>10. Disclaimers</h2>
+            <h2>10. Connected AI apps</h2>
+            <p>
+              An owner, admin, or other workspace member can authorize a third-party AI app to read
+              one workspace. The app can read the visits, clients, quotes, and invoices that member
+              is allowed to see. It cannot create or change records, send messages, or take payment
+              through this connection. Field employees only expose visits assigned to them, without
+              amounts. The third party&apos;s own terms and privacy policy apply to what that app
+              does with the data. An owner or admin can revoke the connection from Settings →
+              Connected AI apps. {PRODUCT_NAME} stores a SHA-256 hash of the tokens and the tokens
+              expire: access tokens after one hour, refresh tokens after 30 days. See the{' '}
+              <Link href="/privacy">Privacy Policy</Link> for the same facts.
+            </p>
+
+            <h2>11. Disclaimers</h2>
             <p>
               THE SERVICE IS PROVIDED &quot;AS IS&quot; AND &quot;AS AVAILABLE.&quot; TO THE MAXIMUM
               EXTENT PERMITTED BY LAW, WE DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING
@@ -184,7 +197,7 @@ export default function TermsOfServicePage() {
               GUARANTEE UNINTERRUPTED OR ERROR-FREE OPERATION.
             </p>
 
-            <h2>11. Limitation of liability</h2>
+            <h2>12. Limitation of liability</h2>
             <p>
               TO THE MAXIMUM EXTENT PERMITTED BY LAW, {PRODUCT_NAME} AND ITS SUPPLIERS WILL NOT BE
               LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR
@@ -195,14 +208,14 @@ export default function TermsOfServicePage() {
               CASES, OUR LIABILITY IS LIMITED TO THE FULLEST EXTENT PERMITTED BY LAW.
             </p>
 
-            <h2>12. Indemnification</h2>
+            <h2>13. Indemnification</h2>
             <p>
               You will defend and indemnify {PRODUCT_NAME} against claims arising from your content,
               your use of the Service, or your violation of these Terms or applicable law, except to
               the extent caused by our gross negligence or willful misconduct.
             </p>
 
-            <h2>13. Suspension and termination</h2>
+            <h2>14. Suspension and termination</h2>
             <p>
               We may suspend or terminate access if you breach these Terms, fail to pay fees, or
               pose a security risk. You may stop using the Service at any time. When access ends,
@@ -213,7 +226,7 @@ export default function TermsOfServicePage() {
               termination.
             </p>
 
-            <h2>14. Governing law and disputes</h2>
+            <h2>15. Governing law and disputes</h2>
             <p>
               These Terms are governed by the laws of the State of Delaware, United States, without
               regard to conflict-of-law rules. Disputes will be resolved in the state or federal
@@ -221,14 +234,14 @@ export default function TermsOfServicePage() {
               have mandatory consumer rights in your home country that cannot be waived by contract.
             </p>
 
-            <h2>15. Changes</h2>
+            <h2>16. Changes</h2>
             <p>
               We may modify these Terms by posting an updated version on this page. If changes are
               material, we will provide notice (for example, by email or in-product message) before
               they take effect. Continued use after the effective date constitutes acceptance.
             </p>
 
-            <h2>16. Contact</h2>
+            <h2>17. Contact</h2>
             <p>
               Questions about these Terms:{' '}
               <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a> or our{' '}

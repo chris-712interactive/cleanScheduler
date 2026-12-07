@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cleanscheduler": {
+      "type": "http",
+      "url": "https://cleanscheduler.com/api/mcp"
+    }
+  }
+}
