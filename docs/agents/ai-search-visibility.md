@@ -10,7 +10,7 @@ Disallow prefixes: `/api/`, `/admin/`, `/tenant/`, `/customer/`, `/portal`, and 
 
 ## Sitemap and llms.txt
 
-`buildPlatformSitemap()` in `lib/marketing/publicSitemap.ts` emits absolute URLs from `getPublicOrigin(null)`. On production that origin is `https://cleanscheduler.com`. Paths come from the static marketing list, `getAllPublicSeoPaths()` (features, audiences, comparisons, why, owner guides), and the public help pages. `/help/customers` is omitted.
+`buildPlatformSitemap()` in `lib/marketing/publicSitemap.ts` emits absolute URLs from `getPublicOrigin(null)`. On production that origin is `https://cleanscheduler.com`. Paths come from the static marketing list, `getAllPublicSeoPaths()` (features, audiences, comparisons, why, owner guides), and the public help pages. `/help/customers` is omitted. `/help/developers` is the public read-only AI connector guide and is listed in `buildLlmsTxt`.
 
 `/llms.txt` is `app/llms.txt/route.ts`. The body is `buildLlmsTxt()` in `lib/marketing/llmsTxt.ts`: hero and feature copy, persona lines, and plan prices from `PLATFORM_TIER_ENTITLEMENTS`. `www` redirects to the apex file. Any other host returns 404 so a tenant site does not advertise the product. The route is outside the proxy matcher because the path contains a dot. Do not add a tenant rewrite for it.
 

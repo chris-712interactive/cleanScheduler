@@ -28,9 +28,12 @@ import {
   secretsMatch,
 } from '@/lib/mcp/pkce';
 import {
+  CURSOR_DESKTOP_REDIRECT_URI,
   redirectDestinationHost,
+  redirectDestinationLabel,
   redirectUriError,
   redirectUriIsRegistered,
+  redirectUrisError,
 } from '@/lib/mcp/redirectUri';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
@@ -318,6 +321,81 @@ describe('MCP OAuth request checks', () => {
       }),
     ).toBeNull();
     expect(redirectUriError('javascript:alert(1)')).toBeTruthy();
+  });
+
+  const cursorRedirects = [
+    CURSOR_DESKTOP_REDIRECT_URI,
+    'https://www.cursor.com/agents/mcp/oauth/callback',
+    'http://localhost:8787/callback',
+  ] as const;
+
+  it('registers the Cursor and Grok Bot redirect set together', () => {
+    expect(redirectUrisError([...cursorRedirects])).toBeNull();
+    expect(
+      registrationError({
+        clientName: 'Cursor',
+        redirectUris: [...cursorRedirects],
+        grantTypes: ['authorization_code', 'refresh_token'],
+        responseTypes: ['code'],
+        authMethod: 'none',
+        scope: 'mcp:read',
+      }),
+    ).toBeNull();
+    expect(redirectUrisError([...cursorRedirects, 'myapp://callback'])).toBeTruthy();
+    expect(redirectDestinationLabel(CURSOR_DESKTOP_REDIRECT_URI)).toBe(
+      'Cursor / Grok Bot desktop app',
+    );
+    expect(redirectDestinationHost(CURSOR_DESKTOP_REDIRECT_URI)).toBeNull();
+    expect(redirectDestinationLabel('https://www.cursor.com/agents/mcp/oauth/callback')).toBe(
+      'www.cursor.com',
+    );
+  });
+
+  it('matches registered redirect URIs exactly and rejects other custom schemes', () => {
+    for (const uri of cursorRedirects) {
+      expect(redirectUriIsRegistered(uri, cursorRedirects)).toBe(true);
+      expect(redirectUriIsRegistered(`${uri}/`, cursorRedirects)).toBe(false);
+      expect(redirectUriIsRegistered(`${uri}?extra=1`, cursorRedirects)).toBe(false);
+    }
+
+    const params = authorizeQuery();
+    params.set('redirect_uri', CURSOR_DESKTOP_REDIRECT_URI);
+    const parsed = parseAuthorizeParams(params);
+    if (!('clientId' in parsed)) throw new Error(parsed.description);
+    expect(
+      authorizeAgainstClient({
+        request: parsed,
+        registeredRedirects: cursorRedirects,
+        clientRevoked: false,
+        expectedResource: resource,
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      authorizeAgainstClient({
+        request: parsed,
+        registeredRedirects: ['https://www.cursor.com/agents/mcp/oauth/callback'],
+        clientRevoked: false,
+        expectedResource: resource,
+      }),
+    ).toMatchObject({ redirect: false });
+
+    const missingPkce = authorizeQuery();
+    missingPkce.set('redirect_uri', CURSOR_DESKTOP_REDIRECT_URI);
+    missingPkce.delete('code_challenge');
+    expect(parseAuthorizeParams(missingPkce)).toMatchObject({ error: 'invalid_request' });
+
+    expect(redirectUriError('cursor://evil.example/oauth/callback')).toBeTruthy();
+    expect(redirectUriError('myapp://callback')).toBeTruthy();
+    expect(redirectUriError('javascript:alert(1)')).toBeTruthy();
+    expect(redirectUriError('data:text/html,hi')).toBeTruthy();
+    expect(redirectUriError('file:///etc/passwd')).toBeTruthy();
+    expect(redirectUriError('vbscript:msgbox(1)')).toBeTruthy();
+    expect(redirectUriError('cursor://user:pass@anysphere.cursor-mcp/oauth/callback')).toBeTruthy();
+    expect(redirectUriError('cursor://anysphere.cursor-mcp/oauth/callback#frag')).toBeTruthy();
+    expect(redirectUriError('CURSOR://anysphere.cursor-mcp/oauth/callback')).toBeTruthy();
+    expect(redirectUriIsRegistered('cursor://evil.example/oauth/callback', cursorRedirects)).toBe(
+      false,
+    );
   });
 
   it('accepts only the apex host header', () => {

@@ -1,0 +1,15 @@
+{
+  "name": "cleanscheduler",
+  "displayName": "Clean Scheduler",
+  "version": "1.0.0",
+  "description": "Read visits, clients, quotes, and invoices in a Clean Scheduler workspace. The connection is read-only.",
+  "publisher": "Carline Dad Enterprises, LLC",
+  "author": {
+    "name": "Carline Dad Enterprises, LLC"
+  },
+  "license": "MIT",
+  "keywords": ["cleanscheduler", "cleaning", "mcp", "scheduling"],
+  "category": "integrations",
+  "logo": "assets/logo.png",
+  "mcpServers": "./mcp.json"
+}

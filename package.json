@@ -28,7 +28,8 @@
     "db:types": "supabase gen types typescript --linked --schema public",
     "db:prod-baseline": "bash supabase/scripts/build-prod-baseline.sh",
     "briefing:pdf": "node scripts/generate-sales-partner-briefing-pdf.mjs",
-    "hiring-guide:pdf": "node scripts/generate-hiring-desk-guide-pdf.mjs"
+    "hiring-guide:pdf": "node scripts/generate-hiring-desk-guide-pdf.mjs",
+    "brand:connector-logo": "node scripts/generate-connector-logo.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
