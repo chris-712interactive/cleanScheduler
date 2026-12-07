@@ -11,7 +11,9 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { formatPropertyAddressLine, formatVisitSiteLine } from '@/lib/tenant/formatPropertyAddress';
 import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
-import { isVisitAssignee } from '@/lib/schedule/visitFieldWork';
+import { canManageScheduledVisit, isVisitAssignee } from '@/lib/schedule/visitFieldWork';
+import { clearVisitAtRiskAction } from '../actions';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import type { TenantRole } from '@/lib/auth/types';
 import {
   FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE,
@@ -205,6 +207,16 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   });
 
   const admin = createAdminClient();
+  const riskRead = await admin
+    .from('tenant_scheduled_visits')
+    .select('schedule_risk')
+    .eq('id', visitId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  const scheduleRisk =
+    riskRead.error && isMissingColumnError(riskRead.error, 'schedule_risk')
+      ? null
+      : (riskRead.data?.schedule_risk ?? null);
   const loadedAccessCodes = row.property_id
     ? await loadPropertyAccessCodes(admin, membership.tenantId, row.property_id)
     : null;
@@ -360,6 +372,14 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           booking={sizeBooking}
           canCapture={canManageTeamInvitesAndRoles(actorRole)}
         />
+      ) : null}
+
+      {scheduleRisk === 'payment_failed' && canManageScheduledVisit(actorRole) ? (
+        <form action={clearVisitAtRiskAction}>
+          <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
+          <input type="hidden" name="visit_id" value={visitId} />
+          <button type="submit">Clear at risk</button>
+        </form>
       ) : null}
 
       <VisitDetailCard

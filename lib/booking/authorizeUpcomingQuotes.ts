@@ -5,7 +5,10 @@ import {
   CARD_AUTHORIZATION_WINDOW_MS,
 } from '@/lib/booking/bookingSafeguards';
 import { createManualAuthorization, type QuoteStripe } from '@/lib/booking/quoteCapture';
-import { markVisitPaymentFailed } from '@/lib/schedule/notifyVisitCancellation';
+import {
+  clearVisitPaymentRisk,
+  markVisitPaymentFailed,
+} from '@/lib/schedule/notifyVisitCancellation';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import type { Database } from '@/lib/supabase/database.types';
 
@@ -89,7 +92,12 @@ export async function authorizeUpcomingQuoteHolds(
       .eq('id', row.id)
       .eq('tenant_id', row.tenant_id);
     if (saved.error) errors += 1;
-    else authorized += 1;
+    else {
+      authorized += 1;
+      if (row.visit_id) {
+        await clearVisitPaymentRisk(admin, { tenantId: row.tenant_id, visitId: row.visit_id });
+      }
+    }
   }
   return { authorized, errors };
 }

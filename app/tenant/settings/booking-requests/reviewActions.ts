@@ -114,7 +114,7 @@ export async function approveInstantBookingAction(
           });
         }
       } else {
-        await access.admin
+        const saved = await access.admin
           .from('tenant_instant_bookings')
           .update({
             authorization_state: 'authorized',
@@ -124,6 +124,13 @@ export async function approveInstantBookingAction(
           })
           .eq('id', fresh.id)
           .eq('tenant_id', access.tenantId);
+        if (!saved.error && approved.visitId) {
+          const { clearVisitPaymentRisk } = await import('@/lib/schedule/notifyVisitCancellation');
+          await clearVisitPaymentRisk(access.admin, {
+            tenantId: access.tenantId,
+            visitId: approved.visitId,
+          });
+        }
       }
     }
   }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { queueCleanerScheduleNotice } from '@/lib/email/notifyCleanerScheduleChanges';
 import { notifyCustomerOfficeVisitCancelled } from '@/lib/email/officeVisitNotifications';
-import { recordVisitAlert } from '@/lib/schedule/visitAlerts';
+import { cancellationNoticeBody, recordVisitAlert } from '@/lib/schedule/visitAlerts';
 import { loadCleanerScheduleVisitSnapshots } from '@/lib/schedule/loadCleanerScheduleVisits';
 import type { Database } from '@/lib/supabase/database.types';
 import { createHash } from 'node:crypto';
@@ -77,6 +77,7 @@ async function emailOffice(
     startsAt: string;
     endsAt: string;
     kind: 'visit_cancelled' | 'payment_failed';
+    notice?: string;
   },
 ): Promise<void> {
   if (!isResendConfigured() && !isOutboundSuppressed()) return;
@@ -92,7 +93,7 @@ async function emailOffice(
   const cancelled = params.kind === 'visit_cancelled';
   const subject = cancelled ? `Visit cancelled: ${name}` : `Payment failed: ${name}`;
   const intro = cancelled
-    ? `${name} was cancelled. The assigned cleaner and the customer are notified.`
+    ? `${name} was cancelled. ${params.notice ?? cancellationNoticeBody({ customerNotified: false, cleanersNotified: false })}`
     : `${name} is still on the schedule. The card hold failed. Retry the payment, contact the client, or cancel the visit.`;
   let href = '';
   try {
@@ -138,11 +139,15 @@ export async function notifyVisitCancelled(
     actorUserId?: string | null;
     notifyCustomer?: boolean;
     notifyCleaners?: boolean;
+    /** Set when the caller already sent the customer or cleaner note. */
+    customerNotified?: boolean;
+    cleanersNotified?: boolean;
   },
 ): Promise<void> {
   try {
+    let customerNotified = params.customerNotified === true;
     if (params.notifyCustomer !== false) {
-      await notifyCustomerOfficeVisitCancelled(admin, {
+      const sent = await notifyCustomerOfficeVisitCancelled(admin, {
         tenantId: params.tenantId,
         customerId: params.customerId,
         visitId: params.visitId,
@@ -150,10 +155,13 @@ export async function notifyVisitCancelled(
         startsAt: params.startsAt,
         endsAt: params.endsAt,
       });
+      customerNotified = sent.emailed > 0;
     }
 
     const assigneeIds = params.assigneeIds ?? [];
+    let cleanersNotified = params.cleanersNotified === true;
     if (params.notifyCleaners !== false && assigneeIds.length > 0) {
+      cleanersNotified = true;
       const loaded = await loadCleanerScheduleVisitSnapshots(admin, params.tenantId, [
         params.visitId,
       ]);
@@ -180,6 +188,7 @@ export async function notifyVisitCancelled(
       });
     }
 
+    const notice = cancellationNoticeBody({ customerNotified, cleanersNotified });
     await emailOffice(admin, {
       tenantId: params.tenantId,
       visitId: params.visitId,
@@ -187,6 +196,7 @@ export async function notifyVisitCancelled(
       startsAt: params.startsAt,
       endsAt: params.endsAt,
       kind: 'visit_cancelled',
+      notice,
     });
 
     await recordVisitAlert(admin, {
@@ -195,6 +205,7 @@ export async function notifyVisitCancelled(
       kind: 'visit_cancelled',
       visitTitle: params.title,
       userId: null,
+      body: notice,
     });
     for (const userId of assigneeIds) {
       await recordVisitAlert(admin, {
@@ -203,6 +214,7 @@ export async function notifyVisitCancelled(
         kind: 'visit_cancelled',
         visitTitle: params.title,
         userId,
+        body: notice,
       });
     }
   } catch (error) {
@@ -262,6 +274,22 @@ export async function markVisitPaymentFailed(
       '[visitAlert] payment risk failed:',
       error instanceof Error ? error.message : 'unknown',
     );
+  }
+}
+
+/** Clears payment_failed after a later hold succeeds, or when the office dismisses it. */
+export async function clearVisitPaymentRisk(
+  admin: Admin,
+  params: { tenantId: string; visitId: string },
+): Promise<void> {
+  const saved = await admin
+    .from('tenant_scheduled_visits')
+    .update({ schedule_risk: null })
+    .eq('id', params.visitId)
+    .eq('tenant_id', params.tenantId)
+    .eq('schedule_risk', 'payment_failed');
+  if (saved.error && !isMissingScheduleRisk(saved.error)) {
+    console.error('[visitAlert] risk clear failed:', saved.error.message);
   }
 }
 

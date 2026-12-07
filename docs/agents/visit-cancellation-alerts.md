@@ -10,3 +10,7 @@ Product copy is `docs/product/visit-cancellation-alerts.md`.
 - In-app notices are `tenant_visit_alerts` (migration `0144`). `user_id` null is the office. A set `user_id` is that cleaner. `can_read_visit_alert` is security definer so the policy can see membership role without granting `SELECT` on `tenant_memberships`. Authenticated cannot insert. Service role writes after the action is authorized.
 - The schedule and dashboard tolerate a database that does not have `0144` yet: a missing column or table logs and shows nothing.
 - Delete already emailed the customer and the cleaner. It now also emails the office and writes the in-app notice, and does not send the customer or cleaner a second time.
+- A later successful hold in `authorizeUpcomingQuoteHolds` or booking approval calls `clearVisitPaymentRisk`. The office can also clear it with the visit button `Clear at risk`, which is owner and admin only.
+- `loadOpenVisitAlerts` filters office rows (`user_id` null) or the current user in the query, then limits to 8. It does not take the newest tenant rows first.
+- The office cancellation sentence comes from `cancellationNoticeBody`. It names the customer only when an email was sent, and a cleaner only when someone is assigned.
+- Creating a visit already cancelled requires owner or admin, the same gate as delete. A field employee does not get the cancellation notices.

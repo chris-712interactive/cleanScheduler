@@ -37,8 +37,26 @@ export function visitAlertCopy(
   }
   return {
     title: `Visit cancelled: ${name}`,
-    body: 'The assigned cleaner and the customer are notified. This visit is off the schedule.',
+    body: cancellationNoticeBody({ customerNotified: true, cleanersNotified: true }),
   };
+}
+
+/** Office copy names only the people who were actually notified. */
+export function cancellationNoticeBody(input: {
+  customerNotified: boolean;
+  cleanersNotified: boolean;
+}): string {
+  const off = 'This visit is off the schedule.';
+  if (input.customerNotified && input.cleanersNotified) {
+    return `The assigned cleaner and the customer are notified. ${off}`;
+  }
+  if (input.customerNotified) {
+    return `The customer is notified. No cleaner was assigned. ${off}`;
+  }
+  if (input.cleanersNotified) {
+    return `The assigned cleaner is notified. The customer has no email on file. ${off}`;
+  }
+  return `No cleaner was assigned, and the customer has no email on file. ${off}`;
 }
 
 export async function recordVisitAlert(
@@ -49,6 +67,7 @@ export async function recordVisitAlert(
     kind: VisitAlertKind;
     visitTitle: string;
     userId: string | null;
+    body?: string;
   },
 ): Promise<void> {
   const copy = visitAlertCopy(params.kind, params.visitTitle);
@@ -58,7 +77,7 @@ export async function recordVisitAlert(
     kind: params.kind,
     user_id: params.userId,
     title: copy.title,
-    body: copy.body,
+    body: params.body ?? copy.body,
   });
   if (!error) return;
   const text = error.message.toLowerCase();
@@ -70,27 +89,24 @@ export async function loadOpenVisitAlerts(
   admin: Admin,
   params: { tenantId: string; userId: string; office: boolean },
 ): Promise<VisitAlert[]> {
-  const { data, error } = await admin
+  let query = admin
     .from('tenant_visit_alerts')
-    .select('id, kind, title, body, created_at, user_id')
-    .eq('tenant_id', params.tenantId)
-    .order('created_at', { ascending: false })
-    .limit(24);
+    .select('id, kind, title, body, created_at')
+    .eq('tenant_id', params.tenantId);
+  query = params.office ? query.is('user_id', null) : query.eq('user_id', params.userId);
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(8);
   if (error) {
     if (isMissingAlerts(error)) return [];
     console.error('[visitAlert] load failed:', error.message);
     return [];
   }
-  return (data ?? [])
-    .filter((row) => (params.office ? row.user_id == null : row.user_id === params.userId))
-    .slice(0, 8)
-    .map((row) => ({
-      id: row.id,
-      kind: row.kind === 'payment_failed' ? 'payment_failed' : 'visit_cancelled',
-      title: row.title,
-      body: row.body,
-      createdAt: row.created_at,
-    }));
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    kind: row.kind === 'payment_failed' ? 'payment_failed' : 'visit_cancelled',
+    title: row.title,
+    body: row.body,
+    createdAt: row.created_at,
+  }));
 }
 
 export async function countPaymentFailedVisits(admin: Admin, tenantId: string): Promise<number> {

@@ -74,6 +74,11 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
     await expect(page.getByText('At risk · payment failed').first()).toBeVisible();
     await shot(page, 'at-risk-schedule');
 
+    await page.goto(`${residentialOrigin}/schedule/${riskVisitId}`);
+    await page.getByRole('button', { name: 'Clear at risk' }).click();
+    await page.goto(`${residentialOrigin}/schedule`);
+    await expect(page.getByText('At risk · payment failed')).toHaveCount(0);
+
     await page.goto(`${residentialOrigin}/schedule/${cancelVisitId}`);
     const who = page.getByLabel('Who cancelled');
     if ((await who.count()) > 0) await who.selectOption('company');
