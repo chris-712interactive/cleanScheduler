@@ -83,9 +83,10 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
     const who = page.getByLabel('Who cancelled');
     if ((await who.count()) > 0) await who.selectOption('company');
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(page).toHaveURL(/\/schedule/, { timeout: 30_000 });
-    await page.waitForLoadState('domcontentloaded');
+    // The visit URL already contains /schedule, so wait until the redirect is the index.
+    await expect(page).toHaveURL(/\/schedule\/?$/, { timeout: 30_000 });
     const alerts = page.getByRole('region', { name: 'Visit alerts' });
+    await expect(alerts).toBeVisible({ timeout: 30_000 });
     await expect(alerts).toContainText('Visit cancelled: Cancel alert QA');
     await expect(alerts).toContainText('No cleaner was assigned');
     await expect(alerts).not.toContainText('The assigned cleaner and the customer are notified');
