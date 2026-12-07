@@ -19,6 +19,8 @@ describe('connector logo', () => {
     expect(meta.format).toBe('png');
     expect(meta.width).toBe(512);
     expect(meta.height).toBe(512);
+    const corner = await sharp(readFileSync(png)).raw().toBuffer();
+    expect([corner[0], corner[1], corner[2]]).toEqual([255, 255, 255]);
     expect(sha256(png)).toBe(sha256(copy));
     const svg = readFileSync(path.join(root, 'public/brand/connector-logo-512.svg'), 'utf8');
     expect(svg).toContain('fill="#006d77"');
