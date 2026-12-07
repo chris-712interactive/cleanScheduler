@@ -2,12 +2,23 @@ import type { ReportDateRange } from '@/lib/reports/types';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** True only when the string is a real calendar day, so 2026-02-31 is rejected. */
+export function isCalendarDate(value: string): boolean {
+  if (!DATE_RE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
 export function parseReportDateRange(
   fromRaw: string | undefined,
   toRaw: string | undefined,
 ): ReportDateRange {
-  let fromInput = fromRaw && DATE_RE.test(fromRaw) ? fromRaw : '';
-  let toInput = toRaw && DATE_RE.test(toRaw) ? toRaw : '';
+  let fromInput = fromRaw && isCalendarDate(fromRaw) ? fromRaw : '';
+  let toInput = toRaw && isCalendarDate(toRaw) ? toRaw : '';
 
   if (fromInput && toInput && fromInput > toInput) {
     [fromInput, toInput] = [toInput, fromInput];
@@ -30,6 +41,31 @@ export function buildReportSearchParams(params: {
   if (params.page && params.page > 1) q.set('page', String(params.page));
   const s = q.toString();
   return s ? `?${s}` : '';
+}
+
+/**
+ * Quality report dates. A blank side uses the default 29-day window.
+ * A value that is not a real calendar day is an error and is not queried.
+ */
+export function resolveQualityDateRange(
+  fromRaw: string | undefined,
+  toRaw: string | undefined,
+  now = new Date(),
+): { error: string | null; from: string; to: string } {
+  const fromText = fromRaw?.trim() ?? '';
+  const toText = toRaw?.trim() ?? '';
+  if ((fromText && !isCalendarDate(fromText)) || (toText && !isCalendarDate(toText))) {
+    return {
+      error: 'Enter a real calendar date. 2026-02-31 is not a day.',
+      from: fromText,
+      to: toText,
+    };
+  }
+  const toDefault = now.toISOString().slice(0, 10);
+  const fromDate = new Date(now);
+  fromDate.setUTCDate(fromDate.getUTCDate() - 29);
+  const fromDefault = fromDate.toISOString().slice(0, 10);
+  return { error: null, from: fromText || fromDefault, to: toText || toDefault };
 }
 
 export function defaultReportRange(slug: string): { from: string; to: string } {

@@ -106,6 +106,21 @@ function bucket(map: Map<string, Bucket>, id: string, label: string): Bucket {
   return created;
 }
 
+const UNATTRIBUTED_ID = 'unattributed';
+
+/** Equal shares in integer cents. The first remainder cents go one each so the parts sum to the total. */
+export function splitCents(totalCents: number, parts: number): number[] {
+  if (parts <= 0) return [];
+  const total = Math.max(0, Math.trunc(totalCents));
+  const base = Math.floor(total / parts);
+  let remainder = total - base * parts;
+  return Array.from({ length: parts }, () => {
+    const share = base + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder -= 1;
+    return share;
+  });
+}
+
 function toRow(row: Bucket, includeQuotes: boolean): QualityBreakdownRow {
   return {
     id: row.id,
@@ -181,26 +196,32 @@ export function buildQualityReport(input: QualityReportInput): QualityReport {
       input.customerNames[invoice.customerId] ?? 'Client',
     ).revenueCents += amount;
     const crew = invoice.visitId ? (assigneesByVisit.get(invoice.visitId) ?? []) : [];
-    if (crew.length === 0) continue;
-    const share = Math.round(amount / crew.length);
-    for (const userId of crew) {
-      bucket(cleaners, userId, input.cleanerNames[userId] ?? 'Cleaner').revenueCents += share;
-    }
+    const shares = splitCents(amount, crew.length);
+    crew.forEach((userId, index) => {
+      bucket(cleaners, userId, input.cleanerNames[userId] ?? 'Cleaner').revenueCents +=
+        shares[index] ?? 0;
+    });
   }
 
   for (const refund of input.refunds) {
-    const amount = Math.max(0, refund.amountCents);
+    const amount = Math.max(0, Math.trunc(refund.amountCents));
     refundCents += amount;
     const customerId = refund.chargeId ? customerByCharge.get(refund.chargeId) : undefined;
     if (customerId) {
       bucket(clients, customerId, input.customerNames[customerId] ?? 'Client').refundCents +=
         amount;
+    } else {
+      bucket(clients, UNATTRIBUTED_ID, 'Unattributed').refundCents += amount;
     }
     const crew = refund.chargeId ? (cleanersByCharge.get(refund.chargeId) ?? []) : [];
-    if (crew.length === 0) continue;
-    const share = Math.round(amount / crew.length);
-    for (const userId of crew) {
-      bucket(cleaners, userId, input.cleanerNames[userId] ?? 'Cleaner').refundCents += share;
+    const shares = splitCents(amount, crew.length);
+    if (shares.length === 0) {
+      bucket(cleaners, UNATTRIBUTED_ID, 'Unattributed').refundCents += amount;
+    } else {
+      crew.forEach((userId, index) => {
+        bucket(cleaners, userId, input.cleanerNames[userId] ?? 'Cleaner').refundCents +=
+          shares[index] ?? 0;
+      });
     }
   }
 

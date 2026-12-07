@@ -5,10 +5,11 @@ import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 
 type Admin = SupabaseClient<Database>;
 
-function missingTable(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  const text = error.message?.toLowerCase() ?? '';
-  return error.code === '42P01' || error.code === 'PGRST205' || text.includes('does not exist');
+export type QualityLoadResult = { ok: true; report: QualityReport } | { ok: false; error: string };
+
+function queryError(error: { message?: string } | null, label: string): string | null {
+  if (!error) return null;
+  return error.message?.trim() || `Could not load ${label}.`;
 }
 
 export async function loadQualityProfitReport(
@@ -16,7 +17,7 @@ export async function loadQualityProfitReport(
   tenantId: string,
   fromIso: string | null,
   toIso: string | null,
-): Promise<QualityReport> {
+): Promise<QualityLoadResult> {
   let quotesQuery = admin
     .from('tenant_quotes')
     .select('customer_id, status')
@@ -55,7 +56,16 @@ export async function loadQualityProfitReport(
     admin.from('tenant_invoices').select('id, customer_id, visit_id').eq('tenant_id', tenantId),
   ]);
 
-  const events = missingTable(eventsRes.error) ? [] : (eventsRes.data ?? []);
+  const failed = [
+    queryError(quotesRes.error, 'quotes'),
+    queryError(paymentsRes.error, 'payments'),
+    queryError(refundsRes.error, 'refunds'),
+    queryError(eventsRes.error, 'quality events'),
+    queryError(invoicesRes.error, 'invoices'),
+  ].find((message) => message != null);
+  if (failed) return { ok: false, error: failed };
+
+  const events = eventsRes.data ?? [];
   const payments = paymentsRes.data ?? [];
   const invoices = invoicesRes.data ?? [];
   const visitIds = [
@@ -63,13 +73,16 @@ export async function loadQualityProfitReport(
       invoices.map((invoice) => invoice.visit_id).filter((id): id is string => Boolean(id)),
     ),
   ];
-  const { data: assigneeRows } =
+  const assigneeRes =
     visitIds.length > 0
       ? await admin
           .from('tenant_scheduled_visit_assignees')
           .select('visit_id, user_id')
           .in('visit_id', visitIds)
-      : { data: [] as { visit_id: string; user_id: string }[] };
+      : { data: [] as { visit_id: string; user_id: string }[], error: null };
+  const assigneeError = queryError(assigneeRes.error, 'assignees');
+  if (assigneeError) return { ok: false, error: assigneeError };
+  const assigneeRows = assigneeRes.data;
 
   const customerIds = [
     ...new Set([
@@ -85,7 +98,7 @@ export async function loadQualityProfitReport(
     ]),
   ];
 
-  const [{ data: customers }, { data: profiles }] = await Promise.all([
+  const [customersRes, profilesRes] = await Promise.all([
     customerIds.length > 0
       ? admin
           .from('customers')
@@ -101,11 +114,20 @@ export async function loadQualityProfitReport(
               full_name: string | null;
             } | null;
           }[],
+          error: null,
         }),
     cleanerIds.length > 0
       ? admin.from('user_profiles').select('user_id, display_name').in('user_id', cleanerIds)
-      : Promise.resolve({ data: [] as { user_id: string; display_name: string | null }[] }),
+      : Promise.resolve({
+          data: [] as { user_id: string; display_name: string | null }[],
+          error: null,
+        }),
   ]);
+  const nameError =
+    queryError(customersRes.error, 'clients') ?? queryError(profilesRes.error, 'cleaners');
+  if (nameError) return { ok: false, error: nameError };
+  const customers = customersRes.data;
+  const profiles = profilesRes.data;
 
   const customerNames: Record<string, string> = {};
   for (const customer of customers ?? []) {
@@ -119,35 +141,38 @@ export async function loadQualityProfitReport(
     cleanerNames[profile.user_id] = profile.display_name?.trim() || 'Cleaner';
   }
 
-  return buildQualityReport({
-    quotes: (quotesRes.data ?? []).map((row) => ({
-      customerId: row.customer_id,
-      status: row.status,
-    })),
-    payments: payments.map((row) => ({
-      invoiceId: row.invoice_id,
-      amountCents: row.amount_cents,
-      chargeId: row.stripe_charge_id,
-    })),
-    invoices: invoices.map((row) => ({
-      id: row.id,
-      customerId: row.customer_id,
-      visitId: row.visit_id,
-    })),
-    events: events.map((row) => ({
-      customerId: row.customer_id,
-      cleanerUserId: row.cleaner_user_id,
-      kind: row.kind === 'reclean' ? 'reclean' : 'complaint',
-    })),
-    refunds: (refundsRes.data ?? []).map((row) => ({
-      amountCents: row.amount_cents,
-      chargeId: row.stripe_charge_id,
-    })),
-    assignees: (assigneeRows ?? []).map((row) => ({
-      visitId: row.visit_id,
-      userId: row.user_id,
-    })),
-    customerNames,
-    cleanerNames,
-  });
+  return {
+    ok: true,
+    report: buildQualityReport({
+      quotes: (quotesRes.data ?? []).map((row) => ({
+        customerId: row.customer_id,
+        status: row.status,
+      })),
+      payments: payments.map((row) => ({
+        invoiceId: row.invoice_id,
+        amountCents: row.amount_cents,
+        chargeId: row.stripe_charge_id,
+      })),
+      invoices: invoices.map((row) => ({
+        id: row.id,
+        customerId: row.customer_id,
+        visitId: row.visit_id,
+      })),
+      events: events.map((row) => ({
+        customerId: row.customer_id,
+        cleanerUserId: row.cleaner_user_id,
+        kind: row.kind === 'reclean' ? 'reclean' : 'complaint',
+      })),
+      refunds: (refundsRes.data ?? []).map((row) => ({
+        amountCents: row.amount_cents,
+        chargeId: row.stripe_charge_id,
+      })),
+      assignees: (assigneeRows ?? []).map((row) => ({
+        visitId: row.visit_id,
+        userId: row.user_id,
+      })),
+      customerNames,
+      cleanerNames,
+    }),
+  };
 }

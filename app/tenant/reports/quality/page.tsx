@@ -6,8 +6,9 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { getPortalContext } from '@/lib/portal';
 import { loadQualityProfitReport } from '@/lib/reports/loadQualityProfitReport';
-import { formatCloseRate } from '@/lib/reports/qualityProfitReport';
-import { defaultReportRange, parseReportDateRange } from '@/lib/reports/parseReportDateRange';
+import { formatCloseRate, type QualityReport } from '@/lib/reports/qualityProfitReport';
+import { parseReportDateRange, resolveQualityDateRange } from '@/lib/reports/parseReportDateRange';
+import type { QualityBreakdownRow } from '@/lib/reports/qualityProfitReport';
 import { createAdminClient } from '@/lib/supabase/server';
 import type { TenantRole } from '@/lib/auth/types';
 import { ReportDateRangeForm } from '../ReportDateRangeForm';
@@ -31,17 +32,18 @@ export default async function QualityProfitPage({
   }
 
   const sp = await searchParams;
-  const defaults = defaultReportRange('quality');
-  const range = parseReportDateRange(
-    firstParam(sp.from) ?? defaults.from,
-    firstParam(sp.to) ?? defaults.to,
-  );
-  const report = await loadQualityProfitReport(
-    createAdminClient(),
-    membership.tenantId,
-    range.fromIso,
-    range.toIso,
-  );
+  const resolved = resolveQualityDateRange(firstParam(sp.from), firstParam(sp.to));
+  const range = parseReportDateRange(resolved.from, resolved.to);
+  const loaded = resolved.error
+    ? null
+    : await loadQualityProfitReport(
+        createAdminClient(),
+        membership.tenantId,
+        range.fromIso,
+        range.toIso,
+      );
+  const loadError = resolved.error ?? (loaded && !loaded.ok ? loaded.error : null);
+  const report = loaded && loaded.ok ? loaded.report : null;
 
   return (
     <>
@@ -54,7 +56,24 @@ export default async function QualityProfitPage({
           </Link>
         }
       />
-      <ReportDateRangeForm slug="quality" from={range.fromInput} to={range.toInput} showRange />
+      <ReportDateRangeForm
+        slug="quality"
+        from={loadError && resolved.error ? resolved.from : range.fromInput}
+        to={loadError && resolved.error ? resolved.to : range.toInput}
+        showRange
+      />
+      {loadError ? (
+        <p role="alert">{loadError}</p>
+      ) : report ? (
+        <QualityReportBody report={report} />
+      ) : null}
+    </>
+  );
+}
+
+function QualityReportBody({ report }: { report: QualityReport }) {
+  return (
+    <>
       <section aria-label="Quality summary" className={styles.tablePanel}>
         <table className={styles.directoryTable}>
           <tbody>
@@ -90,7 +109,8 @@ export default async function QualityProfitPage({
         Close rate is accepted quotes divided by quotes that were sent, declined, expired, or
         accepted in this range. Drafts are not counted. Quotes are not assigned to a cleaner, so
         cleaner rows show visit revenue, refunds, complaints, and re-cleans. A visit payment is
-        split evenly across the cleaners on that visit.
+        split in whole cents across the cleaners on that visit. Refunds that are not tied to a
+        payment in this range appear on the Unattributed row.
       </p>
     </>
   );
@@ -102,7 +122,7 @@ function QualityTable({
   includeQuotes,
 }: {
   title: string;
-  rows: Awaited<ReturnType<typeof loadQualityProfitReport>>['clients'];
+  rows: QualityBreakdownRow[];
   includeQuotes: boolean;
 }) {
   return (
