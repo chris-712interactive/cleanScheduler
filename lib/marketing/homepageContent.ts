@@ -43,8 +43,9 @@ export const MARKETING_PERSONAS: MarketingPersona[] = [
   {
     title: 'Office manager',
     subtitle: 'Run the day smoothly',
-    pain: 'Need today’s jobs, reschedule requests, and customer details in one place.',
-    solution: 'Dashboard, calendar, and customer records built for cleaning ops.',
+    pain: 'A cancelled job or a failed card hold should not leave the cleaner and the office guessing.',
+    solution:
+      'Cancellations notify the cleaner, the office, and the customer. A failed card hold stays on the schedule as at risk.',
   },
   {
     title: 'Bookkeeper',
@@ -63,8 +64,9 @@ export const MARKETING_FEATURE_SHOWCASES: MarketingFeatureShowcase[] = [
       'Day, week, and month views with recurring visits, employee filters, and reschedule requests from customers — all in one calendar.',
     bullets: [
       'Drag-and-drop day views with assignees',
-      'Recurring cleaning rules separate from billing',
-      'Customer reschedule inbox with approve/deny',
+      'Preview the next 60 days before you save a repeating series',
+      'Block a second active series that would put the same client in the same time slot',
+      'When a visit is cancelled, the cleaner, the office, and the customer are notified',
     ],
     imageSrc: '/marketing/feature-schedule.png',
     imageAlt: 'Clean Scheduler schedule view showing cleaning visits on a day calendar',
@@ -91,8 +93,8 @@ export const MARKETING_FEATURE_SHOWCASES: MarketingFeatureShowcase[] = [
       'Invoice customers, accept cards and ACH via Stripe Connect, and track Zelle and check payments through your linked bank account.',
     bullets: [
       'Outstanding balance and collections reports',
-      'Manual payment recording for checks and cash',
-      'Payment audit workflow for field collections',
+      'A failed card hold stays on the schedule and is marked at risk',
+      'The office can retry the payment, contact the client, or cancel',
     ],
     imageSrc: '/marketing/feature-billing.png',
     imageAlt: 'Clean Scheduler invoice list with payment status and amounts due',
@@ -132,9 +134,10 @@ export const MARKETING_FEATURE_SHOWCASES: MarketingFeatureShowcase[] = [
     eyebrow: 'Bookkeeping',
     title: 'Month-end close built for cleaning bookkeepers',
     description:
-      'Run collections, payment audits, bank matching, payroll exports, and year-end prep from one reports hub.',
+      'Run collections, payment audits, and a quality and profit view from one reports hub. Owners and admins can see revenue next to quote close rate, complaints, re-cleans, and refunds.',
     bullets: [
-      'Ordered month-end close checklist',
+      'Quality and profit by client and by cleaner for a date range you choose',
+      'Log a complaint or a re-clean against a visit',
       'Payroll export for ADP, Gusto, and QuickBooks (Business+)',
       'Advanced analytics and forecasting on Pro',
     ],
@@ -255,6 +258,31 @@ export const MARKETING_FAQ: MarketingFaqItem[] = [
     question: 'What happens when my trial ends?',
     answer:
       'If you subscribe, your workspace stays active. If not, access pauses until you subscribe. Canceled workspaces are deleted after 30 days. Owners can manage billing or delete the workspace from account settings.',
+  },
+  {
+    question: 'Will a repeating schedule create two visits for the same time?',
+    answer:
+      'Before you save a new series or change one, Clean Scheduler lists the visits for the next 60 days, with the date, time, and cleaner. Saving is blocked when that client already has another active series in the same time slot. The message names the series that conflicts.',
+  },
+  {
+    question: 'Who hears about a cancellation?',
+    answer:
+      'When a visit is cancelled, the assigned cleaner, the office, and the customer are notified. The cleaner and the office also see an in-app notice. There is no customer-portal button that cancels a visit today.',
+  },
+  {
+    question: 'What happens if a card hold fails?',
+    answer:
+      'The visit stays on the schedule and is marked at risk because the payment failed. The office is alerted so they can retry the payment, contact the client, or cancel. A failed hold does not remove the job.',
+  },
+  {
+    question: 'Can I see quality next to revenue?',
+    answer:
+      'Owners and admins can open Quality and profit, pick a date range, and see revenue, quote close rate, complaints, re-cleans, and refunds by client and by cleaner. Quote close rate is quotes accepted divided by quotes that were sent. Log a complaint or a re-clean from the visit.',
+  },
+  {
+    question: 'Are features sold as add-ons?',
+    answer:
+      'No. Starter, Business, and Pro each include the features for that plan. There is no add-on catalog to stack. Text packs are the only prepaid extra, for SMS segments beyond what the plan includes.',
   },
   {
     question: 'Is Clean Scheduler only for cleaning businesses?',

@@ -228,6 +228,28 @@ export const FEATURE_PAGES: SeoMarketingPage[] = [
         },
       },
       {
+        title: 'Repeating visits without a second copy',
+        paragraphs: [
+          'Before a series is saved or changed, the office sees the visits for the next 60 days: the date, the time, and the cleaner. A client cannot have two active series that land in the same time slot. The save stops and names the series that already occupies that time.',
+        ],
+        bullets: [
+          'Same expansion the nightly schedule uses, on the workspace clock',
+          'A clear error when another active series overlaps',
+          'Back-to-back visits are still allowed',
+        ],
+      },
+      {
+        title: 'Cancellations the crew actually hears',
+        paragraphs: [
+          'When a visit is cancelled, the assigned cleaner, the office, and the customer are notified. Cleaners and the office also see an in-app notice. A failed card hold does not take the job off the calendar. The visit stays scheduled and is marked at risk so the office can retry the payment, contact the client, or cancel.',
+        ],
+        bullets: [
+          'Cleaner, office, and customer are told when a visit is cancelled',
+          'At-risk visits stay on the schedule and the dashboard',
+          'The office decides the next step after a failed hold',
+        ],
+      },
+      {
         title: 'Customer reschedule requests in one inbox',
         paragraphs: [
           'When clients need to move a cleaning, they can request new times from the customer portal (Business+). Your office approves or denies without playing phone tag.',
@@ -920,8 +942,8 @@ export const WHY_CLEANSCHEDULER_PAGE: SeoMarketingPage = {
       ],
       bullets: [
         '7-day free trial, no credit card required',
-        'Plans from solo operators to multi-crew companies',
-        'Upgrade path to customer portal, campaigns, and analytics',
+        'Plans include the features for that tier. Text packs are the only prepaid extra',
+        'Owners and admins can see complaints, re-cleans, and refunds next to revenue',
       ],
     },
     {
@@ -930,9 +952,9 @@ export const WHY_CLEANSCHEDULER_PAGE: SeoMarketingPage = {
         'Schedule crews, answer customer questions, and handle reschedule requests without digging through inboxes. Everyone works from the same customer and visit records.',
       ],
       bullets: [
-        'Calendar with recurring visit rules',
-        'Customer directory with property details',
-        'Reschedule request inbox (Business+)',
+        'Preview the next 60 days before a repeating series is saved',
+        'Cancellations notify the cleaner, the office, and the customer',
+        'Failed card holds stay on the schedule as at risk',
       ],
     },
     {
