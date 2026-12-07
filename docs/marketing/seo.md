@@ -10,7 +10,8 @@ Developer reference for public-site search optimization on cleanscheduler.com.
 - Structured data: `lib/marketing/seoJsonLd.ts` — homepage, pricing, compare hub, feature hub, competitor pages, help guides.
 - Content-driven SEO pages: `lib/marketing/seoContent/` (features, audience pages, comparisons, help articles).
 - Sitemap: `app/sitemap.ts` + `getAllPublicSeoPaths()` in `lib/marketing/seoContent/index.ts`.
-- Robots: `app/robots.ts` — allows `/`, disallows `/api/`, `/admin/`, `/tenant/`, `/customer/` on the **apex host only**.
+- Robots: `app/robots.ts` — on the **apex host only**, `*` plus GPTBot, ClaudeBot, PerplexityBot, Google-Extended, OAI-SearchBot, and Bingbot allow public marketing paths and disallow `/api/`, `/admin/`, `/tenant/`, `/customer/`, `/portal`, and auth routes. See `docs/agents/ai-search-visibility.md`.
+- Assistant summary: `/llms.txt` (`app/llms.txt/route.ts`), apex and www only.
 - Tenant marketing hosts (`{slug}.{apex}` and unified custom domains) use the same files, but `loadRequestTenantSiteSeo()` swaps in that company’s sitemap and robots. See [tenant-marketing-site.md](../product/tenant-marketing-site.md).
 
 ## Canonical & www
@@ -45,14 +46,15 @@ This is usually **not a bug**. Google found a duplicate URL (commonly `www.…` 
 
 ## JSON-LD by page type
 
-| Page                          | Builder                                                                                 |
-| ----------------------------- | --------------------------------------------------------------------------------------- |
-| Homepage                      | `buildHomePageJsonLd` — Organization, WebSite, SoftwareApplication, FAQPage             |
-| Pricing                       | `buildPricingPageJsonLd` — tiered SoftwareApplication offers                            |
-| Compare hub                   | `buildCompareHubJsonLd` — ItemList of comparison pages                                  |
-| Features hub                  | `buildFeatureHubJsonLd` — ItemList of feature pages                                     |
-| Compare / feature / for pages | `buildSeoPageJsonLd` — WebPage, Article (image + dates), competitor SoftwareApplication |
-| Help guides                   | `buildHelpGuideJsonLd` — Article graph with breadcrumbs, image, and dates               |
+| Page                          | Builder                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Homepage                      | `buildHomePageJsonLd` — Organization, WebSite, SoftwareApplication offers from the price table, FAQPage |
+| FAQ (`/help/faq`)             | `buildMarketingFaqPageJsonLd` — Organization, SoftwareApplication offers from entitlements, FAQPage     |
+| Pricing                       | `buildPricingPageJsonLd` — tiered SoftwareApplication offers                                            |
+| Compare hub                   | `buildCompareHubJsonLd` — ItemList of comparison pages                                                  |
+| Features hub                  | `buildFeatureHubJsonLd` — ItemList of feature pages                                                     |
+| Compare / feature / for pages | `buildSeoPageJsonLd` — WebPage, Article (image + dates), competitor SoftwareApplication                 |
+| Help guides                   | `buildHelpGuideJsonLd` — Article graph with breadcrumbs, image, and dates                               |
 
 Shared Organization / software nodes (`lib/marketing/seoJsonLd.ts`) include:
 

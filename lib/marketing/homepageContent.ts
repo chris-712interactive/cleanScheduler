@@ -1,4 +1,5 @@
 import type { PlatformPlanTier } from '@/lib/billing/platformPlanTier';
+import { OWNER_FAQ } from '@/lib/marketing/ownerFaq';
 
 export type MarketingFeatureShowcase = {
   id: string;
@@ -259,31 +260,7 @@ export const MARKETING_FAQ: MarketingFaqItem[] = [
     answer:
       'If you subscribe, your workspace stays active. If not, access pauses until you subscribe. Canceled workspaces are deleted after 30 days. Owners can manage billing or delete the workspace from account settings.',
   },
-  {
-    question: 'Will a repeating schedule create two visits for the same time?',
-    answer:
-      'Before you save a new series or change one, Clean Scheduler lists the visits for the next 60 days, with the date, time, and cleaner. Saving is blocked when that client already has another active series in the same time slot. The message names the series that conflicts.',
-  },
-  {
-    question: 'Who hears about a cancellation?',
-    answer:
-      'When a visit is cancelled, the assigned cleaner, the office, and the customer are notified. The cleaner and the office also see an in-app notice. There is no customer-portal button that cancels a visit today.',
-  },
-  {
-    question: 'What happens if a card hold fails?',
-    answer:
-      'The visit stays on the schedule and is marked at risk because the payment failed. The office is alerted so they can retry the payment, contact the client, or cancel. A failed hold does not remove the job.',
-  },
-  {
-    question: 'Can I see quality next to revenue?',
-    answer:
-      'Owners and admins can open Quality and profit, pick a date range, and see revenue, quote close rate, complaints, re-cleans, and refunds by client and by cleaner. Quote close rate is quotes accepted divided by quotes that were sent. Log a complaint or a re-clean from the visit.',
-  },
-  {
-    question: 'Are features sold as add-ons?',
-    answer:
-      'No. Starter, Business, and Pro each include the features for that plan. There is no add-on catalog to stack. Text packs are the only prepaid extra, for SMS segments beyond what the plan includes.',
-  },
+  ...OWNER_FAQ,
   {
     question: 'Is Clean Scheduler only for cleaning businesses?',
     answer:
@@ -308,11 +285,6 @@ export const HELP_CENTER_FAQ: MarketingFaqItem[] = [
     question: 'How does Clean Scheduler compare to other cleaning software?',
     answer:
       'See our comparison hub for honest reviews against Jobber, ZenMaid, Launch27, Housecall Pro, and Swept — including when a competitor may still be the better fit.',
-  },
-  {
-    question: 'Is there a customer portal for my clients?',
-    answer:
-      'Yes on Business and Pro plans. Clients can view visits, pay invoices, and request reschedules online. See the customer portal guide for setup steps.',
   },
 ];
 
