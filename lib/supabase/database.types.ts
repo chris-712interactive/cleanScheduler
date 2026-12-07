@@ -6039,6 +6039,53 @@ export type Database = {
           },
         ];
       };
+      tenant_visit_quality_events: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          visit_id: string;
+          customer_id: string;
+          cleaner_user_id: string | null;
+          kind: string;
+          note: string | null;
+          occurred_at: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          visit_id: string;
+          customer_id: string;
+          cleaner_user_id?: string | null;
+          kind: string;
+          note?: string | null;
+          occurred_at?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          visit_id?: string;
+          customer_id?: string;
+          cleaner_user_id?: string | null;
+          kind?: string;
+          note?: string | null;
+          occurred_at?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_visit_quality_events_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_sms_opt_outs: {
         Row: {
           tenant_id: string;
