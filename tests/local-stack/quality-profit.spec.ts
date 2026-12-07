@@ -38,7 +38,21 @@ test('owner logs a complaint and sees it on quality and profit', async ({ page }
   await expect(form).toBeVisible();
   await form.getByLabel('Note').fill('Missed the baseboards');
   await form.getByRole('button', { name: 'Log complaint' }).click();
-  await expect(form).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        const { count, error } = await admin
+          .from('tenant_visit_quality_events')
+          .select('id', { count: 'exact', head: true })
+          .eq('visit_id', visitId)
+          .eq('tenant_id', tenantId)
+          .eq('kind', 'complaint');
+        if (error) throw new Error(error.message);
+        return count ?? 0;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(1);
 
   await page.goto(`${residentialOrigin}/reports/quality`);
   const summary = page.getByRole('region', { name: 'Quality summary' });
