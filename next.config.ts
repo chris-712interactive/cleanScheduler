@@ -25,6 +25,22 @@ const config: NextConfig = {
     loadPaths: [path.join(process.cwd(), 'styles')],
     silenceDeprecations: ['legacy-js-api'],
   },
+  async rewrites() {
+    return [
+      {
+        source: '/.well-known/oauth-protected-resource',
+        destination: '/api/mcp/oauth/protected-resource',
+      },
+      {
+        source: '/.well-known/oauth-protected-resource/api/mcp',
+        destination: '/api/mcp/oauth/protected-resource',
+      },
+      {
+        source: '/.well-known/oauth-authorization-server',
+        destination: '/api/mcp/oauth/authorization-server',
+      },
+    ];
+  },
   // typedRoutes is intentionally disabled during the scaffold phase. We'll
   // re-enable once the route tree is stable so we don't have to cast every
   // forward-looking <Link href> through `as never`.

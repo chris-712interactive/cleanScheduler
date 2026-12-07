@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
+import { isRelativeMcpAuthorizePath } from '@/lib/auth/postLoginNavigation';
 import { signInWithDevicePasskey } from '@/lib/auth/passkeyBrowser';
 import type { MfaMethod } from '@/lib/auth/tenantAuthPolicy';
 import { createClient } from '@/lib/supabase/browser';
@@ -10,6 +11,10 @@ import styles from '../sign-in.module.scss';
 
 function continueTo(nextPath: string, router: ReturnType<typeof useRouter>) {
   if (nextPath.startsWith('http://') || nextPath.startsWith('https://')) {
+    window.location.assign(nextPath);
+    return;
+  }
+  if (isRelativeMcpAuthorizePath(nextPath)) {
     window.location.assign(nextPath);
     return;
   }

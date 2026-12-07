@@ -286,6 +286,20 @@ export async function proxy(request: NextRequest) {
       return NextResponse.next();
     }
 
+    // MCP consent stays on the apex. The session cookie is host-only, so a
+    // tenant or admin host must not render this screen.
+    if (requestedPath === '/mcp/authorize') {
+      const onApex = isOurApexHost && subdomain === null;
+      if (!onApex) {
+        const proto = request.nextUrl.protocol === 'https:' ? 'https:' : 'http:';
+        const target = new URL(
+          `${request.nextUrl.pathname}${request.nextUrl.search}`,
+          `${proto}//${apex}`,
+        );
+        return NextResponse.redirect(target);
+      }
+    }
+
     // Consolidate www -> apex for SEO (canonical tags point at apex only).
     if (isOurApexHost && subdomain === 'www') {
       const redirectUrl = buildApexRedirectUrl(request, apex);

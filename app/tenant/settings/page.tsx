@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Bot,
   Building2,
   Cable,
   ClipboardList,
@@ -152,6 +153,12 @@ const HUB_GROUPS: HubGroup[] = [
         label: 'Integrations',
         description: 'REST API keys and outbound webhooks (Pro).',
         icon: Cable,
+      },
+      {
+        href: '/settings/ai-apps',
+        label: 'Connected AI apps',
+        description: 'See which AI assistants can read this workspace, and disconnect them.',
+        icon: Bot,
       },
     ],
   },
