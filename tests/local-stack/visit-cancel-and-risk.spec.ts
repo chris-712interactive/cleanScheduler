@@ -84,9 +84,11 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
     if ((await who.count()) > 0) await who.selectOption('company');
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page).toHaveURL(/\/schedule/, { timeout: 30_000 });
+    await page.goto(`${residentialOrigin}/schedule`);
     const alerts = page.getByRole('region', { name: 'Visit alerts' });
     await expect(alerts).toContainText('Visit cancelled: Cancel alert QA');
-    await expect(alerts).toContainText('notified');
+    await expect(alerts).toContainText('No cleaner was assigned');
+    await expect(alerts).not.toContainText('The assigned cleaner and the customer are notified');
     await shot(page, 'visit-cancelled-alert');
   } finally {
     await admin

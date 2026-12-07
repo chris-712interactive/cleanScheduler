@@ -189,16 +189,6 @@ export async function notifyVisitCancelled(
     }
 
     const notice = cancellationNoticeBody({ customerNotified, cleanersNotified });
-    await emailOffice(admin, {
-      tenantId: params.tenantId,
-      visitId: params.visitId,
-      title: params.title,
-      startsAt: params.startsAt,
-      endsAt: params.endsAt,
-      kind: 'visit_cancelled',
-      notice,
-    });
-
     await recordVisitAlert(admin, {
       tenantId: params.tenantId,
       visitId: params.visitId,
@@ -216,6 +206,22 @@ export async function notifyVisitCancelled(
         userId,
         body: notice,
       });
+    }
+    try {
+      await emailOffice(admin, {
+        tenantId: params.tenantId,
+        visitId: params.visitId,
+        title: params.title,
+        startsAt: params.startsAt,
+        endsAt: params.endsAt,
+        kind: 'visit_cancelled',
+        notice,
+      });
+    } catch (emailError) {
+      console.error(
+        '[visitAlert] office email failed:',
+        emailError instanceof Error ? emailError.message : 'unknown',
+      );
     }
   } catch (error) {
     console.error(
