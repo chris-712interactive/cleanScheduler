@@ -52,6 +52,7 @@ Top level:
 - `supabase/migrations/` — ordered SQL. `supabase/tests/rls/` — RLS fixtures. `supabase/seed/` — local seed, not the prod baseline. `supabase/scripts/` — prod baseline builder.
 - `lib/supabase/database.types.ts` — generated DB types (`npm run db:types`). Do not hand-edit.
 - `lib/email/` — Resend HTML and send helpers. `lib/sms/` — sent.dm sends, delivery webhooks, and inbound replies.
+- `lib/mcp/` — read-only MCP connector: OAuth 2.1, hashed tokens, and tenant-scoped tool reads (`docs/agents/mcp-connector.md`).
 - `docs/product/` — what the product does. `docs/agents/` — agent notes. `docs/ops/`, `docs/security/`, `docs/billing/` — ops, IAM, plans.
 - `tests/smoke/`, `tests/local-stack/`, `tests/hosted-dev/` — Playwright. Unit tests live next to source as `*.test.ts`.
 - `scripts/` — migration checks, local-stack runner, hosted-dev runner, geocode backfill, one-off admin scripts.
@@ -216,6 +217,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 ## Gotchas
 
 - Two-way SMS needs `0142` applied by hand. `sms_inbound_e164` is the Sent number for that workspace (`payload.outbound_number` on `message.received`, `payload.to` on contact consent). Do not apply `0142` from an agent.
+- The read-only MCP connector needs `0146_mcp_oauth.sql` applied by hand. Tokens are SHA-256 hashes bound to one user and one membership. Business reads use the service role only after that membership and role are re-checked, because the MCP token is not a Supabase JWT. Do not apply `0146` from an agent. Details: `docs/agents/mcp-connector.md`.
 - Series split is one transaction. `commitRecurringSeriesSplit` calls `split_recurring_series` (`supabase/migrations/0138_split_recurring_series.sql`) with the service role. The function row-locks the source series, checks every row belongs to that tenant, and returns `split`, `not_found`, or `conflict`. A write that fails rolls back inside the function. The same new series id returns `split` again when the saved rows already match. Completed, checked-in, and invoiced visits are left in place because the plan never includes them. Apply `0138` by hand. Do not apply it from an agent.
 - The materializer expands RRULEs in the tenant timezone. `seriesOccurrenceStarts` keeps the wall clock across DST and stores UTC. Already saved visits are not rewritten, including rows and skips still stored on the old UTC grid. A missing local hour moves forward by the gap; a repeated hour uses the earlier instant (`docs/agents/recurring-visit-dst.md`). "This and future" still matches saved visits by workspace-local weekday and clock. Monthly clamps 29–31 to the last day of the month at that same local clock (`lib/schedule/recurringSeriesSplit.ts`).
 - Quote create does not roll back after the RPC returns an id. Entry-code encryption needs `PROPERTY_ACCESS_CODE_KEY`. Missing `0127` / `0128` fails closed instead of inserting. Do not resume from a client-supplied previous quote id (`docs/agents/quote-create-partial-save.md`).
@@ -252,6 +254,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Plan gate or trial               | `lib/billing/entitlements.ts`, `lib/billing/tenantFeatureGate.ts`, `lib/billing/trial.ts`                                                                            |
 | Email or SMS not sent            | `lib/email/resend.ts`, `lib/sms/sendTransactionalSms.ts`, `lib/sms/handleSentWebhook.ts`, `lib/outbound/suppression.ts`                                              |
 | Two-way SMS                      | `lib/sms/inboundSms.ts`, `app/api/webhooks/sent/route.ts`, `app/tenant/messages/texts/`, `docs/agents/two-way-sms.md`                                                |
+| Read-only MCP connector          | `app/api/mcp/route.ts`, `app/marketing/mcp/authorize/`, `app/tenant/settings/ai-apps/`, `docs/agents/mcp-connector.md`                                               |
 | Customer cannot see a quote      | `app/customer/`, `customer_portal_invites`, RLS in `supabase/tests/rls/tenant_quotes_member_read.sql`                                                                |
 | White-label domain               | `app/tenant/settings/customer-portal/actions.ts`, `lib/portal/vercelProjectDomains.ts`                                                                               |
 | Public booking                   | `app/book/`, `lib/booking/`                                                                                                                                          |
@@ -268,7 +271,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Plaid reconciliation             | `app/tenant/billing/bank-connection/actions.ts`, `lib/plaid/server.ts`, `app/api/webhooks/plaid/route.ts`                                                            |
 | Platform outreach                | `lib/admin/outreachActions.ts`, `app/admin/outreach/`, `app/api/cron/outreach-send/route.ts`                                                                         |
 
-Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/actions-node-24.md`, `ai-search-visibility.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `series-visit-preview.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`, `two-way-sms.md`, `visit-cancellation-alerts.md`, `quality-profit.md`, `marketing-owner-pains.md`.
+Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/actions-node-24.md`, `ai-search-visibility.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `mcp-connector.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `series-visit-preview.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`, `two-way-sms.md`, `visit-cancellation-alerts.md`, `quality-profit.md`, `marketing-owner-pains.md`.
 
 ## Do not
 
@@ -278,5 +281,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0144`, and `0145_visit_quality_events.sql` adds the quality log.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0146`. `0145_visit_quality_events.sql` adds the quality log. `0146_mcp_oauth.sql` is the read-only MCP connector and needs Gronk's ok before an agent applies it.
 - Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.

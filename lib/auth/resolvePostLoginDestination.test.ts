@@ -41,6 +41,26 @@ describe('classifyPostLoginHost', () => {
 describe('resolvePostLoginDestination', () => {
   const memberships = [{ tenantId: 't1', slug: 'acme' }];
 
+  it('keeps the MCP consent screen on the apex', () => {
+    const result = resolvePostLoginDestination({
+      appRole: 'employee',
+      currentTenantId: 't1',
+      memberships,
+      nextPath: '/mcp/authorize?client_id=mcp_abc&state=xyz',
+      currentOrigin: 'http://lvh.me:3000',
+    });
+    expect(result.url).toBe('http://lvh.me:3000/mcp/authorize?client_id=mcp_abc&state=xyz');
+
+    const fromTenant = resolvePostLoginDestination({
+      appRole: 'employee',
+      currentTenantId: 't1',
+      memberships,
+      nextPath: 'http://acme.lvh.me:3000/mcp/authorize?client_id=mcp_abc',
+      currentOrigin: 'http://acme.lvh.me:3000',
+    });
+    expect(fromTenant.url).toBe('http://lvh.me:3000/mcp/authorize?client_id=mcp_abc');
+  });
+
   it('sends tenant members from marketing host to their workspace', () => {
     const result = resolvePostLoginDestination({
       appRole: 'admin',
