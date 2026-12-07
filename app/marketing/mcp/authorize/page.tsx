@@ -8,6 +8,7 @@ import { getAuthContext } from '@/lib/auth/session';
 import { mcpConnectionBlockReason } from '@/lib/mcp/access';
 import { authorizeSignInPath, mcpResourceUrl } from '@/lib/mcp/host';
 import { authorizeAgainstClient, parseAuthorizeParams } from '@/lib/mcp/oauthLogic';
+import { redirectDestinationHost } from '@/lib/mcp/redirectUri';
 import { findClientById, mcpTableMissing } from '@/lib/mcp/store';
 import { NOINDEX_PAGE_METADATA } from '@/lib/marketing/marketingPageMetadata';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -111,6 +112,7 @@ export default async function McpAuthorizePage({
     workspaces.push({ tenantId: row.tenant_id, name, role: row.role });
   }
   workspaces.sort((a, b) => a.name.localeCompare(b.name));
+  const redirectHost = requestError ? null : redirectDestinationHost(parsed.redirectUri);
 
   const hidden = (
     <>
@@ -140,6 +142,11 @@ export default async function McpAuthorizePage({
           {requestError ? (
             <p className={styles.error} role="alert">
               {requestError}
+            </p>
+          ) : null}
+          {!requestError && redirectHost ? (
+            <p className={styles.destination}>
+              After you allow or deny, this browser is sent to <strong>{redirectHost}</strong>.
             </p>
           ) : null}
           {blocked ? (

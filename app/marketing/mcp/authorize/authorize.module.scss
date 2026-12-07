@@ -42,6 +42,7 @@
 }
 
 .note,
+.destination,
 .error {
   margin: 0 0 var(--space-4);
   line-height: 1.5;
@@ -51,6 +52,12 @@
   color: var(--color-danger);
 }
 
-.note {
+.note,
+.destination {
   color: var(--color-text-muted);
+}
+
+.destination strong {
+  color: var(--color-text);
+  font-weight: 600;
 }

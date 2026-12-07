@@ -4,8 +4,12 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
 import { needsMfaChallenge } from '@/lib/auth/mfa';
-import { postLoginUsesDocumentNavigation } from '@/lib/auth/postLoginNavigation';
+import {
+  mcpAuthorizeDocumentReturn,
+  postLoginUsesDocumentNavigation,
+} from '@/lib/auth/postLoginNavigation';
 import { resolvePostLoginDestinationForUser } from '@/lib/auth/resolvePostLoginDestination';
+import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { parseAllowedAuthRedirectOrigin } from '@/lib/auth/whiteLabelRedirectOrigin';
 import { createClient } from '@/lib/supabase/server';
 
@@ -83,10 +87,15 @@ export async function signInWithPassword(
   });
   // A server-action redirect() is a client navigation when JavaScript submitted
   // the form. On the admin host that reuses the marketing homepage for `/`.
-  // A document load runs the proxy rewrite and paints the signed-in shell.
+  // The MCP consent screen has the same problem: the client push does not see
+  // the session cookie that this response just set, so it sends the browser
+  // back to sign-in. A document load sends the cookie on the first request.
   // A no-JS submit still gets the HTTP redirect.
   const flightResponse = h.get('accept')?.includes('text/x-component') ?? false;
-  if (flightResponse && postLoginUsesDocumentNavigation(destination.url)) {
+  const documentReturn =
+    postLoginUsesDocumentNavigation(destination.url) ||
+    mcpAuthorizeDocumentReturn(destination.url, getPublicOrigin(null));
+  if (flightResponse && documentReturn) {
     return { redirectTo: destination.url };
   }
   redirect(destination.url);

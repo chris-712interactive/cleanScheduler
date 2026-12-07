@@ -29,6 +29,16 @@ export function redirectUrisError(uris: string[]): string | null {
   return null;
 }
 
+/** Host the browser is sent to after allow or deny. Null when the URI is not http(s). */
+export function redirectDestinationHost(uri: string): string | null {
+  if (redirectUriError(uri)) return null;
+  try {
+    return new URL(uri).host;
+  } catch {
+    return null;
+  }
+}
+
 /** Exact string match against a registered URI. No prefix or wildcard match. */
 export function redirectUriIsRegistered(uri: string, registered: readonly string[]): boolean {
   if (redirectUriError(uri)) return false;

@@ -27,7 +27,11 @@ import {
   pkceVerifierMatches,
   secretsMatch,
 } from '@/lib/mcp/pkce';
-import { redirectUriError, redirectUriIsRegistered } from '@/lib/mcp/redirectUri';
+import {
+  redirectDestinationHost,
+  redirectUriError,
+  redirectUriIsRegistered,
+} from '@/lib/mcp/redirectUri';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
 const TENANT_B = '22222222-2222-4222-8222-222222222222';
@@ -282,6 +286,11 @@ describe('MCP OAuth request checks', () => {
     expect(
       redirectUriIsRegistered('https://claude.ai/callback', ['https://claude.ai/callback/']),
     ).toBe(false);
+    expect(redirectDestinationHost('http://127.0.0.1:3000/mcp-oauth-callback')).toBe(
+      '127.0.0.1:3000',
+    );
+    expect(redirectDestinationHost('https://claude.ai/callback')).toBe('claude.ai');
+    expect(redirectDestinationHost('javascript:alert(1)')).toBeNull();
   });
 
   it('fails a code exchange when the verifier does not match', () => {

@@ -6,7 +6,7 @@ A workspace member can connect an AI assistant to their own Clean Scheduler data
 
 - Streamable HTTP: `POST/GET/DELETE /api/mcp` on the apex host only (`app/api/mcp/route.ts`). Tenant, admin, and customer hosts return 404.
 - OAuth metadata: `/.well-known/oauth-protected-resource` (also under `/api/mcp`) and `/.well-known/oauth-authorization-server`. Those rewrites are in `next.config.ts` because the proxy skips dotted paths.
-- Consent: `/mcp/authorize` on the apex. Sign-in stays on the apex so the host-only session cookie is still present. `resolvePostLoginDestination` does not move this path onto a tenant host.
+- Consent: `/mcp/authorize` on the apex. Sign-in stays on the apex so the host-only session cookie is still present. `resolvePostLoginDestination` does not move this path onto a tenant host. After a password sign-in, the return is a full document load (`mcpAuthorizeDocumentReturn`), not a client push, so the consent page sees the new session on the first request. The screen shows the redirect host.
 - Connected apps: `/settings/ai-apps` for an owner or admin. Revoke sets `revoked_at` on the grant and its tokens.
 
 The endpoint speaks stateless Streamable HTTP (JSON-RPC `initialize`, `tools/list`, `tools/call`) and answers with JSON when the client sends `Accept: application/json, text/event-stream`. The official TypeScript SDK is not imported: its Express tree fails this repo's dependency review (OpenSSF scorecard below the threshold). The methods and OAuth discovery match what an MCP inspector expects.
@@ -21,7 +21,7 @@ Business reads use the service role. An MCP token is not a Supabase JWT, so Post
 
 The OAuth tables themselves use RLS and `FORCE RLS`. Authenticated owners and admins can select their workspace grants. Tokens, codes, and clients are service-role only. Anon has no grants.
 
-`/api/mcp`, registration, and the token endpoint call `consume_public_rate_limit`. A failure of that function fails closed.
+`/api/mcp`, registration, and the token endpoint call `consume_public_rate_limit`. The client key is `trustedClientIp` (`x-vercel-forwarded-for`, then `x-real-ip`). A caller-supplied `X-Forwarded-For` does not open a new bucket. A failure of the rate-limit function fails closed.
 
 ## Tools
 

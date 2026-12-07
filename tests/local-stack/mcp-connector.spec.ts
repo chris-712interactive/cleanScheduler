@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { ensureTenantQuotePipelineStages } from '../../lib/tenant/quotePipelineStages';
 import accounts from '../../scripts/local-stack/qa-accounts.json';
 
 const password = accounts.password;
@@ -84,6 +85,8 @@ async function authorize(
   await expect(page.getByRole('heading', { name: 'Connect an AI app' })).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByText('127.0.0.1:3000', { exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/sign-in/);
   await page.getByRole('button', { name: 'Allow read access' }).click();
   await page.waitForURL(/mcp-oauth-callback/, { timeout: 30_000 });
   const landed = new URL(page.url());
@@ -143,32 +146,15 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
   const invoiceId = '11111111-1111-4111-8111-111111111892';
   const otherInvoiceId = '22222222-2222-4222-8222-222222222892';
 
-  const { data: existingStage, error: stageError } = await admin
+  await ensureTenantQuotePipelineStages(admin, residentialId);
+  const { data: stage, error: stageError } = await admin
     .from('tenant_quote_pipeline_stages')
     .select('id')
     .eq('tenant_id', residentialId)
     .eq('system_status', 'sent')
     .maybeSingle();
-  if (stageError) throw new Error(stageError.message);
-  let stageId = existingStage?.id ?? null;
-  if (!stageId) {
-    const createdStage = await admin
-      .from('tenant_quote_pipeline_stages')
-      .insert({
-        tenant_id: residentialId,
-        name: 'Sent',
-        sort_order: 1,
-        is_system: true,
-        system_status: 'sent',
-        on_enter_status: 'sent',
-      })
-      .select('id')
-      .single();
-    if (createdStage.error || !createdStage.data) {
-      throw new Error(createdStage.error?.message ?? 'missing quote stage');
-    }
-    stageId = createdStage.data.id;
-  }
+  if (stageError || !stage) throw new Error(stageError?.message ?? 'missing quote stage');
+  const stageId = stage.id;
 
   const quoteInsert = await admin.from('tenant_quotes').upsert(
     {
