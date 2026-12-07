@@ -49,6 +49,6 @@ test('owner logs a complaint and sees it on quality and profit', async ({ page }
   await expect(page.getByRole('region', { name: 'By cleaner' })).toBeVisible();
 
   await page.goto(`${residentialOrigin}/reports/quality?from=2026-02-31&to=2026-03-01`);
-  await expect(page.getByRole('alert')).toContainText('real calendar date');
+  await expect(page.getByRole('alert').filter({ hasText: 'real calendar date' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Quality summary' })).toHaveCount(0);
 });
