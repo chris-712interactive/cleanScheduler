@@ -94,9 +94,15 @@ test('last assignee dropping a visit keeps it scheduled and opens today', async 
 
     await signIn(page, accounts.residential.owner.email);
     await page.goto(`${residentialOrigin}/schedule/${dropVisit.id}`);
-    // Exact "Scheduled" matches two label spans inside this overview. The status pill is this visit.
-    const overview = page.getByLabel('Appointment overview');
-    const status = overview.locator('[data-tone]');
+    // The overview contains more than one Scheduled pill. This is the status
+    // that sits beside When on the Route west visit, not another pill on the page.
+    const overview = page
+      .locator('#main')
+      .getByText('Route west', { exact: true })
+      .locator('xpath=ancestor::header[1]/following::*[@aria-label="Appointment overview"][1]');
+    const status = overview
+      .getByText('When', { exact: true })
+      .locator('xpath=ancestor::*[1]/preceding-sibling::*[@data-tone][1]');
     await expect(status).toBeVisible();
     await expect(status).toHaveText('Scheduled');
     await expect(overview.getByText('Unassigned', { exact: true })).toBeVisible();
