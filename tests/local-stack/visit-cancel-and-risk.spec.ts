@@ -67,7 +67,7 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
   try {
     await signIn(page);
     await page.goto(`${residentialOrigin}/`);
-    await expect(page.getByText(/at-risk visit/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: /at-risk visit/i })).toBeVisible();
     await shot(page, 'at-risk-dashboard');
 
     await page.goto(`${residentialOrigin}/schedule`);
