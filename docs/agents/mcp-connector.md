@@ -9,7 +9,7 @@ A workspace member can connect an AI assistant to their own Clean Scheduler data
 - Consent: `/mcp/authorize` on the apex. Sign-in stays on the apex so the host-only session cookie is still present. `resolvePostLoginDestination` does not move this path onto a tenant host.
 - Connected apps: `/settings/ai-apps` for an owner or admin. Revoke sets `revoked_at` on the grant and its tokens.
 
-The official SDK is `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`, stateless, JSON responses). Clients should send `Accept: application/json, text/event-stream`.
+The endpoint speaks stateless Streamable HTTP (JSON-RPC `initialize`, `tools/list`, `tools/call`) and answers with JSON when the client sends `Accept: application/json, text/event-stream`. The official TypeScript SDK is not imported: its Express tree fails this repo's dependency review (OpenSSF scorecard below the threshold). The methods and OAuth discovery match what an MCP inspector expects.
 
 ## Auth
 

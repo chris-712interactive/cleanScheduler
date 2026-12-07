@@ -143,13 +143,32 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
   const invoiceId = '11111111-1111-4111-8111-111111111892';
   const otherInvoiceId = '22222222-2222-4222-8222-222222222892';
 
-  const { data: stage, error: stageError } = await admin
+  const { data: existingStage, error: stageError } = await admin
     .from('tenant_quote_pipeline_stages')
     .select('id')
     .eq('tenant_id', residentialId)
     .eq('system_status', 'sent')
     .maybeSingle();
-  if (stageError || !stage) throw new Error(stageError?.message ?? 'missing quote stage');
+  if (stageError) throw new Error(stageError.message);
+  let stageId = existingStage?.id ?? null;
+  if (!stageId) {
+    const createdStage = await admin
+      .from('tenant_quote_pipeline_stages')
+      .insert({
+        tenant_id: residentialId,
+        name: 'Sent',
+        sort_order: 1,
+        is_system: true,
+        system_status: 'sent',
+        on_enter_status: 'sent',
+      })
+      .select('id')
+      .single();
+    if (createdStage.error || !createdStage.data) {
+      throw new Error(createdStage.error?.message ?? 'missing quote stage');
+    }
+    stageId = createdStage.data.id;
+  }
 
   const quoteInsert = await admin.from('tenant_quotes').upsert(
     {
@@ -159,7 +178,7 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
       title: 'MCP QA quote',
       status: 'sent',
       amount_cents: 18000,
-      pipeline_stage_id: stage.id,
+      pipeline_stage_id: stageId,
     },
     { onConflict: 'id' },
   );
