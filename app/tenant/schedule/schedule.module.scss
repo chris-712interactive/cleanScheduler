@@ -2090,6 +2090,44 @@
   color: var(--color-text-muted);
 }
 
+.seriesPreview {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.seriesPreviewTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.seriesPreviewHint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.seriesPreviewList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+  max-height: 16rem;
+  overflow: auto;
+  font-size: var(--font-size-sm);
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1.4fr) minmax(7rem, 1fr) minmax(6rem, 1fr);
+    gap: var(--space-2);
+  }
+}
+
 .scheduleTotals {
   display: grid;
   gap: var(--space-1);
