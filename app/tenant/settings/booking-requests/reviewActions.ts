@@ -105,7 +105,15 @@ export async function approveInstantBookingAction(
         previousPaymentIntentId:
           fresh.authorization_state === 'authorized' ? fresh.stripe_payment_intent_id : null,
       });
-      if (!('error' in created)) {
+      if ('error' in created) {
+        if (approved.visitId) {
+          const { markVisitPaymentFailed } = await import('@/lib/schedule/notifyVisitCancellation');
+          await markVisitPaymentFailed(access.admin, {
+            tenantId: access.tenantId,
+            visitId: approved.visitId,
+          });
+        }
+      } else {
         await access.admin
           .from('tenant_instant_bookings')
           .update({

@@ -5,6 +5,7 @@ import {
   CARD_AUTHORIZATION_WINDOW_MS,
 } from '@/lib/booking/bookingSafeguards';
 import { createManualAuthorization, type QuoteStripe } from '@/lib/booking/quoteCapture';
+import { markVisitPaymentFailed } from '@/lib/schedule/notifyVisitCancellation';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import type { Database } from '@/lib/supabase/database.types';
 
@@ -20,7 +21,7 @@ export async function authorizeUpcomingQuoteHolds(
   const { data, error } = await admin
     .from('tenant_instant_bookings')
     .select(
-      'id, tenant_id, status, authorization_state, authorization_expires_at, starts_at, price_cents, quoted_amount_cents, adjusted_amount_cents, stripe_payment_method_id, stripe_payment_intent_id, stripe_customer_id, currency',
+      'id, tenant_id, visit_id, status, authorization_state, authorization_expires_at, starts_at, price_cents, quoted_amount_cents, adjusted_amount_cents, stripe_payment_method_id, stripe_payment_intent_id, stripe_customer_id, currency',
     )
     .eq('status', 'confirmed')
     .in('authorization_state', ['setup_saved', 'authorized'])
@@ -71,6 +72,9 @@ export async function authorizeUpcomingQuoteHolds(
     });
     if ('error' in created) {
       errors += 1;
+      if (row.visit_id) {
+        await markVisitPaymentFailed(admin, { tenantId: row.tenant_id, visitId: row.visit_id });
+      }
       continue;
     }
     const saved = await admin

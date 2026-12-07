@@ -21,4 +21,5 @@ export type ScheduleVisitVM = {
   checkedInAt: string | null;
   propertyKind: CustomerPropertyKind | null;
   routeSequence: number | null;
+  scheduleRisk: 'payment_failed' | null;
 };

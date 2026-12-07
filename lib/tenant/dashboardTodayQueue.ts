@@ -13,6 +13,7 @@ import { countPropertiesNeedingConsultation } from '@/lib/tenant/propertyConsult
 import { countScheduleIssues, SCHEDULE_ISSUES_TAB_HREF } from '@/lib/tenant/scheduleIssuesQueue';
 import { countUnscheduledPaidCleans } from '@/lib/billing/applySubscriptionCoverage';
 import { getTenantTodaysJobsSummary } from '@/lib/tenant/todaysJobs';
+import { countPaymentFailedVisits } from '@/lib/schedule/visitAlerts';
 
 export interface DashboardTodayQueueItem {
   id: string;
@@ -76,6 +77,7 @@ export async function getDashboardTodayQueue(
     unscheduledPaidCount,
     consultationActionCount,
     propertyRequestCount,
+    paymentFailedCount,
   ] = await Promise.all([
     countPendingRescheduleRequests(db, tenantId),
     getTenantTodaysJobsSummary(db, tenantId),
@@ -105,6 +107,7 @@ export async function getDashboardTodayQueue(
     countUnscheduledPaidCleans(db, tenantId),
     countCustomersNeedingConsultationAction(db, tenantId),
     countPropertiesNeedingConsultation(db, tenantId),
+    countPaymentFailedVisits(db, tenantId),
   ]);
 
   const awaitingReceiptCount = awaitingReceiptRes.count ?? 0;
@@ -169,6 +172,16 @@ export async function getDashboardTodayQueue(
       label: `${unscheduledPaidCount} paid period${unscheduledPaidCount === 1 ? '' : 's'} with nothing scheduled`,
       detail: 'A subscription was paid and no upcoming clean is on the calendar',
       href: '/billing/service-plans',
+      tone: 'warn',
+    });
+  }
+
+  if (paymentFailedCount > 0) {
+    items.push({
+      id: 'payment-risk',
+      label: `${paymentFailedCount} at-risk visit${paymentFailedCount === 1 ? '' : 's'}`,
+      detail: 'Payment failed. The visit is still on the schedule.',
+      href: '/schedule',
       tone: 'warn',
     });
   }

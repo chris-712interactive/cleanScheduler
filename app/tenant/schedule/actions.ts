@@ -51,6 +51,7 @@ import {
 } from '@/lib/email/recurringSeriesNotifications';
 import { notifyCustomerRescheduleResolved } from '@/lib/email/rescheduleNotifications';
 import { queueCleanerScheduleNotice } from '@/lib/email/notifyCleanerScheduleChanges';
+import { notifyVisitCancelled } from '@/lib/schedule/notifyVisitCancellation';
 import type { CleanerScheduleVisit } from '@/lib/email/cleanerScheduleChange';
 import { loadCleanerScheduleVisitSnapshots } from '@/lib/schedule/loadCleanerScheduleVisits';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
@@ -521,6 +522,31 @@ export async function createScheduledVisit(
     });
   }
 
+  if (status === 'cancelled') {
+    const { data: cancelledVisit } = await admin
+      .from('tenant_scheduled_visits')
+      .select('id, title, starts_at, ends_at, customer_id')
+      .eq('id', visitId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    if (cancelledVisit) {
+      const { data: crew } = await admin
+        .from('tenant_scheduled_visit_assignees')
+        .select('user_id')
+        .eq('visit_id', visitId);
+      await notifyVisitCancelled(admin, {
+        tenantId: membership.tenantId,
+        visitId,
+        customerId: cancelledVisit.customer_id,
+        title: cancelledVisit.title,
+        startsAt: cancelledVisit.starts_at,
+        endsAt: cancelledVisit.ends_at,
+        assigneeIds: (crew ?? []).map((row) => row.user_id),
+        actorUserId: (await getAuthContext())?.user.id ?? null,
+      });
+    }
+  }
+
   if (status === 'scheduled') {
     await emitVisitWebhookEvent(admin, 'visit.scheduled', {
       tenantId: membership.tenantId,
@@ -663,6 +689,30 @@ export async function deleteScheduledVisit(
       actorUserId: auth?.user.id ?? null,
       before: beforeDelete.visits,
       after: beforeDelete.visits.map((row) => ({ ...row, status: 'deleted', assigneeIds: [] })),
+    });
+    const assigneeIds = [...new Set(beforeDelete.visits.flatMap((row) => row.assigneeIds))];
+    await notifyVisitCancelled(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+      customerId: visit.customer_id,
+      title: visit.title,
+      startsAt: visit.starts_at,
+      endsAt: visit.ends_at,
+      assigneeIds,
+      actorUserId: auth?.user.id ?? null,
+      notifyCustomer: false,
+      notifyCleaners: false,
+    });
+  } else {
+    await notifyVisitCancelled(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+      customerId: visit.customer_id,
+      title: visit.title,
+      startsAt: visit.starts_at,
+      endsAt: visit.ends_at,
+      notifyCustomer: false,
+      notifyCleaners: false,
     });
   }
 
