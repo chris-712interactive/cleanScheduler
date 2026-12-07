@@ -12,6 +12,8 @@ import { getReportsHubMetrics } from '@/lib/reports/hubMetrics';
 import styles from './reports.module.scss';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
 import { capabilitiesForSegment, segmentCustomersTitleHint } from '@/lib/tenant/serviceSegment';
+import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
+import type { TenantRole } from '@/lib/auth/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +79,17 @@ export default async function TenantReportsHubPage() {
           actionHref="/reports/field-check-tracking"
         />
       </div>
+
+      {hasMinimumTenantRole(membership.role as TenantRole, 'admin') ? (
+        <Link href="/reports/quality" className={styles.closeBanner}>
+          <span className={styles.closeBannerCopy}>
+            <span className={styles.closeBannerTitle}>Quality and profit</span>
+            <span className={styles.closeBannerDescription}>
+              Revenue, quote close rate, complaints, re-cleans, and refunds by client and cleaner.
+            </span>
+          </span>
+        </Link>
+      ) : null}
 
       {sections.map(({ section, label, items }) => (
         <section

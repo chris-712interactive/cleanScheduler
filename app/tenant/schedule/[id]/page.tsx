@@ -23,6 +23,7 @@ import {
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getVisitRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { VisitDetailCard } from '../VisitDetailCard';
+import { VisitQualityLogForm } from '../VisitQualityLogForm';
 import { ArrivalSizePanel } from '../ArrivalSizePanel';
 import { createAdminClient } from '@/lib/supabase/server';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
@@ -380,6 +381,17 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           <input type="hidden" name="visit_id" value={visitId} />
           <button type="submit">Clear at risk</button>
         </form>
+      ) : null}
+
+      {canManageTeamInvitesAndRoles(actorRole) ? (
+        <VisitQualityLogForm
+          tenantSlug={membership.tenantSlug}
+          visitId={visitId}
+          cleaners={assignees.map((assignee) => ({
+            id: assignee.userId,
+            label: assignee.displayName,
+          }))}
+        />
       ) : null}
 
       <VisitDetailCard
