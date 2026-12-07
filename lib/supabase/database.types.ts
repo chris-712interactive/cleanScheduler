@@ -4289,6 +4289,7 @@ export type Database = {
           coverage_makeup_id: string | null;
           coverage_cancel_party: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id: string | null;
+          schedule_risk: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -4331,6 +4332,7 @@ export type Database = {
           coverage_makeup_id?: string | null;
           coverage_cancel_party?: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id?: string | null;
+          schedule_risk?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4373,6 +4375,7 @@ export type Database = {
           coverage_makeup_id?: string | null;
           coverage_cancel_party?: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id?: string | null;
+          schedule_risk?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5991,6 +5994,47 @@ export type Database = {
             columns: ['conversation_id'];
             isOneToOne: false;
             referencedRelation: 'tenant_sms_conversations';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_visit_alerts: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          visit_id: string | null;
+          kind: string;
+          user_id: string | null;
+          title: string;
+          body: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          visit_id?: string | null;
+          kind: string;
+          user_id?: string | null;
+          title: string;
+          body: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          visit_id?: string | null;
+          kind?: string;
+          user_id?: string | null;
+          title?: string;
+          body?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_visit_alerts_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
             referencedColumns: ['id'];
           },
         ];
