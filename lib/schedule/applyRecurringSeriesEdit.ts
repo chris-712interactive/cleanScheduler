@@ -14,6 +14,7 @@ import {
   type SplitVisit,
 } from '@/lib/schedule/recurringSeriesSplit';
 import { ineligibleScheduleMessage } from '@/lib/schedule/scheduleEligibility';
+import { activeSeriesSlotConflict } from '@/lib/schedule/seriesSlotGuard';
 import {
   findAssigneeScheduleConflicts,
   type AssigneeConflictInfo,
@@ -377,6 +378,36 @@ export async function applyRecurringSeriesEdit(
       };
     }
   }
+
+  const slotError = await activeSeriesSlotConflict(admin, {
+    tenantId: input.tenantId,
+    customerId: rule.customer_id,
+    timeZone: input.timeZone,
+    excludeRuleIds: [rule.id],
+    candidate: {
+      id: rule.id,
+      title: rule.title,
+      rruleDefinition: plan.newRrule,
+      anchorStartsAt: plan.newAnchorStartsAt,
+      durationMinutes: plan.newDurationMinutes,
+      horizonDays: rule.horizon_days,
+      skipStartsAt: plan.newSkips,
+    },
+    also: plan.deactivateOldSeries
+      ? []
+      : [
+          {
+            id: `${rule.id}:remaining`,
+            title: rule.title,
+            rruleDefinition: plan.oldRrule,
+            anchorStartsAt: rule.anchor_starts_at,
+            durationMinutes: rule.visit_duration_minutes ?? 120,
+            horizonDays: rule.horizon_days,
+            skipStartsAt: plan.oldSkips,
+          },
+        ],
+  });
+  if (slotError) return { ok: false, error: slotError };
 
   const newRuleId = randomUUID();
   const now = new Date().toISOString();

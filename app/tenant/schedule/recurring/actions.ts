@@ -25,6 +25,7 @@ import {
   seriesCreateIdempotencyId,
 } from '@/lib/schedule/recentRecurringSeries';
 import { replaceFutureRecurringSeriesCrew } from '@/lib/schedule/replaceRecurringSeriesCrew';
+import { activeSeriesSlotConflict } from '@/lib/schedule/seriesSlotGuard';
 
 const KEEP_PATTERN = '__keep__';
 
@@ -186,6 +187,27 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
     redirect(seriesPath('created=1'));
   }
 
+  const { data: tenant } = await admin
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const overlap = await activeSeriesSlotConflict(admin, {
+    tenantId: membership.tenantId,
+    customerId,
+    timeZone: tenant?.timezone ?? DEFAULT_TENANT_TIMEZONE,
+    now,
+    candidate: {
+      id: 'new-series',
+      title,
+      rruleDefinition,
+      anchorStartsAt: anchorIso,
+      durationMinutes: visitDuration,
+      horizonDays,
+    },
+  });
+  if (overlap) redirect(seriesPath(`error=${encodeURIComponent(overlap)}`));
+
   const { data: created, error } = await admin
     .from('recurring_appointment_rules')
     .insert({
@@ -270,6 +292,27 @@ export async function updateRecurringVisitRuleAction(formData: FormData): Promis
     tenant?.timezone ?? DEFAULT_TENANT_TIMEZONE,
   );
   if (!anchorIso) redirect(seriesPath('error=invalid_start'));
+
+  const { data: durationRow } = await admin
+    .from('recurring_appointment_rules')
+    .select('visit_duration_minutes, horizon_days, title')
+    .eq('id', ruleId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  const overlap = await activeSeriesSlotConflict(admin, {
+    tenantId: membership.tenantId,
+    customerId: existing.customer_id,
+    timeZone: tenant?.timezone ?? DEFAULT_TENANT_TIMEZONE,
+    candidate: {
+      id: ruleId,
+      title: durationRow?.title ?? existing.title,
+      rruleDefinition: nextRrule,
+      anchorStartsAt: anchorIso,
+      durationMinutes: durationRow?.visit_duration_minutes ?? 120,
+      horizonDays: durationRow?.horizon_days ?? 60,
+    },
+  });
+  if (overlap) redirect(seriesPath(`error=${encodeURIComponent(overlap)}`));
 
   const beforeCleaners = await currentSeriesCrew(admin, membership.tenantId, ruleId);
   let afterCleaners = beforeCleaners;

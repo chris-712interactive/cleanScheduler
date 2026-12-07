@@ -1,0 +1,5 @@
+# Series preview and overlapping series
+
+Before the office saves a new repeating series, or changes one, the page lists the visits that series will have over the next 60 days. Each row is the date, the start and end time, and the cleaner. Times use the workspace clock. The list uses the same repeat expansion as the nightly job that adds visits (`seriesOccurrenceStarts`). A skipped date is left off. A new series has no cleaner yet, so the row says Unassigned. Changing the cleaner on an existing series shows that person. Opening “this and future visits” on a scheduled visit shows the same list for the series that save would keep.
+
+The office cannot save a series when that client already has another active series with a visit in the same time slot. The error names the other series. A visit that ends when the next one starts is not a conflict. The check looks at least 60 days ahead, and further only up to each series horizon, never more than 120 days. Cancelling a series or changing the time clears the block.
