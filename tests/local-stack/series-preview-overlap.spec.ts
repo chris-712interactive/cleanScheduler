@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
 import accounts from '../../scripts/local-stack/qa-accounts.json';
 
 const shots = 'test-results/local-stack';
@@ -67,4 +68,49 @@ test('series preview lists the next 60 days and blocks an overlapping series', a
   await expect(overlap).toBeVisible();
   await expect(overlap).toContainText('same time slot');
   await shot(page, 'series-overlap-blocked');
+});
+
+function localAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+  if (!url || !key) throw new Error('Local stack Supabase URL and service role are required.');
+  const host = new URL(url).hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') {
+    throw new Error('This test only writes the disposable local database.');
+  }
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+test('a field employee removed from a visit gets no series preview', async ({ page }) => {
+  const visitId = accounts.residential.recurring.thisVisitId;
+  const cleanerId = accounts.residential.cleaner.userId;
+  const admin = localAdmin();
+  const { error: removeError } = await admin
+    .from('tenant_scheduled_visit_assignees')
+    .delete()
+    .eq('visit_id', visitId)
+    .eq('user_id', cleanerId);
+  if (removeError) throw new Error(removeError.message);
+
+  try {
+    await page.goto(`${residentialOrigin}/sign-in`);
+    await expect(page.getByRole('heading', { name: /sign in to clean scheduler/i })).toBeVisible();
+    await page.getByLabel('Email').fill(accounts.residential.cleaner.email);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
+
+    const response = await page.request.get(
+      `${residentialOrigin}/api/tenant/schedule/series-preview?visit_id=${visitId}`,
+    );
+    const body = (await response.json()) as { visits?: unknown[]; note?: string | null };
+    expect(body.visits ?? []).toEqual([]);
+    expect(JSON.stringify(body)).not.toContain('Drew');
+    expect(body.note ?? null).toBeNull();
+  } finally {
+    const { error: restoreError } = await admin
+      .from('tenant_scheduled_visit_assignees')
+      .upsert({ visit_id: visitId, user_id: cleanerId }, { onConflict: 'visit_id,user_id' });
+    if (restoreError) throw new Error(restoreError.message);
+  }
 });
