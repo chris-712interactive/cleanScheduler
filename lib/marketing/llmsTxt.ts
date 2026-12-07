@@ -48,6 +48,12 @@ export function llmsMarketingPages(): LlmsPageLink[] {
       description: 'Quotes, scheduling, invoicing, the customer portal, and month-end reports.',
     },
     {
+      path: '/help/developers',
+      label: 'Connect an AI app',
+      description:
+        'Read-only connector at https://cleanscheduler.com/api/mcp for visits, clients, quotes, and invoices. Revoke it under Settings, Connected AI apps. Support: support@cleanscheduler.com.',
+    },
+    {
       path: '/help/faq',
       label: 'FAQ',
       description:
