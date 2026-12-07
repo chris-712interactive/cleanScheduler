@@ -4,9 +4,13 @@ import { useMemo, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import type { CustomerPropertyGroup } from '@/app/tenant/quotes/QuoteCreateForm';
+import { SeriesPreviewList } from '../SeriesPreviewList';
+import { parseBrowserDatetimeLocalToIso } from '@/lib/datetime/parseBrowserDatetimeLocal';
+import { OFFICE_SET_PRICE_HINT } from '@/lib/billing/resolveVisitExpectedAmount';
+import { rruleForRecurringPreset } from '@/lib/schedule/recurringPresets';
+import { previewSeriesVisits } from '@/lib/schedule/seriesVisitPreview';
 import { createRecurringVisitRuleAction } from './actions';
 import { TimezoneOffsetField } from './TimezoneOffsetField';
-import { OFFICE_SET_PRICE_HINT } from '@/lib/billing/resolveVisitExpectedAmount';
 import styles from '../schedule.module.scss';
 
 function SaveRuleButton() {
@@ -20,16 +24,37 @@ function SaveRuleButton() {
 
 export function RecurringRuleForm({
   tenantSlug,
+  tenantTimezone,
   customers,
   customerPropertyGroups,
   quoteOptions,
 }: {
   tenantSlug: string;
+  tenantTimezone: string;
   customers: { id: string; label: string }[];
   customerPropertyGroups: CustomerPropertyGroup[];
   quoteOptions: { id: string; label: string }[];
 }) {
   const [customerId, setCustomerId] = useState('');
+  const [preset, setPreset] = useState('weekly_mon');
+  const [startsAt, setStartsAt] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState('120');
+  const browserOffset = new Date().getTimezoneOffset();
+  const preview = useMemo(() => {
+    const rruleDefinition = rruleForRecurringPreset(preset);
+    const duration = Number.parseInt(durationMinutes, 10);
+    const anchorStartsAt = parseBrowserDatetimeLocalToIso(startsAt, browserOffset);
+    if (!rruleDefinition || !anchorStartsAt || !Number.isFinite(duration) || duration <= 0) {
+      return [];
+    }
+    return previewSeriesVisits({
+      rruleDefinition,
+      anchorStartsAt,
+      durationMinutes: duration,
+      timeZone: tenantTimezone,
+      cleanerName: 'Unassigned',
+    });
+  }, [browserOffset, durationMinutes, preset, startsAt, tenantTimezone]);
 
   const propertyOptions = useMemo(() => {
     return customerPropertyGroups.find((group) => group.customerId === customerId)?.options ?? [];
@@ -75,7 +100,13 @@ export function RecurringRuleForm({
       )}
       <label className={styles.label}>
         Pattern
-        <select name="preset" className={styles.select} required defaultValue="weekly_mon">
+        <select
+          name="preset"
+          className={styles.select}
+          required
+          value={preset}
+          onChange={(event) => setPreset(event.target.value)}
+        >
           <option value="weekly_mon">Weekly · Monday</option>
           <option value="weekly_tue">Weekly · Tuesday</option>
           <option value="weekly_wed">Weekly · Wednesday</option>
@@ -117,7 +148,14 @@ export function RecurringRuleForm({
       <p className={styles.crewHint}>{OFFICE_SET_PRICE_HINT}</p>
       <label className={styles.label}>
         First occurrence (local)
-        <input name="starts_at" className={styles.input} type="datetime-local" required />
+        <input
+          name="starts_at"
+          className={styles.input}
+          type="datetime-local"
+          required
+          value={startsAt}
+          onChange={(event) => setStartsAt(event.target.value)}
+        />
       </label>
       <label className={styles.label}>
         Visit length (minutes)
@@ -127,7 +165,8 @@ export function RecurringRuleForm({
           type="number"
           min={30}
           max={1440}
-          defaultValue={120}
+          value={durationMinutes}
+          onChange={(event) => setDurationMinutes(event.target.value)}
         />
       </label>
       <label className={styles.label}>
@@ -141,6 +180,14 @@ export function RecurringRuleForm({
           defaultValue={60}
         />
       </label>
+      <SeriesPreviewList
+        visits={preview}
+        hint={
+          preview.length === 0
+            ? 'Enter the first visit to see the dates, times, and cleaner for the next 60 days. A new series is unassigned until you set a cleaner.'
+            : null
+        }
+      />
       <SaveRuleButton />
     </form>
   );

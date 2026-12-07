@@ -20,11 +20,9 @@ import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { RecurringConceptCallout } from '@/components/billing/RecurringConceptCallout';
 import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
-import {
-  RECURRING_SERIES_PRESETS,
-  recurringPresetIdForRrule,
-} from '@/lib/schedule/recurringPresets';
-import { deactivateRecurringVisitRuleAction, updateRecurringVisitRuleAction } from './actions';
+import { seriesPreviewCleanerName } from '@/lib/schedule/seriesVisitPreview';
+import { deactivateRecurringVisitRuleAction } from './actions';
+import { RecurringRuleEditForm } from './RecurringRuleEditForm';
 import { RecurringRuleForm } from './RecurringRuleForm';
 import styles from '../schedule.module.scss';
 
@@ -126,7 +124,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
     db
       .from('recurring_appointment_rules')
       .select(
-        'id, title, rrule_definition, anchor_starts_at, is_active, horizon_days, customer_id, expected_amount_cents',
+        'id, title, rrule_definition, anchor_starts_at, is_active, horizon_days, visit_duration_minutes, customer_id, expected_amount_cents',
       )
       .eq('tenant_id', membership.tenantId)
       .order('created_at', { ascending: false }),
@@ -152,6 +150,51 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
     id: member.user_id,
     label: `${displayByUserId.get(member.user_id) || 'Team member'} (${member.role})`,
   }));
+  const activeRuleIds = (rules ?? []).filter((rule) => rule.is_active).map((rule) => rule.id);
+  const [{ data: seriesVisits }, { data: seriesSkips }] =
+    activeRuleIds.length > 0
+      ? await Promise.all([
+          db
+            .from('tenant_scheduled_visits')
+            .select('id, recurring_rule_id')
+            .eq('tenant_id', membership.tenantId)
+            .in('recurring_rule_id', activeRuleIds)
+            .eq('status', 'scheduled')
+            .gte('starts_at', new Date().toISOString()),
+          db
+            .from('recurring_appointment_occurrence_skips')
+            .select('recurring_rule_id, starts_at')
+            .in('recurring_rule_id', activeRuleIds),
+        ])
+      : [{ data: [] }, { data: [] }];
+  const visitIds = (seriesVisits ?? []).map((visit) => visit.id);
+  const { data: seriesAssignees } =
+    visitIds.length > 0
+      ? await db
+          .from('tenant_scheduled_visit_assignees')
+          .select('visit_id, user_id')
+          .in('visit_id', visitIds)
+      : { data: [] as { visit_id: string; user_id: string }[] };
+  const usersByVisit = new Map<string, string[]>();
+  for (const assignee of seriesAssignees ?? []) {
+    const list = usersByVisit.get(assignee.visit_id) ?? [];
+    list.push(assignee.user_id);
+    usersByVisit.set(assignee.visit_id, list);
+  }
+  const cleanerByRule = new Map<string, string>();
+  for (const visit of seriesVisits ?? []) {
+    if (!visit.recurring_rule_id || cleanerByRule.has(visit.recurring_rule_id)) continue;
+    const names = [...new Set(usersByVisit.get(visit.id) ?? [])].map(
+      (userId) => displayByUserId.get(userId) || 'Team member',
+    );
+    cleanerByRule.set(visit.recurring_rule_id, seriesPreviewCleanerName(names.join(', ')));
+  }
+  const skipsByRule = new Map<string, string[]>();
+  for (const skip of seriesSkips ?? []) {
+    const list = skipsByRule.get(skip.recurring_rule_id) ?? [];
+    list.push(skip.starts_at);
+    skipsByRule.set(skip.recurring_rule_id, list);
+  }
 
   const custList = (customers ?? []) as CustomerPickRow[];
   const customerOptions = custList.map((customer) => ({
@@ -219,6 +262,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
         >
           <RecurringRuleForm
             tenantSlug={membership.tenantSlug}
+            tenantTimezone={tenantTimezone}
             customers={customerOptions}
             customerPropertyGroups={customerPropertyGroups}
             quoteOptions={quoteOptions}
@@ -253,56 +297,20 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
                   </div>
                   {r.is_active ? (
                     <>
-                      <form action={updateRecurringVisitRuleAction} className={styles.form}>
-                        <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                        <input type="hidden" name="rule_id" value={r.id} />
-                        <label className={styles.label}>
-                          Pattern
-                          <select
-                            name="preset"
-                            className={styles.select}
-                            defaultValue={
-                              recurringPresetIdForRrule(r.rrule_definition) ?? '__keep__'
-                            }
-                          >
-                            {recurringPresetIdForRrule(r.rrule_definition) ? null : (
-                              <option value="__keep__">Keep current pattern</option>
-                            )}
-                            {RECURRING_SERIES_PRESETS.map((preset) => (
-                              <option key={preset.id} value={preset.id}>
-                                {preset.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className={styles.label}>
-                          Series time ({tenantTimezone})
-                          <input
-                            name="starts_at"
-                            className={styles.input}
-                            type="datetime-local"
-                            required
-                            defaultValue={isoToLocalDatetimeLocalValue(
-                              String(r.anchor_starts_at),
-                              tenantTimezone,
-                            )}
-                          />
-                        </label>
-                        <label className={styles.label}>
-                          Cleaner for upcoming visits
-                          <select name="cleaner_user_id" className={styles.select} defaultValue="">
-                            <option value="">Leave the current crew</option>
-                            {cleanerOptions.map((cleaner) => (
-                              <option key={cleaner.id} value={cleaner.id}>
-                                {cleaner.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <Button type="submit" variant="secondary">
-                          Save series
-                        </Button>
-                      </form>
+                      <RecurringRuleEditForm
+                        tenantSlug={membership.tenantSlug}
+                        tenantTimezone={tenantTimezone}
+                        ruleId={r.id}
+                        rruleDefinition={r.rrule_definition}
+                        anchorLocal={isoToLocalDatetimeLocalValue(
+                          String(r.anchor_starts_at),
+                          tenantTimezone,
+                        )}
+                        durationMinutes={r.visit_duration_minutes ?? 120}
+                        currentCleanerName={cleanerByRule.get(r.id) ?? 'Unassigned'}
+                        skipStartsAt={skipsByRule.get(r.id) ?? []}
+                        cleanerOptions={cleanerOptions}
+                      />
                       <form
                         action={deactivateRecurringVisitRuleAction}
                         style={{ marginTop: 'var(--space-2)' }}
