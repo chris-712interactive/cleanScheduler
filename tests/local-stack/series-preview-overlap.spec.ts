@@ -61,9 +61,9 @@ test('series preview lists the next 60 days and blocks an overlapping series', a
   await expect(createPreview.getByRole('listitem').first()).toBeVisible();
 
   await main.getByRole('button', { name: 'Save rule' }).click();
-  const overlap = page.getByText(
-    /already has an active series "Weekly QA clean" with a visit in the same time slot/,
-  );
+  const overlap = page
+    .getByLabel('Notifications (F8)')
+    .getByText(/already has an active series "Weekly QA clean" with a visit in the same time slot/);
   await expect(overlap).toBeVisible();
   await expect(overlap).toContainText('same time slot');
   await shot(page, 'series-overlap-blocked');
