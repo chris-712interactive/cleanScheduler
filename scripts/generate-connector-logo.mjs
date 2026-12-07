@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * 512x512 connector mark: public/brand/logo.svg centered on the brand plate.
+ * 512x512 connector mark: public/brand/logo.svg centered on the brand plate,
+ * then lifted onto white so the S stays #006d77 and the swoosh stays #00aab9.
  * Run: npm run brand:connector-logo
  * Writes public/brand/connector-logo-512.png, public/brand/connector-logo-512.svg,
  * and integrations/grok-bot-plugin/assets/logo.png.
  *
- * Plate color is $brand-primary-light in styles/tokens/_colors.scss.
+ * The raster starts on $brand-primary-light (#006d77). The SVG file keeps that
+ * plate. The PNG applies the white-background transform below.
  */
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,6 +28,38 @@ const pngPath = path.join(root, 'public/brand/connector-logo-512.png');
 const svgPath = path.join(root, 'public/brand/connector-logo-512.svg');
 const pluginLogo = path.join(root, 'integrations/grok-bot-plugin/assets/logo.png');
 
+/** Mean of the dark plate, and of the darker mark pixels the plate is split against. */
+const PLATE_LUMA = (0 + 109 + 119) / 3;
+const MARK_LUMA = (0 + 93 + 108) / 3;
+const TEAL = [0, 109, 119];
+const SWOOSH = [0, 170, 185];
+
+function clip01(value) {
+  if (value < 0) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
+/**
+ * Same per-pixel map used to make the white connector logo.
+ * Floats are truncated to uint8, matching NumPy's astype('uint8').
+ */
+function whiteBackgroundRgb(rgb) {
+  const out = Buffer.alloc(rgb.length);
+  for (let i = 0; i < rgb.length; i += 3) {
+    const lum = (rgb[i] + rgb[i + 1] + rgb[i + 2]) / 3;
+    const dark = clip01(((PLATE_LUMA - lum) / (PLATE_LUMA - MARK_LUMA) - 0.2) / 0.8);
+    const bright = clip01(((lum - PLATE_LUMA) / (255 - PLATE_LUMA) - 0.03) / 0.97);
+    const boost = clip01(bright * 1.6);
+    for (let channel = 0; channel < 3; channel += 1) {
+      let value = 255 * (1 - dark) + TEAL[channel] * dark;
+      value = value * (1 - boost) + SWOOSH[channel] * boost;
+      out[i + channel] = value <= 0 ? 0 : value >= 255 ? 255 : Math.trunc(value);
+    }
+  }
+  return out;
+}
+
 const mark = await sharp(readFileSync(logoPath), { density: 288 })
   .resize(inner, inner, {
     fit: 'contain',
@@ -34,7 +68,7 @@ const mark = await sharp(readFileSync(logoPath), { density: 288 })
   .png()
   .toBuffer();
 
-await sharp({
+const darkPng = await sharp({
   create: {
     width: SIZE,
     height: SIZE,
@@ -43,6 +77,12 @@ await sharp({
   },
 })
   .composite([{ input: mark, gravity: 'centre' }])
+  .png()
+  .toBuffer();
+
+const darkRgb = await sharp(darkPng).removeAlpha().raw().toBuffer();
+const whiteRgb = whiteBackgroundRgb(darkRgb);
+await sharp(whiteRgb, { raw: { width: SIZE, height: SIZE, channels: 3 } })
   .png()
   .toFile(pngPath);
 
