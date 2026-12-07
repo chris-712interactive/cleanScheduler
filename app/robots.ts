@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { buildPlatformRobots } from '@/lib/marketing/platformRobots';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { loadRequestTenantSiteSeo } from '@/lib/tenantSite/hostSeo';
 import { buildTenantSiteRobots } from '@/lib/tenantSite/robotsPolicy';
@@ -18,13 +19,5 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     });
   }
 
-  const origin = getPublicOrigin(null);
-  return {
-    rules: {
-      userAgent: '*',
-      allow: '/',
-      disallow: ['/api/', '/admin/', '/tenant/', '/customer/'],
-    },
-    sitemap: `${origin}/sitemap.xml`,
-  };
+  return buildPlatformRobots(getPublicOrigin(null));
 }

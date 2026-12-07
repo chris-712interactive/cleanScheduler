@@ -35,6 +35,7 @@ export default async function PricingPage() {
       tier: tier.tier,
       displayName: tier.displayName,
       monthlyPriceUsd: tier.monthlyPriceUsd,
+      annualEffectiveMonthlyUsd: tier.annualEffectiveMonthlyUsd,
     })),
   );
 

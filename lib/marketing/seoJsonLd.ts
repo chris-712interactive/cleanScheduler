@@ -1,4 +1,5 @@
 import { PLATFORM_TIER_ENTITLEMENTS } from '@/lib/billing/entitlements';
+import { MARKETING_PLAN_ORDER } from '@/lib/billing/marketingPlanCatalog';
 import { LEGAL_BUSINESS_ADDRESS, LEGAL_CONTACT_EMAIL, PRODUCT_NAME } from '@/lib/legal/site';
 import type { MarketingFaqItem } from '@/lib/marketing/homepageContent';
 import { DEFAULT_OG_IMAGE } from '@/lib/marketing/marketingPageMetadata';
@@ -130,8 +131,49 @@ function buildWebsite(origin: string): JsonLdNode {
   };
 }
 
-function buildCleanSchedulerSoftware(origin: string): JsonLdNode {
-  const starterPrice = PLATFORM_TIER_ENTITLEMENTS.starter.monthlyPriceUsd;
+export type PricingTierOffer = {
+  tier: string;
+  displayName: string;
+  monthlyPriceUsd: number;
+  annualEffectiveMonthlyUsd?: number;
+};
+
+/** Plan prices from entitlements, the in-repo source of truth when Stripe is not consulted. */
+export function entitlementPlanOffers(): PricingTierOffer[] {
+  return MARKETING_PLAN_ORDER.map((tier) => {
+    const plan = PLATFORM_TIER_ENTITLEMENTS[tier];
+    return {
+      tier,
+      displayName: plan.displayName,
+      monthlyPriceUsd: plan.monthlyPriceUsd,
+      annualEffectiveMonthlyUsd: plan.annualEffectiveMonthlyUsd,
+    };
+  });
+}
+
+function offerDescription(tier: PricingTierOffer): string {
+  const annual =
+    tier.annualEffectiveMonthlyUsd == null
+      ? ''
+      : `, or $${tier.annualEffectiveMonthlyUsd}/month when billed annually`;
+  return `${tier.displayName} is $${tier.monthlyPriceUsd}/month${annual}. 7-day free trial.`;
+}
+
+export function buildSubscriptionOffers(tiers: PricingTierOffer[], url: string): JsonLdNode[] {
+  return tiers.map((tier) => ({
+    '@type': 'Offer',
+    name: `${tier.displayName} plan`,
+    price: String(tier.monthlyPriceUsd),
+    priceCurrency: 'USD',
+    availability: 'https://schema.org/InStock',
+    category: 'Subscription',
+    description: offerDescription(tier),
+    url,
+  }));
+}
+
+function buildCleanSchedulerSoftware(origin: string, tiers?: PricingTierOffer[]): JsonLdNode {
+  const plans = tiers && tiers.length > 0 ? tiers : entitlementPlanOffers();
 
   return {
     '@type': ['SoftwareApplication', 'WebApplication'],
@@ -141,20 +183,11 @@ function buildCleanSchedulerSoftware(origin: string): JsonLdNode {
     applicationCategory: 'BusinessApplication',
     applicationSubCategory: 'Cleaning business management software',
     operatingSystem: 'Web browser',
-    browserRequirements: 'Requires JavaScript. Works in modern browsers.',
     url: origin,
     image: absoluteUrl(origin, '/marketing/og-home.png'),
     publisher: { '@id': `${origin}/#organization` },
     author: { '@id': `${origin}/#organization` },
-    offers: {
-      '@type': 'Offer',
-      price: String(starterPrice),
-      priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
-      category: 'Subscription',
-      description: `Starter plan from $${starterPrice}/month with a 7-day free trial`,
-      url: absoluteUrl(origin, '/pricing'),
-    },
+    offers: buildSubscriptionOffers(plans, absoluteUrl(origin, '/pricing')),
   };
 }
 
@@ -305,6 +338,7 @@ export function buildHomePageJsonLd(
   origin: string,
   faq: MarketingFaqItem[],
   page: HomePageInput,
+  tiers?: PricingTierOffer[],
 ): JsonLdNode {
   const pageUrl = origin.endsWith('/') ? origin.slice(0, -1) : origin;
   const pageId = `${pageUrl}/#webpage`;
@@ -312,7 +346,7 @@ export function buildHomePageJsonLd(
   const graph: JsonLdNode[] = [
     buildOrganization(origin),
     buildWebsite(origin),
-    buildCleanSchedulerSoftware(origin),
+    buildCleanSchedulerSoftware(origin, tiers),
     {
       '@type': 'WebPage',
       '@id': pageId,
@@ -337,11 +371,40 @@ export function buildHomePageJsonLd(
   };
 }
 
-type PricingTierOffer = {
-  tier: string;
-  displayName: string;
-  monthlyPriceUsd: number;
-};
+/** FAQ URL structured data: Organization, SoftwareApplication offers, and FAQPage. */
+export function buildMarketingFaqPageJsonLd(
+  origin: string,
+  faq: MarketingFaqItem[],
+  page: { path: string; title: string; description: string },
+): JsonLdNode {
+  const pageUrl = absoluteUrl(origin, page.path);
+  const pageId = `${pageUrl}#webpage`;
+
+  return {
+    '@context': SCHEMA_CONTEXT,
+    '@graph': [
+      buildOrganization(origin),
+      buildWebsite(origin),
+      buildCleanSchedulerSoftware(origin),
+      {
+        '@type': 'WebPage',
+        '@id': pageId,
+        url: pageUrl,
+        name: page.title,
+        description: page.description,
+        inLanguage: 'en-US',
+        isPartOf: { '@id': `${origin}/#website` },
+        mainEntity: { '@id': `${pageUrl}#faq` },
+      },
+      buildBreadcrumbList(origin, pageUrl, [
+        { name: 'Home', path: '/' },
+        { name: 'Help', path: '/help' },
+        { name: 'FAQ', path: page.path },
+      ]),
+      buildFaqPageNode(pageUrl, faq),
+    ],
+  };
+}
 
 /** Pricing page structured data with tiered SoftwareApplication offers. */
 export function buildPricingPageJsonLd(origin: string, tiers: PricingTierOffer[]): JsonLdNode {
@@ -372,21 +435,11 @@ export function buildPricingPageJsonLd(origin: string, tiers: PricingTierOffer[]
         applicationCategory: 'BusinessApplication',
         applicationSubCategory: 'Cleaning business management software',
         operatingSystem: 'Web browser',
-        browserRequirements: 'Requires JavaScript. Works in modern browsers.',
         url: origin,
         image: absoluteUrl(origin, '/marketing/og-home.png'),
         publisher: { '@id': `${origin}/#organization` },
         author: { '@id': `${origin}/#organization` },
-        offers: tiers.map((tier) => ({
-          '@type': 'Offer',
-          name: `${tier.displayName} plan`,
-          price: String(tier.monthlyPriceUsd),
-          priceCurrency: 'USD',
-          availability: 'https://schema.org/InStock',
-          category: 'Subscription',
-          description: `${tier.displayName} — $${tier.monthlyPriceUsd}/month`,
-          url: pageUrl,
-        })),
+        offers: buildSubscriptionOffers(tiers, pageUrl),
       },
       buildBreadcrumbList(origin, pageUrl, [
         { name: 'Home', path: '/' },

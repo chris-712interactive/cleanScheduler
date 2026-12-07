@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANING_BUSINESS_ARTICLES } from '@/lib/marketing/seoContent/helpArticles';
 import { COMPARE_PAGES, FEATURE_PAGES } from '@/lib/marketing/seoContent/marketingPages';
+import { PLATFORM_TIER_ENTITLEMENTS } from '@/lib/billing/entitlements';
+import { MARKETING_PLAN_ORDER } from '@/lib/billing/marketingPlanCatalog';
 import {
   buildCompareHubJsonLd,
   buildFeatureHubJsonLd,
   buildHelpGuideJsonLd,
   buildHomePageJsonLd,
+  buildMarketingFaqPageJsonLd,
   buildPricingPageJsonLd,
   buildSeoPageJsonLd,
+  entitlementPlanOffers,
 } from '@/lib/marketing/seoJsonLd';
 
 const ORIGIN = 'https://cleanscheduler.com';
@@ -123,25 +127,51 @@ describe('buildHomePageJsonLd', () => {
     expect(includesType(software, 'WebApplication')).toBe(true);
     expect(software?.publisher).toEqual({ '@id': `${ORIGIN}/#organization` });
     expect(software?.description).toContain('Cleaning scheduling software');
-    expect((software?.offers as Record<string, unknown>)?.availability).toBe(
-      'https://schema.org/InStock',
+    const offers = software?.offers as Array<Record<string, unknown>>;
+    expect(offers.map((offer) => offer.price)).toEqual(
+      MARKETING_PLAN_ORDER.map((tier) => String(PLATFORM_TIER_ENTITLEMENTS[tier].monthlyPriceUsd)),
     );
+    expect(offers.every((offer) => offer.priceCurrency === 'USD')).toBe(true);
+    expect(offers.every((offer) => offer.availability === 'https://schema.org/InStock')).toBe(true);
+    expect(offers.some((offer) => offer.aggregateRating)).toBe(false);
 
     expect(graph.some((node) => node['@type'] === 'FAQPage')).toBe(true);
   });
 });
 
 describe('buildPricingPageJsonLd', () => {
-  it('includes tiered offers', () => {
-    const jsonLd = buildPricingPageJsonLd(ORIGIN, [
-      { tier: 'starter', displayName: 'Starter', monthlyPriceUsd: 39 },
-      { tier: 'business', displayName: 'Business', monthlyPriceUsd: 129 },
-    ]);
+  it('includes tiered offers from the pricing source, not a copied price list', () => {
+    const tiers = entitlementPlanOffers();
+    const jsonLd = buildPricingPageJsonLd(ORIGIN, tiers);
     const software = nodeById(jsonLd, `${ORIGIN}/pricing#software`);
     const offers = software?.offers as Array<Record<string, unknown>>;
 
-    expect(offers).toHaveLength(2);
-    expect(offers[0]?.price).toBe('39');
+    expect(offers.map((offer) => offer.price)).toEqual(
+      tiers.map((tier) => String(tier.monthlyPriceUsd)),
+    );
+    expect(offers[0]?.url).toBe(`${ORIGIN}/pricing`);
+    expect(String(offers[0]?.description)).toContain(
+      `$${PLATFORM_TIER_ENTITLEMENTS.starter.annualEffectiveMonthlyUsd}/month when billed annually`,
+    );
+  });
+});
+
+describe('buildMarketingFaqPageJsonLd', () => {
+  it('emits FAQPage and SoftwareApplication offers on the FAQ url', () => {
+    const jsonLd = buildMarketingFaqPageJsonLd(
+      ORIGIN,
+      [{ question: 'How much does it cost?', answer: 'See pricing.' }],
+      { path: '/help/faq', title: 'FAQ', description: 'Owner questions.' },
+    );
+    const page = nodeById(jsonLd, `${ORIGIN}/help/faq#webpage`);
+    const faq = nodeById(jsonLd, `${ORIGIN}/help/faq#faq`);
+    const software = nodeById(jsonLd, `${ORIGIN}/#software`);
+    const offers = software?.offers as Array<Record<string, unknown>>;
+
+    expect(page?.url).toBe(`${ORIGIN}/help/faq`);
+    expect(faq?.['@type']).toBe('FAQPage');
+    expect(includesType(software, 'SoftwareApplication')).toBe(true);
+    expect(offers).toHaveLength(MARKETING_PLAN_ORDER.length);
   });
 });
 
