@@ -14,7 +14,7 @@ import {
   utcWeekDayKeys,
 } from '@/lib/tenant/scheduleDateRange';
 import type { ScheduleVisitVM } from '@/lib/tenant/scheduleVisitTypes';
-import { queryWithOptionalColumn } from '@/lib/supabase/optionalColumn';
+import { isMissingColumnError, queryWithOptionalColumn } from '@/lib/supabase/optionalColumn';
 
 const SCHEDULE_VISIT_SELECT = `
       id,
@@ -163,6 +163,7 @@ function mapVisitRows(rows: VisitListRow[]): ScheduleVisitVM[] {
       assigneeUserIds: assignees.map((a) => a.userId),
       checkedInAt: v.checked_in_at,
       routeSequence: v.route_sequence ?? null,
+      scheduleRisk: null,
       propertyKind:
         v.tenant_customer_properties?.property_kind ?? fallbackProperty?.property_kind ?? null,
     };
@@ -201,7 +202,11 @@ export async function loadScheduleVisits(params: {
     },
   });
 
-  let visits = mapVisitRows(loaded.rows);
+  let visits = await attachScheduleRisk(
+    params.supabase,
+    params.tenantId,
+    mapVisitRows(loaded.rows),
+  );
 
   if (params.fieldEmployeeMode && params.currentUserId) {
     visits = visits.filter(
@@ -215,4 +220,31 @@ export async function loadScheduleVisits(params: {
     visits,
     weekDayKeys: utcWeekDayKeys(params.dateKey),
   };
+}
+
+async function attachScheduleRisk(
+  supabase: SupabaseClient<Database>,
+  tenantId: string,
+  visits: ScheduleVisitVM[],
+): Promise<ScheduleVisitVM[]> {
+  if (visits.length === 0) return visits;
+  const { data, error } = await supabase
+    .from('tenant_scheduled_visits')
+    .select('id, schedule_risk')
+    .eq('tenant_id', tenantId)
+    .in(
+      'id',
+      visits.map((visit) => visit.id),
+    );
+  if (error) {
+    if (isMissingColumnError(error, 'schedule_risk')) return visits;
+    throw new Error(error.message);
+  }
+  const risk = new Map(
+    (data ?? []).map((row) => [row.id, row.schedule_risk === 'payment_failed'] as const),
+  );
+  return visits.map((visit) => ({
+    ...visit,
+    scheduleRisk: risk.get(visit.id) ? 'payment_failed' : null,
+  }));
 }

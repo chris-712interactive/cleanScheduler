@@ -31,6 +31,8 @@ export const rlsSmokeSqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/split_recurring_series.sql'),
   path.join(repoRoot, 'supabase/tests/rls/sent_webhook_replay_guard.sql'),
   path.join(repoRoot, 'supabase/tests/rls/two_way_sms.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/visit_cancel_alerts.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/visit_quality_events.sql'),
 ];
 
 function runRlsSmokeCheck() {
