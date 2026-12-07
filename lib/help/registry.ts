@@ -49,29 +49,10 @@ export const HELP_HUB_CATEGORIES: HelpCategory[] = [
     slug: 'developers',
     path: '/help/developers',
     title: 'For Developers',
-    description: 'API and webhook documentation for external integrators.',
+    description: 'How to connect a read-only AI app to a workspace.',
     audience: 'developers',
-    sectionTitle: 'Core sections',
-    cards: [
-      {
-        title: 'Authentication',
-        description: 'How API keys are generated, stored, and passed in requests.',
-        comingSoon: true,
-        badges: [{ label: 'Guide' }, { label: 'Coming soon' }],
-      },
-      {
-        title: 'REST API',
-        description: 'Endpoint families, request examples, pagination, and error handling.',
-        comingSoon: true,
-        badges: [{ label: 'Reference' }, { label: 'Coming soon' }],
-      },
-      {
-        title: 'Webhooks',
-        description: 'Event catalog, signature verification, retry behavior, and idempotency.',
-        comingSoon: true,
-        badges: [{ label: 'Reference' }, { label: 'Security' }, { label: 'Coming soon' }],
-      },
-    ],
+    sectionTitle: 'AI apps',
+    cards: [],
   },
   {
     slug: 'compliance',
@@ -137,8 +118,9 @@ export const HELP_ARTICLES: HelpArticleEntry[] = [
   },
   {
     path: '/help/developers',
-    title: 'Developer Help',
-    description: 'API and webhook documentation for integrators.',
+    title: 'Connect an AI app',
+    description:
+      'Read-only connector for visits, clients, quotes, and invoices, and how to revoke it.',
   },
   {
     path: '/help/compliance',

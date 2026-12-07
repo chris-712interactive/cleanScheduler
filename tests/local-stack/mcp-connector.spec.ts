@@ -7,7 +7,12 @@ import accounts from '../../scripts/local-stack/qa-accounts.json';
 const password = accounts.password;
 const apex = 'http://lvh.me:3000';
 const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
-const redirectUri = 'http://127.0.0.1:3000/mcp-oauth-callback';
+const httpsCallback = 'https://www.cursor.com/agents/mcp/oauth/callback';
+const registeredRedirects = [
+  'cursor://anysphere.cursor-mcp/oauth/callback',
+  httpsCallback,
+  'http://localhost:8787/callback',
+];
 
 function verifierPair(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString('base64url');
@@ -46,15 +51,20 @@ async function registerClient(name: string): Promise<string> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       client_name: name,
-      redirect_uris: [redirectUri],
+      redirect_uris: registeredRedirects,
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
       scope: 'mcp:read',
     }),
   });
-  const body = (await response.json()) as { client_id?: string; error?: string };
+  const body = (await response.json()) as {
+    client_id?: string;
+    redirect_uris?: string[];
+    error?: string;
+  };
   expect(response.status, JSON.stringify(body)).toBe(201);
+  expect(body.redirect_uris).toEqual(registeredRedirects);
   if (!body.client_id) throw new Error('missing client_id');
   return body.client_id;
 }
@@ -69,12 +79,19 @@ async function authorize(
   const url = new URL(`${apex}/mcp/authorize`);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', clientId);
-  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('redirect_uri', httpsCallback);
   url.searchParams.set('code_challenge', challenge);
   url.searchParams.set('code_challenge_method', 'S256');
   url.searchParams.set('state', state);
   url.searchParams.set('scope', 'mcp:read');
   url.searchParams.set('resource', `${apex}/api/mcp`);
+  await page.route('https://www.cursor.com/agents/mcp/oauth/callback*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>oauth callback</title>',
+    });
+  });
   await page.goto(url.toString());
   const signInHeading = page.getByRole('heading', { name: /sign in to clean scheduler/i });
   await expect(signInHeading).toBeVisible();
@@ -84,11 +101,11 @@ async function authorize(
   await expect(page.getByRole('heading', { name: 'Connect an AI app' })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText('127.0.0.1:3000', { exact: true })).toBeVisible();
+  await expect(page.getByText('www.cursor.com', { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/\/sign-in/);
   await page.getByRole('button', { name: 'Allow read access' }).click();
   await page.waitForURL(
-    (url) => url.hostname === '127.0.0.1' && url.pathname === '/mcp-oauth-callback',
+    (url) => url.hostname === 'www.cursor.com' && url.pathname === '/agents/mcp/oauth/callback',
     { timeout: 30_000 },
   );
   const landed = new URL(page.url());
@@ -105,7 +122,7 @@ async function exchange(clientId: string, code: string, verifier: string): Promi
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code,
-      redirect_uri: redirectUri,
+      redirect_uri: httpsCallback,
       client_id: clientId,
       code_verifier: verifier,
       resource: `${apex}/api/mcp`,
