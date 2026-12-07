@@ -1,5 +1,7 @@
 import type {
   CustomerImportDisposition,
+  CustomerImportFieldMapping,
+  CustomerImportMappingMode,
   CustomerImportPreview,
   CustomerImportPreviewRow,
   CustomerImportSource,
@@ -35,11 +37,11 @@ function propertySummary(disposition: CustomerImportDisposition): string {
 
 function toPreviewRow(disposition: CustomerImportDisposition): CustomerImportPreviewRow {
   const propertyCount =
-    disposition.action === 'create'
+    disposition.action === 'create' ||
+    disposition.action === 'add_properties' ||
+    disposition.action === 'update'
       ? disposition.propertiesToAdd.length
-      : disposition.action === 'add_properties'
-        ? disposition.propertiesToAdd.length
-        : disposition.draft.properties.length;
+      : disposition.draft.properties.length;
 
   return {
     name: displayName(disposition),
@@ -54,6 +56,13 @@ function toPreviewRow(disposition: CustomerImportDisposition): CustomerImportPre
   };
 }
 
+const SOURCE_LABEL: Record<CustomerImportSource, string> = {
+  jobber: 'Jobber',
+  zenmaid: 'ZenMaid',
+  housecall_pro: 'Housecall Pro',
+  generic: 'Spreadsheet',
+};
+
 export function buildCustomerImportPreview(input: {
   source: CustomerImportSource;
   dispositions: CustomerImportDisposition[];
@@ -61,23 +70,34 @@ export function buildCustomerImportPreview(input: {
   ignoredColumns: string[];
   usedCustomers: number;
   customerLimit: number | null;
+  headers?: string[];
+  fieldMap?: CustomerImportFieldMapping[];
+  mappingNote?: string | null;
+  mappingMode?: CustomerImportMappingMode;
 }): CustomerImportPreview {
-  const newCustomers = input.dispositions.filter((row) => row.action === 'create').length;
+  const creates = input.dispositions.filter((row) => row.action === 'create');
+  const newCustomers = creates.length;
+  const activeCreates = creates.filter((row) => row.draft.status === 'active').length;
+  const updated = input.dispositions.filter((row) => row.action === 'update').length;
   const properties = input.dispositions.reduce((sum, row) => sum + row.propertiesToAdd.length, 0);
   const duplicates = input.dispositions.filter((row) => row.skipReason === 'duplicate').length;
   const skipped = input.dispositions.filter((row) => row.action === 'skip').length;
   const warnings = input.dispositions.filter((row) => row.draft.warnings.length > 0).length;
-  const blocked = customerImportExceedsPlan(input.usedCustomers, newCustomers, input.customerLimit);
-  const after = input.usedCustomers + newCustomers;
+  const blocked = customerImportExceedsPlan(
+    input.usedCustomers,
+    activeCreates,
+    input.customerLimit,
+  );
+  const after = input.usedCustomers + activeCreates;
 
   let message: string | null = null;
   if (blocked && input.customerLimit != null) {
-    message = `This file would add ${newCustomers} customers. Your plan allows ${input.customerLimit} and this workspace already has ${input.usedCustomers}. Upgrade to import the full file.`;
+    message = `This file would add ${activeCreates} customers. Your plan allows ${input.customerLimit} and this workspace already has ${input.usedCustomers}. Upgrade to import the full file.`;
   } else if (input.customerLimit != null) {
     message = `${after} of ${input.customerLimit} customers after this import.`;
   }
 
-  const sourceLabel = input.source === 'jobber' ? 'Jobber' : 'CSV';
+  const sourceLabel = SOURCE_LABEL[input.source];
 
   return {
     ok: true,
@@ -85,8 +105,13 @@ export function buildCustomerImportPreview(input: {
     sourceLabel,
     mappedColumns: input.mappedColumns,
     ignoredColumns: input.ignoredColumns,
+    headers: input.headers ?? [],
+    fieldMap: input.fieldMap ?? [],
+    mappingNote: input.mappingNote ?? null,
+    mappingMode: input.mappingMode ?? 'preset',
     counts: {
       newCustomers,
+      updated,
       properties,
       duplicates,
       skipped,

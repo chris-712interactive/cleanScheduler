@@ -3,39 +3,81 @@ import { collapseWhitespace, propertyAddressKey } from '@/lib/tenant/customerImp
 import type {
   CustomerImportDisposition,
   CustomerImportDraft,
+  CustomerImportDuplicateMode,
   CustomerImportOptions,
   CustomerImportPropertyDraft,
   ExistingCustomerRecord,
 } from '@/lib/tenant/customerImport/types';
 
-function emailKey(email: string | null): string | null {
+function emailKey(email: string | null | undefined): string | null {
   const value = email?.trim().toLowerCase() ?? '';
   return value || null;
 }
 
-function phoneKey(phone: string | null, lastName: string | null): string | null {
-  const normalized = phone ? (normalizePhoneToE164(phone) ?? phone.trim()) : '';
-  const last = collapseWhitespace(lastName ?? '').toLowerCase();
-  if (!normalized || !last) return null;
-  return `${normalized}|${last}`;
+function phoneValue(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  return normalizePhoneToE164(phone) ?? null;
+}
+
+function lastNameKey(lastName: string | null | undefined): string {
+  return collapseWhitespace(lastName ?? '').toLowerCase();
+}
+
+function nameKey(
+  firstName: string | null | undefined,
+  lastName: string | null | undefined,
+): string {
+  return collapseWhitespace(`${firstName ?? ''} ${lastName ?? ''}`).toLowerCase();
+}
+
+function textChanged(
+  incoming: string | null | undefined,
+  current: string | null | undefined,
+): boolean {
+  const next = collapseWhitespace(incoming ?? '');
+  if (!next) return false;
+  return next.toLowerCase() !== collapseWhitespace(current ?? '').toLowerCase();
 }
 
 export function disposeCustomerImportDrafts(
   drafts: CustomerImportDraft[],
   existing: ExistingCustomerRecord[],
-  options: Pick<CustomerImportOptions, 'skipArchived'>,
+  options: Pick<CustomerImportOptions, 'skipArchived'> & {
+    duplicateMode?: CustomerImportDuplicateMode;
+  },
 ): CustomerImportDisposition[] {
   const byRef = new Map<string, ExistingCustomerRecord>();
   const byEmail = new Map<string, ExistingCustomerRecord>();
-  const byPhone = new Map<string, ExistingCustomerRecord>();
+  const byPhoneAndLast = new Map<string, ExistingCustomerRecord>();
+  const byPhone = new Map<string, ExistingCustomerRecord[]>();
+  const byNameStreet = new Map<string, ExistingCustomerRecord[]>();
   const propertyKeys = new Map<string, Set<string>>();
 
   for (const record of existing) {
     if (record.externalRef) byRef.set(record.externalRef, record);
     const email = emailKey(record.email);
     if (email && !byEmail.has(email)) byEmail.set(email, record);
-    const phone = phoneKey(record.phone, record.lastName);
-    if (phone && !byPhone.has(phone)) byPhone.set(phone, record);
+    const phone = phoneValue(record.phone);
+    const last = lastNameKey(record.lastName);
+    if (phone && last && !byPhoneAndLast.has(`${phone}|${last}`)) {
+      byPhoneAndLast.set(`${phone}|${last}`, record);
+    }
+    if (phone) {
+      const list = byPhone.get(phone) ?? [];
+      list.push(record);
+      byPhone.set(phone, list);
+    }
+    const name = nameKey(record.firstName, record.lastName);
+    if (name) {
+      for (const property of record.properties) {
+        const street = collapseWhitespace(property.addressLine1 ?? '').toLowerCase();
+        if (!street) continue;
+        const key = `${name}|${street}`;
+        const list = byNameStreet.get(key) ?? [];
+        list.push(record);
+        byNameStreet.set(key, list);
+      }
+    }
     propertyKeys.set(
       record.customerId,
       new Set(
@@ -46,16 +88,98 @@ export function disposeCustomerImportDrafts(
     );
   }
 
-  return drafts.map((draft) => disposeOne(draft, options, byRef, byEmail, byPhone, propertyKeys));
+  return drafts.map((draft) =>
+    disposeOne(draft, options, {
+      byRef,
+      byEmail,
+      byPhoneAndLast,
+      byPhone,
+      byNameStreet,
+      propertyKeys,
+    }),
+  );
+}
+
+function matchDraft(
+  draft: CustomerImportDraft,
+  indexes: {
+    byRef: Map<string, ExistingCustomerRecord>;
+    byEmail: Map<string, ExistingCustomerRecord>;
+    byPhoneAndLast: Map<string, ExistingCustomerRecord>;
+    byPhone: Map<string, ExistingCustomerRecord[]>;
+    byNameStreet: Map<string, ExistingCustomerRecord[]>;
+  },
+): ExistingCustomerRecord | undefined {
+  if (draft.externalRef) {
+    const byRef = indexes.byRef.get(draft.externalRef);
+    if (byRef) return byRef;
+  }
+  const email = emailKey(draft.email);
+  if (email) {
+    const byEmail = indexes.byEmail.get(email);
+    if (byEmail) return byEmail;
+  }
+
+  const phone = phoneValue(draft.phone);
+  const last = lastNameKey(draft.lastName);
+  if (phone && last) {
+    const exact = indexes.byPhoneAndLast.get(`${phone}|${last}`);
+    if (exact) return exact;
+    const unnamed = (indexes.byPhone.get(phone) ?? []).filter(
+      (record) => !lastNameKey(record.lastName),
+    );
+    if (unnamed.length === 1) return unnamed[0];
+  } else if (phone) {
+    const matches = indexes.byPhone.get(phone) ?? [];
+    if (matches.length === 1) return matches[0];
+  }
+
+  const name = nameKey(draft.firstName, draft.lastName);
+  if (!name) return undefined;
+  for (const property of draft.properties) {
+    const street = collapseWhitespace(property.addressLine1 ?? '').toLowerCase();
+    if (!street) continue;
+    const hits = indexes.byNameStreet.get(`${name}|${street}`) ?? [];
+    for (const hit of hits) {
+      const draftPostal = (property.postalCode ?? '').replace(/\D/g, '').slice(0, 5);
+      const existingPostal = hit.properties
+        .filter((item) => collapseWhitespace(item.addressLine1 ?? '').toLowerCase() === street)
+        .map((item) => (item.postalCode ?? '').replace(/\D/g, '').slice(0, 5))
+        .find(Boolean);
+      if (draftPostal && existingPostal && draftPostal !== existingPostal) continue;
+      return hit;
+    }
+  }
+  return undefined;
+}
+
+function fieldsDiffer(draft: CustomerImportDraft, match: ExistingCustomerRecord): boolean {
+  return (
+    textChanged(draft.firstName, match.firstName) ||
+    textChanged(draft.lastName, match.lastName) ||
+    textChanged(draft.email, match.email) ||
+    textChanged(draft.phone, match.phone) ||
+    textChanged(draft.companyName, match.companyName) ||
+    (Boolean(draft.internalNotes) &&
+      !collapseWhitespace(match.internalNotes ?? '')
+        .toLowerCase()
+        .includes(collapseWhitespace(draft.internalNotes ?? '').toLowerCase())) ||
+    (match.status != null && draft.status !== match.status) ||
+    Boolean(draft.externalRef && match.externalRef == null)
+  );
 }
 
 function disposeOne(
   draft: CustomerImportDraft,
-  options: Pick<CustomerImportOptions, 'skipArchived'>,
-  byRef: Map<string, ExistingCustomerRecord>,
-  byEmail: Map<string, ExistingCustomerRecord>,
-  byPhone: Map<string, ExistingCustomerRecord>,
-  propertyKeys: Map<string, Set<string>>,
+  options: { skipArchived: boolean; duplicateMode?: CustomerImportDuplicateMode },
+  indexes: {
+    byRef: Map<string, ExistingCustomerRecord>;
+    byEmail: Map<string, ExistingCustomerRecord>;
+    byPhoneAndLast: Map<string, ExistingCustomerRecord>;
+    byPhone: Map<string, ExistingCustomerRecord[]>;
+    byNameStreet: Map<string, ExistingCustomerRecord[]>;
+    propertyKeys: Map<string, Set<string>>;
+  },
 ): CustomerImportDisposition {
   if (draft.skipReason === 'missing_name' || draft.skipReason === 'invalid') {
     return {
@@ -67,24 +191,18 @@ function disposeOne(
     };
   }
 
-  const match =
-    (draft.externalRef ? byRef.get(draft.externalRef) : undefined) ??
-    (emailKey(draft.email) ? byEmail.get(emailKey(draft.email)!) : undefined) ??
-    (phoneKey(draft.phone, draft.lastName)
-      ? byPhone.get(phoneKey(draft.phone, draft.lastName)!)
-      : undefined);
+  const match = matchDraft(draft, indexes);
 
   if (match) {
-    const known = propertyKeys.get(match.customerId) ?? new Set<string>();
+    const known = indexes.propertyKeys.get(match.customerId) ?? new Set<string>();
     const propertiesToAdd = draft.properties.filter((property) => {
       const key = propertyAddressKey(property.addressLine1, property.postalCode);
       if (!key || known.has(key)) return false;
-      known.add(key);
       return true;
     });
-    propertyKeys.set(match.customerId, known);
+    const mode = options.duplicateMode;
 
-    if (propertiesToAdd.length === 0) {
+    if (mode === 'skip' || (mode !== 'update' && propertiesToAdd.length === 0)) {
       return {
         draft,
         action: 'skip',
@@ -94,15 +212,42 @@ function disposeOne(
       };
     }
 
+    if (mode === 'update' && propertiesToAdd.length === 0 && !fieldsDiffer(draft, match)) {
+      return {
+        draft,
+        action: 'skip',
+        matchedCustomerId: match.customerId,
+        propertiesToAdd: [],
+        skipReason: 'duplicate',
+      };
+    }
+
+    for (const property of propertiesToAdd) {
+      const key = propertyAddressKey(property.addressLine1, property.postalCode);
+      if (key) known.add(key);
+    }
+    indexes.propertyKeys.set(match.customerId, known);
     const hasPrimary = match.properties.length > 0 || known.size > propertiesToAdd.length;
+    const properties = propertiesToAdd.map((property, index) => ({
+      ...property,
+      isPrimary: !hasPrimary && index === 0,
+    }));
+
+    if (mode === 'update') {
+      return {
+        draft,
+        action: 'update',
+        matchedCustomerId: match.customerId,
+        propertiesToAdd: properties,
+        skipReason: null,
+      };
+    }
+
     return {
       draft,
       action: 'add_properties',
       matchedCustomerId: match.customerId,
-      propertiesToAdd: propertiesToAdd.map((property, index) => ({
-        ...property,
-        isPrimary: !hasPrimary && index === 0,
-      })),
+      propertiesToAdd: properties,
       skipReason: null,
     };
   }
