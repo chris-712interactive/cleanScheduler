@@ -220,6 +220,31 @@ function hostMatchesDestination(
 }
 
 /**
+ * The MCP consent screen lives on the apex. A workspace member's usual
+ * post-login hop would move `/mcp/authorize` onto the tenant host, where the
+ * apex session cookie is not sent.
+ */
+export function mcpAuthorizeReturnPath(nextPath: string): string | null {
+  let pathname = nextPath;
+  let search = '';
+  if (nextPath.startsWith('http://') || nextPath.startsWith('https://')) {
+    try {
+      const url = new URL(nextPath);
+      pathname = url.pathname;
+      search = url.search;
+    } catch {
+      return null;
+    }
+  } else {
+    const queryAt = nextPath.indexOf('?');
+    pathname = queryAt >= 0 ? nextPath.slice(0, queryAt) : nextPath;
+    search = queryAt >= 0 ? nextPath.slice(queryAt) : '';
+  }
+  if (pathname !== '/mcp/authorize') return null;
+  return `/mcp/authorize${search}`;
+}
+
+/**
  * After successful auth, pick the absolute URL for the user’s home portal
  * (or preserve an explicit deep link when already on a matching host).
  * Platform staff who signed in on the admin host stay on that host.
@@ -228,6 +253,14 @@ export function resolvePostLoginDestination(
   input: ResolvePostLoginDestinationInput,
 ): PostLoginDestination {
   const nextPath = sanitizeAuthenticationNext(input.nextPath);
+  const mcpReturn = mcpAuthorizeReturnPath(nextPath);
+  if (mcpReturn) {
+    return {
+      url: joinOriginPath(getPublicOrigin(null), mcpReturn),
+      kind: 'home',
+      ctaLabel: 'Continue',
+    };
+  }
   const home = homeForRole(input);
   const path = pathOnly(nextPath);
   const currentHost = classifyPostLoginHost(input.currentOrigin);

@@ -1,0 +1,47 @@
+# Read-only MCP connector
+
+A workspace member can connect an AI assistant to their own Clean Scheduler data. The connector is read-only. It does not create visits, send mail, or take payment.
+
+## Where it lives
+
+- Streamable HTTP: `POST/GET/DELETE /api/mcp` on the apex host only (`app/api/mcp/route.ts`). Tenant, admin, and customer hosts return 404.
+- OAuth metadata: `/.well-known/oauth-protected-resource` (also under `/api/mcp`) and `/.well-known/oauth-authorization-server`. Those rewrites are in `next.config.ts` because the proxy skips dotted paths.
+- Consent: `/mcp/authorize` on the apex. Sign-in stays on the apex so the host-only session cookie is still present. `resolvePostLoginDestination` does not move this path onto a tenant host.
+- Connected apps: `/settings/ai-apps` for an owner or admin. Revoke sets `revoked_at` on the grant and its tokens.
+
+The official SDK is `@modelcontextprotocol/sdk` (`WebStandardStreamableHTTPServerTransport`, stateless, JSON responses). Clients should send `Accept: application/json, text/event-stream`.
+
+## Auth
+
+OAuth 2.1 authorization code with PKCE S256, RFC 8707 `resource`, and dynamic client registration. The only scope is `mcp:read`. Access tokens last one hour. Refresh tokens last 30 days, rotate on use, and a reused refresh token revokes the whole grant. Only the SHA-256 hash is stored.
+
+The token is bound to `auth.users.id` and one `tenant_memberships` row chosen on the consent screen. Later calls re-read `app_metadata` and that membership. `user_metadata` is not a tenant id. Platform staff (`super_admin`, `admin`, `sales`) and a live support masquerade claim cannot be issued a token, and an existing token stops working if the account becomes one of those.
+
+Business reads use the service role. An MCP token is not a Supabase JWT, so PostgREST cannot set `auth.uid()` for RLS. The handler checks the hash, the live membership, and the role first, filters every query by that tenant id, and drops any row whose `tenant_id` does not match. Field employees (`tenant_memberships.role = employee`) only get `list_upcoming_visits` and `get_visit`, and only visits they are assigned to. They do not get amounts. Other roles follow the same permission keys as the tenant nav (`schedule.view`, `customers.view`, `quotes.view`, `billing.view`). Results are capped. Entry codes, payment methods, and Stripe ids are not selected.
+
+The OAuth tables themselves use RLS and `FORCE RLS`. Authenticated owners and admins can select their workspace grants. Tokens, codes, and clients are service-role only. Anon has no grants.
+
+`/api/mcp`, registration, and the token endpoint call `consume_public_rate_limit`. A failure of that function fails closed.
+
+## Tools
+
+`list_upcoming_visits`, `get_visit`, `search_clients`, `get_client`, `list_quotes`, `list_invoices`. `list_invoices` includes `total_outstanding_cents` for open invoices in that workspace.
+
+## What Gronk applies
+
+Migration `supabase/migrations/0146_mcp_oauth.sql`. Needs Gronk's ok before an agent applies it. Apply it on hosted dev and production the same way as other migrations. Then `npm run db:types` if generated types should include the new tables. The app does not read those tables through `Database` yet, so the connector works before types are regenerated.
+
+No new environment variable and no Vercel change. The connector URL is `https://<apex>/api/mcp` (`https://dev.cleanscheduler.com/api/mcp` on dev, `https://cleanscheduler.com/api/mcp` on production, `http://lvh.me:3000/api/mcp` locally).
+
+## How to test with an MCP inspector
+
+1. Apply `0146` on the database the app is using. Local stack applies it with the other migrations.
+2. From a machine that can open the apex, run `npx --yes @modelcontextprotocol/inspector`.
+3. Connect with Streamable HTTP to `http://lvh.me:3000/api/mcp` (or the hosted apex URL). Choose OAuth. The inspector registers a client, opens `/mcp/authorize`, and uses PKCE.
+4. Sign in as a workspace owner (local stack: `owner.residential@example.test` / the QA password in `scripts/local-stack/qa-accounts.json`). Pick one workspace and allow read access.
+5. Call each tool. A search for a client that exists only on another workspace returns no row. `get_visit` with another workspace's visit id says it was not found.
+6. Open `/settings/ai-apps` on the tenant host as an owner or admin and revoke the app. The next tool call is 401.
+
+`tests/local-stack/mcp-connector.spec.ts` covers that OAuth flow, each tool, the field-employee limit, and revoke against the QA tenants. Unit tests in `lib/mcp/mcp.test.ts` cover token binding, role filters, and tenant isolation without a database.
+
+Do not point the inspector at a tenant subdomain. Do not use a platform-admin sign-in. The consent screen refuses it.
