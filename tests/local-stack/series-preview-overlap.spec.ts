@@ -54,13 +54,17 @@ test('series preview lists the next 60 days and blocks an overlapping series', a
   await shot(page, 'series-preview-existing');
 
   await main.locator('select[name="customer_id"]').selectOption({ label: 'Riley Example' });
+  await main.getByLabel('Job price per visit (USD)').fill('120.00');
   await main.locator('input[name="starts_at"]').first().fill(nextMondayAtSix());
   const createPreview = main.getByRole('region', { name: 'Visits in the next 60 days' }).first();
   await expect(createPreview).toContainText('Unassigned');
   await expect(createPreview.getByRole('listitem').first()).toBeVisible();
 
   await main.getByRole('button', { name: 'Save rule' }).click();
-  await expect(page.getByText(/Weekly QA clean/)).toBeVisible();
-  await expect(page.getByText(/same time slot/)).toBeVisible();
+  const overlap = page.getByText(
+    /already has an active series "Weekly QA clean" with a visit in the same time slot/,
+  );
+  await expect(overlap).toBeVisible();
+  await expect(overlap).toContainText('same time slot');
   await shot(page, 'series-overlap-blocked');
 });
