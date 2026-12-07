@@ -88,7 +88,10 @@ async function authorize(
   await expect(page.getByText('127.0.0.1:3000', { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/\/sign-in/);
   await page.getByRole('button', { name: 'Allow read access' }).click();
-  await page.waitForURL(/mcp-oauth-callback/, { timeout: 30_000 });
+  await page.waitForURL(
+    (url) => url.hostname === '127.0.0.1' && url.pathname === '/mcp-oauth-callback',
+    { timeout: 30_000 },
+  );
   const landed = new URL(page.url());
   expect(landed.searchParams.get('state')).toBe(state);
   const code = landed.searchParams.get('code');
