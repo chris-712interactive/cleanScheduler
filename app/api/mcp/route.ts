@@ -62,13 +62,20 @@ async function handle(request: Request): Promise<Response> {
   }
 }
 
-export const GET = handle;
+function methodNotAllowed(): Response {
+  return new Response(null, {
+    status: 405,
+    headers: { ...noStore, allow: 'POST, OPTIONS' },
+  });
+}
+
 export const POST = handle;
-export const DELETE = handle;
+export const GET = methodNotAllowed;
+export const DELETE = methodNotAllowed;
 
 export function OPTIONS(): Response {
   return new Response(null, {
     status: 204,
-    headers: { ...noStore, allow: 'GET, POST, DELETE, OPTIONS' },
+    headers: { ...noStore, allow: 'POST, OPTIONS' },
   });
 }

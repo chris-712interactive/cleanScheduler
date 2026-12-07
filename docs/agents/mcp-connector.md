@@ -4,7 +4,7 @@ A workspace member can connect an AI assistant to their own Clean Scheduler data
 
 ## Where it lives
 
-- Streamable HTTP: `POST/GET/DELETE /api/mcp` on the apex host only (`app/api/mcp/route.ts`). Tenant, admin, and customer hosts return 404.
+- Streamable HTTP: `POST /api/mcp` on the apex host only (`app/api/mcp/route.ts`). `GET` and `DELETE` are 405 because the server is stateless and does not open an SSE stream or a session. Tenant, admin, and customer hosts return 404 for `POST`.
 - OAuth metadata: `/.well-known/oauth-protected-resource` (also under `/api/mcp`) and `/.well-known/oauth-authorization-server`. Those rewrites are in `next.config.ts` because the proxy skips dotted paths.
 - Consent: `/mcp/authorize` on the apex. Sign-in stays on the apex so the host-only session cookie is still present. `resolvePostLoginDestination` does not move this path onto a tenant host. After a password sign-in, the return is a full document load (`mcpAuthorizeDocumentReturn`), not a client push, so the consent page sees the new session on the first request. The screen shows the redirect host.
 - Connected apps: `/settings/ai-apps` for an owner or admin. Revoke sets `revoked_at` on the grant and its tokens.

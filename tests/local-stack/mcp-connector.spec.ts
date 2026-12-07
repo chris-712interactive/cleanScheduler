@@ -77,11 +77,10 @@ async function authorize(
   url.searchParams.set('resource', `${apex}/api/mcp`);
   await page.goto(url.toString());
   const signInHeading = page.getByRole('heading', { name: /sign in to clean scheduler/i });
-  if (await signInHeading.isVisible().catch(() => false)) {
-    await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password').fill(password);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  }
+  await expect(signInHeading).toBeVisible();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Connect an AI app' })).toBeVisible({
     timeout: 30_000,
   });
