@@ -65,7 +65,7 @@ export function ScheduleVisitBlock({
       className={styles.visitCard}
       data-segment={visit.propertyKind ? propertyKindFamily(visit.propertyKind) : undefined}
       style={position}
-      aria-label={`${visit.customerName}, ${timeLabel}, open appointment`}
+      aria-label={`${visit.customerName}, ${timeLabel}${visit.scheduleRisk === 'payment_failed' ? ', at risk, payment failed' : ''}, open appointment`}
     >
       <span className={styles.visitAccent} aria-hidden="true" />
       <div className={styles.visitCardMain}>
@@ -80,6 +80,9 @@ export function ScheduleVisitBlock({
             {addressLabel || 'No address on file'}
           </span>
           <span className={styles.visitTime}>{timeLabel}</span>
+          {visit.scheduleRisk === 'payment_failed' ? (
+            <span className={styles.visitTime}>At risk · payment failed</span>
+          ) : null}
           {visit.routeSequence != null ? (
             <span className={styles.visitTime}>Stop {visit.routeSequence}</span>
           ) : null}

@@ -13,6 +13,7 @@ import {
   type CaptureResult,
   type QuoteStripe,
 } from '@/lib/booking/quoteCapture';
+import { notifyVisitCancelled } from '@/lib/schedule/notifyVisitCancellation';
 import type { Database } from '@/lib/supabase/database.types';
 
 type Admin = SupabaseClient<Database>;
@@ -622,12 +623,34 @@ export async function declinePendingInstantBooking(
   }
 
   if (effects.cancelVisit && booking.visit_id) {
+    const { data: visitRow } = await admin
+      .from('tenant_scheduled_visits')
+      .select('id, title, starts_at, ends_at, customer_id')
+      .eq('id', booking.visit_id)
+      .eq('tenant_id', input.tenantId)
+      .maybeSingle();
     const { error: visitError } = await admin
       .from('tenant_scheduled_visits')
       .update({ status: 'cancelled' })
       .eq('id', booking.visit_id)
       .eq('tenant_id', input.tenantId);
     if (visitError) return { error: DECLINE_SAVE_ERROR };
+    if (visitRow) {
+      const { data: crew } = await admin
+        .from('tenant_scheduled_visit_assignees')
+        .select('user_id')
+        .eq('visit_id', visitRow.id);
+      await notifyVisitCancelled(admin, {
+        tenantId: input.tenantId,
+        visitId: visitRow.id,
+        customerId: visitRow.customer_id,
+        title: visitRow.title,
+        startsAt: visitRow.starts_at,
+        endsAt: visitRow.ends_at,
+        assigneeIds: (crew ?? []).map((row) => row.user_id),
+        actorUserId: null,
+      });
+    }
     if (booking.recurring_rule_id) {
       const { error: ruleError } = await admin
         .from('recurring_appointment_rules')

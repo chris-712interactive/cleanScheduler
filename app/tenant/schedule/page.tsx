@@ -44,6 +44,8 @@ import { loadDispatchPlan } from '@/lib/routing/loadDispatchPlan';
 import { canApplyStopOrder } from '@/lib/routing/locks';
 import { loadDaySchedulingSuggestions } from '@/lib/schedule/optimizer/loadDay';
 import { ScheduleIssuesList } from './ScheduleIssuesList';
+import { loadOpenVisitAlerts } from '@/lib/schedule/visitAlerts';
+import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import styles from './schedule.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -53,6 +55,21 @@ type ScheduleTab = 'schedule' | 'issues';
 function normalizeScheduleTab(raw: string | string[] | undefined): ScheduleTab {
   const value = typeof raw === 'string' ? raw.trim() : '';
   return value === 'issues' ? 'issues' : 'schedule';
+}
+
+function VisitAlertBanner({ alerts }: { alerts: Awaited<ReturnType<typeof loadOpenVisitAlerts>> }) {
+  if (alerts.length === 0) return null;
+  return (
+    <section className={styles.scheduleRenewalBanner} aria-label="Visit alerts">
+      <ul>
+        {alerts.map((alert) => (
+          <li key={alert.id}>
+            <strong>{alert.title}</strong> {alert.body}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function buildScheduleHref(sp: Record<string, string | string[] | undefined>): string {
@@ -330,6 +347,14 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
             </div>
           )
         }
+      />
+
+      <VisitAlertBanner
+        alerts={await loadOpenVisitAlerts(admin, {
+          tenantId: membership.tenantId,
+          userId: currentUserId,
+          office: hasMinimumTenantRole(membership.role as TenantRole, 'admin'),
+        })}
       />
 
       {!isFieldEmployee ? (

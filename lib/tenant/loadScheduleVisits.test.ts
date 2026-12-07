@@ -12,6 +12,9 @@ describe('loadScheduleVisits missing route_sequence', () => {
       eq() {
         return chain;
       },
+      in() {
+        return chain;
+      },
       lte() {
         return chain;
       },

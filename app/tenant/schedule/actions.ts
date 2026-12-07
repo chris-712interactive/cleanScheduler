@@ -51,6 +51,10 @@ import {
 } from '@/lib/email/recurringSeriesNotifications';
 import { notifyCustomerRescheduleResolved } from '@/lib/email/rescheduleNotifications';
 import { queueCleanerScheduleNotice } from '@/lib/email/notifyCleanerScheduleChanges';
+import {
+  clearVisitPaymentRisk,
+  notifyVisitCancelled,
+} from '@/lib/schedule/notifyVisitCancellation';
 import type { CleanerScheduleVisit } from '@/lib/email/cleanerScheduleChange';
 import { loadCleanerScheduleVisitSnapshots } from '@/lib/schedule/loadCleanerScheduleVisits';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
@@ -325,6 +329,10 @@ export async function createScheduledVisit(
         ? (statusRaw as Database['public']['Enums']['visit_status'])
         : 'scheduled';
 
+  if (status === 'cancelled' && !canManageScheduledVisit(membership.role)) {
+    return { error: 'Only owners and admins can cancel a visit.' };
+  }
+
   if (visitPurpose !== 'consultation' && !endsRaw) {
     return { error: 'End time is required.' };
   }
@@ -521,6 +529,31 @@ export async function createScheduledVisit(
     });
   }
 
+  if (status === 'cancelled') {
+    const { data: cancelledVisit } = await admin
+      .from('tenant_scheduled_visits')
+      .select('id, title, starts_at, ends_at, customer_id')
+      .eq('id', visitId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    if (cancelledVisit) {
+      const { data: crew } = await admin
+        .from('tenant_scheduled_visit_assignees')
+        .select('user_id')
+        .eq('visit_id', visitId);
+      await notifyVisitCancelled(admin, {
+        tenantId: membership.tenantId,
+        visitId,
+        customerId: cancelledVisit.customer_id,
+        title: cancelledVisit.title,
+        startsAt: cancelledVisit.starts_at,
+        endsAt: cancelledVisit.ends_at,
+        assigneeIds: (crew ?? []).map((row) => row.user_id),
+        actorUserId: (await getAuthContext())?.user.id ?? null,
+      });
+    }
+  }
+
   if (status === 'scheduled') {
     await emitVisitWebhookEvent(admin, 'visit.scheduled', {
       tenantId: membership.tenantId,
@@ -621,9 +654,10 @@ export async function deleteScheduledVisit(
     return { error: del.error.message };
   }
 
+  let customerNotified = false;
   if (visit.recurring_rule_id) {
     try {
-      await notifyCustomerSeriesOccurrenceSkipped(admin, {
+      const sent = await notifyCustomerSeriesOccurrenceSkipped(admin, {
         tenantId: membership.tenantId,
         customerId: visit.customer_id,
         ruleId: visit.recurring_rule_id,
@@ -632,6 +666,7 @@ export async function deleteScheduledVisit(
         startsAt: visit.starts_at,
         endsAt: visit.ends_at,
       });
+      customerNotified = sent.emailed > 0;
     } catch (emailError) {
       console.error(
         '[recurringSeries] occurrence email failed:',
@@ -640,7 +675,7 @@ export async function deleteScheduledVisit(
     }
   } else {
     try {
-      await notifyCustomerOfficeVisitCancelled(admin, {
+      const sent = await notifyCustomerOfficeVisitCancelled(admin, {
         tenantId: membership.tenantId,
         customerId: visit.customer_id,
         visitId: visit.id,
@@ -648,6 +683,7 @@ export async function deleteScheduledVisit(
         startsAt: visit.starts_at,
         endsAt: visit.ends_at,
       });
+      customerNotified = sent.emailed > 0;
     } catch (emailError) {
       console.error(
         '[officeVisit] cancel email failed:',
@@ -664,11 +700,57 @@ export async function deleteScheduledVisit(
       before: beforeDelete.visits,
       after: beforeDelete.visits.map((row) => ({ ...row, status: 'deleted', assigneeIds: [] })),
     });
+    const assigneeIds = [...new Set(beforeDelete.visits.flatMap((row) => row.assigneeIds))];
+    await notifyVisitCancelled(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+      customerId: visit.customer_id,
+      title: visit.title,
+      startsAt: visit.starts_at,
+      endsAt: visit.ends_at,
+      assigneeIds,
+      actorUserId: auth?.user.id ?? null,
+      notifyCustomer: false,
+      notifyCleaners: false,
+      customerNotified,
+      cleanersNotified: assigneeIds.length > 0,
+    });
+  } else {
+    await notifyVisitCancelled(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+      customerId: visit.customer_id,
+      title: visit.title,
+      startsAt: visit.starts_at,
+      endsAt: visit.ends_at,
+      notifyCustomer: false,
+      notifyCleaners: false,
+      customerNotified,
+      cleanersNotified: false,
+    });
   }
 
   revalidatePath('/schedule');
   revalidatePath('/schedule/new');
   redirect('/schedule');
+}
+
+export async function clearVisitAtRiskAction(formData: FormData): Promise<void> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const visitId = String(formData.get('visit_id') ?? '').trim();
+  const visitIdOk =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(visitId);
+  if (!slug || !visitIdOk) return;
+
+  const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
+  if (!canManageScheduledVisit(membership.role)) return;
+
+  const admin = createAdminClient();
+  await clearVisitPaymentRisk(admin, { tenantId: membership.tenantId, visitId });
+  revalidatePath('/schedule');
+  revalidatePath(`/schedule/${visitId}`);
 }
 
 export async function updateScheduledVisitTimes(
