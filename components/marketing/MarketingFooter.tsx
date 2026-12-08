@@ -7,6 +7,71 @@ import {
 } from '@/lib/programs/newBusinessLaunch';
 import styles from './MarketingFooter.module.scss';
 
+/**
+ * One row of third-party review badges above the copyright line.
+ * An entry with `src` renders that image. Omit `src` for a text pill.
+ * Add `src`, `alt`, and `width` to switch a pill to an image later.
+ */
+type FeaturedBadge = {
+  href: string;
+  height: number;
+  src?: string;
+  alt?: string;
+  width?: number;
+  label?: string;
+  ariaLabel?: string;
+};
+
+const FEATURED_BADGES: readonly FeaturedBadge[] = [
+  {
+    href: 'https://www.itechguides.com/best/janitorial-software/clean-scheduler/',
+    src: '/brand/badges/itechguides-clean-scheduler.svg',
+    alt: 'Clean Scheduler on iTechGuides',
+    // viewBox 230×46, so height 40 is width 200.
+    width: 200,
+    height: 40,
+  },
+  {
+    href: 'https://www.g2.com/products/clean-scheduler/reviews',
+    label: 'Read our reviews on G2',
+    ariaLabel: 'Clean Scheduler reviews on G2',
+    height: 40,
+  },
+];
+
+function FeaturedBadgeLink({ badge }: { badge: FeaturedBadge }) {
+  if (badge.src) {
+    const width = badge.width ?? badge.height;
+    const alt = badge.alt ?? badge.ariaLabel ?? badge.label ?? '';
+    return (
+      <a className={styles.badgeLink} href={badge.href} rel="noopener">
+        {/* eslint-disable-next-line @next/next/no-img-element -- local SVG in /public, same as help figures */}
+        <img
+          className={styles.badge}
+          src={badge.src}
+          alt={alt}
+          width={width}
+          height={badge.height}
+          loading="lazy"
+          style={{ width, height: badge.height }}
+        />
+      </a>
+    );
+  }
+
+  return (
+    <a
+      className={styles.badgePill}
+      href={badge.href}
+      rel="noopener"
+      aria-label={badge.ariaLabel}
+      style={{ height: badge.height }}
+    >
+      {badge.label}
+    </a>
+  );
+}
+
 export function MarketingFooter() {
   const year = new Date().getFullYear();
 
@@ -108,6 +173,16 @@ export function MarketingFooter() {
               Compliance
             </Link>
           </nav>
+          <div className={styles.featured}>
+            <p className={styles.featuredLabel}>As featured on</p>
+            <ul className={styles.badges}>
+              {FEATURED_BADGES.map((badge) => (
+                <li key={badge.href}>
+                  <FeaturedBadgeLink badge={badge} />
+                </li>
+              ))}
+            </ul>
+          </div>
           <p className={styles.copy}>
             © {year} {PRODUCT_NAME}. All rights reserved.
           </p>

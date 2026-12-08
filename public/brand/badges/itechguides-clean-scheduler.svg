@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="46" viewBox="0 0 230 46" role="img" aria-label="Featured on iTechGuides — Clean Scheduler 7.6/10">
+  <rect x="0.5" y="0.5" width="229" height="45" rx="10" fill="#FBFAF7" stroke="#E5E1D6"/>
+  <rect x="7" y="7" width="32" height="32" rx="8" fill="#0F766E"/>
+  <g transform="translate(12 12) scale(0.34375)" fill="#FFFFFF"><path d="M3 3H61V13H49V61H37V13H3Z"/><circle cx="15" cy="24.5" r="6.5"/><rect x="9" y="37" width="12" height="24"/></g>
+  <text x="48" y="19" font-family="Inter, -apple-system, Segoe UI, Roboto, sans-serif" font-size="10" font-weight="700" letter-spacing=".04em" fill="#6A6459">FEATURED ON ITECHGUIDES</text>
+  <text x="48" y="35" font-family="Inter, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" font-weight="800" fill="#201D18">Clean Scheduler <tspan fill="#935B00">7.6/10</tspan></text>
+</svg>
