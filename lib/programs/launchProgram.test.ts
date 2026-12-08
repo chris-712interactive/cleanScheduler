@@ -11,6 +11,7 @@ import {
   LAUNCH_AWARD_NOT_STARTER_MESSAGE,
   LAUNCH_AWARD_STRIPE_FAILED_MESSAGE,
   launchAwardIdempotencyKey,
+  localLaunchStripeDouble,
   type LaunchStripe,
 } from '@/lib/programs/launchProgramCoupon';
 import {
@@ -219,6 +220,24 @@ describe('launch program coupon idempotency', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Starter product');
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the local double off the network and limited to one product', async () => {
+    const stripe = localLaunchStripeDouble('cs_nblp_starter_6mo');
+    const coupon = await stripe.coupons.retrieve('cs_nblp_starter_6mo');
+    const price = await stripe.prices.retrieve('price_local_starter');
+    expect(couponMatchesLaunchAward(coupon, 'prod_local_starter')).toBe(true);
+    expect(price.product).toBe('prod_local_starter');
+    const promotion = await stripe.promotionCodes.create(
+      {
+        promotion: { type: 'coupon', coupon: coupon.id },
+        code: 'NBLPTEST',
+        max_redemptions: 1,
+        metadata: {},
+      },
+      { idempotencyKey: 'launch-award-test' },
+    );
+    expect(promotion.id).toBe('promo_local_NBLPTEST');
   });
 });
 

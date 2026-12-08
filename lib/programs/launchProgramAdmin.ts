@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { applyLaunchAward, type LaunchAwardRecord } from '@/lib/programs/launchProgramAward';
-import type { LaunchStripe } from '@/lib/programs/launchProgramCoupon';
+import {
+  LOCAL_LAUNCH_STARTER_PRICE_ID,
+  localLaunchStripeDouble,
+  type LaunchStripe,
+} from '@/lib/programs/launchProgramCoupon';
 import {
   duplicateConstraintKind,
   winnerChangeAllowed,
@@ -13,7 +17,8 @@ import {
   NEW_BUSINESS_LAUNCH_COUPON_ID,
 } from '@/lib/programs/newBusinessLaunch';
 import { resolvePlatformPriceId } from '@/lib/billing/platformPlans';
-import { serverEnv } from '@/lib/env';
+import { publicEnv, serverEnv } from '@/lib/env';
+import { getStripe } from '@/lib/stripe/server';
 import type { Database } from '@/lib/supabase/database.types';
 
 type Admin = SupabaseClient<Database>;
@@ -141,25 +146,43 @@ function toAwardRecord(
   };
 }
 
+function awardStripeClient():
+  { stripe: LaunchStripe; starterPriceId: string | null } | { error: string } {
+  if (isOutboundSuppressed()) {
+    return {
+      error: 'Stripe is turned off in this environment, so the award was not applied.',
+    };
+  }
+  const live = getStripe();
+  if (live) {
+    return {
+      stripe: live as unknown as LaunchStripe,
+      starterPriceId: resolvePlatformPriceId('starter'),
+    };
+  }
+  if (publicEnv.NEXT_PUBLIC_APP_ENV === 'local') {
+    return {
+      stripe: localLaunchStripeDouble(launchProgramCouponId()),
+      starterPriceId: resolvePlatformPriceId('starter') ?? LOCAL_LAUNCH_STARTER_PRICE_ID,
+    };
+  }
+  return { error: 'Stripe is not configured.' };
+}
+
 export async function awardLaunchWinner(
   admin: Admin,
-  stripe: LaunchStripe,
   input: { applicationId: string; tenantId: string; now?: Date },
 ): Promise<
   { ok: true; award: LaunchAwardRecord; idempotent: boolean } | { ok: false; error: string }
 > {
-  if (isOutboundSuppressed()) {
-    return {
-      ok: false,
-      error: 'Stripe is turned off in this environment, so the award was not applied.',
-    };
-  }
+  const client = awardStripeClient();
+  if ('error' in client) return { ok: false, error: client.error };
 
   return applyLaunchAward({
-    stripe,
+    stripe: client.stripe,
+    starterPriceId: client.starterPriceId,
     now: input.now ?? new Date(),
     couponId: launchProgramCouponId(),
-    starterPriceId: resolvePlatformPriceId('starter'),
     applicationId: input.applicationId,
     tenantId: input.tenantId,
     store: {

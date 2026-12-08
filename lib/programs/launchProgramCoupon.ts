@@ -196,3 +196,56 @@ export async function ensureLaunchStarterCoupon(
   });
   return { ok: true, couponId: created.id };
 }
+
+export const LOCAL_LAUNCH_STARTER_PRICE_ID = 'price_local_starter';
+const LOCAL_LAUNCH_STARTER_PRODUCT_ID = 'prod_local_starter';
+
+/**
+ * In-memory Stripe stand-in for the local app env when no Stripe secret is set.
+ * It does not open a socket. Production and suppressed environments do not use it.
+ */
+export function localLaunchStripeDouble(couponId: string): LaunchStripe {
+  const coupon: LaunchCouponRecord = {
+    id: couponId,
+    percent_off: 100,
+    duration: 'repeating',
+    duration_in_months: NEW_BUSINESS_LAUNCH_AWARD_MONTHS,
+    applies_to: { products: [LOCAL_LAUNCH_STARTER_PRODUCT_ID] },
+  };
+  return {
+    coupons: {
+      retrieve: async (id) => {
+        if (id !== coupon.id) {
+          throw Object.assign(new Error('missing'), { code: 'resource_missing' });
+        }
+        return coupon;
+      },
+      create: async (params) => {
+        coupon.id = params.id;
+        return coupon;
+      },
+    },
+    prices: {
+      retrieve: async (id) => ({ id, product: LOCAL_LAUNCH_STARTER_PRODUCT_ID }),
+    },
+    subscriptions: {
+      retrieve: async (id) => ({
+        id,
+        items: {
+          data: [
+            {
+              price: {
+                id: LOCAL_LAUNCH_STARTER_PRICE_ID,
+                product: LOCAL_LAUNCH_STARTER_PRODUCT_ID,
+              },
+            },
+          ],
+        },
+      }),
+      update: async (id) => ({ id }),
+    },
+    promotionCodes: {
+      create: async (params) => ({ id: `promo_local_${params.code}`, code: params.code }),
+    },
+  };
+}

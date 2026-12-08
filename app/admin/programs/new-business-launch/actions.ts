@@ -8,12 +8,10 @@ import {
   saveLaunchScore,
   setLaunchApplicationStatus,
 } from '@/lib/programs/launchProgramAdmin';
-import type { LaunchStripe } from '@/lib/programs/launchProgramCoupon';
 import {
   NEW_BUSINESS_LAUNCH_ADMIN_PATH,
   NEW_BUSINESS_LAUNCH_IMPACT_PATH,
 } from '@/lib/programs/newBusinessLaunch';
-import { getStripe } from '@/lib/stripe/server';
 import { createAdminClient } from '@/lib/supabase/server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -79,14 +77,7 @@ export async function awardLaunchWinnerAction(formData: FormData): Promise<void>
     );
   }
 
-  const stripe = getStripe();
-  if (!stripe) {
-    redirect(
-      `${NEW_BUSINESS_LAUNCH_ADMIN_PATH}/${applicationId}?error=${encodeURIComponent('Stripe is not configured.')}`,
-    );
-  }
-
-  const result = await awardLaunchWinner(admin, stripe as unknown as LaunchStripe, {
+  const result = await awardLaunchWinner(admin, {
     applicationId,
     tenantId: tenant.id,
   });
