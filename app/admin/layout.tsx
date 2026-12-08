@@ -14,6 +14,7 @@ const FOUNDER_NAV: NavItem[] = [
   { label: 'Outreach', href: '/outreach', icon: 'campaigns' },
   { label: 'SEO', href: '/seo', icon: 'seo' },
   { label: 'Tenants', href: '/tenants', icon: 'tenants' },
+  { label: 'Launch program', href: '/programs/new-business-launch', icon: 'campaigns' },
   { label: 'Fraud alerts', href: '/fraud', icon: 'audit' },
   { label: 'Signup blocks', href: '/fraud/signup-blocks', icon: 'audit' },
   { label: 'Accounting', href: '/accounting', icon: 'accounting' },

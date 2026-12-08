@@ -8,6 +8,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/layout/Container';
 import { MarketingLogo } from '@/components/marketing/MarketingLogo';
+import { NEW_BUSINESS_LAUNCH_PATH } from '@/lib/programs/newBusinessLaunch';
 import styles from './MarketingNav.module.scss';
 
 const NAV_LINKS = [
@@ -16,6 +17,7 @@ const NAV_LINKS = [
   { href: '/features/scheduling-and-dispatch', label: 'Scheduling' },
   { href: '/compare', label: 'Compare' },
   { href: '/pricing', label: 'Pricing' },
+  { href: NEW_BUSINESS_LAUNCH_PATH, label: 'New businesses' },
   { href: '/#how-it-works', label: 'How it works' },
   { href: '/help', label: 'Help' },
   { href: '/contact', label: 'Contact' },

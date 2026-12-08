@@ -246,6 +246,13 @@ const serverEnvSchema = z.object({
    * asks for bedrooms, bathrooms, and square feet without a public-record prefill.
    */
   RENTCAST_API_KEY: z.string().optional(),
+  /**
+   * Optional Stripe Coupon id for the New Business Launch Program (100% off,
+   * repeating, 6 months, limited to the Starter product). When unset, the app
+   * creates or reuses the stable id `cs_nblp_starter_6mo`. Do not set this in
+   * the repo. Create the coupon in Stripe or leave it blank.
+   */
+  LAUNCH_PROGRAM_STRIPE_COUPON_ID: z.string().optional(),
 });
 
 // We lazy-instantiate so importing this module from a client component does

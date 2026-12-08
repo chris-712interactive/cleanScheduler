@@ -24,6 +24,7 @@ export const AI_SEARCH_BOTS = [
 export const PLATFORM_ROBOTS_ALLOW = [
   '/',
   '/pricing',
+  '/programs/',
   '/features',
   '/for/',
   '/compare',
