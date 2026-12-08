@@ -6,9 +6,13 @@ import { disposeCustomerImportDrafts } from '@/lib/tenant/customerImport/matchEx
 import { parseCustomerImportCsv } from '@/lib/tenant/customerImport/parseCustomerImportCsv';
 import { mapJobberRows } from '@/lib/tenant/customerImport/profiles/jobber';
 import {
+  applyCustomerImportCap,
   buildCustomerImportPreview,
+  customerImportCapAdditions,
+  CUSTOMER_IMPORT_PLAN_LIMIT_ERROR,
   customerImportExceedsPlan,
 } from '@/lib/tenant/customerImport/preview';
+import { buildCustomerImportErrorCsv } from '@/lib/tenant/customerImport/errorCsv';
 
 const fixturePath = path.join(
   process.cwd(),
@@ -202,5 +206,82 @@ describe('customer import plan limit', () => {
     });
     expect(preview.plan.blocked).toBe(true);
     expect(preview.counts.newCustomers).toBe(1);
+  });
+
+  it('counts inactive creates and inactive-to-active updates toward the cap', () => {
+    const inactiveCreate = {
+      draft: {
+        source: 'generic' as const,
+        externalRef: null,
+        firstName: 'Ada',
+        lastName: 'Former',
+        email: null,
+        phone: null,
+        companyName: null,
+        internalNotes: null,
+        status: 'inactive' as const,
+        properties: [],
+        warnings: [],
+      },
+      action: 'create' as const,
+      matchedCustomerId: null,
+      propertiesToAdd: [],
+      skipReason: null,
+    };
+    expect(customerImportCapAdditions([inactiveCreate])).toBe(1);
+    expect(
+      buildCustomerImportPreview({
+        source: 'generic',
+        dispositions: [inactiveCreate],
+        mappedColumns: [],
+        ignoredColumns: [],
+        usedCustomers: 10,
+        customerLimit: 10,
+      }).plan.blocked,
+    ).toBe(true);
+
+    const activation = {
+      ...inactiveCreate,
+      draft: { ...inactiveCreate.draft, status: 'active' as const },
+      action: 'update' as const,
+      matchedCustomerId: 'existing',
+      matchedStatus: 'inactive' as const,
+    };
+    expect(customerImportCapAdditions([activation])).toBe(1);
+    const rejectedInactive = applyCustomerImportCap([inactiveCreate], 10, 10);
+    expect(rejectedInactive[0]?.action).toBe('skip');
+    expect(rejectedInactive[0]?.skipReason).toBe('plan_limit');
+    const rejectedActivation = applyCustomerImportCap([activation], 10, 10);
+    expect(rejectedActivation[0]?.action).toBe('skip');
+    expect(rejectedActivation[0]?.skipReason).toBe('plan_limit');
+    const preview = buildCustomerImportPreview({
+      source: 'generic',
+      dispositions: rejectedInactive,
+      mappedColumns: [],
+      ignoredColumns: [],
+      usedCustomers: 10,
+      customerLimit: 10,
+    });
+    expect(preview.rows[0]?.skipReason).toBe('plan_limit');
+    expect(preview.plan.message).toMatch(/over the customer limit/i);
+    expect(
+      buildCustomerImportErrorCsv([
+        {
+          sourceRow: 2,
+          name: 'Ada Former',
+          email: null,
+          reason: CUSTOMER_IMPORT_PLAN_LIMIT_ERROR,
+        },
+      ]),
+    ).toContain('Over the customer limit.');
+    expect(
+      customerImportCapAdditions([
+        {
+          ...activation,
+          matchedStatus: 'active',
+          draft: { ...activation.draft, phone: '+12395550100' },
+        },
+      ]),
+    ).toBe(0);
   });
 });

@@ -2,10 +2,8 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Button } from '@/components/ui/Button';
-import {
-  hasPermission,
-  resolveMembershipPermissions,
-} from '@/lib/tenant/resolveMembershipPermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import { canImportTenantCustomers } from '@/lib/tenant/customerImport/access';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
@@ -152,7 +150,7 @@ export default async function TenantCustomersPage({ searchParams }: PageProps) {
   const membership = await requireTenantPortalAccess(tenantSlug, '/customers');
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
-  const canImport = hasPermission(permissions, 'customers.manage');
+  const canImport = canImportTenantCustomers(membership.role, permissions);
   const serviceZones = await loadServiceZonesForAssignment(admin, membership.tenantId);
   const capabilities = capabilitiesForSegment(
     await loadTenantServiceSegment(admin, membership.tenantId),

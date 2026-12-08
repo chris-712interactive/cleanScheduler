@@ -45,6 +45,19 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
     .eq('id', riskVisitId)
     .eq('tenant_id', tenantId);
   if (riskError) throw new Error(riskError.message);
+  const { data: riskVisit, error: riskReadError } = await admin
+    .from('tenant_scheduled_visits')
+    .select('starts_at')
+    .eq('id', riskVisitId)
+    .eq('tenant_id', tenantId)
+    .single();
+  if (riskReadError || !riskVisit) throw new Error(riskReadError?.message ?? 'Missing risk visit.');
+  const riskDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: accounts.timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(riskVisit.starts_at));
 
   const starts = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
   const ends = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000 + 60 * 60 * 1000).toISOString();
@@ -70,13 +83,13 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
     await expect(page.getByRole('link', { name: /at-risk visit/i })).toBeVisible();
     await shot(page, 'at-risk-dashboard');
 
-    await page.goto(`${residentialOrigin}/schedule`);
+    await page.goto(`${residentialOrigin}/schedule?date=${riskDate}&view=day`);
     await expect(page.getByText('At risk · payment failed').first()).toBeVisible();
     await shot(page, 'at-risk-schedule');
 
     await page.goto(`${residentialOrigin}/schedule/${riskVisitId}`);
     await page.getByRole('button', { name: 'Clear at risk' }).click();
-    await page.goto(`${residentialOrigin}/schedule`);
+    await page.goto(`${residentialOrigin}/schedule?date=${riskDate}&view=day`);
     await expect(page.getByText('At risk · payment failed')).toHaveCount(0);
 
     await page.goto(`${residentialOrigin}/schedule/${cancelVisitId}`);

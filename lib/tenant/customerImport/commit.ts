@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
+import { savePropertyGeocode } from '@/lib/geo/savePropertyGeocode';
+import { PENDING_PROPERTY_GEOCODE } from '@/lib/geo/propertyGeocodePatch';
 import { syncedFullNameFromParts } from '@/lib/tenant/customerIdentityName';
 import type { CustomerImportDisposition } from '@/lib/tenant/customerImport/types';
 import { loadTenantSegmentCapabilities } from '@/lib/tenant/loadTenantServiceSegment';
@@ -17,12 +19,22 @@ const BATCH_SIZE = 50;
 
 export type CustomerImportWriteResult = {
   created: number;
+  updated: number;
   propertiesAdded: number;
   failed: number;
   createdCustomerIds: string[];
+  failedDispositions: CustomerImportDisposition[];
   error?: string;
   segmentSkips: SegmentSkippedProperty[];
   segmentSkipSummary: string | null;
+};
+
+type PropertyWrite = {
+  id: string;
+  addressLine1: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
 };
 
 async function deleteImportedCustomers(
@@ -160,19 +172,7 @@ async function insertCreateBatch(
   const propertyRows = prepared.flatMap(({ disposition, customerId }) => {
     const split = splitPropertiesForSegment(capabilities, disposition.propertiesToAdd);
     segmentSkips.push(...split.skipped);
-    return split.kept.map((property) => ({
-      tenant_id: tenantId,
-      customer_id: customerId,
-      label: property.label,
-      property_kind: property.kind,
-      address_line1: property.addressLine1,
-      address_line2: property.addressLine2,
-      city: property.city,
-      state: property.state,
-      postal_code: property.postalCode,
-      site_notes: property.siteNotes,
-      is_primary: property.isPrimary,
-    }));
+    return split.kept.map((property) => propertyInsertRow(tenantId, customerId, property));
   });
 
   if (propertyRows.length > 0) {
@@ -193,12 +193,67 @@ async function insertCreateBatch(
     }
   }
 
+  await geocodeProperties(admin, tenantId, propertyRows);
   return {
     created: prepared.length,
     propertiesAdded: propertyRows.length,
     customerIds: prepared.map((row) => row.customerId),
     segmentSkips,
   };
+}
+
+function propertyInsertRow(
+  tenantId: string,
+  customerId: string,
+  property: CustomerImportDisposition['propertiesToAdd'][number],
+) {
+  return {
+    id: randomUUID(),
+    tenant_id: tenantId,
+    customer_id: customerId,
+    label: property.label,
+    property_kind: property.kind,
+    address_line1: property.addressLine1,
+    address_line2: property.addressLine2,
+    city: property.city,
+    state: property.state,
+    postal_code: property.postalCode,
+    site_notes: property.siteNotes,
+    is_primary: property.isPrimary,
+    ...PENDING_PROPERTY_GEOCODE,
+  };
+}
+
+async function geocodeProperties(
+  admin: Admin,
+  tenantId: string,
+  rows: Array<{
+    id: string;
+    address_line1: string | null;
+    city: string | null;
+    state: string | null;
+    postal_code: string | null;
+  }>,
+): Promise<void> {
+  const pending: PropertyWrite[] = rows.map((row) => ({
+    id: row.id,
+    addressLine1: row.address_line1,
+    city: row.city,
+    state: row.state,
+    postalCode: row.postal_code,
+  }));
+  for (const property of pending) {
+    await savePropertyGeocode(admin, {
+      tenantId,
+      propertyId: property.id,
+      address: {
+        line1: property.addressLine1,
+        city: property.city,
+        state: property.state,
+        postalCode: property.postalCode,
+      },
+    });
+  }
 }
 
 export async function commitCustomerImport(input: {
@@ -208,11 +263,14 @@ export async function commitCustomerImport(input: {
 }): Promise<CustomerImportWriteResult> {
   const capabilities = await loadTenantSegmentCapabilities(input.admin, input.tenantId);
   const creates = input.dispositions.filter((row) => row.action === 'create');
+  const updates = input.dispositions.filter((row) => row.action === 'update');
   const propertyAdds = input.dispositions.filter((row) => row.action === 'add_properties');
   let created = 0;
+  let updated = 0;
   let propertiesAdded = 0;
   let failed = 0;
   const createdCustomerIds: string[] = [];
+  const failedDispositions: CustomerImportDisposition[] = [];
   const segmentSkips: SegmentSkippedProperty[] = [];
   let error: string | undefined;
 
@@ -224,28 +282,37 @@ export async function commitCustomerImport(input: {
     segmentSkips.push(...result.segmentSkips);
     if (result.error) {
       failed += batch.length;
+      failedDispositions.push(...batch);
       error = result.error;
     } else {
       createdCustomerIds.push(...result.customerIds);
     }
   }
 
+  for (const disposition of updates) {
+    const result = await updateMatchedCustomer(
+      input.admin,
+      input.tenantId,
+      disposition,
+      capabilities,
+    );
+    segmentSkips.push(...result.segmentSkips);
+    if (result.error) {
+      failed += 1;
+      failedDispositions.push(disposition);
+      error = result.error;
+    } else {
+      updated += 1;
+      propertiesAdded += result.propertiesAdded;
+    }
+  }
+
   const propertyRows = propertyAdds.flatMap((disposition) => {
     const split = splitPropertiesForSegment(capabilities, disposition.propertiesToAdd);
     segmentSkips.push(...split.skipped);
-    return split.kept.map((property) => ({
-      tenant_id: input.tenantId,
-      customer_id: disposition.matchedCustomerId!,
-      label: property.label,
-      property_kind: property.kind,
-      address_line1: property.addressLine1,
-      address_line2: property.addressLine2,
-      city: property.city,
-      state: property.state,
-      postal_code: property.postalCode,
-      site_notes: property.siteNotes,
-      is_primary: property.isPrimary,
-    }));
+    return split.kept.map((property) =>
+      propertyInsertRow(input.tenantId, disposition.matchedCustomerId!, property),
+    );
   });
 
   for (let index = 0; index < propertyRows.length; index += BATCH_SIZE) {
@@ -256,16 +323,114 @@ export async function commitCustomerImport(input: {
       error = insert.error.message;
     } else {
       propertiesAdded += batch.length;
+      await geocodeProperties(input.admin, input.tenantId, batch);
     }
   }
 
   return {
     created,
+    updated,
     propertiesAdded,
     failed,
     createdCustomerIds,
+    failedDispositions,
     error,
     segmentSkips,
     segmentSkipSummary: formatSegmentSkipSummary(segmentSkips),
+  };
+}
+
+async function updateMatchedCustomer(
+  admin: Admin,
+  tenantId: string,
+  disposition: CustomerImportDisposition,
+  capabilities: SegmentCapabilities,
+): Promise<{
+  propertiesAdded: number;
+  error?: string;
+  segmentSkips: SegmentSkippedProperty[];
+}> {
+  const customerId = disposition.matchedCustomerId;
+  if (!customerId)
+    return { propertiesAdded: 0, error: 'Matched customer is missing.', segmentSkips: [] };
+
+  const customer = await admin
+    .from('customers')
+    .select('id, customer_identity_id, external_ref, status')
+    .eq('id', customerId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (customer.error || !customer.data) {
+    return {
+      propertiesAdded: 0,
+      segmentSkips: [],
+      error: customer.error?.message ?? 'Matched customer is not in this workspace.',
+    };
+  }
+
+  const draft = disposition.draft;
+  const customerPatch: { external_ref?: string; status?: 'active' | 'inactive' } = {};
+  if (draft.externalRef && !customer.data.external_ref)
+    customerPatch.external_ref = draft.externalRef;
+  if (draft.status !== customer.data.status) customerPatch.status = draft.status;
+  if (Object.keys(customerPatch).length > 0) {
+    const saved = await admin
+      .from('customers')
+      .update(customerPatch)
+      .eq('id', customerId)
+      .eq('tenant_id', tenantId);
+    if (saved.error) return { propertiesAdded: 0, segmentSkips: [], error: saved.error.message };
+  }
+
+  if (draft.companyName || draft.internalNotes) {
+    const profile = await admin
+      .from('tenant_customer_profiles')
+      .select('id, company_name, internal_notes')
+      .eq('tenant_id', tenantId)
+      .eq('customer_id', customerId)
+      .maybeSingle();
+    if (profile.error)
+      return { propertiesAdded: 0, segmentSkips: [], error: profile.error.message };
+    const notes =
+      draft.internalNotes && profile.data?.internal_notes
+        ? profile.data.internal_notes.includes(draft.internalNotes)
+          ? profile.data.internal_notes
+          : `${profile.data.internal_notes}\n${draft.internalNotes}`
+        : (draft.internalNotes ?? profile.data?.internal_notes ?? null);
+    const profilePatch = {
+      company_name: draft.companyName || profile.data?.company_name || null,
+      internal_notes: notes,
+    };
+    const saved = profile.data
+      ? await admin
+          .from('tenant_customer_profiles')
+          .update(profilePatch)
+          .eq('id', profile.data.id)
+          .eq('tenant_id', tenantId)
+      : await admin.from('tenant_customer_profiles').insert({
+          tenant_id: tenantId,
+          customer_id: customerId,
+          ...profilePatch,
+          preferred_payment_method: 'card',
+          marketing_email_opt_in: false,
+          sms_transactional_opt_in: false,
+        });
+    if (saved.error) return { propertiesAdded: 0, segmentSkips: [], error: saved.error.message };
+  }
+
+  const split = splitPropertiesForSegment(capabilities, disposition.propertiesToAdd);
+  const propertyRows = split.kept.map((property) =>
+    propertyInsertRow(tenantId, customerId, property),
+  );
+  if (propertyRows.length > 0) {
+    const insert = await admin.from('tenant_customer_properties').insert(propertyRows);
+    if (insert.error) {
+      return { propertiesAdded: 0, segmentSkips: split.skipped, error: insert.error.message };
+    }
+    await geocodeProperties(admin, tenantId, propertyRows);
+  }
+  return {
+    propertiesAdded: propertyRows.length,
+    segmentSkips: split.skipped,
   };
 }

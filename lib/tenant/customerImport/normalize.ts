@@ -27,19 +27,23 @@ export function joinUniqueNotes(parts: Array<string | null | undefined>): string
 
 export function parseEmailList(raw: string): { primary: string | null; extras: string[] } {
   const unique: string[] = [];
-  for (const part of raw.split(/[,;]/)) {
-    const email = part.trim().toLowerCase();
+  for (const match of raw.matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)) {
+    const email = match[0].toLowerCase();
     if (!EMAIL_RE.test(email) || unique.includes(email)) continue;
     unique.push(email);
   }
   return { primary: unique[0] ?? null, extras: unique.slice(1) };
 }
 
+function withoutPhoneExtension(raw: string): string {
+  return raw.replace(/\s*(?:ext\.?|extension|x)\s*\d+\s*$/i, '');
+}
+
 export function firstNormalizedPhone(rawValues: string[]): string | null {
   for (const raw of rawValues) {
     if (!raw.trim()) continue;
     for (const part of raw.split(/[;,]/)) {
-      const phone = normalizePhoneToE164(part);
+      const phone = normalizePhoneToE164(withoutPhoneExtension(part));
       if (phone) return phone;
     }
   }
