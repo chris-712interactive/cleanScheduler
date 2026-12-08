@@ -17,7 +17,7 @@ import styles from '../program.module.scss';
 const ERRORS: Record<string, string> = {
   fields: 'Check the required answers and try again.',
   eligibility: 'The business must have been registered within the last 12 months.',
-  file: 'Upload proof of registration as a PDF, JPG, or PNG, up to 5 MB.',
+  file: 'That proof file was not accepted. Send a real PDF, JPG, or PNG no larger than 5 MB.',
   rate: 'Too many applications from this network or email. Try again later.',
   duplicate: 'An open application for this email or registration number is already in this month.',
   unavailable: 'Applications cannot be saved right now. Try again later.',
@@ -126,7 +126,7 @@ export default async function NewBusinessLaunchApplyPage({
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                   />
                 </label>
-                <p className={styles.note}>PDF, JPG, or PNG. 5 MB maximum.</p>
+                <p className={styles.note}>5 MB maximum. PDF, JPG, or PNG.</p>
                 <Button type="submit">Submit application</Button>
               </Stack>
             </form>

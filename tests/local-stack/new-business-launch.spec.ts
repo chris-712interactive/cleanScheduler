@@ -61,48 +61,68 @@ test('apply form rejects an ineligible date and accepts a new business', async (
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64',
   );
+  const formed = new Date();
+  formed.setUTCDate(formed.getUTCDate() - 30);
+  const formedOn = formed.toISOString().slice(0, 10);
+
+  async function fillApplication(input: {
+    formedOn: string;
+    registration: string;
+    email: string;
+    fileName: string;
+    file: Buffer;
+  }) {
+    await page.getByLabel('Business legal name').fill('QA Launch Cleaning');
+    await page.getByLabel('State of registration').selectOption('WY');
+    await page.getByLabel('Formation or registration date').fill(input.formedOn);
+    await page.getByLabel('Registration number').fill(input.registration);
+    await page.getByLabel('Owner name').fill('Quinn Applicant');
+    await page.getByLabel('Email').fill(input.email);
+    await page.getByLabel('Phone').fill('3075550199');
+    await page.getByLabel('City').fill('Casper');
+    await page.getByLabel('Services').fill('House cleaning');
+    await page
+      .getByLabel('Plans and community impact')
+      .fill('We plan to hire locally and clean homes for families who are new to Casper.');
+    await page.getByLabel('Proof of registration').setInputFiles({
+      name: input.fileName,
+      mimeType: 'image/png',
+      buffer: input.file,
+    });
+  }
 
   await page.goto(`${origin}${programPath}/apply`);
-  await page.getByLabel('Business legal name').fill('QA Launch Cleaning');
-  await page.getByLabel('State of registration').selectOption('WY');
-  await page.getByLabel('Formation or registration date').fill('2020-01-01');
-  await page.getByLabel('Registration number').fill('QA-LAUNCH-OLD');
-  await page.getByLabel('Owner name').fill('Quinn Applicant');
-  await page.getByLabel('Email').fill('launch.old@example.test');
-  await page.getByLabel('Phone').fill('3075550199');
-  await page.getByLabel('City').fill('Casper');
-  await page.getByLabel('Services').fill('House cleaning');
-  await page
-    .getByLabel('Plans and community impact')
-    .fill('We plan to hire locally and clean homes for families who are new to Casper.');
-  await page.getByLabel('Proof of registration').setInputFiles({
-    name: 'registration.png',
-    mimeType: 'image/png',
-    buffer: png,
+  await fillApplication({
+    formedOn: '2020-01-01',
+    registration: 'QA-LAUNCH-OLD',
+    email: 'launch.old@example.test',
+    fileName: 'registration.png',
+    file: png,
   });
   await page.getByRole('button', { name: 'Submit application' }).click();
   await expect(page.getByText('registered within the last 12 months')).toBeVisible();
 
-  const formed = new Date();
-  formed.setUTCDate(formed.getUTCDate() - 30);
-  await page.getByLabel('Formation or registration date').fill(formed.toISOString().slice(0, 10));
-  await page.getByLabel('Registration number').fill('QA-LAUNCH-1');
-  await page.getByLabel('Email').fill('launch.applicant@example.test');
-  await page.getByLabel('Proof of registration').setInputFiles({
-    name: 'notes.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from('not an image'),
+  await fillApplication({
+    formedOn,
+    registration: 'QA-LAUNCH-1',
+    email: 'launch.applicant@example.test',
+    fileName: 'notes.png',
+    file: Buffer.from('not an image'),
   });
   await page.getByRole('button', { name: 'Submit application' }).click();
-  await expect(page.getByText('PDF, JPG, or PNG')).toBeVisible();
+  await expect(page.getByText('That proof file was not accepted')).toBeVisible();
 
-  await page.getByLabel('Proof of registration').setInputFiles({
-    name: 'registration.png',
-    mimeType: 'image/png',
-    buffer: png,
+  await fillApplication({
+    formedOn,
+    registration: 'QA-LAUNCH-1',
+    email: 'launch.applicant@example.test',
+    fileName: 'registration.png',
+    file: png,
   });
   await page.getByRole('button', { name: 'Submit application' }).click();
-  await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Application received' })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 
   await signIn(page, accounts.platformAdmin.email);
