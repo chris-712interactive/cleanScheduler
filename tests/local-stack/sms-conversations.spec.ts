@@ -44,5 +44,6 @@ test('office sees the seeded text thread and another workspace does not', async 
   await expect(page.getByRole('heading', { name: 'Text messages' })).toBeVisible();
   await expect(page.getByText('Can you come Thursday?')).toHaveCount(0);
   await expect(page.getByText('Lane Sample')).toHaveCount(0);
-  await expect(page.getByText('No text conversations yet.')).toBeVisible();
+  const inbox = page.locator('#main').getByRole('list', { name: 'Text conversations' }).first();
+  await expect(inbox.getByText('No text conversations yet.')).toBeVisible();
 });

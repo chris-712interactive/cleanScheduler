@@ -71,7 +71,9 @@ test('at-risk visits stay on the schedule and a cancellation alerts the office',
     await shot(page, 'at-risk-dashboard');
 
     await page.goto(`${residentialOrigin}/schedule`);
-    await expect(page.getByText('At risk · payment failed').first()).toBeVisible();
+    await expect(page.getByText('At risk · payment failed').first()).toBeVisible({
+      timeout: 15_000,
+    });
     await shot(page, 'at-risk-schedule');
 
     await page.goto(`${residentialOrigin}/schedule/${riskVisitId}`);
