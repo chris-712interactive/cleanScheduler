@@ -118,7 +118,7 @@ See `docs/product/implementation-backlog-snapshot.md` for the living backlog. To
 1. **Commit + PR** — merge `feat/bucket-b-phase2` → `dev` after review
 2. **Apply migrations** 0073–0075 on linked Supabase projects
 3. **Plaid prod keys** + bank reports when link active
-4. **Tenant customer CSV import** (Jobber-first) — spec only: `docs/product/tenant-customer-import.md`
+4. **Tenant customer CSV import** — shipped at `/customers/import` (Jobber, Housecall Pro, ZenMaid confirmed columns, generic map). See `docs/product/tenant-customer-import.md` and `docs/agents/customer-csv-import.md`.
 5. **Customer email** when provider replies (messaging follow-up)
 6. **Founder email** on new platform support ticket
 7. Platform plan catalog stays in code (`lib/billing/entitlements.ts`). Features are Starter, Business, or Pro. Text packs are the only prepaid extra. Do not add another checkout extra, and do not call text packs add-ons.
