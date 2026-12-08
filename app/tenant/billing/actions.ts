@@ -15,6 +15,7 @@ import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPerm
 import { createPlatformSubscriptionCheckoutUrl } from '@/lib/billing/platformCheckout';
 import { parsePlatformPlanTier } from '@/lib/billing/platformPlanTier';
 import { parsePlatformBillingInterval, resolvePlatformPriceId } from '@/lib/billing/platformPlans';
+import { loadLaunchPromotionCodeId } from '@/lib/programs/loadLaunchProgram';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import type { Tables } from '@/lib/supabase/database.types';
@@ -103,6 +104,9 @@ export async function resumePlatformSubscriptionCheckout(formData: FormData): Pr
     );
   }
 
+  const promotionCodeId =
+    tier === 'starter' ? await loadLaunchPromotionCodeId(supabase, membership.tenantId) : null;
+
   const checkoutUrl = await createPlatformSubscriptionCheckoutUrl({
     tenantId: membership.tenantId,
     tenantSlug: membership.tenantSlug,
@@ -112,6 +116,7 @@ export async function resumePlatformSubscriptionCheckout(formData: FormData): Pr
     successUrl: billingPath,
     cancelUrl: billingPath,
     stripeCustomerId: billing.stripe_customer_id,
+    promotionCodeId,
   });
 
   if (!checkoutUrl) {

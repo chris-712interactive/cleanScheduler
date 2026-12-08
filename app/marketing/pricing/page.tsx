@@ -13,6 +13,10 @@ import { getPlatformPricingDisplay } from '@/lib/billing/platformPricing';
 import { buildMarketingPageMetadata } from '@/lib/marketing/marketingPageMetadata';
 import { buildPricingPageJsonLd } from '@/lib/marketing/seoJsonLd';
 import { NO_ADD_ONS_PATH } from '@/lib/marketing/noAddOnComparison';
+import {
+  NEW_BUSINESS_LAUNCH_PATH,
+  NEW_BUSINESS_LAUNCH_PROGRAM_NAME,
+} from '@/lib/programs/newBusinessLaunch';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import styles from './pricing.module.scss';
 
@@ -64,6 +68,10 @@ export default async function PricingPage() {
                 extra.{' '}
                 <Link className={styles.inlineLink} href={NO_ADD_ONS_PATH}>
                   Compare plans with Jobber and Housecall Pro
+                </Link>
+                . Newly registered businesses can apply for six free months of Starter through the{' '}
+                <Link className={styles.inlineLink} href={NEW_BUSINESS_LAUNCH_PATH}>
+                  {NEW_BUSINESS_LAUNCH_PROGRAM_NAME}
                 </Link>
                 .
               </p>
