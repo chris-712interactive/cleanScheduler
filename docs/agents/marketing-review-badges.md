@@ -5,3 +5,5 @@
 The iTechGuides file is `https://www.itechguides.com/best/badge/clean-scheduler.svg`. Its `viewBox` is `0 0 230 46`. At height 40 the width is 200. Set both as HTML attributes and as inline `width` / `height` so the row does not shift when the SVG loads. The G2 pill uses the same 40px height, the visible text “Read our reviews on G2”, and `aria-label` “Clean Scheduler reviews on G2”. Both links stay in the same tab with `rel="noopener"`.
 
 This repo does not set a Content-Security-Policy, so `www.itechguides.com` did not need an `img-src` entry. The SVG paints its own light card; do not invert it for dark theme. Marketing hosts stay light.
+
+`tests/local-stack/instant-booking-review.spec.ts` aborts every non-local request and fails if any remain. Sign-in renders the marketing footer, so that test ignores only `https://www.itechguides.com/best/badge/clean-scheduler.svg` and still aborts it. Any other external URL still fails `expect(leaks).toEqual([])`.
