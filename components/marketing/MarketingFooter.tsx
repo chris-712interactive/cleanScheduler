@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { Container } from '@/components/layout/Container';
 import { formatLegalBusinessAddress, PRODUCT_NAME } from '@/lib/legal/site';
+import {
+  NEW_BUSINESS_LAUNCH_PATH,
+  NEW_BUSINESS_LAUNCH_PROGRAM_NAME,
+} from '@/lib/programs/newBusinessLaunch';
 import styles from './MarketingFooter.module.scss';
 
 export function MarketingFooter() {
@@ -16,6 +20,9 @@ export function MarketingFooter() {
             </Link>
             <Link className={styles.link} href="/pricing">
               Pricing
+            </Link>
+            <Link className={styles.link} href={NEW_BUSINESS_LAUNCH_PATH}>
+              {NEW_BUSINESS_LAUNCH_PROGRAM_NAME}
             </Link>
             <Link className={styles.link} href="/#faq">
               FAQ

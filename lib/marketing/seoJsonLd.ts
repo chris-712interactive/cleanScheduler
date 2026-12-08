@@ -371,6 +371,33 @@ export function buildHomePageJsonLd(
   };
 }
 
+/** Program page: Organization and FAQPage for the public launch program. */
+export function buildLaunchProgramJsonLd(
+  origin: string,
+  faq: MarketingFaqItem[],
+  page: { path: string; title: string; description: string },
+): JsonLdNode {
+  const pageUrl = absoluteUrl(origin, page.path);
+  return {
+    '@context': SCHEMA_CONTEXT,
+    '@graph': [
+      buildOrganization(origin),
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: page.title,
+        description: page.description,
+        inLanguage: 'en-US',
+        isPartOf: { '@id': `${origin}/#website` },
+        about: { '@id': `${origin}/#organization` },
+        mainEntity: { '@id': `${pageUrl}#faq` },
+      },
+      buildFaqPageNode(pageUrl, faq),
+    ],
+  };
+}
+
 /** FAQ URL structured data: Organization, SoftwareApplication offers, and FAQPage. */
 export function buildMarketingFaqPageJsonLd(
   origin: string,

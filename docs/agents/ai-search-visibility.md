@@ -12,6 +12,8 @@ Disallow prefixes: `/api/`, `/admin/`, `/tenant/`, `/customer/`, `/portal`, and 
 
 `buildPlatformSitemap()` in `lib/marketing/publicSitemap.ts` emits absolute URLs from `getPublicOrigin(null)`. On production that origin is `https://cleanscheduler.com`. Paths come from the static marketing list, `getAllPublicSeoPaths()` (features, audiences, comparisons, why, owner guides), and the public help pages. `/help/customers` is omitted. `/help/developers` is the public read-only AI connector guide and is listed in `buildLlmsTxt`.
 
+`/programs/new-business-launch`, the apply form, and the terms are in `buildPlatformSitemap`. `/programs/` is on the robots allow list. `/programs/new-business-launch/apply/received` is `noindex` and is not in the sitemap. The program page JSON-LD is Organization plus FAQPage (`buildLaunchProgramJsonLd`).
+
 `/llms.txt` is `app/llms.txt/route.ts`. The body is `buildLlmsTxt()` in `lib/marketing/llmsTxt.ts`: hero and feature copy, persona lines, and plan prices from `PLATFORM_TIER_ENTITLEMENTS`. `www` redirects to the apex file. Any other host returns 404 so a tenant site does not advertise the product. The route is outside the proxy matcher because the path contains a dot. Do not add a tenant rewrite for it.
 
 Do not put customer counts, ratings, testimonials, or uncited competitor prices in that file. The no-add-ons disclaimer is the only competitor pricing sentence, and it points at the dated public-page note in `lib/marketing/noAddOnComparison.ts`.
