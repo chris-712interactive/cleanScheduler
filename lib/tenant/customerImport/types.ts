@@ -55,7 +55,8 @@ export type CustomerImportPropertyDraft = {
   isPrimary: boolean;
 };
 
-export type CustomerImportSkipReason = 'missing_name' | 'archived' | 'duplicate' | 'invalid';
+export type CustomerImportSkipReason =
+  'missing_name' | 'archived' | 'duplicate' | 'invalid' | 'plan_limit';
 
 export type CustomerImportDraft = {
   source: CustomerImportSource;
@@ -101,6 +102,8 @@ export type CustomerImportDisposition = {
   draft: CustomerImportDraft;
   action: CustomerImportAction;
   matchedCustomerId: string | null;
+  /** Status of the matched workspace customer, when this row updates one. */
+  matchedStatus?: 'active' | 'inactive' | null;
   propertiesToAdd: CustomerImportPropertyDraft[];
   skipReason: CustomerImportSkipReason | null;
 };
@@ -178,6 +181,7 @@ export type CustomerImportCommitResult = {
   skipped?: number;
   failed?: number;
   segmentSkipSummary?: string | null;
+  loginDetailsSummary?: string | null;
   issues?: CustomerImportIssue[];
 };
 

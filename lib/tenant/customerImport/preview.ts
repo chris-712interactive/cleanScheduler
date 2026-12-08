@@ -17,6 +17,45 @@ export function customerImportExceedsPlan(
   return used + adding >= limit;
 }
 
+export const CUSTOMER_IMPORT_PLAN_LIMIT_ERROR = 'Over the customer limit.';
+
+/**
+ * Rows that raise the customer meter. The meter counts every customer row, and
+ * an inactive customer who is switched to active also takes a slot.
+ */
+export function customerImportConsumesCap(row: CustomerImportDisposition): boolean {
+  if (row.action === 'create') return true;
+  return (
+    row.action === 'update' && row.draft.status === 'active' && row.matchedStatus === 'inactive'
+  );
+}
+
+export function customerImportCapAdditions(dispositions: CustomerImportDisposition[]): number {
+  return dispositions.filter(customerImportConsumesCap).length;
+}
+
+/** Leave rows that fit, and reject the rest with a per-row cap error. */
+export function applyCustomerImportCap(
+  dispositions: CustomerImportDisposition[],
+  used: number,
+  limit: number | null,
+): CustomerImportDisposition[] {
+  let accepted = 0;
+  return dispositions.map((row) => {
+    if (!customerImportConsumesCap(row)) return row;
+    if (customerImportExceedsPlan(used, accepted + 1, limit)) {
+      return {
+        ...row,
+        action: 'skip',
+        propertiesToAdd: [],
+        skipReason: 'plan_limit',
+      };
+    }
+    accepted += 1;
+    return row;
+  });
+}
+
 function displayName(disposition: CustomerImportDisposition): string {
   const name = [disposition.draft.firstName, disposition.draft.lastName].filter(Boolean).join(' ');
   return name || 'Unnamed';
@@ -77,22 +116,21 @@ export function buildCustomerImportPreview(input: {
 }): CustomerImportPreview {
   const creates = input.dispositions.filter((row) => row.action === 'create');
   const newCustomers = creates.length;
-  const activeCreates = creates.filter((row) => row.draft.status === 'active').length;
+  const capAdditions = customerImportCapAdditions(input.dispositions);
   const updated = input.dispositions.filter((row) => row.action === 'update').length;
   const properties = input.dispositions.reduce((sum, row) => sum + row.propertiesToAdd.length, 0);
   const duplicates = input.dispositions.filter((row) => row.skipReason === 'duplicate').length;
   const skipped = input.dispositions.filter((row) => row.action === 'skip').length;
   const warnings = input.dispositions.filter((row) => row.draft.warnings.length > 0).length;
-  const blocked = customerImportExceedsPlan(
-    input.usedCustomers,
-    activeCreates,
-    input.customerLimit,
-  );
-  const after = input.usedCustomers + activeCreates;
+  const overCap = input.dispositions.filter((row) => row.skipReason === 'plan_limit').length;
+  const blocked = customerImportExceedsPlan(input.usedCustomers, capAdditions, input.customerLimit);
+  const after = input.usedCustomers + capAdditions;
 
   let message: string | null = null;
-  if (blocked && input.customerLimit != null) {
-    message = `This file would add ${activeCreates} customers. Your plan allows ${input.customerLimit} and this workspace already has ${input.usedCustomers}. Upgrade to import the full file.`;
+  if (overCap > 0) {
+    message = `${overCap} ${overCap === 1 ? 'row is' : 'rows are'} over the customer limit and will not be imported.`;
+  } else if (blocked && input.customerLimit != null) {
+    message = `This file would count ${capAdditions} customers toward your plan. Your plan allows ${input.customerLimit} and this workspace already has ${input.usedCustomers}. Upgrade to import the full file.`;
   } else if (input.customerLimit != null) {
     message = `${after} of ${input.customerLimit} customers after this import.`;
   }

@@ -41,6 +41,7 @@ function actionLabel(
   if (reason === 'missing_name') return 'Missing name';
   if (reason === 'duplicate') return 'Already here';
   if (reason === 'invalid') return 'Invalid row';
+  if (reason === 'plan_limit') return 'Over customer limit';
   return 'Skip';
 }
 
@@ -380,7 +381,8 @@ export function CustomerImportWizard({ tenantSlug }: { tenantSlug: string }) {
             Created {result.created ?? 0}. Updated {result.updated ?? 0}. Skipped{' '}
             {result.skipped ?? 0}. Failed {result.failed ?? 0}.
             {result.propertiesAdded ? ` Added ${result.propertiesAdded} service addresses.` : ''}
-            {result.segmentSkipSummary ? ` ${result.segmentSkipSummary}` : ''} No email, text
+            {result.segmentSkipSummary ? ` ${result.segmentSkipSummary}` : ''}
+            {result.loginDetailsSummary ? ` ${result.loginDetailsSummary}` : ''} No email, text
             messages, or portal invites were sent.
           </p>
           {result.error ? <p className={styles.error}>{result.error}</p> : null}

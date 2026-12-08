@@ -30,6 +30,8 @@ function nameKey(
   return collapseWhitespace(`${firstName ?? ''} ${lastName ?? ''}`).toLowerCase();
 }
 
+export const LOGIN_DETAILS_UNCHANGED = 'login details not changed';
+
 function textChanged(
   incoming: string | null | undefined,
   current: string | null | undefined,
@@ -153,6 +155,25 @@ function matchDraft(
   return undefined;
 }
 
+function loginDetailsDiffer(draft: CustomerImportDraft, match: ExistingCustomerRecord): boolean {
+  return (
+    textChanged(draft.firstName, match.firstName) ||
+    textChanged(draft.lastName, match.lastName) ||
+    textChanged(draft.email, match.email) ||
+    textChanged(draft.phone, match.phone)
+  );
+}
+
+function withLoginNote(
+  draft: CustomerImportDraft,
+  match: ExistingCustomerRecord,
+): CustomerImportDraft {
+  if (!loginDetailsDiffer(draft, match) || draft.warnings.includes(LOGIN_DETAILS_UNCHANGED)) {
+    return draft;
+  }
+  return { ...draft, warnings: [...draft.warnings, LOGIN_DETAILS_UNCHANGED] };
+}
+
 function fieldsDiffer(draft: CustomerImportDraft, match: ExistingCustomerRecord): boolean {
   return (
     textChanged(draft.firstName, match.firstName) ||
@@ -235,9 +256,10 @@ function disposeOne(
 
     if (mode === 'update') {
       return {
-        draft,
+        draft: withLoginNote(draft, match),
         action: 'update',
         matchedCustomerId: match.customerId,
+        matchedStatus: match.status === 'inactive' ? 'inactive' : 'active',
         propertiesToAdd: properties,
         skipReason: null,
       };

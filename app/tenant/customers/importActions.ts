@@ -9,8 +9,12 @@ import { parseColumnMap } from '@/lib/tenant/customerImport/columnMap';
 import { parseCustomerImportCsv } from '@/lib/tenant/customerImport/parseCustomerImportCsv';
 import { loadExistingCustomersForImport } from '@/lib/tenant/customerImport/loadExistingCustomers';
 import { disposeCustomerImportDrafts } from '@/lib/tenant/customerImport/matchExisting';
+import { LOGIN_DETAILS_UNCHANGED } from '@/lib/tenant/customerImport/matchExisting';
 import {
+  applyCustomerImportCap,
   buildCustomerImportPreview,
+  customerImportCapAdditions,
+  CUSTOMER_IMPORT_PLAN_LIMIT_ERROR,
   customerImportExceedsPlan,
 } from '@/lib/tenant/customerImport/preview';
 import { commitCustomerImport as writeCustomerImport } from '@/lib/tenant/customerImport/commit';
@@ -93,6 +97,14 @@ function actionError(error: unknown, fallback: string): string {
   );
 }
 
+function loginDetailsSummary(dispositions: CustomerImportDisposition[]): string | null {
+  const count = dispositions.filter(
+    (row) => row.action === 'update' && row.draft.warnings.includes(LOGIN_DETAILS_UNCHANGED),
+  ).length;
+  if (count === 0) return null;
+  return `Login details not changed for ${count} customer${count === 1 ? '' : 's'}.`;
+}
+
 function draftName(disposition: CustomerImportDisposition): string {
   const name = [disposition.draft.firstName, disposition.draft.lastName].filter(Boolean).join(' ');
   return name || 'Unnamed';
@@ -105,12 +117,23 @@ function issuesFromDispositions(
 ): CustomerImportIssue[] {
   const issues: CustomerImportIssue[] = [];
   for (const row of dispositions) {
-    if (row.skipReason !== 'missing_name' && row.skipReason !== 'invalid') continue;
+    if (
+      row.skipReason !== 'missing_name' &&
+      row.skipReason !== 'invalid' &&
+      row.skipReason !== 'plan_limit'
+    ) {
+      continue;
+    }
     issues.push({
       sourceRow: row.draft.sourceRow ?? null,
       name: draftName(row),
       email: row.draft.email,
-      reason: row.skipReason === 'missing_name' ? 'Missing name' : 'Invalid row',
+      reason:
+        row.skipReason === 'missing_name'
+          ? 'Missing name'
+          : row.skipReason === 'plan_limit'
+            ? CUSTOMER_IMPORT_PLAN_LIMIT_ERROR
+            : 'Invalid row',
     });
   }
   for (const row of failed) {
@@ -142,8 +165,13 @@ export async function previewCustomerImport(
     if (!parsed.ok) return { ok: false, error: parsed.error };
 
     const existing = await loadExistingCustomersForImport(admin, membership.tenantId);
-    const dispositions = disposeCustomerImportDrafts(parsed.parsed.drafts, existing, options);
+    const matched = disposeCustomerImportDrafts(parsed.parsed.drafts, existing, options);
     const current = await checkLimit(admin, membership.tenantId, 'maxActiveCustomers', 0);
+    const dispositions = applyCustomerImportCap(
+      matched,
+      current.snapshot.used,
+      current.snapshot.limit,
+    );
 
     return buildCustomerImportPreview({
       source: parsed.parsed.source,
@@ -180,11 +208,14 @@ export async function commitCustomerImport(
     if (!parsed.ok) return { ok: false, error: parsed.error };
 
     const existing = await loadExistingCustomersForImport(admin, membership.tenantId);
-    const dispositions = disposeCustomerImportDrafts(parsed.parsed.drafts, existing, options);
-    const newCustomers = dispositions.filter(
-      (row) => row.action === 'create' && row.draft.status === 'active',
-    ).length;
+    const matched = disposeCustomerImportDrafts(parsed.parsed.drafts, existing, options);
     const current = await checkLimit(admin, membership.tenantId, 'maxActiveCustomers', 0);
+    const dispositions = applyCustomerImportCap(
+      matched,
+      current.snapshot.used,
+      current.snapshot.limit,
+    );
+    const newCustomers = customerImportCapAdditions(dispositions);
 
     if (customerImportExceedsPlan(current.snapshot.used, newCustomers, current.snapshot.limit)) {
       return {
@@ -237,6 +268,7 @@ export async function commitCustomerImport(
       skipped,
       failed: written.failed,
       segmentSkipSummary: written.segmentSkipSummary,
+      loginDetailsSummary: loginDetailsSummary(dispositions),
       error: written.failed > 0 ? written.error : undefined,
       issues,
     };

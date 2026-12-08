@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { commitCustomerImport } from '@/lib/tenant/customerImport/commit';
 import { buildCustomerImportErrorCsv } from '@/lib/tenant/customerImport/errorCsv';
+import { LOGIN_DETAILS_UNCHANGED } from '@/lib/tenant/customerImport/matchExisting';
 import { disposeCustomerImportDrafts } from '@/lib/tenant/customerImport/matchExisting';
 import { parseCustomerImportCsv } from '@/lib/tenant/customerImport/parseCustomerImportCsv';
 import type {
@@ -240,6 +242,235 @@ describe('duplicate matching', () => {
     );
     expect(updated[0]?.action).toBe('update');
     expect(updated[0]?.matchedCustomerId).toBe('same');
+  });
+});
+
+describe('shared customer identity', () => {
+  it('leaves the shared identity and the other tenant unchanged when tenant A updates', async () => {
+    const identity = {
+      id: 'identity-1',
+      email: 'ada@example.test',
+      first_name: 'Ada',
+      last_name: 'Example',
+      phone: '+12395550100',
+    };
+    const customers: Record<
+      string,
+      {
+        id: string;
+        tenant_id: string;
+        customer_identity_id: string;
+        external_ref: string | null;
+        status: string;
+      }
+    > = {
+      'cust-a': {
+        id: 'cust-a',
+        tenant_id: 'tenant-a',
+        customer_identity_id: identity.id,
+        external_ref: null,
+        status: 'inactive',
+      },
+      'cust-b': {
+        id: 'cust-b',
+        tenant_id: 'tenant-b',
+        customer_identity_id: identity.id,
+        external_ref: 'keep-b',
+        status: 'active',
+      },
+    };
+    const profiles: Record<
+      string,
+      {
+        id: string;
+        tenant_id: string;
+        customer_id: string;
+        company_name: string | null;
+        internal_notes: string | null;
+      }
+    > = {
+      'prof-a': {
+        id: 'prof-a',
+        tenant_id: 'tenant-a',
+        customer_id: 'cust-a',
+        company_name: null,
+        internal_notes: 'keep-a',
+      },
+      'prof-b': {
+        id: 'prof-b',
+        tenant_id: 'tenant-b',
+        customer_id: 'cust-b',
+        company_name: 'Bee Co',
+        internal_notes: 'keep-b',
+      },
+    };
+    const identityWrites: unknown[] = [];
+
+    const admin = {
+      from(table: string) {
+        const filters: Record<string, string> = {};
+        let op = 'select';
+        let values: Record<string, unknown> | null = null;
+        const run = () => {
+          if (table === 'customer_identities' && (op === 'update' || op === 'delete')) {
+            identityWrites.push(values);
+            if (op === 'update' && values) Object.assign(identity, values);
+          }
+          if (table === 'customers' && op === 'update' && values) {
+            const row = customers[filters.id ?? ''];
+            if (row && row.tenant_id === filters.tenant_id) Object.assign(row, values);
+          }
+          if (table === 'tenant_customer_profiles' && op === 'update' && values) {
+            const row = Object.values(profiles).find(
+              (profile) => profile.id === filters.id && profile.tenant_id === filters.tenant_id,
+            );
+            if (row) Object.assign(row, values);
+          }
+          if (table === 'tenant_operational_settings') {
+            return { data: { service_segment: 'residential' }, error: null };
+          }
+          if (table === 'customers' && op === 'select') {
+            const row = customers[filters.id ?? ''];
+            if (!row || row.tenant_id !== filters.tenant_id) return { data: null, error: null };
+            return { data: row, error: null };
+          }
+          if (table === 'tenant_customer_profiles' && op === 'select') {
+            const row = Object.values(profiles).find(
+              (profile) =>
+                profile.customer_id === filters.customer_id &&
+                profile.tenant_id === filters.tenant_id,
+            );
+            return { data: row ?? null, error: null };
+          }
+          return { data: null, error: null };
+        };
+        const builder = {
+          select() {
+            return builder;
+          },
+          update(next: Record<string, unknown>) {
+            op = 'update';
+            values = next;
+            return builder;
+          },
+          insert(next: Record<string, unknown>) {
+            op = 'insert';
+            values = next;
+            return builder;
+          },
+          delete() {
+            op = 'delete';
+            return builder;
+          },
+          eq(column: string, value: string) {
+            filters[column] = String(value);
+            return builder;
+          },
+          neq() {
+            return builder;
+          },
+          in() {
+            return builder;
+          },
+          maybeSingle() {
+            return Promise.resolve(run());
+          },
+          then(
+            onFulfilled: (value: unknown) => unknown,
+            onRejected?: (reason: unknown) => unknown,
+          ) {
+            return Promise.resolve(run()).then(onFulfilled, onRejected);
+          },
+        };
+        return builder;
+      },
+    };
+
+    const result = await commitCustomerImport({
+      admin: admin as never,
+      tenantId: 'tenant-a',
+      dispositions: [
+        {
+          draft: {
+            source: 'generic',
+            firstName: 'Stolen',
+            lastName: 'Name',
+            email: 'attacker@example.test',
+            phone: '+12395550999',
+            companyName: 'Ada Cleaning',
+            internalNotes: null,
+            status: 'active',
+            externalRef: null,
+            properties: [],
+            warnings: [LOGIN_DETAILS_UNCHANGED],
+          },
+          action: 'update',
+          matchedCustomerId: 'cust-a',
+          matchedStatus: 'inactive',
+          propertiesToAdd: [],
+          skipReason: null,
+        },
+      ],
+    });
+
+    expect(result.updated).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(identityWrites).toEqual([]);
+    expect(identity).toEqual({
+      id: 'identity-1',
+      email: 'ada@example.test',
+      first_name: 'Ada',
+      last_name: 'Example',
+      phone: '+12395550100',
+    });
+    expect(customers['cust-a']?.status).toBe('active');
+    expect(profiles['prof-a']?.company_name).toBe('Ada Cleaning');
+    expect(customers['cust-b']).toEqual({
+      id: 'cust-b',
+      tenant_id: 'tenant-b',
+      customer_identity_id: 'identity-1',
+      external_ref: 'keep-b',
+      status: 'active',
+    });
+    expect(profiles['prof-b']).toEqual({
+      id: 'prof-b',
+      tenant_id: 'tenant-b',
+      customer_id: 'cust-b',
+      company_name: 'Bee Co',
+      internal_notes: 'keep-b',
+    });
+  });
+
+  it('marks a preview row when the CSV contact differs from the linked identity', () => {
+    const dispositions = disposeCustomerImportDrafts(
+      [
+        {
+          source: 'generic',
+          firstName: 'Stolen',
+          lastName: 'Name',
+          email: 'ada@example.test',
+          phone: '+12395550999',
+          companyName: null,
+          internalNotes: null,
+          status: 'active',
+          externalRef: null,
+          properties: [],
+          warnings: [],
+        },
+      ],
+      [
+        existing({
+          customerId: 'cust-a',
+          email: 'ada@example.test',
+          phone: '+12395550100',
+          firstName: 'Ada',
+          lastName: 'Example',
+        }),
+      ],
+      { skipArchived: true, duplicateMode: 'update' },
+    );
+    expect(dispositions[0]?.action).toBe('update');
+    expect(dispositions[0]?.draft.warnings).toContain(LOGIN_DETAILS_UNCHANGED);
   });
 });
 

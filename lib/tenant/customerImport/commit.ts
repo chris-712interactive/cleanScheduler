@@ -345,7 +345,11 @@ async function updateMatchedCustomer(
   tenantId: string,
   disposition: CustomerImportDisposition,
   capabilities: SegmentCapabilities,
-): Promise<{ propertiesAdded: number; error?: string; segmentSkips: SegmentSkippedProperty[] }> {
+): Promise<{
+  propertiesAdded: number;
+  error?: string;
+  segmentSkips: SegmentSkippedProperty[];
+}> {
   const customerId = disposition.matchedCustomerId;
   if (!customerId)
     return { propertiesAdded: 0, error: 'Matched customer is missing.', segmentSkips: [] };
@@ -365,30 +369,6 @@ async function updateMatchedCustomer(
   }
 
   const draft = disposition.draft;
-  const identityPatch: {
-    first_name?: string;
-    last_name?: string | null;
-    full_name?: string;
-    email?: string;
-    phone?: string;
-  } = {};
-  if (draft.firstName) identityPatch.first_name = draft.firstName;
-  if (draft.lastName) identityPatch.last_name = draft.lastName;
-  if (draft.firstName || draft.lastName) {
-    identityPatch.full_name =
-      syncedFullNameFromParts(draft.firstName, draft.lastName ?? '') ?? draft.firstName;
-  }
-  if (draft.email) identityPatch.email = draft.email;
-  if (draft.phone) identityPatch.phone = draft.phone;
-  if (Object.keys(identityPatch).length > 0) {
-    const identity = await admin
-      .from('customer_identities')
-      .update(identityPatch)
-      .eq('id', customer.data.customer_identity_id);
-    if (identity.error)
-      return { propertiesAdded: 0, segmentSkips: [], error: identity.error.message };
-  }
-
   const customerPatch: { external_ref?: string; status?: 'active' | 'inactive' } = {};
   if (draft.externalRef && !customer.data.external_ref)
     customerPatch.external_ref = draft.externalRef;
@@ -449,5 +429,8 @@ async function updateMatchedCustomer(
     }
     await geocodeProperties(admin, tenantId, propertyRows);
   }
-  return { propertiesAdded: propertyRows.length, segmentSkips: split.skipped };
+  return {
+    propertiesAdded: propertyRows.length,
+    segmentSkips: split.skipped,
+  };
 }
