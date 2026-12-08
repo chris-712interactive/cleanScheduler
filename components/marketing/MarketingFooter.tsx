@@ -25,7 +25,7 @@ type FeaturedBadge = {
 const FEATURED_BADGES: readonly FeaturedBadge[] = [
   {
     href: 'https://www.itechguides.com/best/janitorial-software/clean-scheduler/',
-    src: 'https://www.itechguides.com/best/badge/clean-scheduler.svg',
+    src: '/brand/badges/itechguides-clean-scheduler.svg',
     alt: 'Clean Scheduler on iTechGuides',
     // viewBox 230×46, so height 40 is width 200.
     width: 200,
@@ -45,7 +45,7 @@ function FeaturedBadgeLink({ badge }: { badge: FeaturedBadge }) {
     const alt = badge.alt ?? badge.ariaLabel ?? badge.label ?? '';
     return (
       <a className={styles.badgeLink} href={badge.href} rel="noopener">
-        {/* eslint-disable-next-line @next/next/no-img-element -- remote SVG; leave next.config images.remotePatterns unchanged */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- local SVG in /public, same as help figures */}
         <img
           className={styles.badge}
           src={badge.src}

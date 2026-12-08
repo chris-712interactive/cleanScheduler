@@ -6,9 +6,6 @@ const shots = 'test-results/local-stack';
 const password = accounts.password;
 const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
 
-/** Marketing footer badge. Sign-in renders it; the request is still aborted. */
-const MARKETING_BADGE_IMAGE = 'https://www.itechguides.com/best/badge/clean-scheduler.svg';
-
 async function shot(page: Page, name: string) {
   mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
@@ -28,7 +25,7 @@ async function keepTrafficLocal(page: Page): Promise<string[]> {
     const local =
       host === 'localhost' || host === '127.0.0.1' || host === 'lvh.me' || host.endsWith('.lvh.me');
     if (!local) {
-      if (url !== MARKETING_BADGE_IMAGE) leaks.push(url);
+      leaks.push(url);
       return route.abort();
     }
     return route.continue();
