@@ -1,41 +1,74 @@
+@use 'mixins/breakpoints' as mq;
+@use 'mixins/focus' as f;
+@use 'mixins/typography' as type;
+
 .footer {
-  padding: var(--space-7) 0;
+  padding: var(--space-9) 0 var(--space-6);
   margin-top: auto;
   background-color: var(--color-bg);
   border-top: 1px solid var(--color-border);
+  text-align: left;
+
+  @include mq.up(md) {
+    padding-top: var(--space-10);
+  }
 }
 
-.inner {
+.top {
+  display: grid;
+  gap: var(--space-8);
+
+  @include mq.up(lg) {
+    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.brand {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  text-align: center;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
-.nav {
+.tagline {
+  max-width: 36ch;
+  margin: 0;
+  color: var(--color-text-muted);
+
+  @include type.body-sm;
+}
+
+.actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
 }
 
-.link {
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  font-weight: 600;
   text-decoration: none;
+
+  @include f.focus-ring;
 
   &:hover {
     color: var(--color-brand-primary);
-    text-decoration: underline;
   }
 }
 
 .featured {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .featuredLabel {
@@ -44,11 +77,60 @@
   font-size: var(--font-size-sm);
 }
 
+.columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-7) var(--space-6);
+
+  @include mq.up(md) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  @include mq.up(lg) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+}
+
+.group {
+  min-width: 0;
+}
+
+.heading {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  text-decoration: none;
+
+  @include f.focus-ring;
+
+  &:hover {
+    color: var(--color-brand-primary);
+  }
+}
+
 .badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -60,10 +142,7 @@
   line-height: 0;
   border-radius: var(--radius-md);
 
-  &:focus-visible {
-    outline: 2px solid var(--color-brand-primary);
-    outline-offset: 2px;
-  }
+  @include f.focus-ring;
 }
 
 .badge {
@@ -75,6 +154,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  max-width: 100%;
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
@@ -86,30 +166,51 @@
   text-decoration: none;
   white-space: nowrap;
 
+  @include f.focus-ring;
+
   &:hover {
     color: var(--color-brand-primary);
     border-color: var(--color-brand-primary);
   }
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--color-brand-primary);
-    outline-offset: 2px;
-  }
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
 }
 
 .copy {
   margin: 0;
   color: var(--color-text-subtle);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
 }
 
 .address {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   margin: 0;
   color: var(--color-text-subtle);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-style: normal;
   line-height: 1.5;
+}
+
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
 }

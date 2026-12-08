@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { Container } from '@/components/layout/Container';
+import { MarketingLogo } from '@/components/marketing/MarketingLogo';
+import { Button } from '@/components/ui/Button';
 import { formatLegalBusinessAddress, PRODUCT_NAME } from '@/lib/legal/site';
 import {
   NEW_BUSINESS_LAUNCH_PATH,
@@ -8,7 +10,7 @@ import {
 import styles from './MarketingFooter.module.scss';
 
 /**
- * One row of third-party review badges above the copyright line.
+ * One row of third-party review badges in the brand column.
  * An entry with `src` renders that image. Omit `src` for a text pill.
  * Add `src`, `alt`, and `width` to switch a pill to an image later.
  */
@@ -37,6 +39,75 @@ const FEATURED_BADGES: readonly FeaturedBadge[] = [
     ariaLabel: 'Clean Scheduler reviews on G2',
     height: 40,
   },
+];
+
+const TAGLINE =
+  'Schedule crews, send quotes, invoice clients, and give customers a branded portal.';
+
+type FooterLink = {
+  href: string;
+  label: string;
+};
+
+type FooterGroup = {
+  label: string;
+  links: readonly FooterLink[];
+};
+
+const FOOTER_GROUPS: readonly FooterGroup[] = [
+  {
+    label: 'Product',
+    links: [
+      { href: '/features', label: 'Features' },
+      { href: '/pricing', label: 'Pricing' },
+      { href: '/compare', label: 'Compare' },
+      { href: '/no-add-ons', label: 'No add-on fees' },
+      { href: '/features/crew-scheduling-and-timekeeping', label: 'Crew scheduling' },
+      { href: '/features/invoicing-and-payments', label: 'Online payments' },
+      { href: '/features/stripe-integration', label: 'Stripe integration' },
+    ],
+  },
+  {
+    label: 'Solutions',
+    links: [
+      { href: '/for/residential-cleaning-companies', label: 'Residential cleaning' },
+      { href: '/for/commercial-cleaning-companies', label: 'Commercial cleaning scheduling' },
+      { href: '/features/scheduling-and-dispatch', label: 'Cleaning scheduling software' },
+      {
+        href: '/help/cleaning-businesses/how-to-get-commercial-cleaning-accounts',
+        label: 'Win commercial accounts',
+      },
+      { href: '/compare/spreadsheets-and-texts', label: 'Replace spreadsheet' },
+      { href: NEW_BUSINESS_LAUNCH_PATH, label: NEW_BUSINESS_LAUNCH_PROGRAM_NAME },
+    ],
+  },
+  {
+    label: 'Resources',
+    links: [
+      { href: '/help', label: 'Help Center' },
+      { href: '/help/cleaning-businesses', label: 'Guides for owners' },
+      { href: '/#faq', label: 'FAQ' },
+      { href: '/why-cleanscheduler', label: 'Why Clean Scheduler' },
+      { href: '/contact', label: 'Contact' },
+    ],
+  },
+  {
+    label: 'Trust & security',
+    links: [
+      { href: '/security', label: 'Security' },
+      { href: '/security/information-security-policy', label: 'Security Policy' },
+      { href: '/security/access-control-policy', label: 'Access Control' },
+      { href: '/help/compliance', label: 'Compliance' },
+      { href: '/help/tcr', label: 'TCR Compliance' },
+      { href: '/data-retention', label: 'Data Retention' },
+    ],
+  },
+];
+
+const LEGAL_LINKS: readonly FooterLink[] = [
+  { href: '/privacy', label: 'Privacy Policy' },
+  { href: '/terms', label: 'Terms of Service' },
+  { href: '/sms-terms', label: 'SMS Terms' },
 ];
 
 function FeaturedBadgeLink({ badge }: { badge: FeaturedBadge }) {
@@ -78,121 +149,62 @@ export function MarketingFooter() {
   return (
     <footer className={styles.footer}>
       <Container>
-        <div className={styles.inner}>
-          <nav className={styles.nav} aria-label="Marketing">
-            <Link className={styles.link} href="/start-trial">
-              Start free trial
-            </Link>
-            <Link className={styles.link} href="/pricing">
-              Pricing
-            </Link>
-            <Link className={styles.link} href={NEW_BUSINESS_LAUNCH_PATH}>
-              {NEW_BUSINESS_LAUNCH_PROGRAM_NAME}
-            </Link>
-            <Link className={styles.link} href="/#faq">
-              FAQ
-            </Link>
-            <Link className={styles.link} href="/compare">
-              Compare
-            </Link>
-            <Link className={styles.link} href="/no-add-ons">
-              No add-on fees
-            </Link>
-            <Link className={styles.link} href="/features">
-              Features
-            </Link>
-            <Link className={styles.link} href="/for/commercial-cleaning-companies">
-              Commercial cleaning scheduling
-            </Link>
-            <Link className={styles.link} href="/features/scheduling-and-dispatch">
-              Cleaning scheduling software
-            </Link>
-            <Link className={styles.link} href="/features/invoicing-and-payments">
-              Online payments
-            </Link>
-            <Link className={styles.link} href="/features/stripe-integration">
-              Stripe integration
-            </Link>
-            <Link className={styles.link} href="/features/crew-scheduling-and-timekeeping">
-              Crew scheduling
-            </Link>
-            <Link
-              className={styles.link}
-              href="/help/cleaning-businesses/how-to-get-commercial-cleaning-accounts"
-            >
-              Win commercial accounts
-            </Link>
-            <Link className={styles.link} href="/compare/spreadsheets-and-texts">
-              Replace spreadsheet
-            </Link>
-            <Link className={styles.link} href="/help">
-              Help Center
-            </Link>
-            <Link className={styles.link} href="/help/cleaning-businesses">
-              Guides for owners
-            </Link>
-            <Link className={styles.link} href="/why-cleanscheduler">
-              Why Clean Scheduler
-            </Link>
-            <Link className={styles.link} href="/for/residential-cleaning-companies">
-              Residential cleaning
-            </Link>
-            <Link className={styles.link} href="/security">
-              Security
-            </Link>
-            <Link className={styles.link} href="/security/information-security-policy">
-              Security Policy
-            </Link>
-            <Link className={styles.link} href="/security/access-control-policy">
-              Access Control
-            </Link>
-            <Link className={styles.link} href="/sign-in">
-              Sign in
-            </Link>
-            <Link className={styles.link} href="/contact">
-              Contact
-            </Link>
-          </nav>
-          <nav className={styles.nav} aria-label="Legal">
-            <Link className={styles.link} href="/privacy">
-              Privacy Policy
-            </Link>
-            <Link className={styles.link} href="/sms-terms">
-              SMS Terms
-            </Link>
-            <Link className={styles.link} href="/terms">
-              Terms of Service
-            </Link>
-            <Link className={styles.link} href="/data-retention">
-              Data Retention
-            </Link>
-            <Link className={styles.link} href="/help/tcr">
-              TCR Compliance
-            </Link>
-            <Link className={styles.link} href="/help/compliance">
-              Compliance
-            </Link>
-          </nav>
-          <div className={styles.featured}>
-            <p className={styles.featuredLabel}>As featured on</p>
-            <ul className={styles.badges}>
-              {FEATURED_BADGES.map((badge) => (
-                <li key={badge.href}>
-                  <FeaturedBadgeLink badge={badge} />
-                </li>
-              ))}
-            </ul>
+        <div className={styles.top}>
+          <div className={styles.brand}>
+            <MarketingLogo />
+            <p className={styles.tagline}>{TAGLINE}</p>
+            <div className={styles.actions}>
+              <Button href="/start-trial" as="a">
+                Start free trial
+              </Button>
+              <Link className={styles.signIn} href="/sign-in">
+                Sign in
+              </Link>
+            </div>
+            <div className={styles.featured}>
+              <p className={styles.featuredLabel}>As featured on</p>
+              <ul className={styles.badges}>
+                {FEATURED_BADGES.map((badge) => (
+                  <li key={badge.href}>
+                    <FeaturedBadgeLink badge={badge} />
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
-          <p className={styles.copy}>
-            © {year} {PRODUCT_NAME}. All rights reserved.
-          </p>
-          <address className={styles.address}>
-            {formatLegalBusinessAddress({ multiline: true })
-              .split('\n')
-              .map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-          </address>
+
+          <div className={styles.columns}>
+            {FOOTER_GROUPS.map((group) => (
+              <nav key={group.label} className={styles.group} aria-label={group.label}>
+                <h2 className={styles.heading}>{group.label}</h2>
+                <ul className={styles.list}>
+                  {group.links.map((link) => (
+                    <li key={link.href}>
+                      <Link className={styles.link} href={link.href}>
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.bottom}>
+          <div className={styles.meta}>
+            <p className={styles.copy}>
+              © {year} {PRODUCT_NAME}. All rights reserved.
+            </p>
+            <address className={styles.address}>{formatLegalBusinessAddress()}</address>
+          </div>
+          <nav className={styles.legal} aria-label="Legal">
+            {LEGAL_LINKS.map((link) => (
+              <Link key={link.href} className={styles.link} href={link.href}>
+                {link.label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </Container>
     </footer>
