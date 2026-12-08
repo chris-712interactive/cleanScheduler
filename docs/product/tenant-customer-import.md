@@ -1,7 +1,7 @@
 # Tenant customer list import
 
-**Status:** Implemented (2026-09-30) — Jobber Clients CSV at `/customers/import`  
-**Audience:** Tenant owners and office staff (`customers.manage`)  
+**Status:** Implemented (2026-12-07) — Jobber, Housecall Pro, ZenMaid (confirmed columns only), and a generic column map at `/customers/import`. Owners and admins only. Import does not send email, SMS, or portal invites.  
+**Audience:** Tenant owners and admins (`customers.manage`)  
 **Related:** Customer CRM (`customer_identities` / `customers` / profiles / properties), owner onboarding checklist, compare pages (`/compare/vs-jobber` and siblings)
 
 Marketing already tells switchers to “import active customers.” Jobber Clients CSV import is live at `/customers/import`. This spec started as the plan for that import.

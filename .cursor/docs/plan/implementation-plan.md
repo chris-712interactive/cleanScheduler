@@ -117,8 +117,8 @@ todos:
     content: "Phase 3: PWA polish for employees in the field, offline-tolerant schedule view."
     status: pending
   - id: tenantCustomerCsvImport
-    content: "Tenant CRM CSV import so switchers can load customers + service properties from competitor exports. Jobber-first source profiles (property-per-row grain, subset mapping, preview, optional portal invites). Spec: docs/product/tenant-customer-import.md. Later: ZenMaid, Housecall Pro, Launch27, generic mapper."
-    status: pending
+    content: "Shipped: /customers/import for owners and admins. Jobber Clients preset, Housecall Pro customer columns from the ServiceTitan customers.xlsx list, ZenMaid columns named in ZenMaid help (email/phone/address stay on the column mapper), generic map, preview, skip or update duplicates, error CSV. No portal invites. Launch27 is not a preset. Spec: docs/product/tenant-customer-import.md."
+    status: completed
 isProject: false
 ---
 

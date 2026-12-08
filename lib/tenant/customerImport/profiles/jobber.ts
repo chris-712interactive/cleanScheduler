@@ -162,18 +162,20 @@ export function mapJobberRows(
   rows: string[][],
   options: { includeUnmatchedCustomFields: boolean },
 ): CustomerImportDraft[] {
-  const groups = new Map<string, string[][]>();
+  const groups = new Map<string, { rows: string[][]; sourceRow: number }>();
   rows.forEach((row, index) => {
     const clientId = jobberClientId(cell(headers, row, 'J-ID'));
     const key = clientId ? `jobber:${clientId}` : `row:${index}`;
-    const bucket = groups.get(key) ?? [];
-    bucket.push(row);
+    const bucket = groups.get(key) ?? { rows: [], sourceRow: index + 2 };
+    bucket.rows.push(row);
     groups.set(key, bucket);
   });
 
   const drafts: CustomerImportDraft[] = [];
-  for (const [key, groupRows] of groups) {
-    drafts.push(mapJobberGroup(headers, key, groupRows, options.includeUnmatchedCustomFields));
+  for (const [key, group] of groups) {
+    const draft = mapJobberGroup(headers, key, group.rows, options.includeUnmatchedCustomFields);
+    draft.sourceRow = group.sourceRow;
+    drafts.push(draft);
   }
   return drafts;
 }
