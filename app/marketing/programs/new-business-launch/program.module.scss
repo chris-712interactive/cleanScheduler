@@ -104,6 +104,27 @@
   color: var(--color-text);
 }
 
+.rules {
+  text-align: left;
+}
+
+.ruleHeading {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text);
+  text-align: left;
+  scroll-margin-top: var(--space-8);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.toc {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .page {
   padding: var(--space-8) 0 var(--space-10);
 }
