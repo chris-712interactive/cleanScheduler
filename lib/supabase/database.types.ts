@@ -969,6 +969,183 @@ export type Database = {
         };
         Relationships: [];
       };
+      launch_program_applications: {
+        Row: {
+          id: string;
+          cycle_month: string;
+          business_legal_name: string;
+          state_code: string;
+          formed_on: string;
+          registration_number: string;
+          registration_key: string;
+          ein: string | null;
+          owner_name: string;
+          email: string;
+          phone: string;
+          city: string;
+          services: string;
+          plans_and_impact: string;
+          proof_storage_path: string;
+          proof_mime: string;
+          proof_byte_size: number;
+          status: 'submitted' | 'verified' | 'rejected' | 'winner' | 'alternate';
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          cycle_month: string;
+          business_legal_name: string;
+          state_code: string;
+          formed_on: string;
+          registration_number: string;
+          registration_key: string;
+          ein?: string | null;
+          owner_name: string;
+          email: string;
+          phone: string;
+          city: string;
+          services: string;
+          plans_and_impact: string;
+          proof_storage_path: string;
+          proof_mime: string;
+          proof_byte_size: number;
+          status?: 'submitted' | 'verified' | 'rejected' | 'winner' | 'alternate';
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          cycle_month?: string;
+          business_legal_name?: string;
+          state_code?: string;
+          formed_on?: string;
+          registration_number?: string;
+          registration_key?: string;
+          ein?: string | null;
+          owner_name?: string;
+          email?: string;
+          phone?: string;
+          city?: string;
+          services?: string;
+          plans_and_impact?: string;
+          proof_storage_path?: string;
+          proof_mime?: string;
+          proof_byte_size?: number;
+          status?: 'submitted' | 'verified' | 'rejected' | 'winner' | 'alternate';
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      launch_program_scores: {
+        Row: {
+          application_id: string;
+          need: number;
+          plan_quality: number;
+          local_impact: number;
+          notes: string | null;
+          scored_by: string | null;
+          scored_at: string;
+        };
+        Insert: {
+          application_id: string;
+          need: number;
+          plan_quality: number;
+          local_impact: number;
+          notes?: string | null;
+          scored_by?: string | null;
+          scored_at?: string;
+        };
+        Update: {
+          application_id?: string;
+          need?: number;
+          plan_quality?: number;
+          local_impact?: number;
+          notes?: string | null;
+          scored_by?: string | null;
+          scored_at?: string;
+        };
+        Relationships: [];
+      };
+      launch_program_awards: {
+        Row: {
+          id: string;
+          application_id: string;
+          tenant_id: string;
+          coupon_id: string;
+          promotion_code_id: string | null;
+          promotion_code: string | null;
+          stripe_subscription_id: string | null;
+          applied_via: 'pending' | 'subscription' | 'promotion_code';
+          starts_on: string;
+          ends_on: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          application_id: string;
+          tenant_id: string;
+          coupon_id: string;
+          promotion_code_id?: string | null;
+          promotion_code?: string | null;
+          stripe_subscription_id?: string | null;
+          applied_via: 'pending' | 'subscription' | 'promotion_code';
+          starts_on: string;
+          ends_on: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          application_id?: string;
+          tenant_id?: string;
+          coupon_id?: string;
+          promotion_code_id?: string | null;
+          promotion_code?: string | null;
+          stripe_subscription_id?: string | null;
+          applied_via?: 'pending' | 'subscription' | 'promotion_code';
+          starts_on?: string;
+          ends_on?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      launch_program_checkins: {
+        Row: {
+          id: string;
+          award_id: string;
+          months_after: number;
+          jobs_added: number | null;
+          customers_served: number | null;
+          still_active: boolean;
+          still_subscribed: boolean;
+          notes: string | null;
+          recorded_at: string;
+        };
+        Insert: {
+          id?: string;
+          award_id: string;
+          months_after: number;
+          jobs_added?: number | null;
+          customers_served?: number | null;
+          still_active: boolean;
+          still_subscribed: boolean;
+          notes?: string | null;
+          recorded_at?: string;
+        };
+        Update: {
+          id?: string;
+          award_id?: string;
+          months_after?: number;
+          jobs_added?: number | null;
+          customers_served?: number | null;
+          still_active?: boolean;
+          still_subscribed?: boolean;
+          notes?: string | null;
+          recorded_at?: string;
+        };
+        Relationships: [];
+      };
       masquerade_handoff_tokens: {
         Row: {
           id: string;

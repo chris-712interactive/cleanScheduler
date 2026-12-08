@@ -10,6 +10,10 @@ import {
   COMPETITOR_PRICING_DISCLAIMER,
   NO_ADD_ONS_HEADLINE,
 } from '@/lib/marketing/noAddOnComparison';
+import {
+  NEW_BUSINESS_LAUNCH_PATH,
+  NEW_BUSINESS_LAUNCH_PROGRAM_NAME,
+} from '@/lib/programs/newBusinessLaunch';
 
 export type LlmsPageLink = {
   path: string;
@@ -75,6 +79,12 @@ export function llmsMarketingPages(): LlmsPageLink[] {
       description: 'Commercial and janitorial scheduling.',
     },
     { path: '/contact', label: 'Contact', description: 'Contact the Clean Scheduler team.' },
+    {
+      path: NEW_BUSINESS_LAUNCH_PATH,
+      label: NEW_BUSINESS_LAUNCH_PROGRAM_NAME,
+      description:
+        'One newly registered cleaning business each month can receive six months of Starter free. Selection is a merit rubric, not a drawing.',
+    },
     { path: '/security', label: 'Security', description: 'Security and published policies.' },
     {
       path: '/start-trial',

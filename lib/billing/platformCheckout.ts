@@ -25,6 +25,8 @@ export interface PlatformCheckoutParams {
   cancelUrl: string;
   /** Reuse an existing Stripe customer when resubscribing after trial. */
   stripeCustomerId?: string | null;
+  /** Launch-program promotion code id, redeemed on Starter checkout. */
+  promotionCodeId?: string | null;
 }
 
 /**
@@ -72,6 +74,9 @@ export async function createPlatformSubscriptionCheckoutUrl(
     },
     success_url: `${params.successUrl}${params.successUrl.includes('?') ? '&' : '?'}checkout=success`,
     cancel_url: params.cancelUrl,
+    ...(params.platformPlan === 'starter' && params.promotionCodeId
+      ? { discounts: [{ promotion_code: params.promotionCodeId }] }
+      : {}),
     ...platformCheckoutTaxParams(existingCustomerId),
   });
 
