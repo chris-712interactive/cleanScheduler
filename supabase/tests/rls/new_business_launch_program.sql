@@ -37,6 +37,7 @@ BEGIN
     ELSIF typ IN ('smallint', 'integer', 'bigint') THEN vals := array_append(vals, '0');
     ELSIF typ = 'text' OR typ LIKE 'character varying%' THEN vals := array_append(vals, quote_literal(''));
     ELSE RAISE EXCEPTION 'auth.users column % (%) has no test default', col, typ;
+    END IF;
   END LOOP;
   IF NOT EXISTS (SELECT 1 FROM unnest(cols) AS c(name) WHERE c.name = 'id') THEN
     cols := array_append(cols, 'id');
