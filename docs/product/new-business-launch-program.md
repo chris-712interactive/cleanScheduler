@@ -2,7 +2,7 @@
 
 One newly registered cleaning business each month can receive six months of the Starter subscription at no charge. The working name lives in `NEW_BUSINESS_LAUNCH_PROGRAM_NAME` (`lib/programs/newBusinessLaunch.ts`). Public pages, admin labels, the confirmation email, and the Stripe coupon name read that constant.
 
-The program terms on `/programs/new-business-launch/terms` are a **draft for owner and lawyer review**. Do not treat them as counsel-approved. The page says so.
+The program terms on `/programs/new-business-launch/terms` are the Official Rules. They describe a skill-based award. They are not a lawyer's opinion letter.
 
 ## Public pages
 

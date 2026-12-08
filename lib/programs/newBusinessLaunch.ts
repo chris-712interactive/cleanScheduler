@@ -6,6 +6,13 @@
 
 export const NEW_BUSINESS_LAUNCH_PROGRAM_NAME = 'New Business Launch Program';
 
+/** Official Rules date. This is copy, not a billing or selection rule. */
+export const NEW_BUSINESS_LAUNCH_TERMS_UPDATED = 'December 8, 2026';
+
+export const NEW_BUSINESS_LAUNCH_SPONSOR_NAME = 'Carline Dad Enterprises, LLC';
+
+export const NEW_BUSINESS_LAUNCH_SPONSOR_PLACE = 'Fort Myers, Florida';
+
 export const NEW_BUSINESS_LAUNCH_PATH = '/programs/new-business-launch';
 export const NEW_BUSINESS_LAUNCH_APPLY_PATH = '/programs/new-business-launch/apply';
 export const NEW_BUSINESS_LAUNCH_RECEIVED_PATH = '/programs/new-business-launch/apply/received';
