@@ -1,5 +1,3 @@
-import { guardCsvFormula } from '@/lib/tenant/customerImport/errorCsv';
-
 export type LaunchImpactCsvRow = {
   cycle: string;
   applicants: number;
@@ -34,9 +32,19 @@ const COLUMNS: Array<{ header: string; key: keyof LaunchImpactCsvRow }> = [
   { header: 'Customers served at 12 months', key: 'customersServedAt12' },
 ];
 
+/**
+ * Prefix a cell when the first character that is not a space, tab, or line break
+ * would start a spreadsheet formula.
+ */
+export function guardLaunchCsvFormula(value: string): string {
+  const first = value.replace(/^[\t\n\r ]+/, '');
+  if (/^[=+\-@]/.test(first)) return `'${value}`;
+  return value;
+}
+
 /** Spreadsheet formula injection guard, then CSV quoting. */
 export function escapeLaunchCsvCell(value: string): string {
-  const guarded = guardCsvFormula(value.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
+  const guarded = guardLaunchCsvFormula(value.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
   if (/[",\n]/.test(guarded)) return `"${guarded.replace(/"/g, '""')}"`;
   return guarded;
 }

@@ -190,17 +190,45 @@ export async function awardLaunchWinner(
       loadBilling: async () => {
         const { data } = await admin
           .from('tenant_billing_accounts')
-          .select('stripe_subscription_id')
+          .select('stripe_subscription_id, platform_plan')
           .eq('tenant_id', input.tenantId)
           .maybeSingle();
-        return { stripeSubscriptionId: data?.stripe_subscription_id ?? null };
+        return {
+          stripeSubscriptionId: data?.stripe_subscription_id ?? null,
+          platformPlan: data?.platform_plan ?? null,
+        };
       },
-      insertAward: async (draft) => {
+      claimAward: async (claim) => {
         const { data, error } = await admin
           .from('launch_program_awards')
           .insert({
-            application_id: draft.applicationId,
-            tenant_id: draft.tenantId,
+            application_id: claim.applicationId,
+            tenant_id: claim.tenantId,
+            coupon_id: claim.couponId,
+            applied_via: 'pending',
+            starts_on: claim.startsOn,
+            ends_on: claim.endsOn,
+          })
+          .select('id')
+          .single();
+        if (!error && data) return { ok: true, claimed: true, awardId: data.id };
+        if (error?.code !== '23505') return { ok: false, error: 'The award could not be saved.' };
+        const { data: row } = await admin
+          .from('launch_program_awards')
+          .select('*')
+          .eq('application_id', claim.applicationId)
+          .maybeSingle();
+        if (!row) return { ok: true, claimed: false, existing: null, pending: false };
+        const record = toAwardRecord(row);
+        if (record.appliedVia === 'pending') {
+          return { ok: true, claimed: false, existing: null, pending: true };
+        }
+        return { ok: true, claimed: false, existing: record, pending: false };
+      },
+      completeAward: async (awardId, draft) => {
+        const { data, error } = await admin
+          .from('launch_program_awards')
+          .update({
             coupon_id: draft.couponId,
             promotion_code_id: draft.promotionCodeId,
             promotion_code: draft.promotionCode,
@@ -209,10 +237,19 @@ export async function awardLaunchWinner(
             starts_on: draft.startsOn,
             ends_on: draft.endsOn,
           })
+          .eq('id', awardId)
+          .eq('applied_via', 'pending')
           .select('*')
           .single();
-        if (error || !data) return { ok: false, conflict: error?.code === '23505' };
+        if (error || !data) return { ok: false, error: 'The award could not be saved.' };
         return { ok: true, award: toAwardRecord(data) };
+      },
+      releaseAward: async (awardId) => {
+        await admin
+          .from('launch_program_awards')
+          .delete()
+          .eq('id', awardId)
+          .eq('applied_via', 'pending');
       },
     },
   });

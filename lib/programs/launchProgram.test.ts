@@ -1,11 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyLaunchAward, type LaunchAwardStore } from '@/lib/programs/launchProgramAward';
+import {
+  applyLaunchAward,
+  type LaunchAwardRecord,
+  type LaunchAwardStore,
+} from '@/lib/programs/launchProgramAward';
 import {
   couponMatchesLaunchAward,
   ensureLaunchStarterCoupon,
+  LAUNCH_AWARD_IN_PROGRESS_MESSAGE,
+  LAUNCH_AWARD_NOT_STARTER_MESSAGE,
+  LAUNCH_AWARD_STRIPE_FAILED_MESSAGE,
+  launchAwardIdempotencyKey,
   type LaunchStripe,
 } from '@/lib/programs/launchProgramCoupon';
-import { buildLaunchImpactCsv, escapeLaunchCsvCell } from '@/lib/programs/launchProgramCsv';
+import {
+  buildLaunchImpactCsv,
+  escapeLaunchCsvCell,
+  guardLaunchCsvFormula,
+} from '@/lib/programs/launchProgramCsv';
 import { buildLaunchImpactRow } from '@/lib/programs/launchProgramImpact';
 import { openApplicationConflict, winnerChangeAllowed } from '@/lib/programs/launchProgramRules';
 import { sniffLaunchProof } from '@/lib/programs/launchProgramProof';
@@ -143,7 +155,7 @@ describe('launch program coupon idempotency', () => {
       prices: {
         retrieve: vi.fn().mockResolvedValue({ id: 'price_starter', product: 'prod_starter' }),
       },
-      subscriptions: { update: vi.fn() },
+      subscriptions: { retrieve: vi.fn(), update: vi.fn() },
       promotionCodes: { create: vi.fn() },
     } satisfies LaunchStripe;
 
@@ -168,65 +180,206 @@ describe('launch program coupon idempotency', () => {
       applies_to: { products: ['prod_starter'] },
     });
     expect(couponMatchesLaunchAward(created, 'prod_starter')).toBe(true);
+    expect(couponMatchesLaunchAward({ ...created, applies_to: undefined }, 'prod_starter')).toBe(
+      false,
+    );
+    expect(
+      couponMatchesLaunchAward(
+        { ...created, applies_to: { products: ['prod_starter', 'prod_business'] } },
+        'prod_starter',
+      ),
+    ).toBe(false);
+    expect(couponMatchesLaunchAward(created, null)).toBe(false);
   });
-});
 
-describe('launch program award idempotency', () => {
-  it('updates the subscription once and returns the same award later', async () => {
-    let saved: Awaited<ReturnType<LaunchAwardStore['loadAwardByApplication']>> = null;
-    const update = vi.fn().mockResolvedValue({ id: 'sub_123' });
+  it('rejects a configured coupon that is not limited to only the Starter product', async () => {
+    const create = vi.fn();
     const stripe = {
       coupons: {
         retrieve: vi.fn().mockResolvedValue({
-          id: 'coupon',
+          id: 'coupon_open',
           percent_off: 100,
           duration: 'repeating',
           duration_in_months: 6,
+          applies_to: { products: [] },
         }),
-        create: vi.fn(),
+        create,
       },
-      prices: { retrieve: vi.fn() },
-      subscriptions: { update },
+      prices: {
+        retrieve: vi.fn().mockResolvedValue({ id: 'price_starter', product: 'prod_starter' }),
+      },
+      subscriptions: { retrieve: vi.fn(), update: vi.fn() },
       promotionCodes: { create: vi.fn() },
     } satisfies LaunchStripe;
-    const store: LaunchAwardStore = {
-      loadApplication: async () => ({ id: 'app-1', status: 'winner' }),
-      loadAwardByApplication: async () => saved,
-      loadAwardByTenant: async () => saved,
-      loadBilling: async () => ({ stripeSubscriptionId: 'sub_123' }),
-      insertAward: async (draft) => {
-        saved = { id: 'award-1', ...draft };
-        return { ok: true, award: saved };
-      },
-    };
 
-    const first = await applyLaunchAward({
-      store,
-      stripe,
-      now: new Date('2026-12-08T12:00:00.000Z'),
-      couponId: 'coupon',
-      starterPriceId: null,
-      applicationId: 'app-1',
-      tenantId: 'tenant-1',
+    const result = await ensureLaunchStarterCoupon(stripe, {
+      couponId: 'coupon_open',
+      starterPriceId: 'price_starter',
     });
-    const second = await applyLaunchAward({
-      store,
-      stripe,
-      now: new Date('2026-12-08T12:00:00.000Z'),
-      couponId: 'coupon',
-      starterPriceId: null,
-      applicationId: 'app-1',
-      tenantId: 'tenant-1',
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('Starter product');
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+function starterCoupon() {
+  return {
+    id: 'coupon',
+    percent_off: 100,
+    duration: 'repeating' as const,
+    duration_in_months: 6,
+    applies_to: { products: ['prod_starter'] },
+  };
+}
+
+function memoryAwardStore(billing: {
+  stripeSubscriptionId: string | null;
+  platformPlan: string | null;
+}) {
+  let saved: LaunchAwardRecord | null = null;
+  const store: LaunchAwardStore = {
+    loadApplication: async () => ({ id: 'app-1', status: 'winner' }),
+    loadAwardByApplication: async () => saved,
+    loadAwardByTenant: async () => (saved?.appliedVia === 'pending' ? null : saved),
+    loadBilling: async () => billing,
+    claimAward: async (claim) => {
+      if (saved?.appliedVia === 'pending') {
+        return { ok: true, claimed: false, existing: null, pending: true };
+      }
+      if (saved) return { ok: true, claimed: false, existing: saved, pending: false };
+      saved = {
+        id: 'award-1',
+        applicationId: claim.applicationId,
+        tenantId: claim.tenantId,
+        couponId: claim.couponId,
+        promotionCodeId: null,
+        promotionCode: null,
+        stripeSubscriptionId: null,
+        appliedVia: 'pending',
+        startsOn: claim.startsOn,
+        endsOn: claim.endsOn,
+      };
+      return { ok: true, claimed: true, awardId: 'award-1' };
+    },
+    completeAward: async (awardId, draft) => {
+      saved = { id: awardId, ...draft };
+      return { ok: true, award: saved };
+    },
+    releaseAward: async () => {
+      if (saved?.appliedVia === 'pending') saved = null;
+    },
+  };
+  return { store, read: () => saved };
+}
+
+describe('launch program award idempotency', () => {
+  const awardInput = {
+    now: new Date('2026-12-08T12:00:00.000Z'),
+    couponId: 'coupon',
+    starterPriceId: 'price_starter',
+    applicationId: 'app-1',
+    tenantId: 'tenant-1',
+  };
+
+  function stripeForStarter(update = vi.fn().mockResolvedValue({ id: 'sub_123' })) {
+    return {
+      coupons: {
+        retrieve: vi.fn().mockResolvedValue(starterCoupon()),
+        create: vi.fn(),
+      },
+      prices: {
+        retrieve: vi.fn().mockResolvedValue({ id: 'price_starter', product: 'prod_starter' }),
+      },
+      subscriptions: {
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_123',
+          items: { data: [{ price: { id: 'price_starter', product: 'prod_starter' } }] },
+        }),
+        update,
+      },
+      promotionCodes: { create: vi.fn() },
+    } satisfies LaunchStripe;
+  }
+
+  it('updates a Starter subscription once and returns the same award later', async () => {
+    const update = vi.fn().mockResolvedValue({ id: 'sub_123' });
+    const stripe = stripeForStarter(update);
+    const { store } = memoryAwardStore({
+      stripeSubscriptionId: 'sub_123',
+      platformPlan: 'starter',
     });
+
+    const first = await applyLaunchAward({ store, stripe, ...awardInput });
+    const second = await applyLaunchAward({ store, stripe, ...awardInput });
 
     expect(first.ok && first.idempotent).toBe(false);
     expect(second.ok && second.idempotent).toBe(true);
     expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0]?.[2]).toEqual({
+      idempotencyKey: launchAwardIdempotencyKey('app-1'),
+    });
     if (first.ok) {
       expect(first.award.startsOn).toBe('2026-12-08');
       expect(first.award.endsOn).toBe('2027-06-08');
       expect(first.award.appliedVia).toBe('subscription');
     }
+  });
+
+  it('creates one promotion code when two award calls run together', async () => {
+    const { store } = memoryAwardStore({ stripeSubscriptionId: null, platformPlan: null });
+    const create = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { id: 'promo_1', code: 'NBLPAPP1' };
+    });
+    const stripe = {
+      ...stripeForStarter(),
+      promotionCodes: { create },
+    } satisfies LaunchStripe;
+
+    const [first, second] = await Promise.all([
+      applyLaunchAward({ store, stripe, ...awardInput }),
+      applyLaunchAward({ store, stripe, ...awardInput }),
+    ]);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(expect.any(Object), {
+      idempotencyKey: launchAwardIdempotencyKey('app-1'),
+    });
+    const results = [first, second];
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(
+      results.some((result) => !result.ok && result.error === LAUNCH_AWARD_IN_PROGRESS_MESSAGE),
+    ).toBe(true);
+  });
+
+  it('releases the claim when Stripe fails', async () => {
+    const { store, read } = memoryAwardStore({ stripeSubscriptionId: null, platformPlan: null });
+    const stripe = {
+      ...stripeForStarter(),
+      promotionCodes: { create: vi.fn().mockRejectedValue(new Error('stripe down')) },
+    } satisfies LaunchStripe;
+
+    const result = await applyLaunchAward({ store, stripe, ...awardInput });
+    expect(result).toEqual({ ok: false, error: LAUNCH_AWARD_STRIPE_FAILED_MESSAGE });
+    expect(read()).toBeNull();
+  });
+
+  it('refuses a subscription that is not on Starter', async () => {
+    const update = vi.fn();
+    const { store, read } = memoryAwardStore({
+      stripeSubscriptionId: 'sub_business',
+      platformPlan: 'business',
+    });
+    const stripe = stripeForStarter(update);
+    stripe.subscriptions.retrieve = vi.fn().mockResolvedValue({
+      id: 'sub_business',
+      items: { data: [{ price: { id: 'price_business', product: 'prod_business' } }] },
+    });
+
+    const result = await applyLaunchAward({ store, stripe, ...awardInput });
+    expect(result).toEqual({ ok: false, error: LAUNCH_AWARD_NOT_STARTER_MESSAGE });
+    expect(update).not.toHaveBeenCalled();
+    expect(read()).toBeNull();
   });
 });
 
@@ -237,6 +390,11 @@ describe('launch program CSV guard', () => {
     expect(escapeLaunchCsvCell('-1')).toBe("'-1");
     expect(escapeLaunchCsvCell('@cmd')).toBe("'@cmd");
     expect(escapeLaunchCsvCell('\t=1')).toBe("'\t=1");
+    expect(guardLaunchCsvFormula('  =1+1')).toBe("'  =1+1");
+    expect(guardLaunchCsvFormula(' \t@SUM(1)')).toBe("' \t@SUM(1)");
+    expect(guardLaunchCsvFormula('\n+1')).toBe("'\n+1");
+    expect(guardLaunchCsvFormula('\r\n-1')).toBe("'\r\n-1");
+    expect(guardLaunchCsvFormula('  Harbor Cleaning')).toBe('  Harbor Cleaning');
     const csv = buildLaunchImpactCsv([
       buildLaunchImpactRow({
         cycle: '2026-12-01',

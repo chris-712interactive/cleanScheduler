@@ -104,10 +104,11 @@ create table public.launch_program_awards (
   ends_on date not null,
   created_at timestamptz not null default now(),
   constraint launch_program_awards_via
-    check (applied_via in ('subscription', 'promotion_code')),
+    check (applied_via in ('pending', 'subscription', 'promotion_code')),
   constraint launch_program_awards_period check (ends_on > starts_on),
   constraint launch_program_awards_via_fields check (
-    (applied_via = 'subscription' and stripe_subscription_id is not null)
+    applied_via = 'pending'
+    or (applied_via = 'subscription' and stripe_subscription_id is not null)
     or (
       applied_via = 'promotion_code'
       and promotion_code_id is not null
@@ -117,7 +118,7 @@ create table public.launch_program_awards (
 );
 
 comment on table public.launch_program_awards is
-  'One six-month Starter award per winning application and per workspace.';
+  'One six-month Starter award per winning application and per workspace. applied_via pending is the claim taken before Stripe is called.';
 
 create index launch_program_awards_starts_idx
   on public.launch_program_awards (starts_on);

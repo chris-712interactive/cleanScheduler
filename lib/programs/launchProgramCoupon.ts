@@ -39,18 +39,32 @@ export type LaunchStripe = {
     retrieve: (id: string) => Promise<LaunchPriceRecord>;
   };
   subscriptions: {
+    retrieve: (id: string) => Promise<LaunchSubscriptionRecord>;
     update: (
       id: string,
       params: { discounts: Array<{ coupon: string }> },
+      options?: { idempotencyKey?: string },
     ) => Promise<{ id: string }>;
   };
   promotionCodes: {
-    create: (params: {
-      promotion: { type: 'coupon'; coupon: string };
-      code: string;
-      max_redemptions: number;
-      metadata: Record<string, string>;
-    }) => Promise<{ id: string; code: string }>;
+    create: (
+      params: {
+        promotion: { type: 'coupon'; coupon: string };
+        code: string;
+        max_redemptions: number;
+        metadata: Record<string, string>;
+      },
+      options?: { idempotencyKey?: string },
+    ) => Promise<{ id: string; code: string }>;
+  };
+};
+
+export type LaunchSubscriptionRecord = {
+  id: string;
+  items?: {
+    data?: Array<{
+      price?: { id?: string | null; product?: string | { id: string } | null } | null;
+    }>;
   };
 };
 
@@ -66,6 +80,15 @@ export function starterProductId(price: LaunchPriceRecord): string | null {
   return price.product.id || null;
 }
 
+/** True only when applies_to is exactly the Starter product and nothing else. */
+export function couponIsStarterProductOnly(
+  coupon: LaunchCouponRecord,
+  starterProduct: string,
+): boolean {
+  const products = coupon.applies_to?.products ?? [];
+  return products.length === 1 && products[0] === starterProduct;
+}
+
 export function couponMatchesLaunchAward(
   coupon: LaunchCouponRecord,
   starterProduct: string | null,
@@ -74,12 +97,49 @@ export function couponMatchesLaunchAward(
   if (coupon.percent_off !== 100) return false;
   if (coupon.duration !== 'repeating') return false;
   if (coupon.duration_in_months !== NEW_BUSINESS_LAUNCH_AWARD_MONTHS) return false;
-  const products = coupon.applies_to?.products;
-  if (products && products.length > 0) {
-    if (!starterProduct) return false;
-    return products.includes(starterProduct);
+  if (!starterProduct) return false;
+  return couponIsStarterProductOnly(coupon, starterProduct);
+}
+
+export function subscriptionPriceAndProduct(subscription: LaunchSubscriptionRecord): {
+  priceId: string | null;
+  productId: string | null;
+} {
+  const price = subscription.items?.data?.[0]?.price;
+  const product = price?.product;
+  const productId = typeof product === 'string' ? product : (product?.id ?? null);
+  return { priceId: price?.id ?? null, productId };
+}
+
+export function subscriptionQualifiesForLaunchAward(input: {
+  platformPlan: string | null;
+  priceId: string | null;
+  productId: string | null;
+  starterPriceId: string | null;
+  starterProductId: string | null;
+}): boolean {
+  if (input.platformPlan && input.platformPlan !== 'starter') return false;
+  if (input.starterPriceId && input.priceId && input.priceId !== input.starterPriceId) return false;
+  if (input.starterProductId && input.productId && input.productId !== input.starterProductId) {
+    return false;
   }
-  return true;
+  if (input.platformPlan === 'starter') return true;
+  if (input.starterPriceId && input.priceId === input.starterPriceId) return true;
+  if (input.starterProductId && input.productId === input.starterProductId) return true;
+  return false;
+}
+
+export const LAUNCH_AWARD_NOT_STARTER_MESSAGE =
+  'This workspace subscription is not on Starter. The launch award only covers the Starter price.';
+
+export const LAUNCH_AWARD_STRIPE_FAILED_MESSAGE =
+  'Stripe could not apply the award. The claim was released. Try again.';
+
+export const LAUNCH_AWARD_IN_PROGRESS_MESSAGE =
+  'An award for this application is already being applied.';
+
+export function launchAwardIdempotencyKey(applicationId: string): string {
+  return `launch-award-${applicationId}`.slice(0, 255);
 }
 
 export async function ensureLaunchStarterCoupon(
@@ -107,7 +167,7 @@ export async function ensureLaunchStarterCoupon(
       return {
         ok: false,
         error:
-          'That coupon id already exists and is not a 100% off Starter coupon for 6 months. Use a different LAUNCH_PROGRAM_STRIPE_COUPON_ID.',
+          'That coupon is not a 100% off coupon for 6 months limited to only the Starter product. Use a different LAUNCH_PROGRAM_STRIPE_COUPON_ID.',
       };
     }
     return { ok: true, couponId: existing.id };

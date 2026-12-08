@@ -78,7 +78,7 @@ export async function loadLaunchImpactRows(
     admin.from('launch_program_awards').select('*'),
   ]);
   const apps = applications ?? [];
-  const awardRows = awards ?? [];
+  const awardRows = (awards ?? []).filter((row) => row.applied_via !== 'pending');
   const cycles = [...new Set(apps.map((row) => row.cycle_month))].sort();
   if (cycles.length === 0) return [];
 

@@ -33,7 +33,8 @@ export default async function LaunchImpactPage({
   const admin = createAdminClient();
   const { data: awards } = await admin
     .from('launch_program_awards')
-    .select('id, starts_on, application_id');
+    .select('id, starts_on, application_id')
+    .neq('applied_via', 'pending');
   const applicationIds = (awards ?? []).map((award) => award.application_id);
   const { data: winners } = applicationIds.length
     ? await admin

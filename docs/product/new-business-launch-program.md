@@ -48,7 +48,7 @@ Platform admins only (`requirePlatformAdmin`). Sales does not see the nav item.
 - Award: enter the workspace slug. If that workspace has a Stripe subscription, the coupon is attached to it. Otherwise a one-time promotion code is created and later attached when that workspace checks out on Starter.
 - Impact: `/programs/new-business-launch/impact` and `.../impact/export` (CSV). The CSV prefixes cells that start with `=`, `+`, `-`, `@`, or a tab.
 
-Applying the award is idempotent. A second click returns the saved row and does not call Stripe again. One award per application and per workspace.
+Applying the award inserts a pending claim row first. Stripe runs only after that insert wins. The Stripe call uses an idempotency key from the application id. A Stripe error deletes the pending row and tells the admin to try again. A second click while the claim is still pending does not create another promotion code. One completed award per application and per workspace. The coupon must list only the Starter product. A subscription that is not on Starter is refused.
 
 Check-ins at 6 and 12 months are entered by an admin: jobs added, customers served, and whether the workspace was still active and subscribed. Before the milestone date the report says Pending. After the date, a saved check-in is the snapshot. If nobody has entered it yet, the report shows the current workspace state and leaves jobs and customers blank.
 
@@ -56,7 +56,7 @@ Check-ins at 6 and 12 months are entered by an admin: jobs added, customers serv
 
 Coupon: 100% off, `duration: repeating`, `duration_in_months: 6`, limited to the Starter product.
 
-`LAUNCH_PROGRAM_STRIPE_COUPON_ID` — optional. When set, that coupon id is retrieved (and created with that id if Stripe says it is missing and a Starter price is configured). When unset, the stable id is `cs_nblp_starter_6mo`. Do not set the variable in the repo or in Vercel from an agent. A coupon that already exists but is not 100% off for 6 months is refused.
+`LAUNCH_PROGRAM_STRIPE_COUPON_ID` — optional. When set, that coupon id is retrieved (and created with that id if Stripe says it is missing and a Starter price is configured). When unset, the stable id is `cs_nblp_starter_6mo`. Do not set the variable in the repo or in Vercel from an agent. A coupon that already exists but is not 100% off for 6 months, or is not limited to only the Starter product, is refused.
 
 The Starter price used to find the product is `resolvePlatformPriceId('starter')` (`STRIPE_PLATFORM_PRICE_STARTER_MONTHLY`, then the legacy Starter price ids). Tests pass a Stripe mock. They do not call Stripe.
 

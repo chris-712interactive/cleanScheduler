@@ -1077,7 +1077,7 @@ export type Database = {
           promotion_code_id: string | null;
           promotion_code: string | null;
           stripe_subscription_id: string | null;
-          applied_via: 'subscription' | 'promotion_code';
+          applied_via: 'pending' | 'subscription' | 'promotion_code';
           starts_on: string;
           ends_on: string;
           created_at: string;
@@ -1090,7 +1090,7 @@ export type Database = {
           promotion_code_id?: string | null;
           promotion_code?: string | null;
           stripe_subscription_id?: string | null;
-          applied_via: 'subscription' | 'promotion_code';
+          applied_via: 'pending' | 'subscription' | 'promotion_code';
           starts_on: string;
           ends_on: string;
           created_at?: string;
@@ -1103,7 +1103,7 @@ export type Database = {
           promotion_code_id?: string | null;
           promotion_code?: string | null;
           stripe_subscription_id?: string | null;
-          applied_via?: 'subscription' | 'promotion_code';
+          applied_via?: 'pending' | 'subscription' | 'promotion_code';
           starts_on?: string;
           ends_on?: string;
           created_at?: string;
