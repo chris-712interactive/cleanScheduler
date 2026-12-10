@@ -21,3 +21,7 @@ Dragging a visit shows that book. The drop does not write a new time, so it does
 Date, view, employee, and location already live on the schedule URL. Visit links add `return` with that path, and the visit page’s Schedule link uses `sanitizeScheduleReturn`. Scroll is `sessionStorage` key `cleanScheduler.scheduleScroll`, restored once for the same address.
 
 No migration.
+
+## Repeating visit from the calendar
+
+Day and week cards call `canEditRecurringVisitFromSchedule` (`lib/schedule/scheduleRecurringEdit.ts`): owner or admin, status scheduled, not checked in, and `recurring_rule_id` set. The button opens `ScheduleRecurringVisitEdit`, which mounts `VisitScheduleEditPanel` with `seriesVisit`. Scope, the 60-day preview, and the save stay on `updateScheduledVisitTimes` / `updateScheduledVisitAssignees`. The action error, including `seriesSlotConflictMessage`, is an alert in that form. A successful save refetches `GET /api/tenant/schedule/visits` for the date already on screen. One-off cards stay links to `/schedule/{id}`. Field employees never receive `canManageVisits`. No new route and no migration. A timeline window that ends at midnight uses the next calendar day's midnight. `T24:00` is not a local time, and treating it as one hid an evening visit after the board stretched to fit it.
