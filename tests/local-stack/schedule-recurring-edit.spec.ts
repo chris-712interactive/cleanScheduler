@@ -135,10 +135,9 @@ test('owner edits a repeating visit from the schedule', async ({ page }) => {
     ).toBeVisible();
     await scopeAgain.getByRole('button', { name: 'This and future visits' }).click();
     await expect(page.getByText('Visit time saved.', { exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Riley Example, 8:00 PM/ })).toBeVisible();
-    await shot(page, 'schedule-recurring-edit-saved');
-
     await again.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('link', { name: /Riley Example,\s*8:00\s*PM/ })).toBeVisible();
+    await shot(page, 'schedule-recurring-edit-saved');
     await edit.click();
     const restore = page.getByRole('dialog', { name: 'Edit visit' });
     await restore.locator('#visit_edit_starts_at').fill(originalStart);
@@ -148,11 +147,13 @@ test('owner edits a repeating visit from the schedule', async ({ page }) => {
       .getByRole('dialog', { name: 'Edit repeating visit' })
       .getByRole('button', { name: 'This and future visits' })
       .click();
+    await expect(restore.locator('#visit_edit_starts_at')).toHaveValue(originalStart);
+    await restore.getByRole('button', { name: 'Close' }).click();
     const [hourText, minuteText] = originalStart.slice(11, 16).split(':');
     const hour = Number(hourText);
-    const shown = `${hour % 12 || 12}:${minuteText} ${hour >= 12 ? 'PM' : 'AM'}`;
+    const shown = `${hour % 12 || 12}:${minuteText}`;
     await expect(
-      page.getByRole('link', { name: new RegExp(`Riley Example, ${shown}`) }),
+      page.getByRole('link', { name: new RegExp(`Riley Example,\\s*${shown}\\s*PM`) }),
     ).toBeVisible();
   } finally {
     const { error: deleteError } = await admin

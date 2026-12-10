@@ -41,6 +41,21 @@ describe('scheduleTimelineUtils tenant timezone layout', () => {
     expect(layout.topPct).toBeCloseTo(((slotStartMs - windowStartMs) / totalMs) * 100, 1);
     expect(layout.heightPct).toBeCloseTo(((slotEndMs - slotStartMs) / totalMs) * 100, 1);
   });
+
+  it('keeps an evening visit on the board when the window ends at midnight', () => {
+    const visit = {
+      starts_at: parseTenantDatetimeLocalToIso(`${dateKey}T20:00`, timeZone)!,
+      ends_at: parseTenantDatetimeLocalToIso(`${dateKey}T21:00`, timeZone)!,
+    };
+    const window = resolveTimelineWindow(dateKey, [visit], timeZone);
+    const layout = layoutVisitOnCalendarDay(visit, dateKey, timeZone, window);
+
+    expect(window.endHour).toBe(24);
+    expect(layout.visible).toBe(true);
+    expect(layout.topPct).toBeGreaterThan(0);
+    expect(layout.topPct).toBeLessThan(100);
+    expect(layout.heightPct).toBeGreaterThan(0);
+  });
 });
 
 describe('layoutVisitColumns', () => {
