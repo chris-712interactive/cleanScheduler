@@ -15,3 +15,7 @@ The calendar shows scheduled hours and expected revenue for the day on screen. W
 ## Opening a visit
 
 The selected date and calendar view stay in the address. Schedule on the visit returns to that day, and the page returns to the same scroll position.
+
+## Editing a repeating visit
+
+On the day or week calendar, a scheduled repeating visit has **Edit** for an owner or admin. That opens the same time and crew editor as the visit page, including the choice of this visit only or this visit and every visit after it, and the next 60 days. Saving updates the calendar. A one-off visit still opens from its card, and a field employee does not get Edit. A save that would stack this client's series on another series stays on the calendar and shows that error.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useCallback, useEffect, useMemo, useState } from 'react';
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { Users } from 'lucide-react';
 import { ScheduleOverlapConfirm } from '@/components/schedule/ScheduleOverlapConfirm';
@@ -146,6 +146,7 @@ export function VisitScheduleEditPanel({
   isConsultation = false,
   seriesVisit = false,
   onVisitPatch,
+  onSaved,
 }: {
   tenantSlug: string;
   tenantTimezone: string;
@@ -159,6 +160,7 @@ export function VisitScheduleEditPanel({
   isConsultation?: boolean;
   seriesVisit?: boolean;
   onVisitPatch?: (patch: VisitDetailPatch) => void;
+  onSaved?: () => void;
 }) {
   const [timeState, timeAction, timePending] = useActionState(updateScheduledVisitTimes, initial);
   const [crewState, crewAction, crewPending] = useActionState(
@@ -182,6 +184,19 @@ export function VisitScheduleEditPanel({
 
   useServerActionVisitPatch(timeState.success, timeState.visitPatch, onVisitPatch);
   useServerActionVisitPatch(crewState.success, crewState.visitPatch, onVisitPatch);
+
+  const onSavedRef = useRef(onSaved);
+  useEffect(() => {
+    onSavedRef.current = onSaved;
+  }, [onSaved]);
+  useEffect(() => {
+    if (timePending || !timeState.success) return;
+    onSavedRef.current?.();
+  }, [timePending, timeState.success]);
+  useEffect(() => {
+    if (crewPending || !crewState.success) return;
+    onSavedRef.current?.();
+  }, [crewPending, crewState.success]);
 
   const [startsLocal, setStartsLocal] = useState('');
   const [endsLocal, setEndsLocal] = useState('');
@@ -331,6 +346,11 @@ export function VisitScheduleEditPanel({
           ) : null}
 
           <h3 className={styles.visitScheduleSectionTitle}>Time</h3>
+          {timeState.error ? (
+            <p className={styles.error} role="alert">
+              {timeState.error}
+            </p>
+          ) : null}
 
           {timeState.needsOverlapConfirm &&
           !timeConfirmUnavailable &&
@@ -430,6 +450,11 @@ export function VisitScheduleEditPanel({
           <h3 id="visit-crew-heading" className={styles.visitScheduleSectionTitle}>
             {isConsultation ? 'Consultant' : 'Crew'}
           </h3>
+          {crewState.error ? (
+            <p className={styles.error} role="alert">
+              {crewState.error}
+            </p>
+          ) : null}
 
           {crewState.needsOverlapConfirm &&
           !crewConfirmUnavailable &&
