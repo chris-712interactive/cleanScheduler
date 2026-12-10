@@ -384,6 +384,16 @@ describe('MCP OAuth request checks', () => {
     missingPkce.delete('code_challenge');
     expect(parseAuthorizeParams(missingPkce)).toMatchObject({ error: 'invalid_request' });
 
+    expect(redirectUriError('https://claude.ai/callback')).toBeNull();
+    expect(redirectUriError('http://localhost:8787/callback')).toBeNull();
+    expect(redirectUriError('http://127.0.0.1:3000/callback')).toBeNull();
+    expect(redirectUriError('http://[::1]/callback')).toBeNull();
+    expect(redirectUriError('http://127.0.0.2/callback')).toBeTruthy();
+    expect(redirectUriError('https://evil.com/callback#')).toBeTruthy();
+    expect(redirectUriError(' https://evil.com/callback')).toBeTruthy();
+    expect(redirectUriError('https://evil.com/callback\n')).toBeTruthy();
+    expect(redirectUriError('https://evil.com/callback\r\nLocation: https://phish')).toBeTruthy();
+    expect(redirectUriError('https://user:pass@evil.com/callback')).toBeTruthy();
     expect(redirectUriError('cursor://evil.example/oauth/callback')).toBeTruthy();
     expect(redirectUriError('myapp://callback')).toBeTruthy();
     expect(redirectUriError('javascript:alert(1)')).toBeTruthy();
