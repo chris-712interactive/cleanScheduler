@@ -75,6 +75,7 @@ describe('loadScheduleVisits missing route_sequence', () => {
     expect(selects.length).toBeGreaterThanOrEqual(2);
     expect(selects.some((sql) => !/\broute_sequence\b/.test(sql))).toBe(true);
     expect(day.visits[0]?.routeSequence).toBeNull();
+    expect(day.visits[0]?.recurringRuleId).toBeNull();
     expect(day.visits[0]?.title).toBe('Morning clean');
     expect(week.visits.map((visit) => visit.id)).toEqual(['visit-1']);
   });

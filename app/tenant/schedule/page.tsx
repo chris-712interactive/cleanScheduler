@@ -46,6 +46,7 @@ import { loadDaySchedulingSuggestions } from '@/lib/schedule/optimizer/loadDay';
 import { ScheduleIssuesList } from './ScheduleIssuesList';
 import { loadOpenVisitAlerts } from '@/lib/schedule/visitAlerts';
 import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
+import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
 import styles from './schedule.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -496,6 +497,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
             capabilitiesForSegment(await loadTenantServiceSegment(admin, membership.tenantId))
               .offersBoth
           }
+          canManageVisits={canManageScheduledVisit(membership.role as TenantRole)}
         />
       )}
     </div>

@@ -27,6 +27,7 @@ export function ScheduleVisitBlock({
   onDragStart,
   onDragEnd,
   onOpen,
+  onEdit,
 }: {
   visit: ScheduleVisitVM;
   tenantTimezone: string;
@@ -40,6 +41,7 @@ export function ScheduleVisitBlock({
   onDragStart?: (event: DragEvent<HTMLAnchorElement>) => void;
   onDragEnd?: (event: DragEvent<HTMLAnchorElement>) => void;
   onOpen?: () => void;
+  onEdit?: () => void;
 }) {
   const timeLabel = formatTimeRange(visit.starts_at, visit.ends_at, tenantTimezone);
   const addressLabel = visit.siteLine ? compactCalendarAddress(visit.siteLine) : '';
@@ -55,16 +57,18 @@ export function ScheduleVisitBlock({
     ? `/schedule/${visit.id}?return=${encodeURIComponent(returnTo)}`
     : `/schedule/${visit.id}`;
 
-  return (
+  const card = (
     <Link
       href={href}
       draggable={draggable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onClick={onOpen}
-      className={styles.visitCard}
-      data-segment={visit.propertyKind ? propertyKindFamily(visit.propertyKind) : undefined}
-      style={position}
+      className={onEdit ? styles.visitCardLink : styles.visitCard}
+      data-segment={
+        onEdit || !visit.propertyKind ? undefined : propertyKindFamily(visit.propertyKind)
+      }
+      style={onEdit ? undefined : position}
       aria-label={`${visit.customerName}, ${timeLabel}${visit.scheduleRisk === 'payment_failed' ? ', at risk, payment failed' : ''}, open appointment`}
     >
       <span className={styles.visitAccent} aria-hidden="true" />
@@ -104,5 +108,25 @@ export function ScheduleVisitBlock({
         ) : null}
       </div>
     </Link>
+  );
+
+  if (!onEdit) return card;
+
+  return (
+    <div
+      className={`${styles.visitCard} ${styles.visitCardHasEdit}`}
+      data-segment={visit.propertyKind ? propertyKindFamily(visit.propertyKind) : undefined}
+      style={position}
+    >
+      {card}
+      <button
+        type="button"
+        className={styles.visitCardEdit}
+        aria-label="Edit repeating visit"
+        onClick={onEdit}
+      >
+        Edit
+      </button>
+    </div>
   );
 }
