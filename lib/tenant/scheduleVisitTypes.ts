@@ -22,4 +22,5 @@ export type ScheduleVisitVM = {
   propertyKind: CustomerPropertyKind | null;
   routeSequence: number | null;
   scheduleRisk: 'payment_failed' | null;
+  recurringRuleId: string | null;
 };

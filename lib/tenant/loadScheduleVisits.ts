@@ -27,6 +27,7 @@ const SCHEDULE_VISIT_SELECT = `
       expected_amount_cents,
       checked_in_at,
       route_sequence,
+      recurring_rule_id,
       customers (
         customer_identities (
           first_name,
@@ -81,6 +82,7 @@ type VisitListRow = {
   expected_amount_cents: number | null;
   checked_in_at: string | null;
   route_sequence: number | null;
+  recurring_rule_id: string | null;
   customers: {
     customer_identities: {
       first_name: string | null;
@@ -164,6 +166,7 @@ function mapVisitRows(rows: VisitListRow[]): ScheduleVisitVM[] {
       checkedInAt: v.checked_in_at,
       routeSequence: v.route_sequence ?? null,
       scheduleRisk: null,
+      recurringRuleId: v.recurring_rule_id ?? null,
       propertyKind:
         v.tenant_customer_properties?.property_kind ?? fallbackProperty?.property_kind ?? null,
     };

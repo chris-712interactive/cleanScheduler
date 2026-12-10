@@ -6,6 +6,7 @@ import {
   calendarDateKeyInTimeZone,
   visitTouchesCalendarDayInTimeZone,
 } from '@/lib/datetime/tenantCalendarDay';
+import { shiftDateKey } from '@/lib/tenant/scheduleDateRange';
 
 export interface TimelineWindow {
   /** Inclusive hour (0–23). */
@@ -61,8 +62,11 @@ function fractionalHourInTimeZone(iso: string, timeZone: string): number {
 }
 
 function slotInstantMs(dateKey: string, hour: number, timeZone: string): number {
+  const dayOffset = Math.floor(hour / 24);
+  const hourOfDay = hour - dayOffset * 24;
+  const key = dayOffset === 0 ? dateKey : shiftDateKey(dateKey, dayOffset);
   const iso = parseTenantDatetimeLocalToIso(
-    `${dateKey}T${String(hour).padStart(2, '0')}:00`,
+    `${key}T${String(hourOfDay).padStart(2, '0')}:00`,
     timeZone,
   );
   return iso ? new Date(iso).getTime() : Number.NaN;

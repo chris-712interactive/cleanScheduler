@@ -32,6 +32,8 @@ import {
 } from '@/lib/schedule/scheduleTotals';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { readScheduleScroll, writeScheduleScroll } from '@/lib/schedule/scheduleViewMemory';
+import { canEditRecurringVisitFromSchedule } from '@/lib/schedule/scheduleRecurringEdit';
+import { ScheduleRecurringVisitEdit } from './ScheduleRecurringVisitEdit';
 import {
   PORTAL_INTERACTION_FLOWS,
   endPortalInteraction,
@@ -107,6 +109,7 @@ function formatOfficeDateLabel(
 }
 
 export function TenantScheduleClient({
+  tenantSlug,
   visits: initialVisits,
   dateKey: initialDateKey,
   view: initialView,
@@ -119,6 +122,7 @@ export function TenantScheduleClient({
   locationOptions = [],
   tenantTimezone,
   distinguishSegments = false,
+  canManageVisits = false,
 }: {
   tenantSlug: string;
   tenantTimezone: string;
@@ -133,6 +137,7 @@ export function TenantScheduleClient({
   locationFilter?: string;
   locationOptions?: { id: string; label: string }[];
   distinguishSegments?: boolean;
+  canManageVisits?: boolean;
 }) {
   const [visits, setVisits] = useState(initialVisits);
   const [dateKey, setDateKey] = useState(initialDateKey);
@@ -152,6 +157,7 @@ export function TenantScheduleClient({
     crewUserIds: string[];
     excludeVisitId: string;
   } | null>(null);
+  const [editingVisit, setEditingVisit] = useState<ScheduleVisitVM | null>(null);
   const fetchSeq = useRef(0);
   const restoredScroll = useRef(false);
 
@@ -172,12 +178,30 @@ export function TenantScheduleClient({
   ]);
 
   useEffect(() => {
+    setEditingVisit((current) => {
+      if (!current) return current;
+      const next = visits.find((visit) => visit.id === current.id);
+      if (!next) return current;
+      if (
+        next.starts_at === current.starts_at &&
+        next.ends_at === current.ends_at &&
+        next.recurringRuleId === current.recurringRuleId
+      ) {
+        return current;
+      }
+      return next;
+    });
+  }, [visits]);
+
+  useEffect(() => {
     endPortalInteraction(PORTAL_INTERACTION_FLOWS.navSchedule, {
       ready: true,
       dateKey: initialDateKey,
       view: initialView,
     });
   }, [initialDateKey, initialView]);
+
+  const closeRecurringEdit = useCallback(() => setEditingVisit(null), []);
 
   const fetchVisits = useCallback(
     async (params: { date: string; view: ScheduleView; location: string }) => {
@@ -329,6 +353,25 @@ export function TenantScheduleClient({
   const rememberSchedulePlace = useCallback(() => {
     writeScheduleScroll(window.sessionStorage, scheduleHref, window.scrollY);
   }, [scheduleHref]);
+
+  const refreshSchedule = useCallback(() => {
+    void fetchVisits({ date: dateKey, view, location: locationFilter });
+  }, [dateKey, fetchVisits, locationFilter, view]);
+
+  const openRecurringEdit = useCallback((visit: ScheduleVisitVM) => {
+    setEditingVisit(visit);
+  }, []);
+
+  const showRecurringEdit = useCallback(
+    (visit: ScheduleVisitVM) =>
+      canEditRecurringVisitFromSchedule({
+        canManage: canManageVisits,
+        status: visit.status,
+        checkedInAt: visit.checkedInAt,
+        recurringRuleId: visit.recurringRuleId,
+      }),
+    [canManageVisits],
+  );
 
   useEffect(() => {
     if (restoredScroll.current) return;
@@ -709,6 +752,7 @@ export function TenantScheduleClient({
                   onDragStart={beginVisitDrag(v)}
                   onDragEnd={() => setDragDate(null)}
                   onOpen={rememberSchedulePlace}
+                  onEdit={showRecurringEdit(v) ? () => openRecurringEdit(v) : undefined}
                 />
               );
             })}
@@ -740,7 +784,10 @@ export function TenantScheduleClient({
                     <li className={styles.weekEmpty}>—</li>
                   ) : (
                     dayVisitsWeek.map((v) => (
-                      <li key={v.id}>
+                      <li
+                        key={v.id}
+                        className={showRecurringEdit(v) ? styles.weekItemWithEdit : undefined}
+                      >
                         <Link
                           href={`/schedule/${v.id}?return=${encodeURIComponent(scheduleHref)}`}
                           className={styles.weekItem}
@@ -757,6 +804,16 @@ export function TenantScheduleClient({
                             {formatVisitTimeRange(v.starts_at, v.ends_at, tenantTimezone)}
                           </span>
                         </Link>
+                        {showRecurringEdit(v) ? (
+                          <button
+                            type="button"
+                            className={styles.weekItemEdit}
+                            aria-label="Edit repeating visit"
+                            onClick={() => openRecurringEdit(v)}
+                          >
+                            Edit
+                          </button>
+                        ) : null}
                       </li>
                     ))
                   )}
@@ -791,7 +848,10 @@ export function TenantScheduleClient({
                     <li className={styles.weekEmpty}>—</li>
                   ) : (
                     dayVisitsWeek.map((v) => (
-                      <li key={v.id}>
+                      <li
+                        key={v.id}
+                        className={showRecurringEdit(v) ? styles.weekItemWithEdit : undefined}
+                      >
                         <Link
                           href={`/schedule/${v.id}?return=${encodeURIComponent(scheduleHref)}`}
                           className={styles.weekItem}
@@ -808,6 +868,16 @@ export function TenantScheduleClient({
                             {formatVisitTimeRange(v.starts_at, v.ends_at, tenantTimezone)}
                           </span>
                         </Link>
+                        {showRecurringEdit(v) ? (
+                          <button
+                            type="button"
+                            className={styles.weekItemEdit}
+                            aria-label="Edit repeating visit"
+                            onClick={() => openRecurringEdit(v)}
+                          >
+                            Edit
+                          </button>
+                        ) : null}
                       </li>
                     ))
                   )}
@@ -867,6 +937,17 @@ export function TenantScheduleClient({
         <p className={styles.emptyBoard}>
           No appointments on this day. Use New appointment to add one.
         </p>
+      ) : null}
+
+      {editingVisit ? (
+        <ScheduleRecurringVisitEdit
+          visit={editingVisit}
+          tenantSlug={tenantSlug}
+          tenantTimezone={tenantTimezone}
+          employeeOptions={employeeOptions}
+          onClose={closeRecurringEdit}
+          onSaved={refreshSchedule}
+        />
       ) : null}
     </div>
   );
