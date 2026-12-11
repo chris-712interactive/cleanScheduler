@@ -32,6 +32,10 @@ import { resolveCustomerConsultationStatus } from '@/lib/tenant/customerConsulta
 import { getCustomerWalletBalanceCents } from '@/lib/promotions/customerWallet';
 import { loadCustomerReferralAttributionView } from '@/lib/referrals/loadCustomerReferralAttribution';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { loadJobTypeCatalog } from '@/lib/tenant/jobTypeCatalog';
+import { PROPERTY_KIND_LABEL } from '@/lib/tenant/propertyKindLabels';
+import { loadCustomerChecklistOverrides } from '@/lib/visits/checklistOverrides';
+import { ChecklistOverrideSection } from '../ChecklistOverrideSection';
 import styles from '../customers.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -64,6 +68,8 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
   const promotionsEnabled = isFeatureEnabled(tier, 'customerPromotions');
   const referralsEnabled = isFeatureEnabled(tier, 'customerReferralProgram');
   const canEditPromotions = canManageTeamInvitesAndRoles(membership.role);
+  const checklistsEnabled = isFeatureEnabled(tier, 'visitChecklists');
+  const canEditChecklist = canManageTeamInvitesAndRoles(membership.role);
   const walletBalanceCents = promotionsEnabled
     ? await getCustomerWalletBalanceCents(admin, membership.tenantId, id)
     : 0;
@@ -210,6 +216,12 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
   if (!identity) {
     notFound();
   }
+  const checklistPromise = checklistsEnabled
+    ? Promise.all([
+        loadCustomerChecklistOverrides(admin, membership.tenantId, id),
+        loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
+      ])
+    : Promise.resolve([null, []] as const);
   const profile = customer.tenant_customer_profiles;
   const properties = customer.tenant_customer_properties ?? [];
   const serviceSegment = await loadTenantServiceSegment(admin, membership.tenantId);
@@ -248,7 +260,16 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
   const subscriptionCheckoutOk = firstParam(sp.subscription_checkout) === 'success';
   const subscriptionCheckoutCanceled = firstParam(sp.subscription_checkout) === 'canceled';
   const subscriptionCancelScheduled = firstParam(sp.subscription_cancel) === 'scheduled';
-  const scheduling = await loadCustomerScheduling(admin, membership.tenantId, customer.id);
+  const [scheduling, checklistLoaded] = await Promise.all([
+    loadCustomerScheduling(admin, membership.tenantId, customer.id),
+    checklistPromise,
+  ]);
+  const [checklistOverrides, checklistCatalog] = checklistLoaded;
+  const checklistServices = checklistCatalog.map((entry) => ({
+    id: entry.id,
+    label: `${entry.service_label} · ${PROPERTY_KIND_LABEL[entry.job_type]}`,
+    items: entry.checklist_items ?? [],
+  }));
 
   return (
     <>
@@ -379,6 +400,26 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
             />
           </Card>
 
+          {checklistsEnabled ? (
+            <Card
+              title="Checklist"
+              description="Extra tasks for every visit, or a full list that replaces the service-type checklist. A location can add to this or replace it."
+            >
+              <ChecklistOverrideSection
+                tenantSlug={membership.tenantSlug}
+                customerId={customer.id}
+                title=""
+                description="One task per line. Add keeps the service-type list and appends these. Replace uses only this list, unless a location replaces it again."
+                canEdit={canEditChecklist}
+                ready={checklistOverrides?.ready ?? false}
+                loadError={checklistOverrides?.loadError ?? false}
+                customerLayer={checklistOverrides?.customer ?? null}
+                propertyLayer={null}
+                services={checklistServices}
+              />
+            </Card>
+          ) : null}
+
           <Card
             title="Service locations"
             description="Quotes and scheduled visits can target a specific site under this customer."
@@ -394,6 +435,13 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
               schedulingOverrides={scheduling.overrides}
               propertyConsultations={propertyConsultations}
               serviceSegment={serviceSegment}
+              checklistEnabled={checklistsEnabled}
+              canEditChecklist={canEditChecklist}
+              checklistReady={checklistOverrides?.ready ?? false}
+              checklistLoadError={checklistOverrides?.loadError ?? false}
+              customerChecklist={checklistOverrides?.customer ?? null}
+              propertyChecklists={checklistOverrides?.byPropertyId ?? {}}
+              checklistServices={checklistServices}
             />
           </Card>
         </div>
