@@ -138,8 +138,10 @@ export function VisitChecklistPanel({
                   });
                 }}
               />
-              <span className={item.done ? styles.checklistLabelDone : undefined}>
-                {item.label}
+              <span>
+                <span className={item.done ? styles.checklistLabelDone : undefined}>
+                  {item.label}
+                </span>
                 {item.source === 'customer' ? (
                   <span className={styles.checklistSource}>Client</span>
                 ) : null}

@@ -412,6 +412,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
                 description="One task per line. Add keeps the service-type list and appends these. Replace uses only this list, unless a location replaces it again."
                 canEdit={canEditChecklist}
                 ready={checklistOverrides?.ready ?? false}
+                loadError={checklistOverrides?.loadError ?? false}
                 customerLayer={checklistOverrides?.customer ?? null}
                 propertyLayer={null}
                 services={checklistServices}
@@ -437,6 +438,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
               checklistEnabled={checklistsEnabled}
               canEditChecklist={canEditChecklist}
               checklistReady={checklistOverrides?.ready ?? false}
+              checklistLoadError={checklistOverrides?.loadError ?? false}
               customerChecklist={checklistOverrides?.customer ?? null}
               propertyChecklists={checklistOverrides?.byPropertyId ?? {}}
               checklistServices={checklistServices}

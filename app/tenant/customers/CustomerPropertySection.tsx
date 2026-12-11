@@ -166,6 +166,7 @@ export function CustomerPropertySection({
   checklistEnabled = false,
   canEditChecklist = false,
   checklistReady = false,
+  checklistLoadError = false,
   customerChecklist = null,
   propertyChecklists = {},
   checklistServices = [],
@@ -183,6 +184,7 @@ export function CustomerPropertySection({
   checklistEnabled?: boolean;
   canEditChecklist?: boolean;
   checklistReady?: boolean;
+  checklistLoadError?: boolean;
   customerChecklist?: ChecklistOverrideLayer | null;
   propertyChecklists?: Record<string, ChecklistOverrideLayer>;
   checklistServices?: ChecklistPreviewService[];
@@ -315,6 +317,7 @@ export function CustomerPropertySection({
                       description="Extra tasks for this location, or a full list that replaces the client and service-type checklists here."
                       canEdit={canEditChecklist}
                       ready={checklistReady}
+                      loadError={checklistLoadError}
                       customerLayer={customerChecklist}
                       propertyLayer={propertyChecklists[p.id] ?? null}
                       services={checklistServices}

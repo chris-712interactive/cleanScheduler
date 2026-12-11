@@ -140,6 +140,24 @@ export function parseChecklistOverrideMode(raw: unknown): ChecklistOverrideMode 
   return null;
 }
 
+const OVERRIDE_LINE_CAP = 20;
+const OVERRIDE_LABEL_CAP = 120;
+
+/** Reject a list the editor would otherwise clip without telling the owner. */
+export function checklistOverrideLineError(rawLines: string): string | null {
+  const lines = rawLines
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length > OVERRIDE_LINE_CAP) {
+    return 'A checklist can have at most 20 tasks.';
+  }
+  if (lines.some((line) => line.length > OVERRIDE_LABEL_CAP)) {
+    return 'Each task can be at most 120 characters.';
+  }
+  return null;
+}
+
 export function isMissingChecklistOverrideTable(
   error:
     { code?: string | null; message?: string | null; details?: string | null } | null | undefined,
@@ -156,12 +174,18 @@ function layerFromRow(row: { mode: string; items: unknown }): ChecklistOverrideL
   return { mode, items: parseChecklistTemplateItems(row.items) };
 }
 
+export type ChecklistOverrideLoadStatus = 'ready' | 'missing' | 'error';
+
 export async function loadChecklistOverrideLayers(
   admin: Admin,
   params: { tenantId: string; customerId: string; propertyId?: string | null },
-): Promise<{ customer: ChecklistOverrideLayer | null; property: ChecklistOverrideLayer | null }> {
+): Promise<{
+  status: ChecklistOverrideLoadStatus;
+  customer: ChecklistOverrideLayer | null;
+  property: ChecklistOverrideLayer | null;
+}> {
   const empty = { customer: null, property: null };
-  if (!params.customerId) return empty;
+  if (!params.customerId) return { status: 'ready', ...empty };
 
   const { data, error } = await admin
     .from('tenant_checklist_overrides')
@@ -170,10 +194,9 @@ export async function loadChecklistOverrideLayers(
     .eq('customer_id', params.customerId);
 
   if (error) {
-    if (!isMissingChecklistOverrideTable(error)) {
-      console.error('[checklist overrides]', error.message);
-    }
-    return empty;
+    if (isMissingChecklistOverrideTable(error)) return { status: 'missing', ...empty };
+    console.error('[checklist overrides]', error.message);
+    return { status: 'error', ...empty };
   }
 
   let customer: ChecklistOverrideLayer | null = null;
@@ -187,11 +210,14 @@ export async function loadChecklistOverrideLayers(
       property = layer;
     }
   }
-  return { customer, property };
+  return { status: 'ready', customer, property };
 }
 
 export type CustomerChecklistOverrideMap = {
+  /** False when the override table is not installed yet. */
   ready: boolean;
+  /** True when the read failed for a reason other than a missing table. */
+  loadError: boolean;
   customer: ChecklistOverrideLayer | null;
   byPropertyId: Record<string, ChecklistOverrideLayer>;
 };
@@ -208,11 +234,11 @@ export async function loadCustomerChecklistOverrides(
     .eq('customer_id', customerId);
 
   if (error) {
-    if (!isMissingChecklistOverrideTable(error)) {
-      console.error('[checklist overrides]', error.message);
-    }
+    const missing = isMissingChecklistOverrideTable(error);
+    if (!missing) console.error('[checklist overrides]', error.message);
     return {
-      ready: !isMissingChecklistOverrideTable(error),
+      ready: false,
+      loadError: !missing,
       customer: null,
       byPropertyId: {},
     };
@@ -226,5 +252,5 @@ export async function loadCustomerChecklistOverrides(
     if (!row.property_id) customer = layer;
     else byPropertyId[row.property_id] = layer;
   }
-  return { ready: true, customer, byPropertyId };
+  return { ready: true, loadError: false, customer, byPropertyId };
 }

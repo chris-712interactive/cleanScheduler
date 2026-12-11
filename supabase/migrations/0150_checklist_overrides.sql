@@ -6,6 +6,71 @@
 -- Owners and admins write. An active member reads a row when they can see a
 -- visit for that customer (and that property, when the row is property-scoped),
 -- or when they are an owner or admin. Nothing crosses tenants.
+-- Each item is {id, label}. Ids are at most 80 characters. Labels are at most 120.
+
+create or replace function public.checklist_override_items_valid(items jsonb)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select items is not null
+    and jsonb_typeof(items) = 'array'
+    and jsonb_array_length(items) <= 20
+    and not exists (
+      select 1
+      from jsonb_array_elements(items) as elem
+      where jsonb_typeof(elem) is distinct from 'object'
+        or jsonb_typeof(elem -> 'id') is distinct from 'string'
+        or jsonb_typeof(elem -> 'label') is distinct from 'string'
+        or char_length(btrim(elem ->> 'id')) < 1
+        or char_length(elem ->> 'id') > 80
+        or char_length(btrim(elem ->> 'label')) < 1
+        or char_length(elem ->> 'label') > 120
+    );
+$$;
+
+comment on function public.checklist_override_items_valid(jsonb) is
+  'True when a checklist override payload is an array of at most 20 {id, label} objects.';
+
+revoke all on function public.checklist_override_items_valid(jsonb) from public;
+revoke all on function public.checklist_override_items_valid(jsonb) from anon;
+grant execute on function public.checklist_override_items_valid(jsonb) to authenticated;
+grant execute on function public.checklist_override_items_valid(jsonb) to service_role;
+
+-- Visits are not granted to authenticated in every database. A policy subquery
+-- would raise 42501. This helper reads the visit as the owner and still
+-- requires an active membership, so a direct call cannot see another tenant.
+create or replace function public.checklist_override_has_visit(
+  p_tenant uuid,
+  p_customer uuid,
+  p_property uuid
+) returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.has_tenant_membership(p_tenant)
+    and exists (
+      select 1
+      from public.tenant_scheduled_visits v
+      where v.tenant_id = p_tenant
+        and v.customer_id = p_customer
+        and (
+          p_property is null
+          or v.property_id is not distinct from p_property
+        )
+    );
+$$;
+
+comment on function public.checklist_override_has_visit(uuid, uuid, uuid) is
+  'True when the caller is an active member and a visit exists for this customer, and for this property when p_property is set.';
+
+revoke all on function public.checklist_override_has_visit(uuid, uuid, uuid) from public;
+revoke all on function public.checklist_override_has_visit(uuid, uuid, uuid) from anon;
+grant execute on function public.checklist_override_has_visit(uuid, uuid, uuid) to authenticated;
+grant execute on function public.checklist_override_has_visit(uuid, uuid, uuid) to service_role;
 
 create table if not exists public.tenant_checklist_overrides (
   id uuid primary key default gen_random_uuid(),
@@ -19,7 +84,7 @@ create table if not exists public.tenant_checklist_overrides (
   constraint tenant_checklist_overrides_mode_check
     check (mode in ('add', 'replace')),
   constraint tenant_checklist_overrides_items_array
-    check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 20),
+    check (public.checklist_override_items_valid(items)),
   constraint tenant_checklist_overrides_scope_unique
     unique nulls not distinct (tenant_id, customer_id, property_id)
 );
@@ -92,16 +157,7 @@ create policy tenant_checklist_overrides_select
       (select public.has_tenant_membership(tenant_id))
       and (
         (select public.is_tenant_office_member(tenant_id))
-        or exists (
-          select 1
-          from public.tenant_scheduled_visits v
-          where v.tenant_id = tenant_checklist_overrides.tenant_id
-            and v.customer_id = tenant_checklist_overrides.customer_id
-            and (
-              tenant_checklist_overrides.property_id is null
-              or v.property_id is not distinct from tenant_checklist_overrides.property_id
-            )
-        )
+        or (select public.checklist_override_has_visit(tenant_id, customer_id, property_id))
       )
     )
     or (

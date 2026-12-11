@@ -7,6 +7,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import {
   isMissingChecklistOverrideTable,
+  checklistOverrideLineError,
   parseChecklistOverrideMode,
   preserveChecklistItemIds,
 } from '@/lib/visits/checklistOverrides';
@@ -40,6 +41,8 @@ export async function saveChecklistOverrideAction(
   if (!canManageTeamInvitesAndRoles(membership.role)) {
     return { error: 'Only owners and admins can edit checklists.' };
   }
+  const lineError = checklistOverrideLineError(lines);
+  if (lineError) return { error: lineError };
 
   const admin = createAdminClient();
   try {

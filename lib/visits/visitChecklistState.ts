@@ -3,6 +3,7 @@ import type { Database, Json } from '@/lib/supabase/database.types';
 import {
   loadChecklistOverrideLayers,
   resolveChecklistLayers,
+  type ChecklistOverrideLoadStatus,
   type ResolvedChecklistItem,
 } from '@/lib/visits/checklistOverrides';
 import {
@@ -81,7 +82,7 @@ async function serviceTemplateItemsForVisit(
 export async function resolveLayeredVisitChecklist(
   admin: Admin,
   params: { tenantId: string; visitId: string },
-): Promise<ResolvedChecklistItem[]> {
+): Promise<{ items: ResolvedChecklistItem[]; overrideStatus: ChecklistOverrideLoadStatus }> {
   const { data: visit } = await admin
     .from('tenant_scheduled_visits')
     .select(
@@ -91,11 +92,14 @@ export async function resolveLayeredVisitChecklist(
     .eq('tenant_id', params.tenantId)
     .maybeSingle();
 
-  if (!visit) return [];
+  if (!visit) return { items: [], overrideStatus: 'ready' };
 
   const serviceItems = await serviceTemplateItemsForVisit(admin, params, visit);
   if (!visit.customer_id) {
-    return resolveChecklistLayers({ serviceItems, customer: null, property: null });
+    return {
+      items: resolveChecklistLayers({ serviceItems, customer: null, property: null }),
+      overrideStatus: 'ready',
+    };
   }
 
   const layers = await loadChecklistOverrideLayers(admin, {
@@ -103,12 +107,16 @@ export async function resolveLayeredVisitChecklist(
     customerId: visit.customer_id,
     propertyId: visit.property_id,
   });
+  if (layers.status === 'error') return { items: [], overrideStatus: 'error' };
 
-  return resolveChecklistLayers({
-    serviceItems,
-    customer: layers.customer,
-    property: layers.property,
-  });
+  return {
+    items: resolveChecklistLayers({
+      serviceItems,
+      customer: layers.customer,
+      property: layers.property,
+    }),
+    overrideStatus: layers.status,
+  };
 }
 
 /**
@@ -127,22 +135,54 @@ export function nextVisitChecklistSnapshot(input: {
   return { items, insert: true };
 }
 
+/**
+ * A failed override read must not freeze the service-type list. A missing
+ * override table still snapshots that list, because there is no layer to add.
+ */
+export function checklistSnapshotForVisit(input: {
+  existing: unknown | null;
+  overrideStatus: ChecklistOverrideLoadStatus;
+  template: ResolvedChecklistItem[];
+}): { items: VisitChecklistItem[]; insert: boolean } {
+  if (input.existing === null && input.overrideStatus === 'error') {
+    return { items: [], insert: false };
+  }
+  return nextVisitChecklistSnapshot({
+    existing: input.existing,
+    template: input.template,
+  });
+}
+
 /** Load or create visit checklist state from the service template. */
 export async function ensureVisitChecklistState(
   admin: Admin,
   params: { tenantId: string; visitId: string },
 ): Promise<VisitChecklistItem[]> {
-  const { data: existing } = await admin
+  const { data: existing, error: existingError } = await admin
     .from('tenant_visit_checklist_state')
     .select('items')
     .eq('tenant_id', params.tenantId)
     .eq('visit_id', params.visitId)
     .maybeSingle();
 
-  const template = existing ? [] : await resolveLayeredVisitChecklist(admin, params);
-  const snapshot = nextVisitChecklistSnapshot({
-    existing: existing ? existing.items : null,
-    template,
+  if (existingError) {
+    console.error('[visit checklist]', existingError.message);
+    return [];
+  }
+
+  if (existing) {
+    return checklistSnapshotForVisit({
+      existing: existing.items,
+      overrideStatus: 'ready',
+      template: [],
+    }).items;
+  }
+
+  const resolved = await resolveLayeredVisitChecklist(admin, params);
+  const snapshot = checklistSnapshotForVisit({
+    existing: null,
+    overrideStatus: resolved.overrideStatus,
+    template: resolved.items,
   });
 
   if (snapshot.insert) {

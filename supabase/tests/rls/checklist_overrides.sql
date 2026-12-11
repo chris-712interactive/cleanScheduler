@@ -57,6 +57,7 @@ $$;
 DO $$
 DECLARE
   owner_id uuid := gen_random_uuid();
+  admin_id uuid := gen_random_uuid();
   employee_id uuid := gen_random_uuid();
   viewer_id uuid := gen_random_uuid();
   inactive_id uuid := gen_random_uuid();
@@ -81,6 +82,7 @@ BEGIN
 
   GRANT USAGE ON SCHEMA public TO authenticated;
   PERFORM pg_temp.insert_auth_user(owner_id, 'rls-checklist-owner-' || owner_id || '@example.test');
+  PERFORM pg_temp.insert_auth_user(admin_id, 'rls-checklist-admin-' || admin_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(employee_id, 'rls-checklist-employee-' || employee_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(viewer_id, 'rls-checklist-viewer-' || viewer_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(inactive_id, 'rls-checklist-inactive-' || inactive_id || '@example.test');
@@ -95,6 +97,7 @@ BEGIN
   INSERT INTO public.tenant_memberships (tenant_id, user_id, role, is_active)
   VALUES
     (tenant_a, owner_id, 'owner', true),
+    (tenant_a, admin_id, 'admin', true),
     (tenant_a, employee_id, 'employee', true),
     (tenant_a, viewer_id, 'viewer', true),
     (tenant_a, inactive_id, 'employee', false);
@@ -144,10 +147,53 @@ BEGIN
     tenant_a, customer_a, property_a, 'Checklist visit', now(), now() + interval '1 hour', 'scheduled'
   ) RETURNING id INTO visit_a;
 
+  BEGIN
+    INSERT INTO public.tenant_checklist_overrides (tenant_id, customer_id, property_id, mode, items)
+    VALUES (
+      tenant_a,
+      customer_a,
+      property_a2,
+      'add',
+      (
+        SELECT jsonb_agg(jsonb_build_object('id', 'ovr_' || g, 'label', 'Task ' || g))
+        FROM generate_series(1, 21) AS g
+      )
+    );
+    RAISE EXCEPTION 'checklist with 21 items was inserted';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.tenant_checklist_overrides (tenant_id, customer_id, property_id, mode, items)
+    VALUES (
+      tenant_a,
+      customer_a,
+      property_a2,
+      'add',
+      '[{"id":"ovr_blank","label":" "}]'::jsonb
+    );
+    RAISE EXCEPTION 'blank checklist label was inserted';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.tenant_checklist_overrides (tenant_id, customer_id, property_id, mode, items)
+    VALUES (tenant_a, customer_a, property_a2, 'add', '["not-an-item"]'::jsonb);
+    RAISE EXCEPTION 'non-object checklist item was inserted';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+
   INSERT INTO public.tenant_checklist_overrides (tenant_id, customer_id, property_id, mode, items)
   VALUES
     (tenant_a, customer_a, null, 'add', '[{"id":"ovr_client","label":"Baseboards"}]'::jsonb),
     (tenant_a, customer_a, property_a, 'add', '[{"id":"ovr_property","label":"Cat"}]'::jsonb),
+    (tenant_a, customer_a, property_a2, 'replace', '[{"id":"ovr_hidden","label":"Hidden property"}]'::jsonb),
     (tenant_a, customer_c, null, 'replace', '[{"id":"ovr_novisit","label":"No visit yet"}]'::jsonb),
     (tenant_b, customer_b, null, 'add', '[{"id":"ovr_other","label":"Other tenant"}]'::jsonb);
 
@@ -201,6 +247,11 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'employee read a checklist for a customer with no visit';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.tenant_checklist_overrides WHERE property_id = property_a2
+  ) THEN
+    RAISE EXCEPTION 'employee read a property checklist with no visit at that property';
+  END IF;
 
   BEGIN
     INSERT INTO public.tenant_checklist_overrides (tenant_id, customer_id, property_id, mode, items)
@@ -224,6 +275,18 @@ BEGIN
       NULL;
   END;
 
+  BEGIN
+    DELETE FROM public.tenant_checklist_overrides
+    WHERE tenant_id = tenant_a AND customer_id = customer_a AND property_id IS NULL;
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count <> 0 THEN
+      RAISE EXCEPTION 'employee delete removed % checklist rows', updated_count;
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
   PERFORM set_config('request.jwt.claim.sub', viewer_id::text, true);
   PERFORM set_config(
     'request.jwt.claims',
@@ -235,6 +298,24 @@ BEGIN
   IF own_count IS DISTINCT FROM 2 OR cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'viewer checklist read leaked (own %, other %)', own_count, cross_count;
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.tenant_checklist_overrides WHERE property_id = property_a2
+  ) THEN
+    RAISE EXCEPTION 'viewer read a property checklist with no visit at that property';
+  END IF;
+
+  BEGIN
+    UPDATE public.tenant_checklist_overrides
+    SET mode = 'replace'
+    WHERE tenant_id = tenant_a AND customer_id = customer_a AND property_id IS NULL;
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count <> 0 THEN
+      RAISE EXCEPTION 'viewer update changed % checklist rows', updated_count;
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
 
   PERFORM set_config('request.jwt.claim.sub', inactive_id::text, true);
   PERFORM set_config(
@@ -255,7 +336,7 @@ BEGIN
   );
   SELECT count(*) INTO own_count FROM public.tenant_checklist_overrides WHERE tenant_id = tenant_a;
   SELECT count(*) INTO cross_count FROM public.tenant_checklist_overrides WHERE tenant_id = tenant_b;
-  IF own_count IS DISTINCT FROM 3 OR cross_count IS DISTINCT FROM 0 THEN
+  IF own_count IS DISTINCT FROM 4 OR cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'owner checklist read leaked (own %, other %)', own_count, cross_count;
   END IF;
 
@@ -267,6 +348,20 @@ BEGIN
     RAISE EXCEPTION 'owner update changed % checklist rows', updated_count;
   END IF;
 
+  PERFORM set_config('request.jwt.claim.sub', admin_id::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('sub', admin_id::text, 'role', 'authenticated', 'app_metadata', json_build_object('app_role', 'employee', 'tenant_role', 'admin'))::text,
+    true
+  );
+  UPDATE public.tenant_checklist_overrides
+  SET mode = 'replace'
+  WHERE tenant_id = tenant_a AND customer_id = customer_a AND property_id = property_a;
+  GET DIAGNOSTICS updated_count = ROW_COUNT;
+  IF updated_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'admin update changed % checklist rows', updated_count;
+  END IF;
+
   EXECUTE 'RESET ROLE';
   SELECT mode INTO mode_text
   FROM public.tenant_checklist_overrides
@@ -274,6 +369,37 @@ BEGIN
   IF mode_text IS DISTINCT FROM 'replace' THEN
     RAISE EXCEPTION 'owner checklist update did not persist, mode %', mode_text;
   END IF;
+  SELECT mode INTO mode_text
+  FROM public.tenant_checklist_overrides
+  WHERE tenant_id = tenant_a AND customer_id = customer_a AND property_id = property_a;
+  IF mode_text IS DISTINCT FROM 'replace' THEN
+    RAISE EXCEPTION 'admin checklist update did not persist, mode %', mode_text;
+  END IF;
+
+  DELETE FROM public.tenant_customer_properties WHERE id = property_a2;
+  IF EXISTS (
+    SELECT 1 FROM public.tenant_checklist_overrides WHERE property_id = property_a2
+  ) THEN
+    RAISE EXCEPTION 'deleting a property left its checklist override';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tenant_checklist_overrides
+    WHERE tenant_id = tenant_a AND customer_id = customer_a AND property_id IS NULL
+  ) THEN
+    RAISE EXCEPTION 'deleting a property removed the customer checklist';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  BEGIN
+    SELECT count(*) INTO own_count FROM public.tenant_checklist_overrides;
+    IF own_count <> 0 THEN
+      RAISE EXCEPTION 'anon read % checklist rows', own_count;
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+  EXECUTE 'RESET ROLE';
 
   IF visit_a IS NULL OR property_a2 IS NULL OR property_b IS NULL THEN
     RAISE EXCEPTION 'checklist fixture was incomplete';
