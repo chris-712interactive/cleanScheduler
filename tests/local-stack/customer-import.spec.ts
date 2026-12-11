@@ -5,6 +5,11 @@ const password = accounts.password;
 const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
 const commercialOrigin = `http://${accounts.commercial.slug}.lvh.me:3000`;
 
+/** The import page renders one file input. A route swap can leave a hidden copy in the document. */
+function visibleImportFile(page: Page) {
+  return page.locator('#main').locator('#customer-import-file').filter({ visible: true });
+}
+
 async function signIn(page: Page, origin: string, email: string) {
   await page.goto(`${origin}/sign-in`);
   await expect(page.getByRole('heading', { name: /sign in to clean scheduler/i })).toBeVisible();
@@ -31,7 +36,7 @@ test('owner imports a CSV and another tenant cannot see those customers', async 
     page.getByText(/does not send email, text messages, or customer portal invites/i),
   ).toBeVisible();
 
-  await page.locator('#customer-import-file').setInputFiles({
+  await visibleImportFile(page).setInputFiles({
     name: 'customers.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(csv),
@@ -46,7 +51,8 @@ test('owner imports a CSV and another tenant cannot see those customers', async 
   await expect(page.getByRole('link', { name: `View ${first} ${last}` }).first()).toBeVisible();
 
   await page.goto(`${residentialOrigin}/customers/import`);
-  await page.locator('#customer-import-file').setInputFiles({
+  await expect(page.getByRole('heading', { name: 'Import customers' })).toBeVisible();
+  await visibleImportFile(page).setInputFiles({
     name: 'customers.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(csv),
