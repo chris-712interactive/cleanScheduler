@@ -17,6 +17,9 @@ import { getOrRunTenantReport } from '@/lib/reports/reportRunCache';
 import { countReportRows, isReportPaginated } from '@/lib/reports/reportRowCount';
 import { isImplementedReportSlug, type ReportRunResult } from '@/lib/reports/runReport';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
+import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import type { TenantRole } from '@/lib/auth/types';
+import { CleanerPayPeriodActions } from '../CleanerPayPeriodActions';
 import { ReportDateRangeForm } from '../ReportDateRangeForm';
 import { ReportPagination } from '../ReportPagination';
 import { ReportResultTable } from '../ReportResultTable';
@@ -152,6 +155,14 @@ export default async function TenantReportRunPage({ params, searchParams }: Page
             pageSize={REPORT_PAGE_SIZE}
             showFooter={!paginated || totalPages <= 1}
           />
+
+          {result.kind === 'cleaner-pay' ? (
+            <CleanerPayPeriodActions
+              tenantSlug={membership.tenantSlug}
+              period={result.data.period}
+              canManage={canManageTeamInvitesAndRoles(membership.role as TenantRole)}
+            />
+          ) : null}
 
           {paginated && totalPages > 1 ? (
             <ReportPagination

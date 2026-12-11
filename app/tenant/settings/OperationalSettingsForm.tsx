@@ -607,11 +607,63 @@ export function OperationalSettingsForm({
             </table>
           </div>
           {reviewRequestEmailEditable ? (
-            <p className={styles.technicalNote}>
-              Review emails need a review link under{' '}
-              <Link href="/settings/business">Business settings</Link>. Consultations are skipped.
-            </p>
+            <div className={styles.technicalNote}>
+              <p>
+                Review emails need a review link under{' '}
+                <Link href="/settings/business">Business settings</Link>. Consultations are skipped.
+                A delay of 0 sends when the job is completed. A longer delay sends on the hour once
+                it is due. Customers who opted out, or who already got a request inside the gap
+                below, are skipped.
+              </p>
+              <label className={styles.notifyToggle} htmlFor="review_request_delay_hours">
+                Hours to wait
+                <input
+                  id="review_request_delay_hours"
+                  name="review_request_delay_hours"
+                  type="number"
+                  min={0}
+                  max={720}
+                  defaultValue={snapshot.review_request_delay_hours}
+                  disabled={readOnly}
+                />
+              </label>
+              <label className={styles.notifyToggle} htmlFor="review_request_min_days_between">
+                Minimum days between requests
+                <input
+                  id="review_request_min_days_between"
+                  name="review_request_min_days_between"
+                  type="number"
+                  min={0}
+                  max={365}
+                  defaultValue={snapshot.review_request_min_days_between}
+                  disabled={readOnly}
+                />
+              </label>
+            </div>
           ) : null}
+          <div className={styles.notificationTableWrap}>
+            <table className={styles.notificationTable}>
+              <tbody>
+                <tr>
+                  <th scope="row">Email a checklist summary when a job is completed</th>
+                  <td>
+                    <label className={styles.notifyToggle}>
+                      <input
+                        type="checkbox"
+                        name="email_notify_visit_summary"
+                        defaultChecked={snapshot.email_notify_visit_summary}
+                        disabled={readOnly}
+                      />
+                      On
+                    </label>
+                  </td>
+                  <td>
+                    <span className={styles.notifyUnavailable}>Not available</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div>

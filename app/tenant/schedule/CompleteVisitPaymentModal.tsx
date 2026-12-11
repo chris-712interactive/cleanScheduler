@@ -90,6 +90,7 @@ export function CompleteVisitPaymentModal({
   const [checkAmountDollars, setCheckAmountDollars] = useState('');
   const [stepError, setStepError] = useState<string | null>(null);
   const [proofPhotos, setProofPhotos] = useState<ProofPhotoCaptureItem[]>([]);
+  const [tipDollars, setTipDollars] = useState('');
   const [locating, setLocating] = useState(false);
 
   const router = useRouter();
@@ -209,6 +210,7 @@ export function CompleteVisitPaymentModal({
     formData.set('collected_method', onSiteMethod ?? '');
     formData.set('check_number', checkNumber);
     formData.set('amount_dollars', defaultAmountDollars);
+    formData.set('tip_dollars', tipDollars);
 
     if (canAttachProofPhotos) {
       for (const photo of proofPhotos) {
@@ -258,6 +260,16 @@ export function CompleteVisitPaymentModal({
                     ? 'This clean covers a visit the company still owed. The base clean is not invoiced.'
                     : 'Included in the subscription. The base clean is not invoiced.'}
               </p>
+              <label className={styles.label} htmlFor="coverage_tip_dollars">
+                Tip (optional)
+                <input
+                  id="coverage_tip_dollars"
+                  name="tip_dollars"
+                  className={styles.input}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                />
+              </label>
               <label className={styles.label} htmlFor="addon_dollars">
                 Extra work amount (optional)
                 <input
@@ -462,6 +474,20 @@ export function CompleteVisitPaymentModal({
                       </p>
                     </div>
                   </div>
+                ) : null}
+
+                {isLastStep && !isConsultation ? (
+                  <label className={styles.label} htmlFor="tip_dollars">
+                    Tip (optional)
+                    <input
+                      id="tip_dollars"
+                      className={styles.input}
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={tipDollars}
+                      onChange={(event) => setTipDollars(event.target.value)}
+                    />
+                  </label>
                 ) : null}
 
                 {currentStep === 'send-invoice' ? (

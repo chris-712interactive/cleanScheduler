@@ -124,6 +124,14 @@ export async function getOrRunTenantReport(
     userId: string | null;
   },
 ): Promise<{ result: ReportRunResult; runId: string | null; pdfStoragePath: string | null }> {
+  if (input.slug === 'cleaner-pay') {
+    const result = await runTenantReport(db, input.tenantId, input.slug, {
+      fromIso: input.fromIso,
+      toIso: input.toIso,
+    });
+    return { result, runId: null, pdfStoragePath: null };
+  }
+
   const params = buildReportRunParams(input.fromInput, input.toInput);
   const cached = await findCachedReportRun(admin, input.tenantId, input.slug, params);
   if (cached) {

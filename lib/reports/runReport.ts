@@ -12,6 +12,7 @@ import { runRevenueByCustomerReport } from '@/lib/reports/revenueByCustomerRepor
 import { runRevenueByServiceReport } from '@/lib/reports/revenueByServiceReport';
 import { runSalesTaxSummaryReport } from '@/lib/reports/salesTaxSummaryReport';
 import { runPayrollExportReport } from '@/lib/reports/payrollExportReport';
+import { runCleanerPayReport } from '@/lib/reports/cleanerPayReport';
 import { runCrewUtilizationReport } from '@/lib/reports/crewUtilizationReport';
 import { runOnTimeArrivalReport } from '@/lib/reports/onTimeArrivalReport';
 import { runTipsCommissionsReport } from '@/lib/reports/tipsCommissionsReport';
@@ -38,6 +39,7 @@ export type ReportRunResult =
   | { kind: 'employee-performance'; data: Awaited<ReturnType<typeof runEmployeePerformanceReport>> }
   | { kind: 'sales-tax-summary'; data: Awaited<ReturnType<typeof runSalesTaxSummaryReport>> }
   | { kind: 'payroll-export'; data: Awaited<ReturnType<typeof runPayrollExportReport>> }
+  | { kind: 'cleaner-pay'; data: Awaited<ReturnType<typeof runCleanerPayReport>> }
   | { kind: 'crew-utilization'; data: Awaited<ReturnType<typeof runCrewUtilizationReport>> }
   | { kind: 'on-time-arrival'; data: Awaited<ReturnType<typeof runOnTimeArrivalReport>> }
   | { kind: 'tips-commissions'; data: Awaited<ReturnType<typeof runTipsCommissionsReport>> }
@@ -64,6 +66,7 @@ const IMPLEMENTED_REPORT_SLUGS: ReportSlug[] = [
   'employee-performance',
   'sales-tax-summary',
   'payroll-export',
+  'cleaner-pay',
   'crew-utilization',
   'on-time-arrival',
   'tips-commissions',
@@ -155,6 +158,11 @@ export async function runTenantReport(
       return {
         kind: 'payroll-export',
         data: await runPayrollExportReport(db, tenantId, params.fromIso, params.toIso),
+      };
+    case 'cleaner-pay':
+      return {
+        kind: 'cleaner-pay',
+        data: await runCleanerPayReport(db, tenantId, params.fromIso, params.toIso),
       };
     case 'crew-utilization':
       return {

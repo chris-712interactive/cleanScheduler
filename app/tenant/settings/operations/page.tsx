@@ -4,6 +4,7 @@ import { FeatureUpgradePanel } from '@/components/billing/FeatureUpgradePanel';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { normalizePaymentMethodsFromDb } from '@/lib/tenant/operationalSettings';
 import {
@@ -85,13 +86,39 @@ export default async function TenantOperationsSettingsPage() {
     .maybeSingle();
 
   const supabase = createTenantPortalDbClient();
-  const { data: opsRow } = await supabase
+  const opsSelect =
+    'accepted_quote_schedule_mode, invoice_expectation, allowed_customer_payment_methods, email_notify_quote_sent, email_notify_quote_accepted, email_notify_quote_declined, sms_notify_quote_sent, sms_notify_quote_accepted, sms_notify_quote_declined, sms_notify_visit_reminder, email_notify_visit_reminder, email_notify_on_my_way, email_notify_review_request, email_notify_visit_summary, review_request_delay_hours, review_request_min_days_between, email_notify_invoice_overdue, sms_notify_invoice_overdue, email_notify_customer_message, email_notify_staff_reply, check_reminder_hold_days, check_hold_through_deposit, require_consultation_before_quote, consultation_duration_minutes, consultation_required_fields, recurring_starts_after_initial, allow_same_day_initial_recurring, messaging_channels, public_booking_request_enabled, service_segment';
+  const opsLegacySelect = opsSelect
+    .replace(', email_notify_visit_summary', '')
+    .replace(', review_request_delay_hours', '')
+    .replace(', review_request_min_days_between', '');
+  const opsResult = await supabase
     .from('tenant_operational_settings')
-    .select(
-      'accepted_quote_schedule_mode, invoice_expectation, allowed_customer_payment_methods, email_notify_quote_sent, email_notify_quote_accepted, email_notify_quote_declined, sms_notify_quote_sent, sms_notify_quote_accepted, sms_notify_quote_declined, sms_notify_visit_reminder, email_notify_visit_reminder, email_notify_on_my_way, email_notify_review_request, email_notify_invoice_overdue, sms_notify_invoice_overdue, email_notify_customer_message, email_notify_staff_reply, check_reminder_hold_days, check_hold_through_deposit, require_consultation_before_quote, consultation_duration_minutes, consultation_required_fields, recurring_starts_after_initial, allow_same_day_initial_recurring, messaging_channels, public_booking_request_enabled, service_segment',
-    )
+    .select(opsSelect)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
+  let opsRow = opsResult.data;
+  if (
+    opsResult.error &&
+    (isMissingColumnError(opsResult.error, 'email_notify_visit_summary') ||
+      isMissingColumnError(opsResult.error, 'review_request_delay_hours') ||
+      isMissingColumnError(opsResult.error, 'review_request_min_days_between'))
+  ) {
+    const legacy = await supabase
+      .from('tenant_operational_settings')
+      .select(opsLegacySelect)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    const legacyRow = legacy.data as typeof opsRow;
+    opsRow = legacyRow
+      ? {
+          ...legacyRow,
+          email_notify_visit_summary: false,
+          review_request_delay_hours: 0,
+          review_request_min_days_between: 30,
+        }
+      : null;
+  }
 
   const opsSnapshot = opsRow
     ? {
@@ -110,6 +137,9 @@ export default async function TenantOperationsSettingsPage() {
         email_notify_visit_reminder: opsRow.email_notify_visit_reminder,
         email_notify_on_my_way: opsRow.email_notify_on_my_way,
         email_notify_review_request: opsRow.email_notify_review_request,
+        email_notify_visit_summary: opsRow.email_notify_visit_summary ?? false,
+        review_request_delay_hours: opsRow.review_request_delay_hours ?? 0,
+        review_request_min_days_between: opsRow.review_request_min_days_between ?? 30,
         email_notify_invoice_overdue: opsRow.email_notify_invoice_overdue,
         sms_notify_invoice_overdue: opsRow.sms_notify_invoice_overdue,
         email_notify_customer_message: opsRow.email_notify_customer_message,
@@ -138,6 +168,9 @@ export default async function TenantOperationsSettingsPage() {
         email_notify_visit_reminder: false,
         email_notify_on_my_way: false,
         email_notify_review_request: false,
+        email_notify_visit_summary: false,
+        review_request_delay_hours: 0,
+        review_request_min_days_between: 30,
         email_notify_invoice_overdue: true,
         sms_notify_invoice_overdue: false,
         email_notify_customer_message: true,

@@ -118,7 +118,7 @@ Service role (`createAdminClient`, `SUPABASE_SERVICE_ROLE_KEY`) bypasses RLS. Us
 
 ## Data model
 
-Migrations are `supabase/migrations/0001_*.sql` through `0147_*.sql` (147 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
+Migrations are `supabase/migrations/0001_*.sql` through `0148_*.sql` (148 files, lexicographic order). They are applied by a person to hosted dev and prod (`psql` or the SQL editor, or `npm run db:prod-baseline` only on an empty database). Local-stack CI applies them to a disposable database. Agents do not run `supabase db push`, the Supabase MCP `apply_migration`, or any remote SQL. A new migration ships in git first; the hosted database does not update itself.
 
 Regenerate types after a migration is applied: `npm run db:types` writes `lib/supabase/database.types.ts`.
 
@@ -175,6 +175,7 @@ Scheduled routes in `vercel.json` (all require `Authorization: Bearer CRON_SECRE
 | `app/api/cron/verify-customer-portal-domains/route.ts` | `*/5 * * * *` |
 | `app/api/cron/hiring-desk/route.ts`                    | `*/5 * * * *` |
 | `app/api/cron/authorize-upcoming-bookings/route.ts`    | `0 12 * * *`  |
+| `app/api/cron/review-requests/route.ts`                | `0 * * * *`   |
 
 `app/api/cron/visit-sms-reminders/route.ts` is not in that list. It calls the same `sendVisitRemindersForAllTenants` as `visit-reminders`.
 
@@ -216,6 +217,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 
 ## Gotchas
 
+- Cleaner pay, the visit-summary email, and review-request delay need `0148_cleaner_pay_visit_summary_review_controls.sql` applied by hand. The pay report is Business+ (`payrollExports`). Starter is blocked in the server actions. Tips cap at $10,000 and stay off the invoice. A zero-length check-in pays the scheduled window and is marked estimated. Approved and paid periods cannot be deleted or reopened. The summary email is all tiers (`visitChecklists`) and links photos only when `proofOfServicePortalShare` is on. A review delay of 0 still sends on completion; a delay above 0 waits for `/api/cron/review-requests`. Do not apply `0148` from an agent. Details: `docs/agents/cleaner-pay-and-visit-followup.md`.
 - The New Business Launch Program needs `0147_new_business_launch_program.sql` applied by hand. Public pages are `/programs/new-business-launch`, `/apply`, and `/terms`. The confirmation page is noindex. Proof files are in the private bucket `launch_program_proofs`. The award is a 6-month 100% Starter coupon. Do not apply `0147` from an agent. Details: `docs/agents/new-business-launch-program.md` and `docs/product/new-business-launch-program.md`.
 - Two-way SMS needs `0142` applied by hand. `sms_inbound_e164` is the Sent number for that workspace (`payload.outbound_number` on `message.received`, `payload.to` on contact consent). Do not apply `0142` from an agent.
 - The read-only MCP connector needs `0146_mcp_oauth.sql` applied by hand. Tokens are SHA-256 hashes bound to one user and one membership. Business reads use the service role only after that membership and role are re-checked, because the MCP token is not a Supabase JWT. Dynamic client registration accepts https, http on `localhost` / `127.0.0.1` / `::1`, and the exact Cursor callback; other schemes, fragments, userinfo, and control characters are `invalid_redirect_uri`. Do not apply `0146` from an agent. Details: `docs/agents/mcp-connector.md`.
@@ -268,6 +270,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Instant book size safeguards     | `app/book/property-record/route.ts`, `lib/booking/bookingSafeguards.ts`, `app/tenant/schedule/arrivalSizeActions.ts`, `app/tenant/settings/booking-requests/review/` |
 | Hiring desk                      | `app/tenant/hiring/actions.ts`, `app/apply/[slug]/actions.ts`, `app/api/cron/hiring-desk/route.ts`                                                                   |
 | Reports                          | `app/tenant/reports/`, `lib/reports/`                                                                                                                                |
+| Cleaner pay                      | `lib/reports/cleanerPayReport.ts`, `app/tenant/employees/[userId]/page.tsx`, `docs/agents/cleaner-pay-and-visit-followup.md`                                         |
 | Employee invite and roles        | `app/tenant/employees/employeeInviteActions.ts`, `app/tenant/settings/roles/actions.ts`                                                                              |
 | Workspace settings               | `app/tenant/settings/` (`business/businessActions.ts`, `operations/`, `security/actions.ts`, `integrations/actions.ts`)                                              |
 | Campaign email                   | `app/tenant/campaigns/campaignActions.ts`, `lib/email/sendCampaignEmail.ts`, `app/api/webhooks/resend/route.ts`                                                      |
@@ -276,7 +279,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Marketing footer                 | `components/marketing/MarketingFooter.tsx`, `docs/agents/marketing-footer.md`                                                                                        |
 | Marketing footer badges          | `components/marketing/MarketingFooter.tsx`, `docs/agents/marketing-review-badges.md`                                                                                 |
 
-Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/new-business-launch-program.md`, `actions-node-24.md`, `ai-search-visibility.md`, `customer-csv-import.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `mcp-connector.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `series-visit-preview.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`, `two-way-sms.md`, `visit-cancellation-alerts.md`, `quality-profit.md`, `marketing-owner-pains.md`, `marketing-footer.md`, `marketing-review-badges.md`.
+Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/cleaner-pay-and-visit-followup.md`, `docs/agents/new-business-launch-program.md`, `actions-node-24.md`, `ai-search-visibility.md`, `customer-csv-import.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `mcp-connector.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `series-visit-preview.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`, `two-way-sms.md`, `visit-cancellation-alerts.md`, `quality-profit.md`, `marketing-owner-pains.md`, `marketing-footer.md`, `marketing-review-badges.md`.
 
 ## Do not
 
@@ -286,5 +289,5 @@ Deeper agent notes (read the one that matches; do not load the folder): `docs/ag
 - Do not introduce Tailwind, a second component kit, or a `tenant_addons` table.
 - Do not read `user_metadata` for authorization. Do not set a parent cookie domain. Do not weaken `platformAdminFixtureBlock`.
 - Do not dispatch `.github/workflows/hosted-dev.yml` or set `HOSTED_DEV_ISOLATED`.
-- Do not treat `README.md` as the version source. Next is 16, migrations run through `0147`. `0145_visit_quality_events.sql` adds the quality log. `0146_mcp_oauth.sql` is the read-only MCP connector and needs Gronk's ok before an agent applies it. `0147_new_business_launch_program.sql` is the launch program and is not applied from an agent.
+- Do not treat `README.md` as the version source. Next is 16, migrations run through `0148`. `0145_visit_quality_events.sql` adds the quality log. `0146_mcp_oauth.sql` is the read-only MCP connector and needs Gronk's ok before an agent applies it. `0147_new_business_launch_program.sql` is the launch program and is not applied from an agent. `0148_cleaner_pay_visit_summary_review_controls.sql` is cleaner pay, visit summaries, and review-request timing, and is not applied from an agent.
 - Do not call RentCast from the browser or log `RENTCAST_API_KEY`. Tests pass a fake `fetch`.

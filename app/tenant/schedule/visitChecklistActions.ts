@@ -9,6 +9,10 @@ import {
 } from '@/lib/billing/tenantFeatureGate';
 import { toggleVisitChecklistItem } from '@/lib/visits/visitChecklistState';
 import type { VisitChecklistItem } from '@/lib/visits/visitChecklist';
+import { getAuthContext } from '@/lib/auth/session';
+import { saveVisitProofPhotosFromForm } from '@/lib/visits/visitProofPhotos';
+import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import type { TenantRole } from '@/lib/auth/types';
 
 export type VisitChecklistActionState = {
   error?: string;
@@ -51,4 +55,57 @@ export async function toggleVisitChecklistItemAction(
   revalidatePath(`/schedule/${visitId}`);
   revalidatePath('/schedule');
   return { items: result };
+}
+
+export async function uploadChecklistProofPhotoAction(
+  formData: FormData,
+): Promise<{ error?: string; saved?: number }> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const visitId = String(formData.get('visit_id') ?? '').trim();
+  const itemId = String(formData.get('proof_photo_checklist_item_id') ?? '').trim();
+  if (!slug || !visitId || !itemId) return { error: 'Missing checklist photo.' };
+
+  const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
+  const auth = await getAuthContext();
+  if (!auth) return { error: 'Not signed in.' };
+  const admin = createAdminClient();
+
+  try {
+    await assertTenantFeatureEnabled(admin, membership.tenantId, 'visitChecklists');
+    await assertTenantFeatureEnabled(admin, membership.tenantId, 'proofOfServicePhotos');
+  } catch (error) {
+    return {
+      error: featureGateErrorMessage(error) ?? 'Proof photos are not available on this plan.',
+    };
+  }
+
+  const { data: visit } = await admin
+    .from('tenant_scheduled_visits')
+    .select('id, status')
+    .eq('id', visitId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (!visit || visit.status === 'cancelled') return { error: 'Visit not found.' };
+
+  if (isFieldEmployeeRole(membership.role as TenantRole)) {
+    const { data: assignee } = await admin
+      .from('tenant_scheduled_visit_assignees')
+      .select('user_id')
+      .eq('visit_id', visitId)
+      .eq('user_id', auth.user.id)
+      .maybeSingle();
+    if (!assignee) return { error: 'You are not assigned to this visit.' };
+  }
+
+  const photoResult = await saveVisitProofPhotosFromForm(admin, {
+    tenantId: membership.tenantId,
+    visitId,
+    uploadedByUserId: auth.user.id,
+    formData,
+  });
+  if (photoResult.error) return { error: photoResult.error };
+  revalidatePath(`/schedule/${visitId}`);
+  return { saved: photoResult.saved };
 }

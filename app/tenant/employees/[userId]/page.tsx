@@ -9,6 +9,7 @@ import type { TenantRole } from '@/lib/auth/types';
 import {
   canChangeMemberRole,
   canEditTeamMember,
+  canManageTeamInvitesAndRoles,
   canSetCrewSchedulingLimits,
   canToggleMemberActive,
   roleOptionsForMemberEditor,
@@ -41,6 +42,9 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { EmployeeWeekSchedule } from '../EmployeeWeekSchedule';
+import { EmployeePayProfileForm } from '../EmployeePayProfileForm';
+import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
+import type { CleanerPayType } from '@/lib/reports/cleanerPayReport';
 import styles from '../employeeEdit.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -288,6 +292,28 @@ export default async function TenantEmployeeEditPage({ params, searchParams }: P
   });
   const later = nextTimeOffOutsideWeek(timeOff, weekDateKeys, tenantTimezone);
 
+  const tier = await resolveTenantPlanTier(admin, membership.tenantId);
+  const showPayProfile =
+    isFeatureEnabled(tier, 'payrollExports') && canManageTeamInvitesAndRoles(actorRole);
+  const { data: payRow } = showPayProfile
+    ? await admin
+        .from('tenant_member_pay_profiles')
+        .select('pay_type, hourly_rate_cents, flat_per_job_cents, commission_bps')
+        .eq('tenant_id', membership.tenantId)
+        .eq('user_id', targetUserId)
+        .maybeSingle()
+    : { data: null };
+  const payType: CleanerPayType =
+    payRow?.pay_type === 'per_job' || payRow?.pay_type === 'commission'
+      ? payRow.pay_type
+      : 'hourly';
+  const payProfile = {
+    payType,
+    hourlyRateCents: payRow?.hourly_rate_cents ?? 0,
+    flatPerJobCents: payRow?.flat_per_job_cents ?? 0,
+    commissionBps: payRow?.commission_bps ?? 0,
+  };
+
   return (
     <>
       <PageHeader
@@ -445,6 +471,27 @@ export default async function TenantEmployeeEditPage({ params, searchParams }: P
                     latitude: crewRow?.home_latitude ?? null,
                     longitude: crewRow?.home_longitude ?? null,
                   }}
+                />
+              </section>
+            ) : null}
+            {showPayProfile ? (
+              <section id="member-pay" className={styles.panel} aria-labelledby="pay-heading">
+                <header className={styles.panelHeader}>
+                  <h3 id="pay-heading" className={styles.panelTitle}>
+                    Pay profile
+                  </h3>
+                  <p className={styles.panelLead}>
+                    Hourly, per job, or commission. The cleaner pay report uses this with tips and
+                    compensation rules.
+                  </p>
+                </header>
+                <EmployeePayProfileForm
+                  tenantSlug={membership.tenantSlug}
+                  targetUserId={targetUserId}
+                  payType={payProfile.payType}
+                  hourlyRateCents={payProfile.hourlyRateCents}
+                  flatPerJobCents={payProfile.flatPerJobCents}
+                  commissionBps={payProfile.commissionBps}
                 />
               </section>
             ) : null}

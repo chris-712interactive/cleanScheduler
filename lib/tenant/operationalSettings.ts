@@ -73,6 +73,14 @@ export function parseTenantInvoiceExpectation(raw: string): TenantInvoiceExpecta
   return raw === 'prepay' ? 'prepay' : 'pay_after_service';
 }
 
+function boundedInt(raw: FormDataEntryValue | null, fallback: number, max: number): number {
+  const text = String(raw ?? '').trim();
+  if (!text) return fallback;
+  const value = Number.parseInt(text, 10);
+  if (!Number.isFinite(value) || value < 0) return fallback;
+  return Math.min(value, max);
+}
+
 export function parseQuoteNotifyFromForm(formData: FormData) {
   return {
     email_notify_quote_sent: formData.get('email_notify_quote_sent') === 'on',
@@ -85,6 +93,13 @@ export function parseQuoteNotifyFromForm(formData: FormData) {
     email_notify_visit_reminder: formData.get('email_notify_visit_reminder') === 'on',
     email_notify_on_my_way: formData.get('email_notify_on_my_way') === 'on',
     email_notify_review_request: formData.get('email_notify_review_request') === 'on',
+    email_notify_visit_summary: formData.get('email_notify_visit_summary') === 'on',
+    review_request_delay_hours: boundedInt(formData.get('review_request_delay_hours'), 0, 720),
+    review_request_min_days_between: boundedInt(
+      formData.get('review_request_min_days_between'),
+      30,
+      365,
+    ),
     email_notify_invoice_overdue: formData.get('email_notify_invoice_overdue') === 'on',
     sms_notify_invoice_overdue: formData.get('sms_notify_invoice_overdue') === 'on',
     email_notify_customer_message: formData.get('email_notify_customer_message') === 'on',
