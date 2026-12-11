@@ -136,7 +136,11 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if tg_op = 'UPDATE' then
+  if tg_op = 'INSERT' then
+    if new.status = 'paid' then
+      raise exception 'open period must be approved before it is paid';
+    end if;
+  elsif tg_op = 'UPDATE' then
     if old.status in ('approved', 'paid') then
       if new.period_start is distinct from old.period_start
         or new.period_end is distinct from old.period_end
@@ -163,8 +167,60 @@ $$;
 
 drop trigger if exists tenant_pay_periods_guard on public.tenant_pay_periods;
 create trigger tenant_pay_periods_guard
-before update on public.tenant_pay_periods
+before insert or update on public.tenant_pay_periods
 for each row execute procedure public.tenant_pay_periods_guard();
+
+create or replace function public.tenant_pay_periods_delete_guard()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.status in ('approved', 'paid') then
+    raise exception 'pay period is locked';
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists tenant_pay_periods_delete_guard on public.tenant_pay_periods;
+create trigger tenant_pay_periods_delete_guard
+before delete on public.tenant_pay_periods
+for each row execute procedure public.tenant_pay_periods_delete_guard();
+
+-- A cleaner reads a tip they collected or a tip on a visit they are assigned to.
+-- Assignee rows are not granted to authenticated, so this helper is security definer.
+create or replace function public.can_read_own_visit_tip(
+  p_tenant uuid,
+  p_visit uuid,
+  p_collected_by uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.has_tenant_membership(p_tenant)
+    and (
+      p_collected_by = auth.uid()
+      or exists (
+        select 1
+        from public.tenant_scheduled_visit_assignees a
+        join public.tenant_scheduled_visits v on v.id = a.visit_id
+        where a.visit_id = p_visit
+          and v.tenant_id = p_tenant
+          and a.user_id = auth.uid()
+      )
+    );
+$$;
+
+comment on function public.can_read_own_visit_tip(uuid, uuid, uuid) is
+  'True when auth.uid() is an active member who collected this tip or is assigned to its visit.';
+
+revoke all on function public.can_read_own_visit_tip(uuid, uuid, uuid) from public;
+revoke all on function public.can_read_own_visit_tip(uuid, uuid, uuid) from anon;
+grant execute on function public.can_read_own_visit_tip(uuid, uuid, uuid) to authenticated;
+grant execute on function public.can_read_own_visit_tip(uuid, uuid, uuid) to service_role;
 
 alter table public.tenant_member_pay_profiles enable row level security;
 alter table public.tenant_member_pay_profiles force row level security;
@@ -212,8 +268,9 @@ create policy tenant_visit_tips_select
   for select
   to authenticated
   using (
-    public.has_tenant_membership(tenant_id)
+    public.is_tenant_office_member(tenant_id)
     or (public.is_platform_admin() and public.has_live_support_session(tenant_id))
+    or public.can_read_own_visit_tip(tenant_id, visit_id, collected_by)
   );
 
 drop policy if exists tenant_visit_tips_write on public.tenant_visit_tips;

@@ -17,6 +17,7 @@ import {
 import { applyVisitCompletionBilling } from '@/lib/billing/completeVisitWithBilling';
 import { previewVisitCoverage } from '@/lib/billing/applySubscriptionCoverage';
 import { parseCentsFromDollars } from '@/lib/billing/parseMoney';
+import { parseVisitTipCents } from '@/lib/visits/visitTip';
 import { emitVisitWebhookEvent } from '@/lib/integrations/emitVisitWebhook';
 import {
   assertFeatureEnabled,
@@ -420,9 +421,9 @@ export async function completeVisitWithPaymentAction(
   const checkNumber = String(formData.get('check_number') ?? '').trim();
   const amountDollars = String(formData.get('amount_dollars') ?? '').trim();
   const notesFromForm = sanitizeConsultationNotes(String(formData.get('notes') ?? ''));
-  const tipRaw = String(formData.get('tip_dollars') ?? '').trim();
-  const tipCents = tipRaw ? parseCentsFromDollars(tipRaw) : 0;
-  if (tipRaw && tipCents == null) return { error: 'Enter a tip of zero or more.' };
+  const tip = parseVisitTipCents(String(formData.get('tip_dollars') ?? ''));
+  if ('error' in tip) return { error: tip.error };
+  const tipCents = tip.cents;
 
   if (!slug || !visitId) return { error: 'Missing visit.' };
 

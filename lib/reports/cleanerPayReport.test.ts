@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { assertFeatureEnabled, EntitlementGateError } from '@/lib/billing/entitlements';
+import { isReportEnabled } from '@/lib/reports/reportCatalog';
 import {
   buildCleanerPayLines,
   nextPayPeriodStatus,
+  orderAssigneeIds,
   resolveLockedCleanerPay,
   splitWholeCents,
   visitPayDuration,
@@ -100,6 +103,127 @@ describe('cleaner pay math', () => {
     expect(line?.hours).toBe(2);
     expect(line?.hourlyCents).toBe(4000);
     expect(line?.totalCents).toBe(4000);
+  });
+
+  it('pays the scheduled window as estimated when check-in and completion are the same instant', () => {
+    const duration = visitPayDuration({
+      startsAt: start,
+      endsAt: end,
+      checkedInAt: start,
+      completedAt: start,
+    });
+    expect(duration.estimated).toBe(true);
+    expect(duration.milliseconds).toBe(2 * 3_600_000);
+
+    const [line] = buildCleanerPayLines({
+      visits: [
+        {
+          visitId: 'v1',
+          startsAt: start,
+          endsAt: end,
+          checkedInAt: start,
+          completedAt: start,
+          assigneeUserIds: ['a'],
+          basisCents: 0,
+          tipCents: 0,
+        },
+      ],
+      profiles: [
+        {
+          userId: 'a',
+          payType: 'hourly',
+          hourlyRateCents: 2500,
+          flatPerJobCents: 0,
+          commissionBps: 0,
+        },
+      ],
+    });
+    expect(line?.estimated).toBe(true);
+    expect(line?.hours).toBe(2);
+    expect(line?.hourlyCents).toBe(5000);
+  });
+
+  it('matches hand-computed hourly, per-job, and leftover splits', () => {
+    expect(
+      orderAssigneeIds([
+        { userId: 'b', createdAt: '2026-06-01T00:00:01.000Z' },
+        { userId: 'a', createdAt: '2026-06-01T00:00:01.000Z' },
+        { userId: 'c', createdAt: '2026-06-01T00:00:00.000Z' },
+      ]),
+    ).toEqual(['c', 'a', 'b']);
+
+    const ninetyMinutes = '2026-06-01T14:30:00.000Z';
+    const [solo] = buildCleanerPayLines({
+      visits: [
+        {
+          visitId: 'solo',
+          startsAt: start,
+          endsAt: end,
+          checkedInAt: start,
+          completedAt: ninetyMinutes,
+          assigneeUserIds: ['a'],
+          basisCents: 0,
+          tipCents: 0,
+        },
+      ],
+      profiles: [
+        {
+          userId: 'a',
+          payType: 'hourly',
+          hourlyRateCents: 2500,
+          flatPerJobCents: 0,
+          commissionBps: 0,
+        },
+      ],
+    });
+    expect(solo?.hours).toBe(1.5);
+    expect(solo?.hourlyCents).toBe(3750);
+    expect(solo?.estimated).toBe(false);
+
+    const shared = buildCleanerPayLines({
+      visits: [
+        {
+          visitId: 'shared',
+          startsAt: start,
+          endsAt: end,
+          checkedInAt: start,
+          completedAt: end,
+          assigneeUserIds: ['a', 'b'],
+          basisCents: 10_000,
+          tipCents: 1000,
+        },
+      ],
+      profiles: [
+        {
+          userId: 'a',
+          payType: 'per_job',
+          hourlyRateCents: 0,
+          flatPerJobCents: 4000,
+          commissionBps: 0,
+        },
+        {
+          userId: 'b',
+          payType: 'commission',
+          hourlyRateCents: 0,
+          flatPerJobCents: 0,
+          commissionBps: 1500,
+        },
+      ],
+    });
+    const sharedById = new Map(shared.map((line) => [line.userId, line]));
+    expect(sharedById.get('a')?.flatCents).toBe(4000);
+    expect(sharedById.get('a')?.tipCents).toBe(500);
+    expect(sharedById.get('b')?.commissionCents).toBe(750);
+    expect(sharedById.get('b')?.tipCents).toBe(500);
+    expect(shared.reduce((sum, line) => sum + line.tipCents, 0)).toBe(1000);
+  });
+
+  it('blocks cleaner pay on Starter and allows Business and Pro', () => {
+    expect(isReportEnabled('starter', 'cleaner-pay')).toBe(false);
+    expect(isReportEnabled('business', 'cleaner-pay')).toBe(true);
+    expect(isReportEnabled('pro', 'cleaner-pay')).toBe(true);
+    expect(() => assertFeatureEnabled('starter', 'payrollExports')).toThrow(EntitlementGateError);
+    expect(() => assertFeatureEnabled('business', 'payrollExports')).not.toThrow();
   });
 
   it('pays actual check-in to completion and keeps an approved snapshot', () => {

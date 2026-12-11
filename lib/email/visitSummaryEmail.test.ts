@@ -8,7 +8,11 @@ vi.mock('resend', () => ({
   },
 }));
 
-import { maybeSendVisitSummaryEmail, shouldSendVisitSummary } from '@/lib/email/visitSummaryEmail';
+import {
+  buildVisitSummaryBody,
+  maybeSendVisitSummaryEmail,
+  shouldSendVisitSummary,
+} from '@/lib/email/visitSummaryEmail';
 
 function queryResult(data: unknown, sink?: { inserts: string[] }) {
   const resolved = { data, error: null };
@@ -29,18 +33,26 @@ function queryResult(data: unknown, sink?: { inserts: string[] }) {
   return proxy;
 }
 
-function adminStub(options: { logged?: boolean; inserts: string[] }) {
+function adminStub(options: {
+  logged?: boolean;
+  inserts: string[];
+  plan?: string;
+  summaryEnabled?: boolean;
+  photos?: { public_url: string; checklist_item_id: string | null; phase: string | null }[];
+  queried?: string[];
+}) {
   return {
     from(table: string) {
+      options.queried?.push(table);
       if (table === 'tenant_billing_accounts') {
         return queryResult({
-          platform_plan: 'business',
+          platform_plan: options.plan ?? 'business',
           status: 'active',
           stripe_subscription_status: 'active',
         });
       }
       if (table === 'tenant_operational_settings') {
-        return queryResult({ email_notify_visit_summary: true });
+        return queryResult({ email_notify_visit_summary: options.summaryEnabled ?? true });
       }
       if (table === 'tenant_visit_customer_email_log') {
         return queryResult(options.logged ? { id: 'log-1' } : null, options);
@@ -56,7 +68,7 @@ function adminStub(options: { logged?: boolean; inserts: string[] }) {
           items: [{ id: 'item_1', label: 'Kitchen', done: true }],
         });
       }
-      if (table === 'tenant_visit_proof_photos') return queryResult([]);
+      if (table === 'tenant_visit_proof_photos') return queryResult(options.photos ?? []);
       if (table === 'tenants') {
         return queryResult({
           name: 'Acme Cleaning',
@@ -129,5 +141,89 @@ describe('visit summary email', () => {
     expect(result).toMatchObject({ sent: false, reason: 'suppressed' });
     expect(send).not.toHaveBeenCalled();
     expect(inserts).not.toContain('insert');
+  });
+
+  it('stays off unless the workspace turns the summary on', async () => {
+    const inserts: string[] = [];
+    const result = await maybeSendVisitSummaryEmail(
+      adminStub({ inserts, summaryEnabled: false }) as never,
+      {
+        tenantId: 'tenant-1',
+        visitId: 'visit-1',
+        customerId: 'cust-1',
+        visitPurpose: 'service',
+      },
+    );
+    expect(result).toMatchObject({ sent: false, reason: 'disabled' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('links photos on Pro and omits them on Business', async () => {
+    const hidden = buildVisitSummaryBody({
+      tenantName: 'Acme Cleaning',
+      doneItems: [{ label: 'Kitchen' }],
+      photos: [{ url: 'https://photos.example/kitchen.jpg', label: 'Kitchen (after)' }],
+      sharePhotos: false,
+    });
+    expect(hidden.text).not.toContain('https://photos.example/kitchen.jpg');
+    expect(hidden.htmlBody).not.toContain('https://photos.example/kitchen.jpg');
+
+    const shared = buildVisitSummaryBody({
+      tenantName: 'Acme Cleaning',
+      doneItems: [{ label: 'Kitchen' }],
+      photos: [{ url: 'https://photos.example/kitchen.jpg', label: 'Kitchen (after)' }],
+      sharePhotos: true,
+    });
+    expect(shared.text).toContain('https://photos.example/kitchen.jpg');
+    expect(shared.htmlBody).toContain('https://photos.example/kitchen.jpg');
+
+    const businessQueries: string[] = [];
+    await maybeSendVisitSummaryEmail(
+      adminStub({
+        inserts: [],
+        plan: 'business',
+        photos: [
+          {
+            public_url: 'https://photos.example/kitchen.jpg',
+            checklist_item_id: 'item_1',
+            phase: 'after',
+          },
+        ],
+        queried: businessQueries,
+      }) as never,
+      {
+        tenantId: 'tenant-1',
+        visitId: 'visit-1',
+        customerId: 'cust-1',
+        visitPurpose: 'service',
+      },
+    );
+    expect(businessQueries).not.toContain('tenant_visit_proof_photos');
+    expect(send.mock.calls[0]?.[0]?.html ?? '').not.toContain('https://photos.example/kitchen.jpg');
+
+    send.mockClear();
+    await maybeSendVisitSummaryEmail(
+      adminStub({
+        inserts: [],
+        plan: 'pro',
+        photos: [
+          {
+            public_url: 'https://photos.example/kitchen.jpg',
+            checklist_item_id: 'item_1',
+            phase: 'after',
+          },
+        ],
+      }) as never,
+      {
+        tenantId: 'tenant-1',
+        visitId: 'visit-1',
+        customerId: 'cust-1',
+        visitPurpose: 'service',
+      },
+    );
+    expect(String(send.mock.calls[0]?.[0]?.html ?? '')).toContain(
+      'https://photos.example/kitchen.jpg',
+    );
+    expect(String(send.mock.calls[0]?.[0]?.text ?? '')).toContain('Kitchen (after)');
   });
 });

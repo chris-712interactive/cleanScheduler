@@ -24,7 +24,7 @@ Both messages use the cleaning company’s logo, brand color, and business addre
 ## Visit summary (`visitChecklists`)
 
 - **When:** Service visit marked completed and `email_notify_visit_summary` is on (default off).
-- **Contents:** Checklist items marked done. Photo links only when the plan has `proofOfServicePortalShare`.
+- **Contents:** Checklist items marked done. Photo links only when the plan has `proofOfServicePortalShare` (Pro). Business, Starter, and trial summaries omit photo links.
 - **Sender:** `lib/email/visitSummaryEmail.ts`.
 - **Dedupe:** `tenant_visit_customer_email_log` kind `visit_summary`.
 - **SMS:** Not sent.

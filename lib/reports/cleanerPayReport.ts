@@ -77,13 +77,16 @@ export function visitPayDuration(visit: {
   checkedInAt: string | null;
   completedAt: string | null;
 }): { milliseconds: number; estimated: boolean } {
-  const actual = Boolean(visit.checkedInAt && visit.completedAt);
-  const start = actual ? visit.checkedInAt! : visit.startsAt;
-  const end = actual ? visit.completedAt! : visit.endsAt;
-  const milliseconds = new Date(end).getTime() - new Date(start).getTime();
+  if (visit.checkedInAt && visit.completedAt) {
+    const actual = new Date(visit.completedAt).getTime() - new Date(visit.checkedInAt).getTime();
+    if (Number.isFinite(actual) && actual > 0) {
+      return { milliseconds: actual, estimated: false };
+    }
+  }
+  const scheduled = new Date(visit.endsAt).getTime() - new Date(visit.startsAt).getTime();
   return {
-    milliseconds: Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0,
-    estimated: !actual,
+    milliseconds: Number.isFinite(scheduled) ? Math.max(0, scheduled) : 0,
+    estimated: true,
   };
 }
 

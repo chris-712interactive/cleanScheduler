@@ -7,9 +7,9 @@ Migration `0148_cleaner_pay_visit_summary_review_controls.sql` is not applied fr
 Gate: `payrollExports` (Business and Pro), same as the payroll export report. Catalog slug `cleaner-pay`.
 
 - `tenant_member_pay_profiles` — one row per member. Owners and admins read and write. A member can read their own row. RLS uses `is_tenant_office_member` and `has_tenant_membership`.
-- `tenant_visit_tips` — optional tip on `completeVisitWithPaymentAction` (`tip_dollars`). Amount is whole cents, zero or more.
-- `tenant_pay_periods` — open, approved, or paid. Approve stores a JSON snapshot. Approved and paid periods are read-only; a trigger rejects date, snapshot, and illegal status changes. Mark paid only from approved.
-- Hours: `completed_at - checked_in_at` when both exist. Otherwise `ends_at - starts_at`, and the line is estimated.
+- `tenant_visit_tips` — optional tip on `completeVisitWithPaymentAction` (`tip_dollars`). Amount is whole cents, from zero through $10,000 (`lib/visits/visitTip.ts`). A blank field stores nothing. The tip is not added to the invoice or the collected amount. RLS: owners and admins read every tip in the workspace. A member reads a tip they collected or a tip on a visit they are assigned to (`can_read_own_visit_tip`, security definer, because `authenticated` cannot read assignee rows). Viewers read none.
+- `tenant_pay_periods` — open, approved, or paid. Approve stores a JSON snapshot of every cleaner, so field employees and viewers read no period rows. Approved and paid periods are read-only. The guard rejects date, snapshot, and tenant changes, rejects insert of `paid`, rejects reopening, and a delete trigger rejects removing an approved or paid row. Mark paid only from approved.
+- Hours: a positive `completed_at - checked_in_at`. A missing timestamp, or a zero-length pair (office completion stamps both to the same instant), uses `ends_at - starts_at` and the line is estimated.
 - Split: assignees ordered by `created_at`, then `user_id`. The first assignee gets leftover cents (`splitWholeCents`). Hourly pay uses that person’s rate on their share of the duration. Per-job and commission use the profile pay type. `computeEmployeeCompensationTotals` is added on top (rules already split inside that helper with `Math.round`, which can differ by a cent from leftover-to-first).
 - The report is not cached in `report_runs`, so approve and mark paid show up on the next load.
 - UI: Reports → Payroll & labor → Cleaner pay. Pay profile on the team member page.
