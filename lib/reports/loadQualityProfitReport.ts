@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { buildQualityReport, type QualityReport } from '@/lib/reports/qualityProfitReport';
 import type { Database } from '@/lib/supabase/database.types';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 
 type Admin = SupabaseClient<Database>;
@@ -10,6 +11,17 @@ export type QualityLoadResult = { ok: true; report: QualityReport } | { ok: fals
 function queryError(error: { message?: string } | null, label: string): string | null {
   if (!error) return null;
   return error.message?.trim() || `Could not load ${label}.`;
+}
+
+function isMissingRatingsTable(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const text = error.message?.toLowerCase() ?? '';
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    (text.includes('tenant_visit_ratings') && text.includes('does not exist')) ||
+    isMissingColumnError(error, 'rating')
+  );
 }
 
 export async function loadQualityProfitReport(
@@ -48,13 +60,29 @@ export async function loadQualityProfitReport(
   if (fromIso) eventsQuery = eventsQuery.gte('occurred_at', fromIso);
   if (toIso) eventsQuery = eventsQuery.lte('occurred_at', toIso);
 
-  const [quotesRes, paymentsRes, refundsRes, eventsRes, invoicesRes] = await Promise.all([
-    quotesQuery,
-    paymentsQuery,
-    refundsQuery,
-    eventsQuery,
-    admin.from('tenant_invoices').select('id, customer_id, visit_id').eq('tenant_id', tenantId),
-  ]);
+  let ratingsQuery = admin
+    .from('tenant_visit_ratings')
+    .select('visit_id, customer_id, rating, comment, created_at')
+    .eq('tenant_id', tenantId);
+  if (fromIso) ratingsQuery = ratingsQuery.gte('created_at', fromIso);
+  if (toIso) ratingsQuery = ratingsQuery.lte('created_at', toIso);
+
+  const thresholdQuery = admin
+    .from('tenant_operational_settings')
+    .select('client_rating_low_score_threshold')
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+
+  const [quotesRes, paymentsRes, refundsRes, eventsRes, invoicesRes, ratingsRes, thresholdRes] =
+    await Promise.all([
+      quotesQuery,
+      paymentsQuery,
+      refundsQuery,
+      eventsQuery,
+      admin.from('tenant_invoices').select('id, customer_id, visit_id').eq('tenant_id', tenantId),
+      ratingsQuery,
+      thresholdQuery,
+    ]);
 
   const failed = [
     queryError(quotesRes.error, 'quotes'),
@@ -68,27 +96,52 @@ export async function loadQualityProfitReport(
   const events = eventsRes.data ?? [];
   const payments = paymentsRes.data ?? [];
   const invoices = invoicesRes.data ?? [];
+  const ratings = isMissingRatingsTable(ratingsRes.error) ? [] : (ratingsRes.data ?? []);
+  if (ratingsRes.error && !isMissingRatingsTable(ratingsRes.error)) {
+    return {
+      ok: false,
+      error: queryError(ratingsRes.error, 'ratings') ?? 'Could not load ratings.',
+    };
+  }
+  const thresholdRaw = thresholdRes.data?.client_rating_low_score_threshold;
+  const lowScoreThreshold =
+    thresholdRes.error || thresholdRaw == null || thresholdRaw < 1 || thresholdRaw > 5
+      ? 3
+      : thresholdRaw;
   const visitIds = [
-    ...new Set(
-      invoices.map((invoice) => invoice.visit_id).filter((id): id is string => Boolean(id)),
-    ),
+    ...new Set([
+      ...invoices.map((invoice) => invoice.visit_id).filter((id): id is string => Boolean(id)),
+      ...ratings.map((row) => row.visit_id),
+    ]),
   ];
-  const assigneeRes =
-    visitIds.length > 0
-      ? await admin
-          .from('tenant_scheduled_visit_assignees')
-          .select('visit_id, user_id')
-          .in('visit_id', visitIds)
-      : { data: [] as { visit_id: string; user_id: string }[], error: null };
-  const assigneeError = queryError(assigneeRes.error, 'assignees');
-  if (assigneeError) return { ok: false, error: assigneeError };
-  const assigneeRows = assigneeRes.data;
+  let assigneeRows: { visit_id: string; user_id: string }[] = [];
+  if (visitIds.length > 0) {
+    const visitRes = await admin
+      .from('tenant_scheduled_visits')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .in('id', visitIds);
+    const visitError = queryError(visitRes.error, 'visits');
+    if (visitError) return { ok: false, error: visitError };
+    const allowedIds = (visitRes.data ?? []).map((row) => row.id);
+    const assigneeRes =
+      allowedIds.length > 0
+        ? await admin
+            .from('tenant_scheduled_visit_assignees')
+            .select('visit_id, user_id')
+            .in('visit_id', allowedIds)
+        : { data: [] as { visit_id: string; user_id: string }[], error: null };
+    const assigneeError = queryError(assigneeRes.error, 'assignees');
+    if (assigneeError) return { ok: false, error: assigneeError };
+    assigneeRows = assigneeRes.data ?? [];
+  }
 
   const customerIds = [
     ...new Set([
       ...(quotesRes.data ?? []).map((row) => row.customer_id),
       ...invoices.map((row) => row.customer_id),
       ...events.map((row) => row.customer_id),
+      ...ratings.map((row) => row.customer_id),
     ]),
   ];
   const cleanerIds = [
@@ -173,6 +226,14 @@ export async function loadQualityProfitReport(
       })),
       customerNames,
       cleanerNames,
+      ratings: ratings.map((row) => ({
+        visitId: row.visit_id,
+        customerId: row.customer_id,
+        rating: row.rating,
+        comment: row.comment,
+        createdAt: row.created_at,
+      })),
+      lowScoreThreshold,
     }),
   };
 }

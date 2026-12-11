@@ -33,6 +33,7 @@ export const rlsSmokeSqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/two_way_sms.sql'),
   path.join(repoRoot, 'supabase/tests/rls/visit_cancel_alerts.sql'),
   path.join(repoRoot, 'supabase/tests/rls/visit_quality_events.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/visit_ratings.sql'),
   path.join(repoRoot, 'supabase/tests/rls/cleaner_pay.sql'),
   path.join(repoRoot, 'supabase/tests/rls/mcp_oauth.sql'),
   path.join(repoRoot, 'supabase/tests/rls/new_business_launch_program.sql'),

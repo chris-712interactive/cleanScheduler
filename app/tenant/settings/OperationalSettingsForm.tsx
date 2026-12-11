@@ -664,6 +664,33 @@ export function OperationalSettingsForm({
               </tbody>
             </table>
           </div>
+          <div className={styles.technicalNote}>
+            <p>
+              Clients can rate a completed cleaning from the visit email and from their portal.
+              Consultations are not rated. The public review link still shows no matter the score.
+            </p>
+            <label className={styles.notifyToggle}>
+              <input
+                type="checkbox"
+                name="client_ratings_enabled"
+                defaultChecked={snapshot.client_ratings_enabled}
+                disabled={readOnly}
+              />
+              Ask clients to rate completed visits
+            </label>
+            <label className={styles.notifyToggle} htmlFor="client_rating_low_score_threshold">
+              Alert the office at or below
+              <input
+                id="client_rating_low_score_threshold"
+                name="client_rating_low_score_threshold"
+                type="number"
+                min={1}
+                max={5}
+                defaultValue={snapshot.client_rating_low_score_threshold}
+                disabled={readOnly}
+              />
+            </label>
+          </div>
         </div>
 
         <div>
