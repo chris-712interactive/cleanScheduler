@@ -121,6 +121,8 @@ describe('entitlements', () => {
     expect(isFeatureEnabled('starter', 'emailOnMyWay')).toBe(true);
     expect(isFeatureEnabled('starter', 'emailReviewRequest')).toBe(true);
     expect(isFeatureEnabled('starter', 'visitChecklists')).toBe(true);
+    expect(isFeatureEnabled('business', 'visitChecklists')).toBe(true);
+    expect(isFeatureEnabled('pro', 'visitChecklists')).toBe(true);
     expect(isFeatureEnabled('starter', 'proofOfServicePortalShare')).toBe(false);
     expect(isFeatureEnabled('trial', 'proofOfServicePhotos')).toBe(true);
     expect(isFeatureEnabled('trial', 'emailOnMyWay')).toBe(true);

@@ -235,9 +235,9 @@ Migration: `0082_visit_gps_checkin.sql`. Product notes: `docs/product/gps-verifi
 | Pro      | Yes               |
 | Trial    | Yes               |
 
-Templates on Settings → Service types; progress on visit detail. Does not hard-block visit complete. Field crews can attach a before or after photo to a checklist item when `proofOfServicePhotos` is on. A completed service visit can email the done items when `email_notify_visit_summary` is on. Photo links in that email require `proofOfServicePortalShare` (Pro).
+Templates on Settings → Service types; progress on visit detail. Owners and admins can add extra tasks or replace the list for a client and for each property. The same `visitChecklists` gate covers those overrides on every tier. Does not hard-block visit complete. Field crews can attach a before or after photo to a checklist item when `proofOfServicePhotos` is on. A completed service visit can email the done items when `email_notify_visit_summary` is on. Photo links in that email require `proofOfServicePortalShare` (Pro).
 
-Migration `0086_value_everywhere_pack.sql` / `0087_consultation_checklist_and_notes.sql`. Photo columns and the summary toggle are `0148_cleaner_pay_visit_summary_review_controls.sql`. See `docs/product/visit-checklists.md`.
+Migration `0086_value_everywhere_pack.sql` / `0087_consultation_checklist_and_notes.sql`. Photo columns and the summary toggle are `0148_cleaner_pay_visit_summary_review_controls.sql`. Client and property overrides are `0150_checklist_overrides.sql`. See `docs/product/visit-checklists.md`.
 
 ## Guest invoice pay (no portal)
 

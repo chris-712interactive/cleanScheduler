@@ -1,3 +1,5 @@
+export type ChecklistItemSource = 'service' | 'customer' | 'property';
+
 export type ChecklistTemplateItem = {
   id: string;
   label: string;
@@ -6,10 +8,17 @@ export type ChecklistTemplateItem = {
 export type VisitChecklistItem = ChecklistTemplateItem & {
   done: boolean;
   done_at?: string | null;
+  source?: ChecklistItemSource;
 };
 
 const MAX_ITEMS = 20;
+const VISIT_CHECKLIST_ITEM_CAP = 60;
 const MAX_LABEL = 120;
+
+function checklistItemSource(raw: unknown): ChecklistItemSource | undefined {
+  if (raw === 'service' || raw === 'customer' || raw === 'property') return raw;
+  return undefined;
+}
 
 export function parseChecklistTemplateItems(raw: unknown): ChecklistTemplateItem[] {
   if (!Array.isArray(raw)) return [];
@@ -37,13 +46,15 @@ export function parseVisitChecklistItems(raw: unknown): VisitChecklistItem[] {
     const doneAtRaw = (entry as { done_at?: unknown }).done_at;
     const done_at =
       typeof doneAtRaw === 'string' && doneAtRaw.trim() ? doneAtRaw.trim() : done ? null : null;
+    const source = checklistItemSource((entry as { source?: unknown }).source);
     out.push({
       id,
       label: label.slice(0, MAX_LABEL),
       done,
       done_at: done ? done_at : null,
+      ...(source ? { source } : {}),
     });
-    if (out.length >= MAX_ITEMS) break;
+    if (out.length >= VISIT_CHECKLIST_ITEM_CAP) break;
   }
   return out;
 }
