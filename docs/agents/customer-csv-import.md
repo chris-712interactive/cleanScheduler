@@ -11,3 +11,5 @@ Jobber headers come from the Clients export described in `docs/product/tenant-cu
 New properties are geocoded with `savePropertyGeocode` after insert, same as adding a location by hand. A failed lookup does not fail the import. The file cap is 5 MB and 10,000 data rows. The error CSV prefixes cells that start with `=`, `+`, `-`, `@`, tab, or carriage return.
 
 No new migration. `customers.external_ref` and `customers.imported_at` already exist.
+
+`/customers/import` renders one `#customer-import-file`. A route swap inside the tenant shell can leave a hidden copy of the previous page in the document. Playwright’s `#customer-import-file` locator counts that hidden node and fails strict mode. The local-stack spec uses the visible input inside `#main`. A second visible input still fails. The cross-tenant absence check stays page-wide.
