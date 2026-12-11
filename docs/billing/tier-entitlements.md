@@ -220,9 +220,9 @@ Migration: `0082_visit_gps_checkin.sql`. Product notes: `docs/product/gps-verifi
 | Pro      | Yes               |
 | Trial    | Yes               |
 
-Templates on Settings → Service types; progress on visit detail. Does not hard-block visit complete.
+Templates on Settings → Service types; progress on visit detail. Does not hard-block visit complete. Field crews can attach a before or after photo to a checklist item when `proofOfServicePhotos` is on. A completed service visit can email the done items when `email_notify_visit_summary` is on. Photo links in that email require `proofOfServicePortalShare` (Pro).
 
-Migration `0086_value_everywhere_pack.sql` / `0087_consultation_checklist_and_notes.sql`. See `docs/product/visit-checklists.md`.
+Migration `0086_value_everywhere_pack.sql` / `0087_consultation_checklist_and_notes.sql`. Photo columns and the summary toggle are `0148_cleaner_pay_visit_summary_review_controls.sql`. See `docs/product/visit-checklists.md`.
 
 ## Guest invoice pay (no portal)
 
@@ -320,6 +320,7 @@ Recommended first checks to implement:
 | Phase 1.5 analytics (reconciliation, revenue by customer/service, MRR, employee performance)      | No      | No                      | Yes (`advancedAnalytics`) |
 | Sales tax summary                                                                                 | No      | Yes (`salesTaxSummary`) | Yes                       |
 | Payroll export report (generic + ADP/Gusto/QBO CSV)                                               | No      | Yes (`payrollExports`)  | Yes                       |
+| Cleaner pay report (hours, rates, tips, approve / mark paid)                                      | No      | Yes (`payrollExports`)  | Yes                       |
 | Tips & commissions (rules directory)                                                              | No      | Yes (`jobCosting`)      | Yes                       |
 | Crew utilization + on-time arrival                                                                | No      | No                      | Yes (`advancedAnalytics`) |
 | Cohort / LTV (Phase 3)                                                                            | No      | No                      | Yes (`forecasting`)       |

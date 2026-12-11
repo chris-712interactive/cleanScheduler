@@ -19,6 +19,9 @@ export type OperationalSettingsFormSnapshot = {
   email_notify_visit_reminder: boolean;
   email_notify_on_my_way: boolean;
   email_notify_review_request: boolean;
+  email_notify_visit_summary: boolean;
+  review_request_delay_hours: number;
+  review_request_min_days_between: number;
   email_notify_invoice_overdue: boolean;
   sms_notify_invoice_overdue: boolean;
   email_notify_customer_message: boolean;

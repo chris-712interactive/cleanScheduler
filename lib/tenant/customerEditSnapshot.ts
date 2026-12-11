@@ -11,6 +11,7 @@ export type CustomerEditSnapshot = {
   internalNotes: string;
   fieldNotes: string;
   marketingEmailOptIn: boolean;
+  reviewRequestsOptOut: boolean;
 };
 
 export function buildCustomerEditSnapshot(input: {
@@ -26,6 +27,7 @@ export function buildCustomerEditSnapshot(input: {
   internalNotes: string;
   fieldNotes: string;
   marketingEmailOptIn: boolean;
+  reviewRequestsOptOut: boolean;
 }): CustomerEditSnapshot {
   return {
     customerId: input.customerId,
@@ -40,5 +42,6 @@ export function buildCustomerEditSnapshot(input: {
     internalNotes: input.internalNotes,
     fieldNotes: input.fieldNotes,
     marketingEmailOptIn: input.marketingEmailOptIn,
+    reviewRequestsOptOut: input.reviewRequestsOptOut,
   };
 }

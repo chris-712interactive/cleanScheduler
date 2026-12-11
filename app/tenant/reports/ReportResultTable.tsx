@@ -492,6 +492,58 @@ export function ReportResultTable({
         </>
       );
     }
+    case 'cleaner-pay': {
+      const rows = result.data.rows;
+      const slice = paginate(rows, page, pageSize);
+      const locked = result.data.period.locked;
+      return (
+        <>
+          <p className={styles.hint}>
+            {locked
+              ? `This period is ${result.data.period.status}. The amounts are the approved snapshot.`
+              : 'Hours use check-in to completion when both are saved. Otherwise the scheduled length is used and marked estimated. Tips and pay rates split leftover cents to the first assignee.'}
+          </p>
+          <TableShell
+            total={rows.length}
+            start={slice.start}
+            end={slice.end}
+            showFooter={showFooter}
+          >
+            <table className={styles.directoryTable}>
+              <thead>
+                <tr>
+                  <th scope="col">Cleaner</th>
+                  <th scope="col">Jobs</th>
+                  <th scope="col">Hours</th>
+                  <th scope="col">Hourly</th>
+                  <th scope="col">Per job</th>
+                  <th scope="col">Commission</th>
+                  <th scope="col">Tips</th>
+                  <th scope="col">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {slice.items.map((row) => (
+                  <tr key={row.userId}>
+                    <td>
+                      {row.employeeName}
+                      {row.estimated ? ' (estimated)' : ''}
+                    </td>
+                    <td>{row.jobs}</td>
+                    <td>{row.hours.toFixed(2)}</td>
+                    <td>{formatUsdFromCents(row.hourlyCents)}</td>
+                    <td>{formatUsdFromCents(row.flatCents)}</td>
+                    <td>{formatUsdFromCents(row.commissionCents)}</td>
+                    <td>{formatUsdFromCents(row.tipCents)}</td>
+                    <td>{formatUsdFromCents(row.totalCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableShell>
+        </>
+      );
+    }
     case 'payroll-export': {
       const rows = result.data.rows;
       const slice = paginate(rows, page, pageSize);

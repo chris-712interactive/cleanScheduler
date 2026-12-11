@@ -41,6 +41,7 @@ import {
 import { notifyOfficeOfCleanerVisitDrop } from '@/lib/email/timeOffNotifications';
 import { maybeSendVisitOnMyWayEmail } from '@/lib/email/visitOnMyWayEmail';
 import { maybeSendVisitReviewRequestEmail } from '@/lib/email/visitReviewRequestEmail';
+import { maybeSendVisitSummaryEmail } from '@/lib/email/visitSummaryEmail';
 import {
   mergeConsultationNotesIntoSiteNotes,
   sanitizeConsultationNotes,
@@ -419,6 +420,9 @@ export async function completeVisitWithPaymentAction(
   const checkNumber = String(formData.get('check_number') ?? '').trim();
   const amountDollars = String(formData.get('amount_dollars') ?? '').trim();
   const notesFromForm = sanitizeConsultationNotes(String(formData.get('notes') ?? ''));
+  const tipRaw = String(formData.get('tip_dollars') ?? '').trim();
+  const tipCents = tipRaw ? parseCentsFromDollars(tipRaw) : 0;
+  if (tipRaw && tipCents == null) return { error: 'Enter a tip of zero or more.' };
 
   if (!slug || !visitId) return { error: 'Missing visit.' };
 
@@ -575,6 +579,17 @@ export async function completeVisitWithPaymentAction(
     .eq('tenant_id', membership.tenantId);
   if (upErr) return { error: upErr.message };
 
+  if (!consultationComplete && tipCents && tipCents > 0) {
+    const { error: tipError } = await admin.from('tenant_visit_tips').insert({
+      tenant_id: membership.tenantId,
+      visit_id: visitId,
+      amount_cents: tipCents,
+      source: 'completion',
+      collected_by: auth.user.id,
+    });
+    if (tipError) return { error: tipError.message };
+  }
+
   if (consultationComplete && consultationNotes && loaded.visit.property_id) {
     const { data: property } = await admin
       .from('tenant_customer_properties')
@@ -635,11 +650,20 @@ export async function completeVisitWithPaymentAction(
     status: 'completed',
   });
 
+  void maybeSendVisitSummaryEmail(admin, {
+    tenantId: membership.tenantId,
+    visitId,
+    customerId: loaded.visit.customer_id,
+    visitPurpose: loaded.visit.visit_purpose,
+  });
+
   void maybeSendVisitReviewRequestEmail(admin, {
     tenantId: membership.tenantId,
     visitId,
     customerId: loaded.visit.customer_id,
     visitPurpose: loaded.visit.visit_purpose,
+    completedAt: now,
+    delivery: 'completion',
   });
 
   revalidateVisitPaths(visitId);

@@ -1,0 +1,23 @@
+# Cleaner pay, visit summary, review controls
+
+Migration `0148_cleaner_pay_visit_summary_review_controls.sql` is not applied from an agent. Until it is applied, operations settings and customer saves fall back to the previous columns, proof-photo inserts omit the new columns, and review requests keep the old send-on-completion path (no cooldown). The cleaner pay report and the summary email need the migration.
+
+## Cleaner pay
+
+Gate: `payrollExports` (Business and Pro), same as the payroll export report. Catalog slug `cleaner-pay`.
+
+- `tenant_member_pay_profiles` — one row per member. Owners and admins read and write. A member can read their own row. RLS uses `is_tenant_office_member` and `has_tenant_membership`.
+- `tenant_visit_tips` — optional tip on `completeVisitWithPaymentAction` (`tip_dollars`). Amount is whole cents, zero or more.
+- `tenant_pay_periods` — open, approved, or paid. Approve stores a JSON snapshot. Approved and paid periods are read-only; a trigger rejects date, snapshot, and illegal status changes. Mark paid only from approved.
+- Hours: `completed_at - checked_in_at` when both exist. Otherwise `ends_at - starts_at`, and the line is estimated.
+- Split: assignees ordered by `created_at`, then `user_id`. The first assignee gets leftover cents (`splitWholeCents`). Hourly pay uses that person’s rate on their share of the duration. Per-job and commission use the profile pay type. `computeEmployeeCompensationTotals` is added on top (rules already split inside that helper with `Math.round`, which can differ by a cent from leftover-to-first).
+- The report is not cached in `report_runs`, so approve and mark paid show up on the next load.
+- UI: Reports → Payroll & labor → Cleaner pay. Pay profile on the team member page.
+
+## Visit summary
+
+`email_notify_visit_summary` defaults off. `lib/email/visitSummaryEmail.ts` sends on completion for a service visit when `visitChecklists` is on. Dedupe kind `visit_summary`. Photos are linked only when `proofOfServicePortalShare` is on. A suppressed send does not write the log. Per-client and per-property checklist templates are out of scope.
+
+## Review requests
+
+`review_request_delay_hours` default 0 keeps the completion send. Above 0, completion does not send; `app/api/cron/review-requests` runs hourly (`0 * * * *`) and looks back 14 days after the delay. `review_request_min_days_between` default 30 skips a customer who already received a request in that window. `review_requests_opt_out` on the customer profile always skips. The once-per-visit log remains. No SMS.

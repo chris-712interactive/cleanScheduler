@@ -157,6 +157,29 @@ export function reportResultToCsv(result: ReportRunResult): string | null {
       ];
       return rowsToCsv(cols, result.data.rows);
     }
+    case 'cleaner-pay': {
+      const cols: CsvColumn<(typeof result.data.rows)[0]>[] = [
+        { key: 'id', header: 'Employee ID', format: (r) => r.userId },
+        { key: 'name', header: 'Cleaner', format: (r) => r.employeeName },
+        { key: 'jobs', header: 'Jobs', format: (r) => String(r.jobs) },
+        { key: 'hours', header: 'Hours', format: (r) => r.hours.toFixed(2) },
+        {
+          key: 'estimated',
+          header: 'Estimated hours',
+          format: (r) => (r.estimated ? 'Yes' : 'No'),
+        },
+        { key: 'hourly', header: 'Hourly', format: (r) => formatUsdFromCents(r.hourlyCents) },
+        { key: 'flat', header: 'Per job', format: (r) => formatUsdFromCents(r.flatCents) },
+        {
+          key: 'commission',
+          header: 'Commission',
+          format: (r) => formatUsdFromCents(r.commissionCents),
+        },
+        { key: 'tips', header: 'Tips', format: (r) => formatUsdFromCents(r.tipCents) },
+        { key: 'total', header: 'Total', format: (r) => formatUsdFromCents(r.totalCents) },
+      ];
+      return rowsToCsv(cols, result.data.rows);
+    }
     case 'payroll-export': {
       const cols: CsvColumn<(typeof result.data.rows)[0]>[] = [
         { key: 'id', header: 'Employee ID', format: (r) => r.userId },

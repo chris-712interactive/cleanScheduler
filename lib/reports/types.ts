@@ -13,6 +13,7 @@ export type ReportSlug =
   | 'employee-performance'
   | 'sales-tax-summary'
   | 'payroll-export'
+  | 'cleaner-pay'
   | 'crew-utilization'
   | 'on-time-arrival'
   | 'tips-commissions'

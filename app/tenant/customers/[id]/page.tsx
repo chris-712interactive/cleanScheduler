@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/portal/PageHeader';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { Card } from '@/components/ui/Card';
 import { createTenantPortalDbClient, createAdminClient } from '@/lib/supabase/server';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
@@ -86,10 +87,63 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
     .eq('customer_id', id)
     .eq('status', 'open');
 
-  const { data: row, error } = await supabase
+  let { data: row, error } = await supabase
     .from('customers')
     .select(
       `
+      id,
+      status,
+      created_at,
+      customer_identities (
+        id,
+        email,
+        first_name,
+        last_name,
+        full_name,
+        phone,
+        auth_user_id
+      ),
+      tenant_customer_profiles (
+        company_name,
+        preferred_contact_method,
+        preferred_payment_method,
+        internal_notes,
+        field_notes,
+        marketing_email_opt_in,
+        review_requests_opt_out
+      ),
+      tenant_customer_properties (
+        id,
+        label,
+        property_kind,
+        address_line1,
+        address_line2,
+        city,
+        state,
+        postal_code,
+        site_notes,
+        community_name,
+        building_name,
+        is_primary,
+        service_zone_id,
+        required_crew_size,
+        latitude,
+        longitude,
+        geocode_reason,
+        consultation_requested_at
+      )
+    `,
+    )
+    .eq('id', id)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle()
+    .overrideTypes<CustomerDetailEmbedRow, { merge: false }>();
+
+  if (error && isMissingColumnError(error, 'review_requests_opt_out')) {
+    const legacy = await supabase
+      .from('customers')
+      .select(
+        `
       id,
       status,
       created_at,
@@ -131,11 +185,21 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
         consultation_requested_at
       )
     `,
-    )
-    .eq('id', id)
-    .eq('tenant_id', membership.tenantId)
-    .maybeSingle()
-    .overrideTypes<CustomerDetailEmbedRow, { merge: false }>();
+      )
+      .eq('id', id)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle()
+      .overrideTypes<CustomerDetailEmbedRow, { merge: false }>();
+    row = legacy.data
+      ? {
+          ...legacy.data,
+          tenant_customer_profiles: legacy.data.tenant_customer_profiles
+            ? { ...legacy.data.tenant_customer_profiles, review_requests_opt_out: false }
+            : null,
+        }
+      : null;
+    error = legacy.error;
+  }
 
   if (error || !row) {
     notFound();
@@ -296,6 +360,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
                     internalNotes: profile?.internal_notes ?? '',
                     fieldNotes: profile?.field_notes ?? '',
                     marketingEmailOptIn: profile?.marketing_email_opt_in ?? false,
+                    reviewRequestsOptOut: profile?.review_requests_opt_out ?? false,
                   }}
                 />
               </div>

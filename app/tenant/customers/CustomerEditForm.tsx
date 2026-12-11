@@ -204,6 +204,16 @@ export function CustomerEditForm({
         <span>Customer opted in to marketing emails</span>
       </label>
 
+      <label className={styles.checkboxRow} htmlFor="edit_review_requests_opt_out">
+        <input
+          id="edit_review_requests_opt_out"
+          name="review_requests_opt_out"
+          type="checkbox"
+          defaultChecked={snapshot.reviewRequestsOptOut}
+        />
+        <span>Do not email review requests</span>
+      </label>
+
       <div className={styles.formFooter}>
         <button type="submit" className={styles.submit} disabled={pending}>
           {pending ? 'Saving…' : 'Save changes'}

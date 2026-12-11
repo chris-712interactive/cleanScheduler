@@ -152,6 +152,19 @@ function collectPdfRows(result: ReportRunResult): { headers: string[]; rows: str
             formatUsdFromCents(r.taxCents),
           ]),
       };
+    case 'cleaner-pay':
+      return {
+        headers: ['Cleaner', 'Jobs', 'Hours', 'Estimated', 'Total'],
+        rows: result.data.rows
+          .slice(0, PDF_MAX_ROWS)
+          .map((r) => [
+            r.employeeName,
+            String(r.jobs),
+            r.hours.toFixed(2),
+            r.estimated ? 'Yes' : 'No',
+            formatUsdFromCents(r.totalCents),
+          ]),
+      };
     case 'payroll-export':
       return {
         headers: ['Employee', 'Jobs', 'Regular hrs', 'OT hrs', 'Variable (est.)'],

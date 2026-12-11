@@ -14,12 +14,20 @@ Both messages use the cleaning company’s logo, brand color, and business addre
 
 ## Review request (`emailReviewRequest`)
 
-- **When:** Service visit marked completed (`completeVisitWithPaymentAction`).
-- **Skipped:** Consultations; missing customer email; empty `tenants.customer_review_url`.
+- **When:** Service visit marked completed (`completeVisitWithPaymentAction`) when `review_request_delay_hours` is 0. A delay above 0 waits for `app/api/cron/review-requests` (hourly).
+- **Skipped:** Consultations; missing customer email; empty `tenants.customer_review_url`; `tenant_customer_profiles.review_requests_opt_out`; a review request to that customer inside `review_request_min_days_between` (default 30).
 - **Toggle:** `tenant_operational_settings.email_notify_review_request` (default off).
 - **Review URL:** Business settings → Review link (`tenants.customer_review_url`, https only).
 - **Sender:** `lib/email/visitReviewRequestEmail.ts` → `maybeSendVisitReviewRequestEmail`.
-- **Dedupe:** `tenant_visit_customer_email_log` kind `review_request`.
+- **Dedupe:** `tenant_visit_customer_email_log` kind `review_request` (still once per visit).
+
+## Visit summary (`visitChecklists`)
+
+- **When:** Service visit marked completed and `email_notify_visit_summary` is on (default off).
+- **Contents:** Checklist items marked done. Photo links only when the plan has `proofOfServicePortalShare`.
+- **Sender:** `lib/email/visitSummaryEmail.ts`.
+- **Dedupe:** `tenant_visit_customer_email_log` kind `visit_summary`.
+- **SMS:** Not sent.
 
 ## Migration
 
