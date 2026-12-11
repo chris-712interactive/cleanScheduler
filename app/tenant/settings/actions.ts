@@ -101,6 +101,8 @@ export async function updateTenantOperationalSettings(
     email_notify_visit_summary: notify.email_notify_visit_summary,
     review_request_delay_hours: reviewRequestEmailAllowed ? notify.review_request_delay_hours : 0,
     review_request_min_days_between: notify.review_request_min_days_between,
+    client_ratings_enabled: notify.client_ratings_enabled,
+    client_rating_low_score_threshold: notify.client_rating_low_score_threshold,
     email_notify_invoice_overdue: invoiceEmailAllowed ? notify.email_notify_invoice_overdue : false,
     sms_notify_invoice_overdue: smsAllowed ? notify.sms_notify_invoice_overdue : false,
     email_notify_customer_message: notify.email_notify_customer_message,
@@ -125,17 +127,23 @@ export async function updateTenantOperationalSettings(
     res.error &&
     (isMissingColumnError(res.error, 'email_notify_visit_summary') ||
       isMissingColumnError(res.error, 'review_request_delay_hours') ||
-      isMissingColumnError(res.error, 'review_request_min_days_between'))
+      isMissingColumnError(res.error, 'review_request_min_days_between') ||
+      isMissingColumnError(res.error, 'client_ratings_enabled') ||
+      isMissingColumnError(res.error, 'client_rating_low_score_threshold'))
   ) {
     const {
       email_notify_visit_summary: omittedSummary,
       review_request_delay_hours: omittedDelay,
       review_request_min_days_between: omittedGap,
+      client_ratings_enabled: omittedRatings,
+      client_rating_low_score_threshold: omittedThreshold,
       ...legacy
     } = row;
     void omittedSummary;
     void omittedDelay;
     void omittedGap;
+    void omittedRatings;
+    void omittedThreshold;
     res = await admin
       .from('tenant_operational_settings')
       .upsert(legacy, { onConflict: 'tenant_id' });
@@ -165,6 +173,8 @@ export async function updateTenantOperationalSettings(
     email_notify_visit_summary: row.email_notify_visit_summary ?? false,
     review_request_delay_hours: row.review_request_delay_hours ?? 0,
     review_request_min_days_between: row.review_request_min_days_between ?? 30,
+    client_ratings_enabled: row.client_ratings_enabled ?? true,
+    client_rating_low_score_threshold: row.client_rating_low_score_threshold ?? 3,
     email_notify_invoice_overdue: row.email_notify_invoice_overdue ?? false,
     sms_notify_invoice_overdue: row.sms_notify_invoice_overdue ?? false,
     email_notify_customer_message: row.email_notify_customer_message ?? true,

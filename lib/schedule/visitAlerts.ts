@@ -4,7 +4,7 @@ import type { Database } from '@/lib/supabase/database.types';
 
 type Admin = SupabaseClient<Database>;
 
-export type VisitAlertKind = 'visit_cancelled' | 'payment_failed';
+export type VisitAlertKind = 'visit_cancelled' | 'payment_failed' | 'low_rating';
 
 export type VisitAlert = {
   id: string;
@@ -33,6 +33,12 @@ export function visitAlertCopy(
     return {
       title: `Payment failed: ${name}`,
       body: 'The visit stays on the schedule. Retry the payment, contact the client, or cancel the visit.',
+    };
+  }
+  if (kind === 'low_rating') {
+    return {
+      title: `Low rating: ${name}`,
+      body: 'A client rated this visit at or below the office threshold.',
     };
   }
   return {
@@ -102,7 +108,7 @@ export async function loadOpenVisitAlerts(
   }
   return (data ?? []).map((row) => ({
     id: row.id,
-    kind: row.kind === 'payment_failed' ? 'payment_failed' : 'visit_cancelled',
+    kind: row.kind === 'payment_failed' || row.kind === 'low_rating' ? row.kind : 'visit_cancelled',
     title: row.title,
     body: row.body,
     createdAt: row.created_at,

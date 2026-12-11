@@ -12,6 +12,8 @@ import {
 import type { Database } from '@/lib/supabase/database.types';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { parseVisitChecklistItems } from '@/lib/visits/visitChecklist';
+import { visitFollowUpCopy, type VisitRatingStarLink } from '@/lib/email/visitRatingEmailCopy';
+import { visitRatingLinksForEmail } from '@/lib/visits/issueVisitRatingToken';
 
 type Admin = SupabaseClient<Database>;
 
@@ -29,6 +31,8 @@ export function buildVisitSummaryBody(input: {
   doneItems: { label: string }[];
   photos: { url: string; label: string }[];
   sharePhotos: boolean;
+  reviewUrl?: string | null;
+  starLinks?: VisitRatingStarLink[];
 }): { subject: string; text: string; htmlBody: string } {
   const subject = `Your visit summary — ${input.tenantName}`;
   const itemLines =
@@ -39,6 +43,10 @@ export function buildVisitSummaryBody(input: {
     input.sharePhotos && input.photos.length > 0
       ? ['', 'Photos:', ...input.photos.map((photo) => `- ${photo.label}: ${photo.url}`)]
       : [];
+  const followUp = visitFollowUpCopy({
+    reviewUrl: input.reviewUrl ?? null,
+    starLinks: input.starLinks ?? [],
+  });
   const text = [
     'Hi,',
     '',
@@ -47,10 +55,14 @@ export function buildVisitSummaryBody(input: {
     'Checklist:',
     ...itemLines,
     ...photoLines,
+    followUp.text ? '' : null,
+    followUp.text ? followUp.text : null,
     '',
     'Thank you,',
     input.tenantName,
-  ].join('\n');
+  ]
+    .filter((line) => line != null)
+    .join('\n');
 
   const itemsHtml =
     input.doneItems.length > 0
@@ -74,6 +86,7 @@ export function buildVisitSummaryBody(input: {
     <p>Checklist:</p>
     ${itemsHtml}
     ${photosHtml}
+    ${followUp.html}
     <p style="margin:0;">Thank you,<br/>${escapeHtmlLite(input.tenantName)}</p>
   `.trim();
 
@@ -158,18 +171,21 @@ export async function maybeSendVisitSummaryEmail(
     const { data: tenant } = await admin
       .from('tenants')
       .select(
-        'name, slug, brand_color, logo_url, business_phone, business_email, address_line1, city, state, postal_code',
+        'name, slug, customer_review_url, brand_color, logo_url, business_phone, business_email, address_line1, city, state, postal_code',
       )
       .eq('id', params.tenantId)
       .maybeSingle();
     if (!tenant || !contact.email) return { sent: false, reason: 'no_email' };
 
+    const starLinks = await visitRatingLinksForEmail(admin, params);
     const brand = await emailBrandForTenant(admin, params.tenantId, tenant);
     const body = buildVisitSummaryBody({
       tenantName: brand.name,
       doneItems,
       photos,
       sharePhotos,
+      reviewUrl: tenant.customer_review_url,
+      starLinks: starLinks ?? [],
     });
     const html = wrapTransactionalEmailHtml({
       brand,

@@ -2598,6 +2598,8 @@ export type Database = {
           email_notify_visit_summary: boolean;
           review_request_delay_hours: number;
           review_request_min_days_between: number;
+          client_ratings_enabled: boolean;
+          client_rating_low_score_threshold: number;
           email_notify_invoice_overdue: boolean;
           sms_notify_invoice_overdue: boolean;
           email_notify_customer_message: boolean;
@@ -2666,6 +2668,8 @@ export type Database = {
           email_notify_visit_summary?: boolean;
           review_request_delay_hours?: number;
           review_request_min_days_between?: number;
+          client_ratings_enabled?: boolean;
+          client_rating_low_score_threshold?: number;
           email_notify_invoice_overdue?: boolean;
           sms_notify_invoice_overdue?: boolean;
           email_notify_customer_message?: boolean;
@@ -2734,6 +2738,8 @@ export type Database = {
           email_notify_visit_summary?: boolean;
           review_request_delay_hours?: number;
           review_request_min_days_between?: number;
+          client_ratings_enabled?: boolean;
+          client_rating_low_score_threshold?: number;
           email_notify_invoice_overdue?: boolean;
           sms_notify_invoice_overdue?: boolean;
           email_notify_customer_message?: boolean;
@@ -6369,6 +6375,91 @@ export type Database = {
             columns: ['visit_id'];
             isOneToOne: false;
             referencedRelation: 'tenant_scheduled_visits';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_visit_rating_tokens: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          visit_id: string;
+          customer_id: string;
+          token_hash: string;
+          expires_at: string;
+          used_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          visit_id: string;
+          customer_id: string;
+          token_hash: string;
+          expires_at: string;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          visit_id?: string;
+          customer_id?: string;
+          token_hash?: string;
+          expires_at?: string;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_visit_rating_tokens_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_visit_ratings: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          visit_id: string;
+          customer_id: string;
+          rating: number;
+          comment: string | null;
+          source: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          visit_id: string;
+          customer_id: string;
+          rating: number;
+          comment?: string | null;
+          source: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          visit_id?: string;
+          customer_id?: string;
+          rating?: number;
+          comment?: string | null;
+          source?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_visit_ratings_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
             referencedColumns: ['id'];
           },
         ];

@@ -13,9 +13,16 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import { getCustomerPendingRescheduleVisitIds } from '@/lib/customer/pendingRescheduleVisits';
 import { formatVisitWhenCompact } from '@/lib/datetime/formatInTimeZone';
-import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
+import {
+  isFeatureEnabled,
+  resolveTenantEntitlementPlan,
+  resolveTenantPlanTier,
+} from '@/lib/billing/entitlements';
 import { VisitProofPhotos } from '@/components/visits/VisitProofPhotos';
 import { customerCoverageLabel } from '@/lib/billing/subscriptionCoverage';
+import { loadVisitRatingSettings } from '@/lib/visits/issueVisitRatingToken';
+import { VISIT_RATING_EDIT_WINDOW_MS } from '@/lib/visits/visitRatingToken';
+import { saveCustomerVisitRatingAction } from './ratingActions';
 import styles from './visits.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +47,9 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function CustomerVisitsPage({ searchParams }: PageProps) {
-  const rescheduleSent = firstParam((await searchParams).reschedule) === 'sent';
+  const query = await searchParams;
+  const rescheduleSent = firstParam(query.reschedule) === 'sent';
+  const rated = firstParam(query.rated);
 
   const auth = await requirePortalAccess('customer', '/visits');
   const ctx = await getCustomerPortalContext(auth.user.id);
@@ -124,6 +133,44 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
           .order('created_at', { ascending: true })
       : { data: [] as [] };
 
+  const { data: rateableVisits } =
+    ctx.customerIds.length > 0
+      ? await admin
+          .from('tenant_scheduled_visits')
+          .select('id, title, completed_at, tenant_id, customer_id, tenants:tenants!inner ( name )')
+          .in('customer_id', ctx.customerIds)
+          .eq('status', 'completed')
+          .eq('visit_purpose', 'service')
+          .gte('completed_at', completedCutoff.toISOString())
+          .order('completed_at', { ascending: false })
+          .limit(10)
+      : { data: [] as [] };
+
+  const ratingTenantIds = [...new Set((rateableVisits ?? []).map((row) => row.tenant_id))];
+  const ratingEnabledTenants = new Set<string>();
+  for (const tenantId of ratingTenantIds) {
+    const [plan, settings] = await Promise.all([
+      resolveTenantEntitlementPlan(admin, tenantId),
+      loadVisitRatingSettings(admin, tenantId),
+    ]);
+    if (isFeatureEnabled(plan, 'clientVisitRatings') && settings.enabled) {
+      ratingEnabledTenants.add(tenantId);
+    }
+  }
+  const visibleRateable = (rateableVisits ?? []).filter((row) =>
+    ratingEnabledTenants.has(row.tenant_id),
+  );
+  const rateableIds = visibleRateable.map((row) => row.id);
+  const { data: ratingRows } =
+    rateableIds.length > 0
+      ? await admin
+          .from('tenant_visit_ratings')
+          .select('visit_id, customer_id, rating, comment, created_at')
+          .in('visit_id', rateableIds)
+          .in('customer_id', ctx.customerIds)
+      : { data: [] as [] };
+  const ratingByVisit = new Map((ratingRows ?? []).map((row) => [row.visit_id, row]));
+
   const photosByVisit = new Map<string, typeof proofPhotoRows>();
   for (const photo of proofPhotoRows ?? []) {
     const list = photosByVisit.get(photo.visit_id) ?? [];
@@ -146,6 +193,11 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
                 variant: 'success',
               }
             : null,
+          rated === 'saved'
+            ? { title: 'Thanks. Your rating was saved.', variant: 'success' }
+            : rated
+              ? { title: 'That rating could not be saved.', variant: 'danger' }
+              : null,
         ]}
       />
 
@@ -233,6 +285,69 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
           })}
         </Stack>
       )}
+
+      {visibleRateable.length > 0 ? (
+        <>
+          <PageHeader
+            title="Rate a visit"
+            description="Completed cleanings from the last 90 days. You can change a rating for 7 days."
+          />
+          <Stack gap={3}>
+            {visibleRateable.map((row) => {
+              const tenant = row.tenants as { name: string } | null;
+              const existing = ratingByVisit.get(row.id);
+              const editable =
+                !existing ||
+                Date.now() <= new Date(existing.created_at).getTime() + VISIT_RATING_EDIT_WINDOW_MS;
+              return (
+                <Card
+                  key={row.id}
+                  title={row.title || 'Visit'}
+                  description={tenant?.name ?? 'Provider'}
+                >
+                  {existing ? (
+                    <p className={styles.ratingSaved}>Rated {existing.rating} of 5.</p>
+                  ) : null}
+                  {editable ? (
+                    <form action={saveCustomerVisitRatingAction} className={styles.ratingForm}>
+                      <input type="hidden" name="visit_id" value={row.id} />
+                      <fieldset className={styles.stars}>
+                        <legend>Stars</legend>
+                        {[1, 2, 3, 4, 5].map((value) => (
+                          <label key={value}>
+                            <input
+                              type="radio"
+                              name="stars"
+                              value={value}
+                              defaultChecked={existing?.rating === value}
+                              required
+                            />
+                            {value}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <label className={styles.ratingComment}>
+                        Comment
+                        <textarea
+                          name="comment"
+                          maxLength={2000}
+                          rows={3}
+                          defaultValue={existing?.comment ?? ''}
+                        />
+                      </label>
+                      <Button type="submit" size="sm">
+                        Save rating
+                      </Button>
+                    </form>
+                  ) : existing?.comment ? (
+                    <p className={styles.muted}>{existing.comment}</p>
+                  ) : null}
+                </Card>
+              );
+            })}
+          </Stack>
+        </>
+      ) : null}
 
       {shareableCompletedVisits.length > 0 ? (
         <>

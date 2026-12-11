@@ -87,6 +87,55 @@ describe('buildQualityReport', () => {
       .sort((left, right) => right - left);
     expect(attributed).toEqual([14, 13, 13]);
   });
+
+  it('averages ratings per assigned cleaner and lists recent low scores', () => {
+    const report = buildQualityReport({
+      quotes: [],
+      payments: [],
+      invoices: [],
+      events: [],
+      refunds: [],
+      assignees: [
+        { visitId: 'visit-1', userId: 'drew' },
+        { visitId: 'visit-1', userId: 'blake' },
+        { visitId: 'visit-2', userId: 'drew' },
+      ],
+      customerNames: { riley: 'Riley Example' },
+      cleanerNames: { drew: 'Drew Cleaner', blake: 'Blake Admin' },
+      lowScoreThreshold: 3,
+      ratings: [
+        {
+          visitId: 'visit-1',
+          customerId: 'riley',
+          rating: 5,
+          comment: null,
+          createdAt: '2026-06-02T12:00:00.000Z',
+        },
+        {
+          visitId: 'visit-2',
+          customerId: 'riley',
+          rating: 2,
+          comment: 'Missed the baseboards',
+          createdAt: '2026-06-03T12:00:00.000Z',
+        },
+      ],
+    });
+    expect(report.ratingCount).toBe(2);
+    expect(report.ratingAverage).toBe(3.5);
+    const drew = report.cleaners.find((row) => row.id === 'drew');
+    const blake = report.cleaners.find((row) => row.id === 'blake');
+    expect(drew).toMatchObject({ ratingCount: 2, ratingAverage: 3.5 });
+    expect(blake).toMatchObject({ ratingCount: 1, ratingAverage: 5 });
+    expect(report.lowRatings).toEqual([
+      {
+        visitId: 'visit-2',
+        customerLabel: 'Riley Example',
+        rating: 2,
+        comment: 'Missed the baseboards',
+        createdAt: '2026-06-03T12:00:00.000Z',
+      },
+    ]);
+  });
 });
 
 describe('quality dates', () => {
@@ -128,6 +177,12 @@ describe('loadQualityProfitReport', () => {
           },
           lte() {
             return chain;
+          },
+          maybeSingle() {
+            return Promise.resolve({
+              data: null,
+              error: { message: 'permission denied for table tenant_quotes' },
+            });
           },
           then(resolve: (value: { data: null; error: { message: string } }) => void) {
             resolve({

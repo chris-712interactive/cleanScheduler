@@ -33,6 +33,14 @@ export type QualityAssignee = {
   userId: string;
 };
 
+export type QualityRating = {
+  visitId: string;
+  customerId: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+};
+
 export type QualityReportInput = {
   quotes: QualityQuote[];
   payments: QualityPayment[];
@@ -42,6 +50,8 @@ export type QualityReportInput = {
   assignees: QualityAssignee[];
   customerNames: Record<string, string>;
   cleanerNames: Record<string, string>;
+  ratings?: QualityRating[];
+  lowScoreThreshold?: number;
 };
 
 export type QualityBreakdownRow = {
@@ -54,6 +64,8 @@ export type QualityBreakdownRow = {
   closeRate: number | null;
   complaints: number;
   recleans: number;
+  ratingCount: number;
+  ratingAverage: number | null;
 };
 
 export type QualityReport = {
@@ -64,8 +76,17 @@ export type QualityReport = {
   closeRate: number | null;
   complaints: number;
   recleans: number;
+  ratingCount: number;
+  ratingAverage: number | null;
   clients: QualityBreakdownRow[];
   cleaners: QualityBreakdownRow[];
+  lowRatings: {
+    visitId: string;
+    customerLabel: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  }[];
 };
 
 export function qualityCloseRate(accepted: number, sent: number): number | null {
@@ -78,6 +99,11 @@ export function formatCloseRate(rate: number | null): string {
   return `${Math.round(rate * 1000) / 10}%`;
 }
 
+export function formatRatingAverage(average: number | null): string {
+  if (average == null) return '—';
+  return (Math.round(average * 10) / 10).toFixed(1);
+}
+
 type Bucket = {
   id: string;
   label: string;
@@ -87,6 +113,8 @@ type Bucket = {
   quotesAccepted: number;
   complaints: number;
   recleans: number;
+  ratingSum: number;
+  ratingCount: number;
 };
 
 function bucket(map: Map<string, Bucket>, id: string, label: string): Bucket {
@@ -101,6 +129,8 @@ function bucket(map: Map<string, Bucket>, id: string, label: string): Bucket {
     quotesAccepted: 0,
     complaints: 0,
     recleans: 0,
+    ratingSum: 0,
+    ratingCount: 0,
   };
   map.set(id, created);
   return created;
@@ -132,6 +162,8 @@ function toRow(row: Bucket, includeQuotes: boolean): QualityBreakdownRow {
     closeRate: includeQuotes ? qualityCloseRate(row.quotesAccepted, row.quotesSent) : null,
     complaints: row.complaints,
     recleans: row.recleans,
+    ratingCount: includeQuotes ? 0 : row.ratingCount,
+    ratingAverage: !includeQuotes && row.ratingCount > 0 ? row.ratingSum / row.ratingCount : null,
   };
 }
 
@@ -245,6 +277,30 @@ export function buildQualityReport(input: QualityReportInput): QualityReport {
     else cleaner.recleans += 1;
   }
 
+  const ratings = input.ratings ?? [];
+  let ratingSum = 0;
+  for (const rating of ratings) {
+    ratingSum += rating.rating;
+    const crew = assigneesByVisit.get(rating.visitId) ?? [];
+    for (const userId of crew) {
+      const cleaner = bucket(cleaners, userId, input.cleanerNames[userId] ?? 'Cleaner');
+      cleaner.ratingSum += rating.rating;
+      cleaner.ratingCount += 1;
+    }
+  }
+  const threshold = input.lowScoreThreshold ?? 3;
+  const lowRatings = ratings
+    .filter((rating) => rating.rating <= threshold)
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+    .slice(0, 10)
+    .map((rating) => ({
+      visitId: rating.visitId,
+      customerLabel: input.customerNames[rating.customerId] ?? 'Client',
+      rating: rating.rating,
+      comment: rating.comment,
+      createdAt: rating.createdAt,
+    }));
+
   const byLabel = (left: Bucket, right: Bucket) => left.label.localeCompare(right.label);
   return {
     revenueCents,
@@ -254,7 +310,10 @@ export function buildQualityReport(input: QualityReportInput): QualityReport {
     closeRate: qualityCloseRate(quotesAccepted, quotesSent),
     complaints,
     recleans,
+    ratingCount: ratings.length,
+    ratingAverage: ratings.length > 0 ? ratingSum / ratings.length : null,
     clients: [...clients.values()].sort(byLabel).map((row) => toRow(row, true)),
     cleaners: [...cleaners.values()].sort(byLabel).map((row) => toRow(row, false)),
+    lowRatings,
   };
 }
