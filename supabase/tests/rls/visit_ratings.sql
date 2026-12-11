@@ -81,6 +81,12 @@ BEGIN
   PERFORM pg_temp.insert_auth_user(cleaner_id, 'rls-rating-cleaner-' || cleaner_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(viewer_id, 'rls-rating-viewer-' || viewer_id || '@example.test');
 
+  INSERT INTO public.user_profiles (user_id, app_role, display_name)
+  VALUES
+    (owner_id, 'employee', 'RLS Rating Owner'),
+    (cleaner_id, 'employee', 'RLS Rating Cleaner'),
+    (viewer_id, 'employee', 'RLS Rating Viewer');
+
   INSERT INTO public.tenants (slug, name)
   VALUES ('rlsratea' || substr(replace(owner_id::text, '-', ''), 1, 10), 'RLS Rating A')
   RETURNING id INTO tenant_a;
