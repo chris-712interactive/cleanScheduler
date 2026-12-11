@@ -13,7 +13,8 @@ Crew QA checklists and consultation walkthrough checklists on **all plans** (`vi
 7. **Consultation details** — The visit page collects the walkthrough answers used to price a quote (service, frequency, square footage, condition, supplies, scope, and residential or commercial space facts). Every answer is optional unless the company checks it under Settings → Operations → Required consultation answers. Checked answers must be saved before the consultation can be marked complete. A custom cadence still needs a description, and a pet count is still required when the home has pets. Square footage, bedrooms, bathrooms, and stories copy onto the service location when they are filled in. After the consultation is marked complete, the office opens a new quote for that customer, and a field employee returns to today’s jobs. That finished consultation is no longer listed as an active job on the employee’s schedule. A new quote starts from the saved answers. On **New quote**, the existing-customer list only includes customers the company imported and customers who have saved that consultation form or whose consultation visit is marked complete.
 8. **Today** — Field job cards deep-link to check-in / complete via `?action=`.
 9. **Checklist photos** — On the field visit, each item can take a before or after photo with the same capture control as job completion. That requires `proofOfServicePhotos`. The photo row stores `checklist_item_id` and `phase`.
-10. **Customer summary** — Settings → Operations can email the done items when the job is completed. Photo links are included only on plans with `proofOfServicePortalShare`. One email per visit (`visit_summary`). Per-client and per-property templates are not used.
+10. **Customer summary** — Settings → Operations can email the done items when the job is completed. Photo links are included only on plans with `proofOfServicePortalShare`. One email per visit (`visit_summary`).
+11. **Client and property lists** — On the customer page, owners and admins set a checklist for the client and for each location. **Add extra tasks** appends those lines to the service-type list. **Replace the whole checklist** uses only that list and drops the layers under it. A location replace wins over the client list. Each list is at most 20 tasks, and each task is at most 120 characters. The page previews the resolved crew checklist for each active service type. A consultation visit uses that service type's consultation checklist with the same client and location layers. The visit shows a Client or Property tag on items from those layers. The tag stays readable when the task is checked off. Apply migration **`0150`** by hand. See `docs/agents/checklist-overrides.md`.
 
 ## Schema
 
@@ -38,6 +39,10 @@ Migration `0110_customer_property_requests.sql`:
 Migration `0099_consultation_required_fields.sql`:
 
 - `tenant_operational_settings.consultation_required_fields` text[] (default empty)
+
+Migration `0150_checklist_overrides.sql`:
+
+- `tenant_checklist_overrides` — one customer row (`property_id` null) and one row per property. `mode` is `add` or `replace`. `items` is `[{id, label}]`.
 
 Migration `0102_customer_imported_at.sql`:
 

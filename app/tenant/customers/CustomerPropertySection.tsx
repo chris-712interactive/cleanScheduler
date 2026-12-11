@@ -34,6 +34,8 @@ import {
   type PropertyFormState,
 } from './propertyActions';
 import { PropertySchedulingForm } from './CustomerSchedulingPanel';
+import { ChecklistOverrideSection, type ChecklistPreviewService } from './ChecklistOverrideSection';
+import type { ChecklistOverrideLayer } from '@/lib/visits/checklistOverrides';
 import styles from './customers.module.scss';
 
 const initial: PropertyFormState = {};
@@ -161,6 +163,13 @@ export function CustomerPropertySection({
   schedulingOverrides,
   propertyConsultations = {},
   serviceSegment = 'both',
+  checklistEnabled = false,
+  canEditChecklist = false,
+  checklistReady = false,
+  checklistLoadError = false,
+  customerChecklist = null,
+  propertyChecklists = {},
+  checklistServices = [],
 }: {
   tenantSlug: string;
   customerId: string;
@@ -172,6 +181,13 @@ export function CustomerPropertySection({
   schedulingOverrides: Record<string, unknown>;
   propertyConsultations?: Record<string, PropertyConsultationPrompt>;
   serviceSegment?: TenantServiceSegment;
+  checklistEnabled?: boolean;
+  canEditChecklist?: boolean;
+  checklistReady?: boolean;
+  checklistLoadError?: boolean;
+  customerChecklist?: ChecklistOverrideLayer | null;
+  propertyChecklists?: Record<string, ChecklistOverrideLayer>;
+  checklistServices?: ChecklistPreviewService[];
 }) {
   const capabilities = useTenantSegmentCapabilities(serviceSegment);
   const propertyKindOptions = propertyKindSelectOptions(capabilities);
@@ -292,6 +308,21 @@ export function CustomerPropertySection({
                       </>
                     }
                   />
+                  {checklistEnabled ? (
+                    <ChecklistOverrideSection
+                      tenantSlug={tenantSlug}
+                      customerId={customerId}
+                      propertyId={p.id}
+                      title="Checklist"
+                      description="Extra tasks for this location, or a full list that replaces the client and service-type checklists here."
+                      canEdit={canEditChecklist}
+                      ready={checklistReady}
+                      loadError={checklistLoadError}
+                      customerLayer={customerChecklist}
+                      propertyLayer={propertyChecklists[p.id] ?? null}
+                      services={checklistServices}
+                    />
+                  ) : null}
                 </div>
               </LocationCard>
             );

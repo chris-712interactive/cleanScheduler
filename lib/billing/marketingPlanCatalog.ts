@@ -121,7 +121,7 @@ export function getMarketingFeatureBullets(tier: PlatformPlanTier): string[] {
     bullets.push('Hiring desk for interview slots and show-ups');
   }
   if (features.visitChecklists) {
-    bullets.push('Visit checklists for field crews');
+    bullets.push('Visit checklists for field crews, including client and property tasks');
   }
   if (features.proofOfServicePortalShare) {
     bullets.push('Proof photos shared with customers in portal');

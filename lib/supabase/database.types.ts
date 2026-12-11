@@ -4356,6 +4356,61 @@ export type Database = {
           },
         ];
       };
+      tenant_checklist_overrides: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          customer_id: string;
+          property_id: string | null;
+          mode: string;
+          items: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          customer_id: string;
+          property_id?: string | null;
+          mode: string;
+          items?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          customer_id?: string;
+          property_id?: string | null;
+          mode?: string;
+          items?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_checklist_overrides_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_checklist_overrides_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_checklist_overrides_property_id_fkey';
+            columns: ['property_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_customer_properties';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_visit_checklist_state: {
         Row: {
           id: string;
