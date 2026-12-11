@@ -94,7 +94,7 @@ export async function notifyLowVisitRating(
     alreadyAlerted: Boolean(existing?.id),
     suppressed: isOutboundSuppressed(),
   });
-  if (decision === 'skip_score' || decision === 'skip_deduped') return decision;
+  if (decision === 'skip_score') return decision;
 
   const name = params.visitTitle.trim() || 'Visit';
   const comment = params.comment?.trim() ?? '';
@@ -105,6 +105,18 @@ export async function notifyLowVisitRating(
   ]
     .filter(Boolean)
     .join(' ');
+  if (decision === 'skip_deduped') {
+    if (existing?.id) {
+      await admin
+        .from('tenant_visit_alerts')
+        .update({ title, body })
+        .eq('id', existing.id)
+        .eq('tenant_id', params.tenantId)
+        .eq('kind', 'low_rating')
+        .is('user_id', null);
+    }
+    return decision;
+  }
   const inserted = await admin.from('tenant_visit_alerts').insert({
     tenant_id: params.tenantId,
     visit_id: params.visitId,

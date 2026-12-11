@@ -19,7 +19,7 @@ vi.mock('@/lib/portal/publicOrigin', () => ({
 
 import { notifyLowVisitRating } from '@/lib/visits/notifyLowVisitRating';
 
-function adminStub(state: { alerts: Set<string> }) {
+function adminStub(state: { alerts: Set<string>; bodies: string[] }) {
   return {
     from(table: string) {
       if (table === 'tenant_visit_alerts') {
@@ -39,12 +39,25 @@ function adminStub(state: { alerts: Set<string> }) {
               error: null,
             });
           },
-          insert(row: { visit_id: string }) {
+          insert(row: { visit_id: string; body?: string }) {
             if (state.alerts.has(row.visit_id)) {
               return Promise.resolve({ error: { code: '23505', message: 'duplicate' } });
             }
             state.alerts.add(row.visit_id);
+            if (row.body) state.bodies.push(row.body);
             return Promise.resolve({ error: null });
+          },
+          update(row: { body?: string }) {
+            if (row.body) state.bodies.push(row.body);
+            const chain = {
+              eq() {
+                return chain;
+              },
+              is() {
+                return Promise.resolve({ error: null });
+              },
+            };
+            return chain;
           },
         };
       }
@@ -89,7 +102,6 @@ describe('low score rating alerts', () => {
   });
 
   it('emails the office once and does not send again for the same visit', async () => {
-    const admin = adminStub({ alerts: new Set() });
     const params = {
       tenantId: 'tenant-1',
       visitId: 'visit-1',
@@ -99,15 +111,20 @@ describe('low score rating alerts', () => {
       threshold: 3,
       comment: 'The kitchen was missed.',
     };
+    const state = { alerts: new Set<string>(), bodies: [] as string[] };
+    const admin = adminStub(state);
     await expect(notifyLowVisitRating(admin as never, params)).resolves.toBe('sent');
-    await expect(notifyLowVisitRating(admin as never, params)).resolves.toBe('skip_deduped');
+    await expect(
+      notifyLowVisitRating(admin as never, { ...params, comment: 'Added on the thanks page.' }),
+    ).resolves.toBe('skip_deduped');
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]?.to).toBe('office@acme.test');
+    expect(state.bodies.some((body) => body.includes('Added on the thanks page.'))).toBe(true);
   });
 
   it('records the alert and does not call the provider when outbound mail is suppressed', async () => {
     suppressed.current = true;
-    const admin = adminStub({ alerts: new Set() });
+    const admin = adminStub({ alerts: new Set(), bodies: [] });
     const result = await notifyLowVisitRating(admin as never, {
       tenantId: 'tenant-1',
       visitId: 'visit-1',

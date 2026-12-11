@@ -162,6 +162,18 @@ BEGIN
   IF token_select THEN
     RAISE EXCEPTION 'authenticated must not read rating tokens';
   END IF;
+  SELECT has_table_privilege('anon', 'public.tenant_visit_rating_tokens', 'SELECT') INTO token_select;
+  IF token_select THEN
+    RAISE EXCEPTION 'anon must not read rating tokens';
+  END IF;
+  SELECT has_table_privilege('authenticated', 'public.tenant_visit_ratings', 'UPDATE') INTO auth_insert;
+  IF auth_insert THEN
+    RAISE EXCEPTION 'authenticated must not update visit ratings';
+  END IF;
+  SELECT has_table_privilege('authenticated', 'public.tenant_visit_ratings', 'DELETE') INTO auth_insert;
+  IF auth_insert THEN
+    RAISE EXCEPTION 'authenticated must not delete visit ratings';
+  END IF;
 
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claim.sub', owner_id::text, true);
@@ -196,6 +208,10 @@ BEGIN
   IF own_count IS DISTINCT FROM 1 OR cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'cleaner rating read leaked (assigned %, other %)', own_count, cross_count;
   END IF;
+  SELECT count(*) INTO cross_count FROM public.tenant_visit_ratings WHERE tenant_id = tenant_b;
+  IF cross_count IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'cleaner read another workspace (%)', cross_count;
+  END IF;
 
   PERFORM set_config('request.jwt.claim.sub', viewer_id::text, true);
   PERFORM set_config(
@@ -211,6 +227,14 @@ BEGIN
   IF own_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'viewer read visit ratings (%)', own_count;
   END IF;
+
+  BEGIN
+    PERFORM count(*) FROM public.tenant_visit_rating_tokens;
+    RAISE EXCEPTION 'authenticated read rating tokens';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
 END;
 $$;
 

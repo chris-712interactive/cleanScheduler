@@ -210,7 +210,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   const canSeeClientRating =
     actorRole === 'owner' ||
     actorRole === 'admin' ||
-    assignees.some((assignee) => assignee.userId === actorUserId);
+    (actorRole === 'employee' && assignees.some((assignee) => assignee.userId === actorUserId));
   const admin = createAdminClient();
   let clientRating: { rating: number; comment: string | null } | null = null;
   if (canSeeClientRating) {

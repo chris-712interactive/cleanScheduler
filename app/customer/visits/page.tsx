@@ -137,7 +137,7 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
     ctx.customerIds.length > 0
       ? await admin
           .from('tenant_scheduled_visits')
-          .select('id, title, completed_at, tenant_id, tenants:tenants!inner ( name )')
+          .select('id, title, completed_at, tenant_id, customer_id, tenants:tenants!inner ( name )')
           .in('customer_id', ctx.customerIds)
           .eq('status', 'completed')
           .eq('visit_purpose', 'service')
@@ -165,8 +165,9 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
     rateableIds.length > 0
       ? await admin
           .from('tenant_visit_ratings')
-          .select('visit_id, rating, comment, created_at')
+          .select('visit_id, customer_id, rating, comment, created_at')
           .in('visit_id', rateableIds)
+          .in('customer_id', ctx.customerIds)
       : { data: [] as [] };
   const ratingByVisit = new Map((ratingRows ?? []).map((row) => [row.visit_id, row]));
 

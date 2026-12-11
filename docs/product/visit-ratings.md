@@ -7,7 +7,7 @@ Two ways in:
 - The review-request email and the visit summary email include a star for each score. Each star opens a public page. The link is single-use and expires in about 30 days. Saving the rating shows a short thank-you and an optional comment box.
 - A signed-in customer can rate the same visit from the customer portal under Visits. One rating per visit. It can be changed for 7 days.
 
-The public review link (Google or the company's review URL) is in the email for every client, ahead of the stars. A low score does not hide that link, and it does not change who receives a review request.
+The public review link (Google or the company's review URL) is in the email for every client, ahead of the stars. A low score does not hide that link, and it does not change who receives a review request. A comment added after the stars is shown on the schedule alert for that visit. The alert email is still sent once.
 
 When a rating is at or below the office threshold (default 3), owners and admins see an alert on the schedule and get one email for that visit. The company's business email is included when it is set.
 

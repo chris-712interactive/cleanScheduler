@@ -72,17 +72,26 @@ export function visitRatingWritePlan(input: {
   return 'update';
 }
 
+const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+/** Trim, drop control characters other than tab and newline, and cap the length. */
 export function normalizeVisitRatingComment(raw: string | null | undefined): string | null {
-  if (raw == null) return null;
-  const text = raw.trim();
+  if (typeof raw !== 'string') return null;
+  const text = raw.replace(CONTROL_CHARS, '').trim();
   if (!text) return null;
   return text.slice(0, VISIT_RATING_COMMENT_MAX);
 }
 
+/** Whole stars only. "4.9" and "4abc" are rejected, not truncated to 4. */
 export function parseVisitRatingStars(raw: unknown): number | null {
-  const value = typeof raw === 'number' ? raw : Number.parseInt(String(raw ?? ''), 10);
-  if (!Number.isInteger(value) || value < 1 || value > 5) return null;
-  return value;
+  if (typeof raw === 'number') {
+    if (!Number.isInteger(raw) || raw < 1 || raw > 5) return null;
+    return raw;
+  }
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!/^[1-5]$/.test(text)) return null;
+  return Number(text);
 }
 
 export type LowScoreAlertDecision = 'send' | 'skip_score' | 'skip_deduped' | 'skip_suppressed';

@@ -114,16 +114,27 @@ export async function loadQualityProfitReport(
       ...ratings.map((row) => row.visit_id),
     ]),
   ];
-  const assigneeRes =
-    visitIds.length > 0
-      ? await admin
-          .from('tenant_scheduled_visit_assignees')
-          .select('visit_id, user_id')
-          .in('visit_id', visitIds)
-      : { data: [] as { visit_id: string; user_id: string }[], error: null };
-  const assigneeError = queryError(assigneeRes.error, 'assignees');
-  if (assigneeError) return { ok: false, error: assigneeError };
-  const assigneeRows = assigneeRes.data;
+  let assigneeRows: { visit_id: string; user_id: string }[] = [];
+  if (visitIds.length > 0) {
+    const visitRes = await admin
+      .from('tenant_scheduled_visits')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .in('id', visitIds);
+    const visitError = queryError(visitRes.error, 'visits');
+    if (visitError) return { ok: false, error: visitError };
+    const allowedIds = (visitRes.data ?? []).map((row) => row.id);
+    const assigneeRes =
+      allowedIds.length > 0
+        ? await admin
+            .from('tenant_scheduled_visit_assignees')
+            .select('visit_id, user_id')
+            .in('visit_id', allowedIds)
+        : { data: [] as { visit_id: string; user_id: string }[], error: null };
+    const assigneeError = queryError(assigneeRes.error, 'assignees');
+    if (assigneeError) return { ok: false, error: assigneeError };
+    assigneeRows = assigneeRes.data ?? [];
+  }
 
   const customerIds = [
     ...new Set([

@@ -3,6 +3,8 @@ import {
   createVisitRatingToken,
   hashVisitRatingToken,
   lowScoreAlertDecision,
+  normalizeVisitRatingComment,
+  parseVisitRatingStars,
   validateVisitRatingToken,
   VISIT_RATING_EDIT_WINDOW_MS,
   VISIT_RATING_TOKEN_TTL_MS,
@@ -79,6 +81,26 @@ describe('visit rating tokens', () => {
         now: createdAt,
       }),
     ).toBe('wrong_customer');
+  });
+
+  it('accepts only whole stars from 1 to 5', () => {
+    expect(parseVisitRatingStars(4)).toBe(4);
+    expect(parseVisitRatingStars('1')).toBe(1);
+    expect(parseVisitRatingStars(' 5 ')).toBe(5);
+    expect(parseVisitRatingStars('4.9')).toBeNull();
+    expect(parseVisitRatingStars('4abc')).toBeNull();
+    expect(parseVisitRatingStars(0)).toBeNull();
+    expect(parseVisitRatingStars(6)).toBeNull();
+    expect(parseVisitRatingStars(4.2)).toBeNull();
+    expect(parseVisitRatingStars('')).toBeNull();
+  });
+
+  it('trims a comment, strips control characters, and caps the length', () => {
+    expect(normalizeVisitRatingComment('  kitchen  ')).toBe('kitchen');
+    expect(normalizeVisitRatingComment('a\u0000b')).toBe('ab');
+    expect(normalizeVisitRatingComment('   ')).toBeNull();
+    expect(normalizeVisitRatingComment(null)).toBeNull();
+    expect(normalizeVisitRatingComment('x'.repeat(2001))).toHaveLength(2000);
   });
 
   it('sends one low-score alert and skips a suppressed or repeated one', () => {

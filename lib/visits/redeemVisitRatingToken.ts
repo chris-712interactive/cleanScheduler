@@ -60,6 +60,17 @@ export async function redeemVisitRatingToken(
   });
   if (checked !== 'ok') return { ok: false, reason: checked };
 
+  // Claim before the write so two parallel submits cannot both change the rating.
+  const claimedAt = now.toISOString();
+  const claimed = await admin
+    .from('tenant_visit_rating_tokens')
+    .update({ used_at: claimedAt })
+    .eq('id', row.id)
+    .eq('tenant_id', row.tenant_id)
+    .is('used_at', null)
+    .select('id');
+  if (claimed.error || !claimed.data?.length) return { ok: false, reason: 'reused' };
+
   const saved = await saveVisitRating(admin, {
     tenantId: row.tenant_id,
     visitId: row.visit_id,
@@ -69,14 +80,17 @@ export async function redeemVisitRatingToken(
     source: 'email',
     now,
   });
-  if (!saved.ok && saved.reason !== 'window_closed') return saved;
-
-  await admin
-    .from('tenant_visit_rating_tokens')
-    .update({ used_at: now.toISOString() })
-    .eq('id', row.id)
-    .is('used_at', null);
-
-  if (!saved.ok) return saved;
+  // A closed edit window still consumes the link. Other failures leave it usable.
+  if (!saved.ok && saved.reason !== 'window_closed') {
+    const released = await admin
+      .from('tenant_visit_rating_tokens')
+      .update({ used_at: null })
+      .eq('id', row.id)
+      .eq('tenant_id', row.tenant_id)
+      .eq('used_at', claimedAt);
+    if (released.error) {
+      console.error('[visitRating] token release failed:', released.error.message);
+    }
+  }
   return saved;
 }

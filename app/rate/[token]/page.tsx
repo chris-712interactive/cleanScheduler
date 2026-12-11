@@ -46,7 +46,12 @@ export default async function VisitRatingPage({
 }) {
   const { token: rawToken } = await params;
   const sp = await searchParams;
-  const token = decodeURIComponent(rawToken).trim();
+  let token = '';
+  try {
+    token = decodeURIComponent(rawToken).trim();
+  } catch {
+    token = '';
+  }
   const error = firstParam(sp.error);
   const saved = firstParam(sp.saved) === '1';
   const stars = parseVisitRatingStars(firstParam(sp.stars));
