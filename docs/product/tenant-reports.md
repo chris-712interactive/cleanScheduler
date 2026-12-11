@@ -75,6 +75,7 @@ Requires `advancedAnalytics` (`lib/billing/entitlements.ts` — **Pro only** tod
 | --------------------- | --------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------- |
 | `sales-tax-summary`   | Sales tax by jurisdiction   | `salesTaxSummary` (**Business+**)     | Accepted quotes + property state/ZIP; tax from `computeQuoteTotals` / quote `tax_mode` |
 | `payroll-export`      | Payroll export              | `payrollExports` (**Business+**)      | Hours per employee; CSV export with generic, ADP, Gusto, or QuickBooks column layouts  |
+| `cleaner-pay`         | Cleaner pay                 | `payrollExports` (**Business+**)      | Hours, profile pay, compensation rules, and tip share. Approve locks a snapshot        |
 | `tips-commissions`    | Tips & commissions          | `jobCosting` (**Business+**)          | Lists `compensation_rules` (manage at Settings → Compensation); payout math deferred   |
 | `crew-utilization`    | Crew utilization            | `advancedAnalytics` (**Pro**)         | Scheduled hours vs 40h/week × weeks in range                                           |
 | `on-time-arrival`     | On-time arrival             | `advancedAnalytics` (**Pro**)         | `checked_in_at` vs `starts_at` with 15-minute grace                                    |
@@ -103,6 +104,7 @@ Align with `lib/billing/entitlements.ts`. **Starter gets real reports**, not an 
 | Phase 1.5 analytics bundle             | No      | No                          | Yes (`advancedAnalytics`)   |
 | Sales tax summary                      | No      | Yes (`salesTaxSummary`)     | Yes                         |
 | Payroll export report                  | No      | Yes (`payrollExports`)      | Yes                         |
+| Cleaner pay report                     | No      | Yes (`payrollExports`)      | Yes                         |
 | Tips & commissions (rules directory)   | No      | Yes (`jobCosting`)          | Yes                         |
 | Crew utilization + on-time arrival     | No      | No                          | Yes (`advancedAnalytics`)   |
 | Plaid bank match reports               | No      | Yes (`plaidReconciliation`) | Yes (`plaidReconciliation`) |

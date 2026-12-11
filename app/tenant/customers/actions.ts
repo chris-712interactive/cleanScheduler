@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { addressHasText } from '@/lib/geo/censusGeocode';
 import { BLANK_PROPERTY_GEOCODE, PENDING_PROPERTY_GEOCODE } from '@/lib/geo/propertyGeocodePatch';
@@ -70,6 +71,7 @@ export async function createTenantCustomer(
   const fieldNotes = sanitizeConsultationNotes(String(formData.get('field_notes') ?? ''));
   const communityName = normalizeCommunityName(String(formData.get('community_name') ?? ''));
   const marketingEmailOptIn = formData.get('marketing_email_opt_in') === 'on';
+  const reviewRequestsOptOut = formData.get('review_requests_opt_out') === 'on';
   const referrerEmail = String(formData.get('referrer_email') ?? '')
     .trim()
     .toLowerCase();
@@ -148,7 +150,7 @@ export async function createTenantCustomer(
     return { error: linkInsert.error.message };
   }
 
-  const profileInsert = await admin.from('tenant_customer_profiles').insert({
+  const createdProfile = {
     tenant_id: membership.tenantId,
     customer_id: customerId,
     company_name: companyName || null,
@@ -157,7 +159,14 @@ export async function createTenantCustomer(
     internal_notes: internalNotes || null,
     field_notes: fieldNotes || null,
     marketing_email_opt_in: marketingEmailOptIn,
-  });
+    review_requests_opt_out: reviewRequestsOptOut,
+  };
+  let profileInsert = await admin.from('tenant_customer_profiles').insert(createdProfile);
+  if (profileInsert.error && isMissingColumnError(profileInsert.error, 'review_requests_opt_out')) {
+    const { review_requests_opt_out: omittedOptOut, ...legacy } = createdProfile;
+    void omittedOptOut;
+    profileInsert = await admin.from('tenant_customer_profiles').insert(legacy);
+  }
 
   if (profileInsert.error) {
     await admin.from('customer_tenant_links').delete().eq('customer_id', customerId);
@@ -278,6 +287,7 @@ export async function updateTenantCustomer(
   const internalNotes = String(formData.get('internal_notes') ?? '').trim();
   const fieldNotes = sanitizeConsultationNotes(String(formData.get('field_notes') ?? ''));
   const marketingEmailOptIn = formData.get('marketing_email_opt_in') === 'on';
+  const reviewRequestsOptOut = formData.get('review_requests_opt_out') === 'on';
 
   if (!slug || !customerId || !firstName) {
     return { error: 'Workspace, customer, and first name are required.' };
@@ -324,19 +334,27 @@ export async function updateTenantCustomer(
     return { error: customerUpdate.error.message };
   }
 
-  const profileUpsert = await admin.from('tenant_customer_profiles').upsert(
-    {
-      tenant_id: membership.tenantId,
-      customer_id: customerId,
-      company_name: companyName || null,
-      preferred_contact_method: preferredContactMethod,
-      preferred_payment_method: preferredPaymentMethod as TenantPaymentMethod,
-      internal_notes: internalNotes || null,
-      field_notes: fieldNotes || null,
-      marketing_email_opt_in: marketingEmailOptIn,
-    },
-    { onConflict: 'customer_id' },
-  );
+  const profilePayload = {
+    tenant_id: membership.tenantId,
+    customer_id: customerId,
+    company_name: companyName || null,
+    preferred_contact_method: preferredContactMethod,
+    preferred_payment_method: preferredPaymentMethod as TenantPaymentMethod,
+    internal_notes: internalNotes || null,
+    field_notes: fieldNotes || null,
+    marketing_email_opt_in: marketingEmailOptIn,
+    review_requests_opt_out: reviewRequestsOptOut,
+  };
+  let profileUpsert = await admin
+    .from('tenant_customer_profiles')
+    .upsert(profilePayload, { onConflict: 'customer_id' });
+  if (profileUpsert.error && isMissingColumnError(profileUpsert.error, 'review_requests_opt_out')) {
+    const { review_requests_opt_out: omittedOptOut, ...legacy } = profilePayload;
+    void omittedOptOut;
+    profileUpsert = await admin
+      .from('tenant_customer_profiles')
+      .upsert(legacy, { onConflict: 'customer_id' });
+  }
 
   if (profileUpsert.error) {
     return { error: profileUpsert.error.message };
@@ -359,6 +377,7 @@ export async function updateTenantCustomer(
       internalNotes,
       fieldNotes,
       marketingEmailOptIn,
+      reviewRequestsOptOut,
     }),
   };
 }

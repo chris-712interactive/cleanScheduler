@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/server';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import type { Database } from '@/lib/supabase/database.types';
 import {
@@ -97,6 +98,9 @@ export async function updateTenantOperationalSettings(
     email_notify_review_request: reviewRequestEmailAllowed
       ? notify.email_notify_review_request
       : false,
+    email_notify_visit_summary: notify.email_notify_visit_summary,
+    review_request_delay_hours: reviewRequestEmailAllowed ? notify.review_request_delay_hours : 0,
+    review_request_min_days_between: notify.review_request_min_days_between,
     email_notify_invoice_overdue: invoiceEmailAllowed ? notify.email_notify_invoice_overdue : false,
     sms_notify_invoice_overdue: smsAllowed ? notify.sms_notify_invoice_overdue : false,
     email_notify_customer_message: notify.email_notify_customer_message,
@@ -113,9 +117,29 @@ export async function updateTenantOperationalSettings(
     messaging_channels: messagingChannels,
   };
 
-  const res = await admin
+  let res = await admin
     .from('tenant_operational_settings')
     .upsert(row, { onConflict: 'tenant_id' });
+
+  if (
+    res.error &&
+    (isMissingColumnError(res.error, 'email_notify_visit_summary') ||
+      isMissingColumnError(res.error, 'review_request_delay_hours') ||
+      isMissingColumnError(res.error, 'review_request_min_days_between'))
+  ) {
+    const {
+      email_notify_visit_summary: omittedSummary,
+      review_request_delay_hours: omittedDelay,
+      review_request_min_days_between: omittedGap,
+      ...legacy
+    } = row;
+    void omittedSummary;
+    void omittedDelay;
+    void omittedGap;
+    res = await admin
+      .from('tenant_operational_settings')
+      .upsert(legacy, { onConflict: 'tenant_id' });
+  }
 
   if (res.error) {
     return { error: res.error.message };
@@ -138,6 +162,9 @@ export async function updateTenantOperationalSettings(
     email_notify_visit_reminder: row.email_notify_visit_reminder ?? false,
     email_notify_on_my_way: row.email_notify_on_my_way ?? false,
     email_notify_review_request: row.email_notify_review_request ?? false,
+    email_notify_visit_summary: row.email_notify_visit_summary ?? false,
+    review_request_delay_hours: row.review_request_delay_hours ?? 0,
+    review_request_min_days_between: row.review_request_min_days_between ?? 30,
     email_notify_invoice_overdue: row.email_notify_invoice_overdue ?? false,
     sms_notify_invoice_overdue: row.sms_notify_invoice_overdue ?? false,
     email_notify_customer_message: row.email_notify_customer_message ?? true,

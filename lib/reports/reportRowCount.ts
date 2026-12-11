@@ -12,6 +12,7 @@ export function isReportPaginated(result: ReportRunResult): boolean {
     case 'employee-performance':
     case 'sales-tax-summary':
     case 'payroll-export':
+    case 'cleaner-pay':
     case 'crew-utilization':
     case 'on-time-arrival':
     case 'tips-commissions':
@@ -49,6 +50,7 @@ export function countReportRows(result: ReportRunResult): number {
     case 'employee-performance':
     case 'sales-tax-summary':
     case 'payroll-export':
+    case 'cleaner-pay':
     case 'crew-utilization':
     case 'on-time-arrival':
       return result.data.rows.length;
