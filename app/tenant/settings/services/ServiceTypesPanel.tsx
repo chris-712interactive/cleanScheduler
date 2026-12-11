@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { FeatureUpgradePanel } from '@/components/billing/FeatureUpgradePanel';
+import { ChecklistLinesEditor } from '@/components/visits/ChecklistLinesEditor';
 import { PROPERTY_KIND_LABEL, PROPERTY_KIND_OPTIONS } from '@/lib/tenant/propertyKindLabels';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import type { JobTypeCatalogEntry } from '@/lib/tenant/jobTypeCatalog';
@@ -61,42 +62,26 @@ function ChecklistEditor({
   const defaultValue = items.map((item) => item.label).join('\n');
 
   return (
-    <div className={styles.checklistField}>
-      <div className={styles.settingCopy}>
-        <label className={styles.settingLabel} htmlFor={`visit_checklist_${entry.id}`}>
-          Visit checklist
-        </label>
-        <span className={styles.settingHint}>
-          One task per line. The crew sees these on the job.
-        </span>
-      </div>
-      {canEdit ? (
-        <form action={formAction} className={styles.checklistForm}>
-          <input type="hidden" name="tenant_slug" value={tenantSlug} />
-          <input type="hidden" name="template_id" value={entry.id} />
-          <textarea
-            id={`visit_checklist_${entry.id}`}
-            className={styles.checklistTextarea}
-            name="checklist_lines"
-            rows={5}
-            defaultValue={defaultValue}
-            placeholder="Kitchen counters wiped"
-            disabled={pending}
-          />
+    <form action={formAction} className={styles.checklistForm}>
+      <input type="hidden" name="tenant_slug" value={tenantSlug} />
+      <input type="hidden" name="template_id" value={entry.id} />
+      <ChecklistLinesEditor
+        id={`visit_checklist_${entry.id}`}
+        label="Visit checklist"
+        hint="One task per line. The crew sees these on the job."
+        defaultValue={defaultValue}
+        placeholder="Kitchen counters wiped"
+        canEdit={canEdit}
+        pending={pending}
+        items={items}
+        emptyText="No visit checklist yet."
+        submit={
           <Button type="submit" size="sm" variant="secondary" disabled={pending}>
             Save checklist
           </Button>
-        </form>
-      ) : items.length ? (
-        <ul className={styles.checklistReadonly}>
-          {items.map((item) => (
-            <li key={item.id}>{item.label}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.emptyNote}>No visit checklist yet.</p>
-      )}
-    </div>
+        }
+      />
+    </form>
   );
 }
 
@@ -123,40 +108,26 @@ function ConsultationChecklistEditor({
   const defaultValue = items.map((item) => item.label).join('\n');
 
   return (
-    <div className={styles.checklistField}>
-      <div className={styles.settingCopy}>
-        <label className={styles.settingLabel} htmlFor={`consult_checklist_${entry.id}`}>
-          Consultation checklist
-        </label>
-        <span className={styles.settingHint}>One item per line. Used on the walkthrough.</span>
-      </div>
-      {canEdit ? (
-        <form action={formAction} className={styles.checklistForm}>
-          <input type="hidden" name="tenant_slug" value={tenantSlug} />
-          <input type="hidden" name="template_id" value={entry.id} />
-          <textarea
-            id={`consult_checklist_${entry.id}`}
-            className={styles.checklistTextarea}
-            name="checklist_lines"
-            rows={5}
-            defaultValue={defaultValue}
-            placeholder="Note parking and access"
-            disabled={pending}
-          />
+    <form action={formAction} className={styles.checklistForm}>
+      <input type="hidden" name="tenant_slug" value={tenantSlug} />
+      <input type="hidden" name="template_id" value={entry.id} />
+      <ChecklistLinesEditor
+        id={`consult_checklist_${entry.id}`}
+        label="Consultation checklist"
+        hint="One item per line. Used on the walkthrough."
+        defaultValue={defaultValue}
+        placeholder="Note parking and access"
+        canEdit={canEdit}
+        pending={pending}
+        items={items}
+        emptyText="No consultation checklist yet."
+        submit={
           <Button type="submit" size="sm" variant="secondary" disabled={pending}>
             Save checklist
           </Button>
-        </form>
-      ) : items.length ? (
-        <ul className={styles.checklistReadonly}>
-          {items.map((item) => (
-            <li key={item.id}>{item.label}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.emptyNote}>No consultation checklist yet.</p>
-      )}
-    </div>
+        }
+      />
+    </form>
   );
 }
 

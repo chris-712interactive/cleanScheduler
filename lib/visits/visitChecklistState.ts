@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import {
+  loadChecklistOverrideLayers,
+  resolveChecklistLayers,
+  type ResolvedChecklistItem,
+} from '@/lib/visits/checklistOverrides';
+import {
   instantiateVisitChecklist,
   parseChecklistTemplateItems,
   parseVisitChecklistItems,
@@ -22,19 +27,15 @@ export function pickChecklistTemplateItems(input: {
   return parseChecklistTemplateItems(input.serviceChecklistItems);
 }
 
-export async function resolveVisitChecklistTemplate(
+async function serviceTemplateItemsForVisit(
   admin: Admin,
-  params: { tenantId: string; visitId: string },
-): Promise<ReturnType<typeof parseChecklistTemplateItems>> {
-  const { data: visit } = await admin
-    .from('tenant_scheduled_visits')
-    .select('quote_line_item_id, visit_purpose, consultation_service_template_id')
-    .eq('id', params.visitId)
-    .eq('tenant_id', params.tenantId)
-    .maybeSingle();
-
-  if (!visit) return [];
-
+  params: { tenantId: string },
+  visit: {
+    visit_purpose: string | null;
+    consultation_service_template_id: string | null;
+    quote_line_item_id: string | null;
+  },
+): Promise<ChecklistTemplateItem[]> {
   if (visit.visit_purpose === 'consultation') {
     if (!visit.consultation_service_template_id) return [];
     const { data: template } = await admin
@@ -57,6 +58,7 @@ export async function resolveVisitChecklistTemplate(
     .from('tenant_quote_line_items')
     .select('service_template_id')
     .eq('id', visit.quote_line_item_id)
+    .eq('tenant_id', params.tenantId)
     .maybeSingle();
 
   if (!line?.service_template_id) return [];
@@ -75,6 +77,56 @@ export async function resolveVisitChecklistTemplate(
   });
 }
 
+/** Property override, then customer override, then the service-type template. */
+export async function resolveLayeredVisitChecklist(
+  admin: Admin,
+  params: { tenantId: string; visitId: string },
+): Promise<ResolvedChecklistItem[]> {
+  const { data: visit } = await admin
+    .from('tenant_scheduled_visits')
+    .select(
+      'customer_id, property_id, quote_line_item_id, visit_purpose, consultation_service_template_id',
+    )
+    .eq('id', params.visitId)
+    .eq('tenant_id', params.tenantId)
+    .maybeSingle();
+
+  if (!visit) return [];
+
+  const serviceItems = await serviceTemplateItemsForVisit(admin, params, visit);
+  if (!visit.customer_id) {
+    return resolveChecklistLayers({ serviceItems, customer: null, property: null });
+  }
+
+  const layers = await loadChecklistOverrideLayers(admin, {
+    tenantId: params.tenantId,
+    customerId: visit.customer_id,
+    propertyId: visit.property_id,
+  });
+
+  return resolveChecklistLayers({
+    serviceItems,
+    customer: layers.customer,
+    property: layers.property,
+  });
+}
+
+/**
+ * A saved row is the snapshot. Later template edits do not rewrite it.
+ * A visit with no row yet takes the template resolved now.
+ */
+export function nextVisitChecklistSnapshot(input: {
+  existing: unknown | null;
+  template: ResolvedChecklistItem[];
+}): { items: VisitChecklistItem[]; insert: boolean } {
+  if (input.existing !== null) {
+    return { items: parseVisitChecklistItems(input.existing), insert: false };
+  }
+  const items = instantiateVisitChecklist(input.template);
+  if (items.length === 0) return { items: [], insert: false };
+  return { items, insert: true };
+}
+
 /** Load or create visit checklist state from the service template. */
 export async function ensureVisitChecklistState(
   admin: Admin,
@@ -87,22 +139,22 @@ export async function ensureVisitChecklistState(
     .eq('visit_id', params.visitId)
     .maybeSingle();
 
-  if (existing) {
-    return parseVisitChecklistItems(existing.items);
-  }
-
-  const template = await resolveVisitChecklistTemplate(admin, params);
-  if (template.length === 0) return [];
-
-  const items = instantiateVisitChecklist(template);
-  await admin.from('tenant_visit_checklist_state').insert({
-    tenant_id: params.tenantId,
-    visit_id: params.visitId,
-    items: items as unknown as Json,
-    updated_at: new Date().toISOString(),
+  const template = existing ? [] : await resolveLayeredVisitChecklist(admin, params);
+  const snapshot = nextVisitChecklistSnapshot({
+    existing: existing ? existing.items : null,
+    template,
   });
 
-  return items;
+  if (snapshot.insert) {
+    await admin.from('tenant_visit_checklist_state').insert({
+      tenant_id: params.tenantId,
+      visit_id: params.visitId,
+      items: snapshot.items as unknown as Json,
+      updated_at: new Date().toISOString(),
+    });
+  }
+
+  return snapshot.items;
 }
 
 export async function toggleVisitChecklistItem(

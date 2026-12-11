@@ -140,6 +140,12 @@ export function VisitChecklistPanel({
               />
               <span className={item.done ? styles.checklistLabelDone : undefined}>
                 {item.label}
+                {item.source === 'customer' ? (
+                  <span className={styles.checklistSource}>Client</span>
+                ) : null}
+                {item.source === 'property' ? (
+                  <span className={styles.checklistSource}>Property</span>
+                ) : null}
               </span>
             </label>
             {allowItemPhotos && !readOnly ? (

@@ -16,7 +16,7 @@ Gate: `payrollExports` (Business and Pro), same as the payroll export report. Ca
 
 ## Visit summary
 
-`email_notify_visit_summary` defaults off. `lib/email/visitSummaryEmail.ts` sends on completion for a service visit when `visitChecklists` is on. Dedupe kind `visit_summary`. Photos are linked only when `proofOfServicePortalShare` is on. A suppressed send does not write the log. Per-client and per-property checklist templates are out of scope.
+`email_notify_visit_summary` defaults off. `lib/email/visitSummaryEmail.ts` sends on completion for a service visit when `visitChecklists` is on. Dedupe kind `visit_summary`. Photos are linked only when `proofOfServicePortalShare` is on. A suppressed send does not write the log. Per-client and per-property checklist lists are `0150_checklist_overrides.sql` (`docs/agents/checklist-overrides.md`). The summary email still sends the snapshotted done items.
 
 ## Review requests
 

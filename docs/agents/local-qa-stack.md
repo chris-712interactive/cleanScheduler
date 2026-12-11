@@ -4,7 +4,7 @@ QA agents were marking office sign-in, the customer portal, RLS SQL, and `npm ru
 
 `npm run test:local-stack` is the command. The `local-stack` job in `.github/workflows/ci.yml` runs it on the GitHub runner with Supabase CLI 3.2.0. `RLS_SMOKE_REQUIRED=1` is set only there. The quality job still skips `check:rls-smoke` when `DATABASE_URL` is unset, and that skip is still not a pass.
 
-Without Docker, `--postgres-fallback` is the RLS path. Playwright and the backfill need the Supabase API. Say so. A green fallback is a pass of the twelve SQL files in `scripts/check-rls-smoke.mjs` (`hosted_dev_cross_tenant.sql` is not one of them). `text_pack_ledger.sql` checks that a member can read their own text pack balance, cannot read another tenant, and cannot insert, update, or consume credits. `two_way_sms.sql` checks the same read boundary for SMS threads, messages, and opt-outs.
+Without Docker, `--postgres-fallback` is the RLS path. Playwright and the backfill need the Supabase API. Say so. A green fallback is a pass of the eighteen SQL files in `scripts/check-rls-smoke.mjs` (`hosted_dev_cross_tenant.sql` is not one of them). `text_pack_ledger.sql` checks that a member can read their own text pack balance, cannot read another tenant, and cannot insert, update, or consume credits. `two_way_sms.sql` checks the same read boundary for SMS threads, messages, and opt-outs.
 
 `CENSUS_GEOCODE_URL` is ignored unless it is loopback `http`. The stub treats "outage" as HTTP 503 and "nomatch" as an empty Census match list.
 
