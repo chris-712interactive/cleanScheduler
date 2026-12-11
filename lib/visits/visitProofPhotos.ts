@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import {
   PROOF_PHOTO_ACCEPT,
   PROOF_PHOTO_MAX_BYTES,
@@ -66,13 +67,33 @@ export async function saveVisitProofPhotosFromForm(
     }
 
     const { data: pub } = admin.storage.from(BUCKET).getPublicUrl(storagePath);
-    const { error: insertError } = await admin.from('tenant_visit_proof_photos').insert({
+    const itemIds = input.formData.getAll('proof_photo_checklist_item_id');
+    const phases = input.formData.getAll('proof_photo_phase');
+    const checklistItemId = String(itemIds[saved] ?? '')
+      .trim()
+      .slice(0, 80);
+    const phaseRaw = String(phases[saved] ?? '').trim();
+    const phase = phaseRaw === 'before' || phaseRaw === 'after' ? phaseRaw : null;
+    const photoRow = {
       tenant_id: input.tenantId,
       visit_id: input.visitId,
       storage_path: storagePath,
       public_url: pub.publicUrl,
       uploaded_by_user_id: input.uploadedByUserId,
-    });
+      checklist_item_id: checklistItemId || null,
+      phase: checklistItemId ? (phase ?? 'after') : null,
+    };
+    let insertError = (await admin.from('tenant_visit_proof_photos').insert(photoRow)).error;
+    if (
+      insertError &&
+      (isMissingColumnError(insertError, 'checklist_item_id') ||
+        isMissingColumnError(insertError, 'phase'))
+    ) {
+      const { checklist_item_id: omittedItem, phase: omittedPhase, ...legacy } = photoRow;
+      void omittedItem;
+      void omittedPhase;
+      insertError = (await admin.from('tenant_visit_proof_photos').insert(legacy)).error;
+    }
 
     if (insertError) {
       await admin.storage.from(BUCKET).remove([storagePath]);

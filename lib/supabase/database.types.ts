@@ -2595,6 +2595,9 @@ export type Database = {
           email_notify_visit_reminder: boolean;
           email_notify_on_my_way: boolean;
           email_notify_review_request: boolean;
+          email_notify_visit_summary: boolean;
+          review_request_delay_hours: number;
+          review_request_min_days_between: number;
           email_notify_invoice_overdue: boolean;
           sms_notify_invoice_overdue: boolean;
           email_notify_customer_message: boolean;
@@ -2660,6 +2663,9 @@ export type Database = {
           email_notify_visit_reminder?: boolean;
           email_notify_on_my_way?: boolean;
           email_notify_review_request?: boolean;
+          email_notify_visit_summary?: boolean;
+          review_request_delay_hours?: number;
+          review_request_min_days_between?: number;
           email_notify_invoice_overdue?: boolean;
           sms_notify_invoice_overdue?: boolean;
           email_notify_customer_message?: boolean;
@@ -2725,6 +2731,9 @@ export type Database = {
           email_notify_visit_reminder?: boolean;
           email_notify_on_my_way?: boolean;
           email_notify_review_request?: boolean;
+          email_notify_visit_summary?: boolean;
+          review_request_delay_hours?: number;
+          review_request_min_days_between?: number;
           email_notify_invoice_overdue?: boolean;
           sms_notify_invoice_overdue?: boolean;
           email_notify_customer_message?: boolean;
@@ -2796,6 +2805,7 @@ export type Database = {
           internal_notes: string | null;
           field_notes: string | null;
           marketing_email_opt_in: boolean;
+          review_requests_opt_out: boolean;
           sms_transactional_opt_in: boolean;
           sms_transactional_opt_in_at: string | null;
           created_at: string;
@@ -2811,6 +2821,7 @@ export type Database = {
           internal_notes?: string | null;
           field_notes?: string | null;
           marketing_email_opt_in?: boolean;
+          review_requests_opt_out?: boolean;
           sms_transactional_opt_in?: boolean;
           sms_transactional_opt_in_at?: string | null;
           created_at?: string;
@@ -2826,6 +2837,7 @@ export type Database = {
           internal_notes?: string | null;
           field_notes?: string | null;
           marketing_email_opt_in?: boolean;
+          review_requests_opt_out?: boolean;
           sms_transactional_opt_in?: boolean;
           sms_transactional_opt_in_at?: string | null;
           created_at?: string;
@@ -4642,6 +4654,8 @@ export type Database = {
           storage_path: string;
           public_url: string;
           uploaded_by_user_id: string | null;
+          checklist_item_id: string | null;
+          phase: string | null;
           created_at: string;
         };
         Insert: {
@@ -4651,6 +4665,8 @@ export type Database = {
           storage_path: string;
           public_url: string;
           uploaded_by_user_id?: string | null;
+          checklist_item_id?: string | null;
+          phase?: string | null;
           created_at?: string;
         };
         Update: {
@@ -4660,6 +4676,8 @@ export type Database = {
           storage_path?: string;
           public_url?: string;
           uploaded_by_user_id?: string | null;
+          checklist_item_id?: string | null;
+          phase?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -6216,6 +6234,145 @@ export type Database = {
           },
         ];
       };
+      tenant_member_pay_profiles: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          user_id: string;
+          pay_type: string;
+          hourly_rate_cents: number;
+          flat_per_job_cents: number;
+          commission_bps: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          user_id: string;
+          pay_type: string;
+          hourly_rate_cents?: number;
+          flat_per_job_cents?: number;
+          commission_bps?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          user_id?: string;
+          pay_type?: string;
+          hourly_rate_cents?: number;
+          flat_per_job_cents?: number;
+          commission_bps?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_member_pay_profiles_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_pay_periods: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          period_start: string;
+          period_end: string;
+          status: string;
+          approved_by: string | null;
+          approved_at: string | null;
+          paid_at: string | null;
+          snapshot: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          period_start: string;
+          period_end: string;
+          status?: string;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          paid_at?: string | null;
+          snapshot?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          period_start?: string;
+          period_end?: string;
+          status?: string;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          paid_at?: string | null;
+          snapshot?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_pay_periods_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_visit_tips: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          visit_id: string;
+          amount_cents: number;
+          source: string;
+          collected_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          visit_id: string;
+          amount_cents: number;
+          source?: string;
+          collected_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          visit_id?: string;
+          amount_cents?: number;
+          source?: string;
+          collected_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_visit_tips_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_visit_tips_visit_id_fkey';
+            columns: ['visit_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_scheduled_visits';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_visit_quality_events: {
         Row: {
           id: string;
@@ -7466,7 +7623,7 @@ export type Database = {
       visit_status: 'scheduled' | 'completed' | 'cancelled';
       visit_check_in_location_status: 'captured' | 'denied' | 'unavailable' | 'unsupported';
       visit_reminder_channel: 'email' | 'sms';
-      visit_customer_email_kind: 'on_my_way' | 'review_request';
+      visit_customer_email_kind: 'on_my_way' | 'review_request' | 'visit_summary';
       visit_staffing_status: 'assigned' | 'needs_staffing' | 'override_confirmed';
       tenant_time_off_status: 'pending' | 'approved' | 'denied' | 'cancelled';
       tenant_invoice_status: 'draft' | 'open' | 'paid' | 'void';

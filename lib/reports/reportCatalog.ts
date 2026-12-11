@@ -175,6 +175,20 @@ export const REPORT_CATALOG: ReportCatalogEntry[] = [
     usesDateRange: true,
   },
   {
+    slug: 'cleaner-pay',
+    title: 'Cleaner pay',
+    description:
+      'Hours, per-job pay, commission, and tips for each cleaner. Approve the period when the numbers are final.',
+    section: 'payroll',
+    sectionLabel: 'Payroll & labor',
+    icon: Wallet,
+    phase: 2,
+    gate: { kind: 'feature', feature: 'payrollExports' },
+    minimumTierLabel: 'Business',
+    usesDateRange: true,
+    dateRangeHint: 'Completed visits in this pay period.',
+  },
+  {
     slug: 'crew-utilization',
     title: 'Crew utilization',
     description: 'Scheduled hours vs default weekly capacity per team member.',

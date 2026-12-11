@@ -218,6 +218,7 @@ export function FieldEmployeeVisitDetail({
           visitId={visit.visitId}
           items={visit.checklistItems}
           readOnly={visit.status === 'completed' || visit.status === 'cancelled'}
+          allowItemPhotos={visit.canUseProofPhotos}
         />
       ) : null}
 
