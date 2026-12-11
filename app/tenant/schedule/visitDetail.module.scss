@@ -31,6 +31,11 @@
   line-height: 1.2;
 }
 
+.ratingBadge {
+  margin: 0 0 var(--space-4);
+  font-weight: 600;
+}
+
 .visitPageSubtitle {
   margin: 0;
   font-size: var(--font-size-sm);

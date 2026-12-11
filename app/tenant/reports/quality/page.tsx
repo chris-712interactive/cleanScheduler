@@ -6,7 +6,11 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { getPortalContext } from '@/lib/portal';
 import { loadQualityProfitReport } from '@/lib/reports/loadQualityProfitReport';
-import { formatCloseRate, type QualityReport } from '@/lib/reports/qualityProfitReport';
+import {
+  formatCloseRate,
+  formatRatingAverage,
+  type QualityReport,
+} from '@/lib/reports/qualityProfitReport';
 import { parseReportDateRange, resolveQualityDateRange } from '@/lib/reports/parseReportDateRange';
 import type { QualityBreakdownRow } from '@/lib/reports/qualityProfitReport';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -49,7 +53,7 @@ export default async function QualityProfitPage({
     <>
       <PageHeader
         title="Quality and profit"
-        titleHint="Revenue, quote close rate, complaints, re-cleans, and refunds for the dates you choose. Owners and admins only."
+        titleHint="Revenue, quote close rate, complaints, re-cleans, refunds, and client ratings for the dates you choose. Owners and admins only."
         actions={
           <Link href="/reports" className={styles.clearDates}>
             All reports
@@ -100,11 +104,32 @@ function QualityReportBody({ report }: { report: QualityReport }) {
               <th scope="row">Refunds</th>
               <td>{formatUsdFromCents(report.refundCents)}</td>
             </tr>
+            <tr>
+              <th scope="row">Average rating</th>
+              <td>
+                {formatRatingAverage(report.ratingAverage)}
+                {report.ratingCount > 0 ? ` (${report.ratingCount})` : ''}
+              </td>
+            </tr>
           </tbody>
         </table>
       </section>
       <QualityTable title="By client" rows={report.clients} includeQuotes />
-      <QualityTable title="By cleaner" rows={report.cleaners} includeQuotes={false} />
+      <QualityTable title="By cleaner" rows={report.cleaners} includeQuotes={false} showRatings />
+      <section aria-label="Recent low ratings" className={styles.tablePanel}>
+        <h2 className={styles.sectionHeading}>Recent low ratings</h2>
+        {report.lowRatings.length === 0 ? (
+          <p className={styles.hint}>No low ratings in this range.</p>
+        ) : (
+          <ul>
+            {report.lowRatings.map((row) => (
+              <li key={row.visitId}>
+                {row.customerLabel}: {row.rating} of 5{row.comment ? `. ${row.comment}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <p className={styles.hint}>
         Close rate is accepted quotes divided by quotes that were sent, declined, expired, or
         accepted in this range. Drafts are not counted. Quotes are not assigned to a cleaner, so
@@ -120,10 +145,12 @@ function QualityTable({
   title,
   rows,
   includeQuotes,
+  showRatings = false,
 }: {
   title: string;
   rows: QualityBreakdownRow[];
   includeQuotes: boolean;
+  showRatings?: boolean;
 }) {
   return (
     <section aria-label={title} className={styles.tablePanel}>
@@ -138,12 +165,14 @@ function QualityTable({
               {includeQuotes ? <th scope="col">Close rate</th> : null}
               <th scope="col">Complaints</th>
               <th scope="col">Re-cleans</th>
+              {showRatings ? <th scope="col">Average rating</th> : null}
+              {showRatings ? <th scope="col">Ratings</th> : null}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={includeQuotes ? 6 : 5}>Nothing in this range.</td>
+                <td colSpan={includeQuotes ? 6 : showRatings ? 7 : 5}>Nothing in this range.</td>
               </tr>
             ) : (
               rows.map((row) => (
@@ -154,6 +183,8 @@ function QualityTable({
                   {includeQuotes ? <td>{formatCloseRate(row.closeRate)}</td> : null}
                   <td>{row.complaints}</td>
                   <td>{row.recleans}</td>
+                  {showRatings ? <td>{formatRatingAverage(row.ratingAverage)}</td> : null}
+                  {showRatings ? <td>{row.ratingCount}</td> : null}
                 </tr>
               ))
             )}

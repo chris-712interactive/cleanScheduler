@@ -39,6 +39,7 @@ export type EntitlementFeature =
   | 'emailVisitReminders'
   | 'emailOnMyWay'
   | 'emailReviewRequest'
+  | 'clientVisitRatings'
   | 'publicBookingRequest'
   | 'hiringDesk'
   | 'visitChecklists'
@@ -120,6 +121,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       emailVisitReminders: true,
       emailOnMyWay: true,
       emailReviewRequest: true,
+      clientVisitRatings: true,
       publicBookingRequest: true,
       hiringDesk: false,
       visitChecklists: true,
@@ -182,6 +184,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       emailVisitReminders: true,
       emailOnMyWay: true,
       emailReviewRequest: true,
+      clientVisitRatings: true,
       publicBookingRequest: true,
       hiringDesk: true,
       visitChecklists: true,
@@ -244,6 +247,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       emailVisitReminders: true,
       emailOnMyWay: true,
       emailReviewRequest: true,
+      clientVisitRatings: true,
       publicBookingRequest: true,
       hiringDesk: true,
       visitChecklists: true,
@@ -312,6 +316,7 @@ export const TRIAL_ENTITLEMENTS: PlanEntitlements = {
     emailVisitReminders: true,
     emailOnMyWay: true,
     emailReviewRequest: true,
+    clientVisitRatings: true,
     publicBookingRequest: true,
     hiringDesk: false,
     visitChecklists: true,

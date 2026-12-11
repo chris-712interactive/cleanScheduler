@@ -87,11 +87,13 @@ export default async function TenantOperationsSettingsPage() {
 
   const supabase = createTenantPortalDbClient();
   const opsSelect =
-    'accepted_quote_schedule_mode, invoice_expectation, allowed_customer_payment_methods, email_notify_quote_sent, email_notify_quote_accepted, email_notify_quote_declined, sms_notify_quote_sent, sms_notify_quote_accepted, sms_notify_quote_declined, sms_notify_visit_reminder, email_notify_visit_reminder, email_notify_on_my_way, email_notify_review_request, email_notify_visit_summary, review_request_delay_hours, review_request_min_days_between, email_notify_invoice_overdue, sms_notify_invoice_overdue, email_notify_customer_message, email_notify_staff_reply, check_reminder_hold_days, check_hold_through_deposit, require_consultation_before_quote, consultation_duration_minutes, consultation_required_fields, recurring_starts_after_initial, allow_same_day_initial_recurring, messaging_channels, public_booking_request_enabled, service_segment';
+    'accepted_quote_schedule_mode, invoice_expectation, allowed_customer_payment_methods, email_notify_quote_sent, email_notify_quote_accepted, email_notify_quote_declined, sms_notify_quote_sent, sms_notify_quote_accepted, sms_notify_quote_declined, sms_notify_visit_reminder, email_notify_visit_reminder, email_notify_on_my_way, email_notify_review_request, email_notify_visit_summary, review_request_delay_hours, review_request_min_days_between, client_ratings_enabled, client_rating_low_score_threshold, email_notify_invoice_overdue, sms_notify_invoice_overdue, email_notify_customer_message, email_notify_staff_reply, check_reminder_hold_days, check_hold_through_deposit, require_consultation_before_quote, consultation_duration_minutes, consultation_required_fields, recurring_starts_after_initial, allow_same_day_initial_recurring, messaging_channels, public_booking_request_enabled, service_segment';
   const opsLegacySelect = opsSelect
     .replace(', email_notify_visit_summary', '')
     .replace(', review_request_delay_hours', '')
-    .replace(', review_request_min_days_between', '');
+    .replace(', review_request_min_days_between', '')
+    .replace(', client_ratings_enabled', '')
+    .replace(', client_rating_low_score_threshold', '');
   const opsResult = await supabase
     .from('tenant_operational_settings')
     .select(opsSelect)
@@ -102,7 +104,9 @@ export default async function TenantOperationsSettingsPage() {
     opsResult.error &&
     (isMissingColumnError(opsResult.error, 'email_notify_visit_summary') ||
       isMissingColumnError(opsResult.error, 'review_request_delay_hours') ||
-      isMissingColumnError(opsResult.error, 'review_request_min_days_between'))
+      isMissingColumnError(opsResult.error, 'review_request_min_days_between') ||
+      isMissingColumnError(opsResult.error, 'client_ratings_enabled') ||
+      isMissingColumnError(opsResult.error, 'client_rating_low_score_threshold'))
   ) {
     const legacy = await supabase
       .from('tenant_operational_settings')
@@ -116,6 +120,8 @@ export default async function TenantOperationsSettingsPage() {
           email_notify_visit_summary: false,
           review_request_delay_hours: 0,
           review_request_min_days_between: 30,
+          client_ratings_enabled: true,
+          client_rating_low_score_threshold: 3,
         }
       : null;
   }
@@ -140,6 +146,8 @@ export default async function TenantOperationsSettingsPage() {
         email_notify_visit_summary: opsRow.email_notify_visit_summary ?? false,
         review_request_delay_hours: opsRow.review_request_delay_hours ?? 0,
         review_request_min_days_between: opsRow.review_request_min_days_between ?? 30,
+        client_ratings_enabled: opsRow.client_ratings_enabled ?? true,
+        client_rating_low_score_threshold: opsRow.client_rating_low_score_threshold ?? 3,
         email_notify_invoice_overdue: opsRow.email_notify_invoice_overdue,
         sms_notify_invoice_overdue: opsRow.sms_notify_invoice_overdue,
         email_notify_customer_message: opsRow.email_notify_customer_message,
@@ -171,6 +179,8 @@ export default async function TenantOperationsSettingsPage() {
         email_notify_visit_summary: false,
         review_request_delay_hours: 0,
         review_request_min_days_between: 30,
+        client_ratings_enabled: true,
+        client_rating_low_score_threshold: 3,
         email_notify_invoice_overdue: true,
         sms_notify_invoice_overdue: false,
         email_notify_customer_message: true,
