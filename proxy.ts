@@ -429,9 +429,12 @@ export async function proxy(request: NextRequest) {
       url.pathname = requestedPath;
     } else if (
       kind === 'marketing' &&
-      (requestedPath === '/pay' || requestedPath.startsWith('/pay/'))
+      (requestedPath === '/pay' ||
+        requestedPath.startsWith('/pay/') ||
+        requestedPath === '/rate' ||
+        requestedPath.startsWith('/rate/'))
     ) {
-      // Guest invoice pay links live at app/pay, not under /marketing.
+      // Guest invoice pay and visit rating links live at app/pay and app/rate.
       url.pathname = requestedPath;
     } else if (!alreadyPrefixed) {
       url.pathname = rewritePath === '/' ? prefix : `${prefix}${rewritePath}`;

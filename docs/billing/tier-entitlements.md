@@ -29,6 +29,7 @@ type EntitlementFeature =
   | 'emailVisitReminders'
   | 'emailOnMyWay'
   | 'emailReviewRequest'
+  | 'clientVisitRatings'
   | 'publicBookingRequest'
   | 'hiringDesk'
   | 'visitChecklists'
@@ -144,7 +145,21 @@ See `docs/product/tenant-api-webhooks.md`.
 - Invoice overdue: daily cron `/api/cron/invoice-reminders` (11:00 UTC). Respects check holds. Settings → Operations.
 - Visit reminders (~24h before): cron `/api/cron/visit-reminders` (10:00 UTC). Migration `0083_email_visit_reminders.sql`.
 - On-my-way: fires from `checkInToVisitAction` when enabled (not on silent check-in at complete). Migration `0085_starter_value_pack.sql`.
-- Review request: fires after service visit complete when enabled **and** `tenants.customer_review_url` is set. Skips consultations. Same migration.
+- Review request: fires after service visit complete when enabled **and** `tenants.customer_review_url` is set. Skips consultations. Same migration. The public review link is included for every recipient. A client rating does not hide it and does not change who receives the email.
+
+## Client visit ratings (all plans)
+
+| Tier     | `clientVisitRatings` | Per-cleaner rating averages |
+| -------- | -------------------- | --------------------------- |
+| Starter  | Yes                  | Yes (quality and profit)    |
+| Business | Yes                  | Yes (quality and profit)    |
+| Pro      | Yes                  | Yes (quality and profit)    |
+| Trial    | Yes                  | Yes (quality and profit)    |
+
+Collecting a 1–5 rating is on for every plan. The averages and the recent low-rating list are on Reports → Quality and profit, which owners and admins can open on every tier. That is the same access as the rest of that report.
+
+Settings → Operations: `client_ratings_enabled` (default on) and `client_rating_low_score_threshold` (default 3). Migration `0149_visit_ratings.sql`. Product notes: `docs/product/visit-ratings.md`.
+
 - Starter invoice emails omit customer-portal pay links when `customerPortal` is off (office contact copy instead).
 
 Product notes: `docs/product/starter-customer-emails.md`.
@@ -367,6 +382,7 @@ Current implementation:
   - `proofOfServicePhotos` — visit completion photo uploads (`visitFieldActions.ts`) — all plans
   - `gpsVerifiedCheckIn` — point-in-time check-in location proof (`visitFieldActions.ts`)
   - `invoiceReminderEmail` / `emailVisitReminders` / `emailOnMyWay` / `emailReviewRequest` — Operations toggles + senders
+  - `clientVisitRatings` — every plan, including trial. Per-cleaner averages use the quality report, which is also every tier for owners and admins.
   - `publicBookingRequest` — `/book` page + Settings → Online booking
   - `proofOfServicePortalShare` — customer portal completed-visit photos (`app/customer/visits/page.tsx`)
 - `lib/billing/automationWorkflows.ts`

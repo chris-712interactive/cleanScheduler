@@ -73,6 +73,14 @@ export function parseTenantInvoiceExpectation(raw: string): TenantInvoiceExpecta
   return raw === 'prepay' ? 'prepay' : 'pay_after_service';
 }
 
+function ratingThreshold(raw: FormDataEntryValue | null): number {
+  const text = String(raw ?? '').trim();
+  if (!text) return 3;
+  const value = Number.parseInt(text, 10);
+  if (!Number.isFinite(value)) return 3;
+  return Math.min(5, Math.max(1, value));
+}
+
 function boundedInt(raw: FormDataEntryValue | null, fallback: number, max: number): number {
   const text = String(raw ?? '').trim();
   if (!text) return fallback;
@@ -99,6 +107,10 @@ export function parseQuoteNotifyFromForm(formData: FormData) {
       formData.get('review_request_min_days_between'),
       30,
       365,
+    ),
+    client_ratings_enabled: formData.get('client_ratings_enabled') === 'on',
+    client_rating_low_score_threshold: ratingThreshold(
+      formData.get('client_rating_low_score_threshold'),
     ),
     email_notify_invoice_overdue: formData.get('email_notify_invoice_overdue') === 'on',
     sms_notify_invoice_overdue: formData.get('sms_notify_invoice_overdue') === 'on',

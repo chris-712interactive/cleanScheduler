@@ -207,7 +207,21 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
     completion_invoice_id: row.completion_invoice_id,
   });
 
+  const canSeeClientRating =
+    actorRole === 'owner' ||
+    actorRole === 'admin' ||
+    (actorRole === 'employee' && assignees.some((assignee) => assignee.userId === actorUserId));
   const admin = createAdminClient();
+  let clientRating: { rating: number; comment: string | null } | null = null;
+  if (canSeeClientRating) {
+    const ratingRead = await admin
+      .from('tenant_visit_ratings')
+      .select('rating, comment')
+      .eq('tenant_id', membership.tenantId)
+      .eq('visit_id', visitId)
+      .maybeSingle();
+    if (!ratingRead.error && ratingRead.data) clientRating = ratingRead.data;
+  }
   const riskRead = await admin
     .from('tenant_scheduled_visits')
     .select('schedule_risk')
@@ -381,6 +395,13 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           <input type="hidden" name="visit_id" value={visitId} />
           <button type="submit">Clear at risk</button>
         </form>
+      ) : null}
+
+      {clientRating ? (
+        <p className={styles.ratingBadge} aria-label="Client rating">
+          Client rating: {clientRating.rating} of 5
+          {clientRating.comment ? ` — ${clientRating.comment}` : ''}
+        </p>
       ) : null}
 
       {canManageTeamInvitesAndRoles(actorRole) ? (

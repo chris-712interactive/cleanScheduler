@@ -20,6 +20,7 @@ Both messages use the cleaning company’s logo, brand color, and business addre
 - **Review URL:** Business settings → Review link (`tenants.customer_review_url`, https only).
 - **Sender:** `lib/email/visitReviewRequestEmail.ts` → `maybeSendVisitReviewRequestEmail`.
 - **Dedupe:** `tenant_visit_customer_email_log` kind `review_request` (still once per visit).
+- **Stars:** When client ratings are on, each score is a link to the public rating page. The review link is printed first and is not hidden based on a rating. See `docs/product/visit-ratings.md`.
 
 ## Visit summary (`visitChecklists`)
 
@@ -28,6 +29,7 @@ Both messages use the cleaning company’s logo, brand color, and business addre
 - **Sender:** `lib/email/visitSummaryEmail.ts`.
 - **Dedupe:** `tenant_visit_customer_email_log` kind `visit_summary`.
 - **SMS:** Not sent.
+- **Stars and review link:** When client ratings are on, star links are added. If the company has a review URL, that link is included before the stars.
 
 ## Migration
 
