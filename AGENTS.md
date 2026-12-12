@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # cleanScheduler — agent map
 
-Read this before searching the tree. Product behavior lives in `docs/product/`. Decisions and pitfalls live in `docs/agents/`. Security model: `docs/security/iam-architecture.md`. QA: `docs/QA-BRIEF.md`. Do not paste those files into a change. Paths below exist in this repo. `README.md`, `docs/production-release-pr.md`, and `supabase/scripts/README.md` still say Next 15 and migrations through `0055`; trust this file and `package.json`.
+Read this before searching the tree. Product behavior lives in `docs/product/`. Feature status and the backlog live in `docs/product/feature-roadmap.md`. Decisions and pitfalls live in `docs/agents/`. Security model: `docs/security/iam-architecture.md`. QA: `docs/QA-BRIEF.md`. Do not paste those files into a change. Paths below exist in this repo. `README.md`, `docs/production-release-pr.md`, and `supabase/scripts/README.md` still say Next 15 and migrations through `0055`; trust this file and `package.json`.
 
 ## Product
 
