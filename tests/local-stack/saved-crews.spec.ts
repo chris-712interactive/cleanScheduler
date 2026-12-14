@@ -45,7 +45,10 @@ test('pro office saves a crew and assigns it to one visit', async ({ page }) => 
   await page.getByRole('checkbox', { name: 'Nora Pro (owner)' }).check();
   await page.getByRole('checkbox', { name: 'Sam Route (employee)' }).check();
   await page.getByRole('button', { name: 'Save crew', exact: true }).click();
-  await expect(page.getByRole('article', { name: 'Team A' })).toBeVisible();
+  const savedCrew = page.getByRole('article', { name: 'Team A' });
+  await expect(savedCrew).toBeVisible();
+  await expect(savedCrew.getByRole('checkbox', { name: 'Nora Pro (owner)' })).toBeChecked();
+  await expect(savedCrew.getByRole('checkbox', { name: 'Sam Route (employee)' })).toBeChecked();
   await expect(page.getByText('Crew saved.', { exact: true })).toBeVisible();
 
   const visitId = accounts.pro.visits[1]?.id;

@@ -438,6 +438,15 @@ export function VisitScheduleEditPanel({
           </div>
         </RecurringScopeForm>
 
+        <AssignSavedCrewForm
+          tenantSlug={tenantSlug}
+          visitId={visitId}
+          crews={savedCrews}
+          seriesVisit={seriesVisit}
+          onVisitPatch={onVisitPatch}
+          onAssigned={(userIds) => setSelectedIds(new Set(userIds))}
+        />
+
         <RecurringScopeForm
           seriesVisit={seriesVisit}
           action={crewAction}
@@ -480,15 +489,6 @@ export function VisitScheduleEditPanel({
             showConfirmField={crewHasConflicts}
             confirmChecked={crewOverlapConfirm}
             onConfirmChange={setCrewOverlapConfirm}
-          />
-
-          <AssignSavedCrewForm
-            tenantSlug={tenantSlug}
-            visitId={visitId}
-            crews={savedCrews}
-            seriesVisit={seriesVisit}
-            onVisitPatch={onVisitPatch}
-            onAssigned={(userIds) => setSelectedIds(new Set(userIds))}
           />
 
           <fieldset className={styles.crewFieldset} aria-labelledby="visit-crew-heading">

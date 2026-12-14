@@ -83,6 +83,12 @@ export function AssignSavedCrewForm({
           ))}
         </select>
       </label>
+      {state.error ? (
+        <p className={styles.error} role="alert">
+          {state.error}
+        </p>
+      ) : null}
+
       <p className={styles.assignCrewHint}>
         {seriesVisit
           ? 'This copies the crew onto this visit only. The repeating series is unchanged, and you can still edit who is assigned.'
