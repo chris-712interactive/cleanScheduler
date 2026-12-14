@@ -3,7 +3,7 @@ import accounts from '../../scripts/local-stack/qa-accounts.json';
 
 const password = accounts.password;
 const proOrigin = `http://${accounts.pro.slug}.lvh.me:3000`;
-const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
+const commercialOrigin = `http://${accounts.commercial.slug}.lvh.me:3000`;
 const pausedOrigin = `http://${accounts.paused.slug}.lvh.me:3000`;
 
 function workspaceDayKey(timeZone: string): string {
@@ -46,7 +46,7 @@ test('pro office saves a crew and assigns it to one visit', async ({ page }) => 
   await page.getByRole('checkbox', { name: 'Sam Route (employee)' }).check();
   await page.getByRole('button', { name: 'Save crew', exact: true }).click();
   await expect(page.getByRole('article', { name: 'Team A' })).toBeVisible();
-  await expect(page.getByText('Crew saved.')).toBeVisible();
+  await expect(page.getByText('Crew saved.', { exact: true })).toBeVisible();
 
   const visitId = accounts.pro.visits[1]?.id;
   expect(visitId).toBeTruthy();
@@ -54,7 +54,7 @@ test('pro office saves a crew and assigns it to one visit', async ({ page }) => 
   await page.getByLabel('Assign crew').selectOption({ label: 'Team A' });
   await page.getByRole('button', { name: 'Assign crew', exact: true }).click();
 
-  const saved = page.getByText('Crew assignment saved.');
+  const saved = page.getByText('Crew assignment saved.', { exact: true });
   const anyway = page.getByRole('button', { name: 'Assign anyway' });
   const overlap = page.getByRole('checkbox', { name: /schedule this overlap/i });
   await expect(saved.or(anyway).or(overlap)).toBeVisible({ timeout: 20_000 });
@@ -71,19 +71,20 @@ test('pro office saves a crew and assigns it to one visit', async ({ page }) => 
 
   await page.goto(`${proOrigin}/schedule?view=day&date=${day}`);
   await page.getByLabel('Saved crew').selectOption({ label: 'Team A' });
-  await expect(page.getByText('Pro west')).toBeVisible();
+  await expect(page.getByLabel('Saved crew').locator('option:checked')).toHaveText('Team A');
+  await expect(page.getByRole('link', { name: /Lane Sample/ }).first()).toBeVisible();
 });
 
 test('starter and paused workspaces do not open saved crews', async ({ page }) => {
   await keepTrafficLocal(page);
-  await signIn(page, residentialOrigin, accounts.residential.owner.email);
-  await page.goto(`${residentialOrigin}/settings/crews`);
+  await signIn(page, commercialOrigin, accounts.commercial.owner.email);
+  await page.goto(`${commercialOrigin}/settings/crews`);
   await expect(
     page.getByRole('heading', { name: 'Saved crews are on Business and Pro' }),
   ).toBeVisible();
   await expect(page.getByText(/included in the Business plan/i)).toBeVisible();
   const day = workspaceDayKey(accounts.timeZone);
-  await page.goto(`${residentialOrigin}/schedule?view=day&date=${day}`);
+  await page.goto(`${commercialOrigin}/schedule?view=day&date=${day}`);
   await expect(page.getByLabel('Saved crew')).toHaveCount(0);
 
   await signIn(page, pausedOrigin, accounts.paused.owner.email);
