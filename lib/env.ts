@@ -179,6 +179,15 @@ const serverEnvSchema = z.object({
   PLAID_SECRET: z.string().optional(),
   PLAID_ENV: z.enum(['sandbox', 'development', 'production']).optional(),
 
+  /**
+   * Intuit app credentials for one-way QuickBooks Online sync.
+   * `sandbox` on local and dev. `production` only when NEXT_PUBLIC_APP_ENV=prod.
+   * The redirect URI is derived from the app origin and is not an env var.
+   */
+  QUICKBOOKS_CLIENT_ID: z.string().optional(),
+  QUICKBOOKS_CLIENT_SECRET: z.string().optional(),
+  QUICKBOOKS_ENVIRONMENT: z.enum(['sandbox', 'production']).optional(),
+
   /** sent.dm — https://app.sent.dm */
   SENT_DM_API_KEY: z.string().optional(),
   /** sent.dm webhook signing secret (whsec_…) */

@@ -158,7 +158,7 @@ const HUB_GROUPS: HubGroup[] = [
       {
         href: '/settings/integrations',
         label: 'Integrations',
-        description: 'REST API keys and outbound webhooks (Pro).',
+        description: 'QuickBooks Online (Business and Pro), plus REST API keys and webhooks (Pro).',
         icon: Cable,
       },
       {
