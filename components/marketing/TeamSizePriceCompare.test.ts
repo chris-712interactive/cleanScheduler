@@ -47,7 +47,9 @@ describe('TeamSizePriceCompare', () => {
     expect(text).toContain('Starter');
     expect(text).toContain('$165/mo');
     expect(text).toContain('Essentials');
-    expect(text).toContain('Not published');
+    expect(text).toContain('$109/mo');
+    expect(text).toContain('Pro: $39 + $14 per team member');
+    expect(text).toContain('ZenMaid Starter is capped at 40 appointments a month.');
     expect(text).toContain(
       'Prices are list prices for monthly billing as of December 14, 2026, before taxes and add-ons.',
     );
