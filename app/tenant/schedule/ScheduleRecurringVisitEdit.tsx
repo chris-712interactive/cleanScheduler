@@ -5,6 +5,7 @@ import { formatVisitTime } from '@/lib/datetime/formatInTimeZone';
 import { visitWindowHours } from '@/lib/schedule/scheduleRecurringEdit';
 import type { ScheduleVisitVM } from '@/lib/tenant/scheduleVisitTypes';
 import { VisitScheduleEditPanel } from './VisitScheduleEditPanel';
+import type { SavedCrewOption } from '@/lib/crews/loadSavedCrews';
 import type { EmployeeOption } from './ScheduleVisitForm';
 import styles from './schedule.module.scss';
 
@@ -13,6 +14,7 @@ export function ScheduleRecurringVisitEdit({
   tenantSlug,
   tenantTimezone,
   employeeOptions,
+  savedCrews = [],
   onClose,
   onSaved,
 }: {
@@ -20,6 +22,7 @@ export function ScheduleRecurringVisitEdit({
   tenantSlug: string;
   tenantTimezone: string;
   employeeOptions: EmployeeOption[];
+  savedCrews?: SavedCrewOption[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -68,6 +71,7 @@ export function ScheduleRecurringVisitEdit({
           durationSourceLabel="This visit"
           currentAssigneeUserIds={visit.assigneeUserIds}
           employeeOptions={employeeOptions}
+          savedCrews={savedCrews}
           isConsultation={visit.visitPurpose === 'consultation'}
           seriesVisit
           onSaved={onSaved}

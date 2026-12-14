@@ -2,11 +2,11 @@
 
 **Last updated:** 2026-12-14  
 **Branch verified:** `dev`  
-**Latest migration in git:** `0152_quickbooks_sync.sql`. `0151` is reserved for saved crews in a parallel change and is not in this tree. `0152` does not depend on it.
+**Latest migration in git:** `0152_quickbooks_sync.sql` (152 files, `0001` through `0152`). `0151_saved_crews.sql` is saved crews.
 
-This file is the feature status for bots and coding agents. It was checked against `app/`, `lib/`, `supabase/migrations/` through `0150`, `docs/product/`, and `docs/agents/`. Plan gates are `lib/billing/entitlements.ts`. A paused Stripe subscription keeps the portal open and locks day map, stop order, dispatch, re-optimize, extra start locations, and drive time. `past_due` keeps the paid plan.
+This file is the feature status for bots and coding agents. It was checked against `app/`, `lib/`, `supabase/migrations/` through `0152`, `docs/product/`, and `docs/agents/`. Plan gates are `lib/billing/entitlements.ts`. A paused Stripe subscription keeps the portal open and locks day map, stop order, dispatch, re-optimize, extra start locations, drive time, and saved crews. `past_due` keeps the paid plan.
 
-**Maintenance:** On a feature PR, update the matching row in this file when you ship a feature, close a partial item, or change a plan gate. Hosted databases do not update themselves. `0146` through `0150` ship in git and are applied by a person. Do not apply them from an agent.
+**Maintenance:** On a feature PR, update the matching row in this file when you ship a feature, close a partial item, or change a plan gate. Hosted databases do not update themselves. `0146` through `0152` ship in git and are applied by a person. Do not apply them from an agent.
 
 Leave these alone: plan features stay in `lib/billing/entitlements.ts`. Text packs are the only prepaid extra. Do not add a `plans` catalog checkout or a `tenant_addons` table (`docs/agents/plan-tier-not-addons.md`).
 
@@ -38,6 +38,7 @@ Leave these alone: plan features stay in `lib/billing/entitlements.ts`. Text pac
 | Day map                                                                | `dayMap` (all; locked while paused)                                                 | `/schedule/map`                                                                            | `docs/product/day-map.md`                                                      |
 | One-cleaner stop order (Valhalla/VROOM, else straight-line)            | `singleCleanerStopOrdering` (all; locked while paused)                              | Day view, `lib/routing/`                                                                   | `docs/product/stop-order.md`, `0130`                                           |
 | Suggest dispatch for the day                                           | `multiCleanerDispatch` (Business and Pro; not trial; locked while paused)           | Day view and day map, `apply_cleaner_dispatch`                                             | `docs/product/dispatch.md`, `0133`                                             |
+| Saved crews (name a crew, assign it to one visit, filter the schedule) | Same `multiCleanerDispatch` (Business and Pro; not trial; locked while paused)      | `/settings/crews`, visit **Assign crew**, schedule **Saved crew** filter                   | `docs/product/saved-crews.md`, `docs/agents/saved-crews.md`, `0151`            |
 | Re-optimize, extra start and end places, drive-time report             | Pro: `routeReoptimization`, `multipleStartLocations`, `driveTimeReports`            | `/schedule/starts`, `/schedule/drive-time`                                                 | `docs/product/pro-routing.md`, `0134`, `0135`                                  |
 | GPS check-in (one-shot browser location, not live tracking)            | `gpsVerifiedCheckIn` (all)                                                          | Visit check-in                                                                             | `docs/product/gps-verified-check-in.md`, `0082`                                |
 | Mileage, optional reimbursement, year CSV/PDF                          | All                                                                                 | `/schedule/miles`                                                                          | `docs/product/mileage-tracking.md`, `0118`                                     |
