@@ -4356,6 +4356,87 @@ export type Database = {
           },
         ];
       };
+      tenant_crew_members: {
+        Row: {
+          crew_id: string;
+          membership_id: string;
+          tenant_id: string;
+          created_at: string;
+        };
+        Insert: {
+          crew_id: string;
+          membership_id: string;
+          tenant_id: string;
+          created_at?: string;
+        };
+        Update: {
+          crew_id?: string;
+          membership_id?: string;
+          tenant_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_crew_members_crew_id_fkey';
+            columns: ['crew_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_crews';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_crew_members_membership_id_fkey';
+            columns: ['membership_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_memberships';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_crew_members_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_crews: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          name: string;
+          color: string | null;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          name: string;
+          color?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          name?: string;
+          color?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_crews_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_checklist_overrides: {
         Row: {
           id: string;

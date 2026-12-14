@@ -22,6 +22,7 @@ import {
 } from '@/lib/tenant/fieldEmployeeAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getVisitRelatedRecords } from '@/lib/tenant/relatedRecords';
+import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
 import { VisitDetailCard } from '../VisitDetailCard';
 import { VisitQualityLogForm } from '../VisitQualityLogForm';
 import { ArrivalSizePanel } from '../ArrivalSizePanel';
@@ -312,6 +313,10 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
       }));
   }
 
+  const savedCrews = isFieldEmployee
+    ? []
+    : await loadAssignableSavedCrews(admin, membership.tenantId);
+
   const onOurWayFeature = isFeatureEnabled(tier, 'emailOnMyWay');
   let onOurWayEnabled = false;
   let onOurWayAlreadySent = false;
@@ -418,6 +423,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
       <VisitDetailCard
         serviceSegment={serviceSegment}
         employeeOptions={employeeOptions}
+        savedCrews={savedCrews}
         jobTypeLabels={jobTypeLabels}
         relatedRecords={!isFieldEmployee ? relatedRecords : null}
         scrollToFieldActions={fieldAction === 'checkin' || fieldAction === 'complete'}

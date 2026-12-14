@@ -19,6 +19,7 @@ import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment'
 import { capabilitiesForSegment, propertyKindAllowed } from '@/lib/tenant/serviceSegment';
 import { schedulesVisitKind } from '@/lib/schedule/scheduleEligibility';
 import type { TenantRole } from '@/lib/auth/types';
+import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
 import { ScheduleVisitForm } from '../ScheduleVisitForm';
 import styles from '../schedule.module.scss';
 
@@ -183,6 +184,8 @@ export default async function TenantScheduleNewPage({ searchParams }: PageProps)
     };
   });
 
+  const savedCrews = await loadAssignableSavedCrews(admin, membership.tenantId);
+
   const visitKind = isConsultation ? 'consultation' : 'service';
   const employeeOptions = (membersRes.data ?? [])
     .filter((member) =>
@@ -240,6 +243,7 @@ export default async function TenantScheduleNewPage({ searchParams }: PageProps)
           customerPropertyGroups={customerPropertyGroups}
           quoteOptions={quoteOptions}
           employeeOptions={employeeOptions}
+          savedCrews={savedCrews}
           isConsultation={isConsultation}
           consultationDurationMinutes={consultationDurationMinutes}
           consultationServiceTypes={consultationServiceTypes}

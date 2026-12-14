@@ -30,6 +30,8 @@ import { listScheduleRenewalReminders } from '@/lib/tenant/scheduleRenewalQueue'
 import { addDateKey } from '@/lib/mileage/model';
 import { yesterdayNeedsConfirm } from '@/lib/mileage/store';
 import { listScheduleIssues, SCHEDULE_ISSUES_TAB_HREF } from '@/lib/tenant/scheduleIssuesQueue';
+import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
+import { isSavedCrewUuid } from '@/lib/crews/savedCrews';
 import { TenantScheduleClient } from './TenantScheduleClient';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
 import { capabilitiesForSegment } from '@/lib/tenant/serviceSegment';
@@ -75,7 +77,7 @@ function VisitAlertBanner({ alerts }: { alerts: Awaited<ReturnType<typeof loadOp
 
 function buildScheduleHref(sp: Record<string, string | string[] | undefined>): string {
   const params = new URLSearchParams();
-  for (const key of ['date', 'view', 'employee', 'location'] as const) {
+  for (const key of ['date', 'view', 'employee', 'location', 'crew'] as const) {
     const raw = sp[key];
     if (typeof raw === 'string' && raw.trim()) {
       params.set(key, raw.trim());
@@ -239,6 +241,15 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
   const dayMapEnabled = isRoutingFeatureEnabled(routingPlan, 'dayMap');
   const stopOrderEnabled = isRoutingFeatureEnabled(routingPlan, 'singleCleanerStopOrdering');
   const dispatchEnabled = isRoutingFeatureEnabled(routingPlan, 'multiCleanerDispatch');
+  const savedCrews =
+    !isFieldEmployee && dispatchEnabled
+      ? await loadAssignableSavedCrews(admin, membership.tenantId)
+      : [];
+  const requestedCrew = typeof sp.crew === 'string' ? sp.crew.trim() : '';
+  const crewFilter =
+    isSavedCrewUuid(requestedCrew) && savedCrews.some((crew) => crew.id === requestedCrew)
+      ? requestedCrew
+      : 'all';
   const reoptimizeEnabled = isRoutingFeatureEnabled(routingPlan, 'routeReoptimization');
   const dispatchPlan =
     officeCanRoute && dispatchEnabled && tab === 'schedule' && view === 'day'
@@ -489,6 +500,8 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
           weekDayKeys={weekDayKeys}
           employeeFilter={employeeFilter}
           employeeOptions={employeeOptions}
+          savedCrews={savedCrews}
+          crewFilter={crewFilter}
           currentUserId={currentUserId}
           fieldEmployeeMode={isFieldEmployee}
           locationFilter={locationFilter || 'all'}
