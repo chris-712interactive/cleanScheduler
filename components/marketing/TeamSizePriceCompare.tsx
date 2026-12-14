@@ -119,8 +119,8 @@ export function TeamSizePriceCompare() {
       <p id="team-size-price-note" className={styles.footnote}>
         Prices are list prices for monthly billing as of {checkedOnLabel}, before taxes and add-ons.
         Clean Scheduler is the cheapest plan whose field seats cover that many cleaners. Competitor
-        prices use published user tiers, counting each cleaner as one user.{' '}
-        <Link href="/pricing">Clean Scheduler pricing</Link>
+        prices use published user tiers, counting each cleaner as one user. ZenMaid Starter is
+        capped at 40 appointments a month. <Link href="/pricing">Clean Scheduler pricing</Link>
         {columns
           .filter((column) => column.id !== 'cleanScheduler')
           .map((column) => (
