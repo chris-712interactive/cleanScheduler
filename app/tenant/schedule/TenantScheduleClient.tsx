@@ -33,6 +33,8 @@ import {
 import { formatUsdFromCents } from '@/lib/format/money';
 import { readScheduleScroll, writeScheduleScroll } from '@/lib/schedule/scheduleViewMemory';
 import { canEditRecurringVisitFromSchedule } from '@/lib/schedule/scheduleRecurringEdit';
+import type { SavedCrewOption } from '@/lib/crews/loadSavedCrews';
+import { visitMatchesSavedCrew } from '@/lib/crews/savedCrews';
 import { ScheduleRecurringVisitEdit } from './ScheduleRecurringVisitEdit';
 import {
   PORTAL_INTERACTION_FLOWS,
@@ -54,12 +56,16 @@ function buildScheduleQuery(params: {
   view: ScheduleView;
   employee: string;
   location: string;
+  crew: string;
 }): string {
   const q = new URLSearchParams();
   q.set('date', params.date);
   q.set('view', params.view);
   if (params.employee && params.employee !== 'all') {
     q.set('employee', params.employee);
+  }
+  if (params.crew && params.crew !== 'all') {
+    q.set('crew', params.crew);
   }
   if (params.location && params.location !== 'all') {
     q.set('location', params.location);
@@ -116,6 +122,8 @@ export function TenantScheduleClient({
   weekDayKeys: initialWeekDayKeys,
   employeeFilter: initialEmployeeFilter,
   employeeOptions,
+  savedCrews = [],
+  crewFilter: initialCrewFilter = 'all',
   currentUserId,
   fieldEmployeeMode = false,
   locationFilter: initialLocationFilter = 'all',
@@ -132,6 +140,8 @@ export function TenantScheduleClient({
   weekDayKeys: string[];
   employeeFilter: string;
   employeeOptions: { id: string; label: string }[];
+  savedCrews?: SavedCrewOption[];
+  crewFilter?: string;
   currentUserId: string;
   fieldEmployeeMode?: boolean;
   locationFilter?: string;
@@ -144,6 +154,7 @@ export function TenantScheduleClient({
   const [view, setView] = useState(initialView);
   const [weekDayKeys, setWeekDayKeys] = useState(initialWeekDayKeys);
   const [employeeFilter, setEmployeeFilter] = useState(initialEmployeeFilter);
+  const [crewFilter, setCrewFilter] = useState(initialCrewFilter);
   const [locationFilter, setLocationFilter] = useState(
     normalizeLocationFilter(initialLocationFilter),
   );
@@ -232,15 +243,26 @@ export function TenantScheduleClient({
   );
 
   const push = useCallback(
-    (next: { date?: string; view?: ScheduleView; employee?: string; location?: string }) => {
+    (next: {
+      date?: string;
+      view?: ScheduleView;
+      employee?: string;
+      location?: string;
+      crew?: string;
+    }) => {
       const nextDate = next.date ?? dateKey;
       const nextView = next.view ?? view;
       const nextEmployee = next.employee ?? employeeFilter;
+      const nextCrew = next.crew ?? crewFilter;
       const nextLocation =
         next.location !== undefined ? normalizeLocationFilter(next.location) : locationFilter;
 
       if (next.employee !== undefined) {
         setEmployeeFilter(nextEmployee);
+      }
+
+      if (next.crew !== undefined) {
+        setCrewFilter(nextCrew);
       }
 
       if (next.location !== undefined) {
@@ -254,6 +276,7 @@ export function TenantScheduleClient({
         date: nextDate,
         view: nextView,
         employee: nextEmployee,
+        crew: nextCrew,
         location: nextLocation,
       });
       window.history.pushState(null, '', `/schedule?${browserQuery}`);
@@ -266,7 +289,7 @@ export function TenantScheduleClient({
         });
       }
     },
-    [dateKey, view, employeeFilter, locationFilter, fetchVisits],
+    [dateKey, view, employeeFilter, crewFilter, locationFilter, fetchVisits],
   );
 
   useEffect(() => {
@@ -275,8 +298,10 @@ export function TenantScheduleClient({
       const nextDate = params.get('date') ?? dateKey;
       const nextView = (params.get('view') ?? view) as ScheduleView;
       const nextEmployee = params.get('employee') ?? 'all';
+      const nextCrew = params.get('crew') ?? 'all';
       const nextLocation = normalizeLocationFilter(params.get('location') ?? locationFilter);
       setEmployeeFilter(nextEmployee);
+      setCrewFilter(nextCrew);
       setLocationFilter(nextLocation);
       void fetchVisits({
         date: nextDate,
@@ -297,12 +322,28 @@ export function TenantScheduleClient({
             const targetUserId = employeeFilter === 'me' ? currentUserId : employeeFilter;
             return Boolean(targetUserId) && visit.assigneeUserIds.includes(targetUserId);
           });
-    if (!distinguishSegments || segmentFilter === 'all') return byEmployee;
-    return byEmployee.filter((visit) => {
+    const byCrew = (() => {
+      if (crewFilter === 'all') return byEmployee;
+      const crew = savedCrews.find((item) => item.id === crewFilter);
+      if (!crew) return byEmployee;
+      return byEmployee.filter((visit) =>
+        visitMatchesSavedCrew(visit.assigneeUserIds, crew.memberUserIds),
+      );
+    })();
+    if (!distinguishSegments || segmentFilter === 'all') return byCrew;
+    return byCrew.filter((visit) => {
       if (!visit.propertyKind) return false;
       return propertyKindFamily(visit.propertyKind) === segmentFilter;
     });
-  }, [visits, employeeFilter, currentUserId, distinguishSegments, segmentFilter]);
+  }, [
+    visits,
+    employeeFilter,
+    crewFilter,
+    savedCrews,
+    currentUserId,
+    distinguishSegments,
+    segmentFilter,
+  ]);
 
   const todayKey = calendarDateKeyNow(tenantTimezone);
   const isLocalToday = dateKey === todayKey;
@@ -347,6 +388,7 @@ export function TenantScheduleClient({
     date: dateKey,
     view,
     employee: employeeFilter,
+    crew: crewFilter,
     location: locationFilter,
   })}`;
 
@@ -666,6 +708,25 @@ export function TenantScheduleClient({
               ))}
             </select>
           </label>
+          {savedCrews.length > 0 ? (
+            <label className={styles.scheduleFilterField}>
+              <span className={styles.scheduleFilterLabel}>Saved crew</span>
+              <select
+                className={styles.filterSelect}
+                aria-label="Saved crew"
+                value={savedCrews.some((crew) => crew.id === crewFilter) ? crewFilter : 'all'}
+                onChange={(event) => push({ crew: event.target.value })}
+                disabled={isLoading}
+              >
+                <option value="all">All crews</option>
+                {savedCrews.map((crew) => (
+                  <option key={crew.id} value={crew.id}>
+                    {crew.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
       ) : null}
 
@@ -945,6 +1006,7 @@ export function TenantScheduleClient({
           tenantSlug={tenantSlug}
           tenantTimezone={tenantTimezone}
           employeeOptions={employeeOptions}
+          savedCrews={savedCrews}
           onClose={closeRecurringEdit}
           onSaved={refreshSchedule}
         />

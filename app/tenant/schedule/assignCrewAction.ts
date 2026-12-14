@@ -1,0 +1,152 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { getAuthContext } from '@/lib/auth/session';
+import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
+import {
+  SAVED_CREWS_UNAVAILABLE,
+  isMissingSavedCrewsSchema,
+  isSavedCrewUuid,
+  snapshotCrewAssignees,
+} from '@/lib/crews/savedCrews';
+import { queueCleanerScheduleNotice } from '@/lib/email/notifyCleanerScheduleChanges';
+import { applyVisitAssignees } from '@/lib/schedule/applyVisitAssignees';
+import { loadCleanerScheduleVisitSnapshots } from '@/lib/schedule/loadCleanerScheduleVisits';
+import { loadTenantTimezone } from '@/lib/schedule/memberScheduleProfile';
+import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { createAdminClient } from '@/lib/supabase/server';
+import type { ScheduleFormState } from './actions';
+
+function publishCleanerScheduleNotice(
+  admin: ReturnType<typeof createAdminClient>,
+  input: Parameters<typeof queueCleanerScheduleNotice>[1],
+): void {
+  try {
+    queueCleanerScheduleNotice(admin, input);
+  } catch (error) {
+    console.error(
+      '[cleanerSchedule] queue failed:',
+      error instanceof Error ? error.message : 'unknown',
+    );
+  }
+}
+
+export async function assignSavedCrewAction(
+  _prev: ScheduleFormState,
+  formData: FormData,
+): Promise<ScheduleFormState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const visitId = String(formData.get('visit_id') ?? '').trim();
+  const crewId = String(formData.get('crew_id') ?? '').trim();
+  if (!slug || !visitId || !isSavedCrewUuid(crewId)) {
+    return { error: 'Workspace, visit, and crew are required.' };
+  }
+
+  const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
+  if (!canManageScheduledVisit(membership.role)) {
+    return { error: 'Only owners and admins can change visit crew.' };
+  }
+
+  const scope = String(formData.get('edit_scope') ?? '').trim();
+  if (scope === 'future') {
+    return {
+      error:
+        'Saved crews apply to this visit only. Assigning a crew to the whole series is not available yet.',
+    };
+  }
+
+  const admin = createAdminClient();
+  const gate = await readSavedCrewsGate(admin, membership.tenantId);
+  if (!gate.enabled) return { error: gate.message };
+
+  const crew = await admin
+    .from('tenant_crews')
+    .select('id, is_active')
+    .eq('id', crewId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (crew.error) {
+    if (isMissingSavedCrewsSchema(crew.error)) return { error: SAVED_CREWS_UNAVAILABLE };
+    return { error: crew.error.message };
+  }
+  if (!crew.data || !crew.data.is_active) {
+    return { error: 'That saved crew was not found.' };
+  }
+
+  const links = await admin
+    .from('tenant_crew_members')
+    .select('membership_id')
+    .eq('crew_id', crewId)
+    .eq('tenant_id', membership.tenantId);
+  if (links.error) {
+    if (isMissingSavedCrewsSchema(links.error)) return { error: SAVED_CREWS_UNAVAILABLE };
+    return { error: links.error.message };
+  }
+
+  const membershipIds = [...new Set((links.data ?? []).map((row) => row.membership_id))];
+  let memberRows: { user_id: string; is_active: boolean }[] = [];
+  if (membershipIds.length > 0) {
+    const people = await admin
+      .from('tenant_memberships')
+      .select('user_id, is_active')
+      .eq('tenant_id', membership.tenantId)
+      .in('id', membershipIds);
+    if (people.error) return { error: people.error.message };
+    memberRows = people.data ?? [];
+  }
+
+  const assigneeUserIds = snapshotCrewAssignees(
+    memberRows.map((row) => ({ userId: row.user_id, isActive: row.is_active })),
+  );
+  if (assigneeUserIds.length === 0) {
+    return { error: 'This crew has no active members.' };
+  }
+
+  const confirmOverlap = String(formData.get('confirm_overlap') ?? '') === '1';
+  const confirmUnavailable = String(formData.get('confirm_unavailable') ?? '') === 'true';
+  const tenantTimezone = await loadTenantTimezone(admin, membership.tenantId);
+  const beforeCrew = await loadCleanerScheduleVisitSnapshots(admin, membership.tenantId, [visitId]);
+
+  const applied = await applyVisitAssignees(admin, {
+    tenantId: membership.tenantId,
+    visitId,
+    assigneeUserIds,
+    confirmOverlap,
+    confirmUnavailable,
+    tenantTimezone,
+  });
+
+  if (!applied.ok) {
+    return {
+      error: applied.error,
+      conflicts: applied.conflicts,
+      needsOverlapConfirm: applied.needsOverlapConfirm,
+    };
+  }
+
+  if (beforeCrew.ok) {
+    const auth = await getAuthContext();
+    publishCleanerScheduleNotice(admin, {
+      tenantId: membership.tenantId,
+      actorUserId: auth?.user.id ?? null,
+      before: beforeCrew.visits,
+      after: beforeCrew.visits.map((row) => ({
+        ...row,
+        assigneeIds: applied.assigneeUserIds,
+      })),
+    });
+  }
+
+  revalidatePath('/schedule');
+  revalidatePath(`/schedule/${visitId}`);
+  return {
+    success: true,
+    visitPatch: {
+      assignees: applied.assignees,
+      assigneeUserIds: applied.assigneeUserIds,
+    },
+  };
+}
