@@ -11,6 +11,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { canEditTeamMember, canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { resolveTenantEntitlements } from '@/lib/billing/entitlements';
+import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import { countTeamSeatUsage, formatTeamSeatUsageSummary } from '@/lib/billing/teamSeats';
 import type { TenantRole } from '@/lib/auth/types';
 import { teamMemberStatusLabel, teamRoleLabel } from '@/lib/tenant/teamMemberDisplay';
@@ -72,6 +73,9 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   const entitlements = canManage
     ? await resolveTenantEntitlements(admin, membership.tenantId)
     : null;
+  const savedCrewsEnabled = canManage
+    ? (await readSavedCrewsGate(admin, membership.tenantId)).enabled
+    : false;
   const seatUsage = canManage ? await countTeamSeatUsage(admin, membership.tenantId) : null;
 
   const { data: rows, error } = await admin
@@ -174,6 +178,12 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
         <p className={styles.seatUsageBanner}>
           Team seats: {formatTeamSeatUsageSummary(seatUsage, entitlements.limits)}.{' '}
           <Link href="/billing">Upgrade plan</Link>
+          {savedCrewsEnabled ? (
+            <>
+              {' '}
+              · <Link href="/settings/crews">Saved crews</Link>
+            </>
+          ) : null}
         </p>
       ) : null}
 

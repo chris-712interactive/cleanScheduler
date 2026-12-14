@@ -59,6 +59,7 @@ import type {
   ConsultationIntake,
   ConsultationIntakeFieldKey,
 } from '@/lib/visits/consultationIntake';
+import type { SavedCrewOption } from '@/lib/crews/loadSavedCrews';
 import type { EmployeeOption } from './ScheduleVisitForm';
 import styles from './visitDetail.module.scss';
 
@@ -141,6 +142,7 @@ export type VisitDetailSnapshot = {
 export function VisitDetailCard({
   initial,
   employeeOptions = [],
+  savedCrews = [],
   relatedRecords,
   scrollToFieldActions = false,
   jobTypeLabels = [],
@@ -148,6 +150,7 @@ export function VisitDetailCard({
 }: {
   initial: VisitDetailSnapshot;
   employeeOptions?: EmployeeOption[];
+  savedCrews?: SavedCrewOption[];
   relatedRecords?: RelatedRecordsSnapshot | null;
   scrollToFieldActions?: boolean;
   jobTypeLabels?: string[];
@@ -302,6 +305,7 @@ export function VisitDetailCard({
               durationSourceLabel={visit.durationSourceLabel}
               currentAssigneeUserIds={visit.assigneeUserIds}
               employeeOptions={employeeOptions}
+              savedCrews={savedCrews}
               isConsultation={isConsultation}
               seriesVisit={Boolean(visit.recurringRuleId)}
               onVisitPatch={onVisitPatch}

@@ -21,6 +21,8 @@ import {
 import { RecurringScopeForm } from './RecurringEditScopeDialog';
 import type { EmployeeOption } from './ScheduleVisitForm';
 import { DayBookPanel, dateKeyFromDatetimeLocal } from './DayBookPanel';
+import { AssignSavedCrewForm } from './AssignSavedCrewForm';
+import type { SavedCrewOption } from '@/lib/crews/loadSavedCrews';
 import styles from './schedule.module.scss';
 
 const initial: ScheduleFormState = {};
@@ -143,6 +145,7 @@ export function VisitScheduleEditPanel({
   durationSourceLabel,
   currentAssigneeUserIds,
   employeeOptions,
+  savedCrews = [],
   isConsultation = false,
   seriesVisit = false,
   onVisitPatch,
@@ -157,6 +160,7 @@ export function VisitScheduleEditPanel({
   durationSourceLabel: string;
   currentAssigneeUserIds: string[];
   employeeOptions: EmployeeOption[];
+  savedCrews?: SavedCrewOption[];
   isConsultation?: boolean;
   seriesVisit?: boolean;
   onVisitPatch?: (patch: VisitDetailPatch) => void;
@@ -476,6 +480,15 @@ export function VisitScheduleEditPanel({
             showConfirmField={crewHasConflicts}
             confirmChecked={crewOverlapConfirm}
             onConfirmChange={setCrewOverlapConfirm}
+          />
+
+          <AssignSavedCrewForm
+            tenantSlug={tenantSlug}
+            visitId={visitId}
+            crews={savedCrews}
+            seriesVisit={seriesVisit}
+            onVisitPatch={onVisitPatch}
+            onAssigned={(userIds) => setSelectedIds(new Set(userIds))}
           />
 
           <fieldset className={styles.crewFieldset} aria-labelledby="visit-crew-heading">
