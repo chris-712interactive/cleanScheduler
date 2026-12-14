@@ -1,6 +1,6 @@
 # Outbound suppression
 
-`OUTBOUND_SUPPRESSED=1` is a server-only switch for hosted dev. While it is on, Clean Scheduler does not call Resend, sent.dm, Stripe, Plaid, customer webhook URLs, or the self-hosted routing engine. Calls that would move money, open a Stripe account, link a bank, or record a message as sent stop before that write and tell the office nothing was sent. Other reads return a local id that starts with `suppressed_` and do not open a socket. The server logs one line:
+`OUTBOUND_SUPPRESSED=1` is a server-only switch for hosted dev. While it is on, Clean Scheduler does not call Resend, sent.dm, Stripe, Plaid, Intuit QuickBooks, customer webhook URLs, or the self-hosted routing engine. Calls that would move money, open a Stripe account, link a bank, or record a message as sent stop before that write and tell the office nothing was sent. Other reads return a local id that starts with `suppressed_` and do not open a socket. The server logs one line:
 
 ```text
 [outbound] suppressed provider=stripe operation=refunds.create

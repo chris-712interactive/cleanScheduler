@@ -21,6 +21,7 @@ type EntitlementFeature =
   | 'multiLocationControls'
   | 'dedicatedOnboarding'
   | 'plaidReconciliation'
+  | 'quickbooksSync'
   | 'smsCommunication'
   | 'whiteLabelCustomerPortal'
   | 'proofOfServicePhotos'
@@ -377,6 +378,7 @@ Current implementation:
 - `lib/billing/tenantFeatureGate.ts` + gated routes/actions:
   - `customerPortal` — portal invites (`inviteActions.ts`)
   - `plaidReconciliation` — bank connection UI + Plaid link token
+  - `quickbooksSync` — QuickBooks Online one-way sync (Business and Pro, not the trial)
   - `jobCosting` — compensation settings mutations
   - `rolePermissions` — admin/viewer team invites and role changes
   - `proofOfServicePhotos` — visit completion photo uploads (`visitFieldActions.ts`) — all plans

@@ -124,6 +124,7 @@ These mirror “evaluate the business” without paid integrations or Pro-only s
 | `multiLocationControls`     | **No**  | Pro feature                                                       |
 | `dedicatedOnboarding`       | **No**  | Sales/concierge                                                   |
 | `plaidReconciliation`       | **No**  | Paid integration (explicit exclusion)                             |
+| `quickbooksSync`            | **No**  | Paid integration (explicit exclusion), same shape as Plaid        |
 | `smsCommunication`          | **No**  | Paid + sent.dm (also blocked by `canUsePaidSubscriptionFeatures`) |
 | `whiteLabelCustomerPortal`  | **No**  | Paid Pro feature                                                  |
 
