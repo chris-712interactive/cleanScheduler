@@ -12,6 +12,7 @@ import { createScheduledVisit, type ScheduleFormState } from './actions';
 import type { QuoteCustomerOption } from '@/app/tenant/quotes/QuoteCreateForm';
 import type { CustomerPropertyGroup } from '@/app/tenant/quotes/QuoteCreateForm';
 import { OFFICE_SET_PRICE_HINT } from '@/lib/billing/resolveVisitExpectedAmount';
+import type { SavedCrewOption } from '@/lib/crews/loadSavedCrews';
 import { DayBookPanel, dateKeyFromDatetimeLocal } from './DayBookPanel';
 import styles from './schedule.module.scss';
 
@@ -35,6 +36,7 @@ export function ScheduleVisitForm({
   customerPropertyGroups,
   quoteOptions,
   employeeOptions,
+  savedCrews = [],
   defaults,
   isConsultation = false,
   consultationDurationMinutes = 60,
@@ -48,6 +50,7 @@ export function ScheduleVisitForm({
   customerPropertyGroups: CustomerPropertyGroup[];
   quoteOptions: { id: string; label: string }[];
   employeeOptions: EmployeeOption[];
+  savedCrews?: SavedCrewOption[];
   defaults?: {
     customerId?: string;
     propertyId?: string;
@@ -73,6 +76,7 @@ export function ScheduleVisitForm({
   const [jobTitle, setJobTitle] = useState(defaults?.title?.trim() || 'Visit');
   const [selectedJobType, setSelectedJobType] = useState('');
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [savedCrewId, setSavedCrewId] = useState('');
 
   const propertyOptions = useMemo(() => {
     return customerPropertyGroups.find((g) => g.customerId === customerId)?.options ?? [];
@@ -496,6 +500,38 @@ export function ScheduleVisitForm({
       {isConsultation ? null : (
         <DayBookPanel dateKey={dateKeyFromDatetimeLocal(startsAt)} crewUserIds={assigneeIds} />
       )}
+
+      {savedCrews.length > 0 ? (
+        <div className={styles.formGridFull}>
+          <label className={styles.scheduleFilterField} htmlFor="saved-crew-assign">
+            <span className={styles.scheduleFilterLabel}>Assign crew</span>
+            <select
+              id="saved-crew-assign"
+              className={styles.filterSelect}
+              value={savedCrewId}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setSavedCrewId(nextId);
+                const crew = savedCrews.find((item) => item.id === nextId);
+                if (!crew) return;
+                const allowed = new Set(employeeOptions.map((option) => option.id));
+                const next = crew.memberUserIds.filter((userId) => allowed.has(userId));
+                if (next.length > 0) setAssigneeIds(next);
+              }}
+            >
+              <option value="">Choose a saved crew</option>
+              {savedCrews.map((crew) => (
+                <option key={crew.id} value={crew.id}>
+                  {crew.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className={styles.assignCrewHint}>
+            Choosing a crew fills the people below. You can still change the list before you save.
+          </p>
+        </div>
+      ) : null}
 
       <div className={styles.formGridFull}>
         <fieldset className={styles.crewFieldset}>

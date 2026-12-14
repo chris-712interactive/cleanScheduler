@@ -655,6 +655,22 @@
   }
 }
 
+.assignCrewForm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.assignCrewHint {
+  margin: 0;
+  max-width: 40rem;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
 .filterSelect {
   width: 100%;
   min-width: 0;

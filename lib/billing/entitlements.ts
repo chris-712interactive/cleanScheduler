@@ -30,6 +30,7 @@ export type EntitlementFeature =
   | 'multiLocationControls'
   | 'dedicatedOnboarding'
   | 'plaidReconciliation'
+  | 'quickbooksSync'
   | 'smsCommunication'
   | 'applicantSms'
   | 'whiteLabelCustomerPortal'
@@ -112,6 +113,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       multiLocationControls: false,
       dedicatedOnboarding: false,
       plaidReconciliation: false,
+      quickbooksSync: false,
       smsCommunication: false,
       applicantSms: false,
       whiteLabelCustomerPortal: false,
@@ -175,6 +177,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       multiLocationControls: false,
       dedicatedOnboarding: false,
       plaidReconciliation: true,
+      quickbooksSync: true,
       smsCommunication: false,
       applicantSms: true,
       whiteLabelCustomerPortal: false,
@@ -238,6 +241,7 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       multiLocationControls: true,
       dedicatedOnboarding: true,
       plaidReconciliation: true,
+      quickbooksSync: true,
       smsCommunication: true,
       applicantSms: true,
       whiteLabelCustomerPortal: true,
@@ -307,6 +311,7 @@ export const TRIAL_ENTITLEMENTS: PlanEntitlements = {
     multiLocationControls: false,
     dedicatedOnboarding: false,
     plaidReconciliation: false,
+    quickbooksSync: false,
     smsCommunication: false,
     applicantSms: false,
     whiteLabelCustomerPortal: false,

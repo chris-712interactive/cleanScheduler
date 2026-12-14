@@ -43,6 +43,10 @@
       "schedule": "0 9 * * *"
     },
     {
+      "path": "/api/cron/quickbooks-sync",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/visit-reminders",
       "schedule": "0 10 * * *"
     },

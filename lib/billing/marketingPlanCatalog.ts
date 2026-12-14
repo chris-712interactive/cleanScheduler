@@ -43,6 +43,9 @@ export function getMarketingFeatureBullets(tier: PlatformPlanTier): string[] {
   if (features.plaidReconciliation) {
     bullets.push('Bank deposit reconciliation (Zelle/ACH matching)');
   }
+  if (features.quickbooksSync) {
+    bullets.push('QuickBooks Online sync for customers, invoices, and payments');
+  }
   if (features.salesTaxSummary) {
     bullets.push('Sales tax summary report');
   }

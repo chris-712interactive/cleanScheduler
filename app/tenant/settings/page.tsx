@@ -71,6 +71,13 @@ const HUB_GROUPS: HubGroup[] = [
         icon: Route,
       },
       {
+        href: '/settings/crews',
+        label: 'Saved crews',
+        description:
+          'Name a crew, such as Team A, and assign those people to a visit in one step (Business and Pro).',
+        icon: Users,
+      },
+      {
         href: '/settings/quotes-pipeline',
         label: 'Quotes pipeline',
         description: 'Customize Kanban columns on your quotes board (Pro).',
@@ -151,7 +158,7 @@ const HUB_GROUPS: HubGroup[] = [
       {
         href: '/settings/integrations',
         label: 'Integrations',
-        description: 'REST API keys and outbound webhooks (Pro).',
+        description: 'QuickBooks Online (Business and Pro), plus REST API keys and webhooks (Pro).',
         icon: Cable,
       },
       {
