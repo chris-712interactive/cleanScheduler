@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # cleanScheduler — agent map
 
-Read this before searching the tree. Product behavior lives in `docs/product/`. Decisions and pitfalls live in `docs/agents/`. Security model: `docs/security/iam-architecture.md`. QA: `docs/QA-BRIEF.md`. Do not paste those files into a change. Paths below exist in this repo. `README.md`, `docs/production-release-pr.md`, and `supabase/scripts/README.md` still say Next 15 and migrations through `0055`; trust this file and `package.json`.
+Read this before searching the tree. Product behavior lives in `docs/product/`. Feature status and the backlog live in `docs/product/feature-roadmap.md`. Decisions and pitfalls live in `docs/agents/`. Security model: `docs/security/iam-architecture.md`. QA: `docs/QA-BRIEF.md`. Do not paste those files into a change. Paths below exist in this repo. `README.md`, `docs/production-release-pr.md`, and `supabase/scripts/README.md` still say Next 15 and migrations through `0055`; trust this file and `package.json`.
 
 ## Product
 
@@ -282,6 +282,7 @@ Cursor process rules (`.cursor/rules/*.mdc`) and `CLAUDE.md` point here. They do
 | Platform outreach                | `lib/admin/outreachActions.ts`, `app/admin/outreach/`, `app/api/cron/outreach-send/route.ts`                                                                         |
 | Marketing footer                 | `components/marketing/MarketingFooter.tsx`, `docs/agents/marketing-footer.md`                                                                                        |
 | Marketing footer badges          | `components/marketing/MarketingFooter.tsx`, `docs/agents/marketing-review-badges.md`                                                                                 |
+| No-add-on comparison             | `app/marketing/no-add-ons/page.tsx`, `lib/marketing/teamSizeMonthlyPrice.ts`, `docs/agents/no-add-ons-page.md`                                                       |
 
 Deeper agent notes (read the one that matches; do not load the folder): `docs/agents/visit-ratings.md`, `docs/agents/checklist-overrides.md`, `docs/agents/cleaner-pay-and-visit-followup.md`, `docs/agents/new-business-launch-program.md`, `actions-node-24.md`, `ai-search-visibility.md`, `customer-csv-import.md`, `address-geocoding.md`, `cleaner-schedule-email.md`, `day-map.md`, `dispatch.md`, `hosted-dev-psql-env.md`, `local-qa-stack.md`, `mcp-connector.md`, `next-16-4-5-security.md`, `no-add-ons-page.md`, `plan-tier-not-addons.md`, `pro-routing.md`, `quote-create-partial-save.md`, `recurring-series-email.md`, `series-visit-preview.md`, `recurring-visit-dst.md`, `routing-engine.md`, `routing-entitlements.md`, `starter-field-seats.md`, `stop-order.md`, `tenant-claim-sync-race.md`, `tenant-claims-user-metadata.md`, `text-packs.md`, `stripe-tax.md`, `transactional-email-gaps.md`, `vercel-builds.md`, `instant-booking-size-safeguards.md`, `sent-webhook-v2.md`, `two-way-sms.md`, `visit-cancellation-alerts.md`, `quality-profit.md`, `marketing-owner-pains.md`, `marketing-footer.md`, `marketing-review-badges.md`.
 

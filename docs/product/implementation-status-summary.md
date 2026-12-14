@@ -1,5 +1,7 @@
 # Implementation status summary
 
+> **Current matrix:** [`docs/product/feature-roadmap.md`](./feature-roadmap.md) is the scannable feature status (shipped, partial, and planned). Use that file. This page is narrative history.
+
 **Last updated:** 2026-12-08  
 **Branch:** `dev`
 

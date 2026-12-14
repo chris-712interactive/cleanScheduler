@@ -1,5 +1,7 @@
 # Implementation backlog snapshot
 
+> **Superseded.** This is a 2026-06-08 snapshot. It is not the current backlog. Feature status lives in [`docs/product/feature-roadmap.md`](./feature-roadmap.md). Do not treat the lists below as open. Customer CSV import, RLS SQL in CI, and Playwright in the local-stack CI job have since shipped.
+
 **Saved:** 2026-06-08 — handoff snapshot: `docs/product/implementation-status-summary.md`
 
 ## Recently shipped (Bucket B — Phase 2)
