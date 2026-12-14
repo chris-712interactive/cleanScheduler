@@ -47,6 +47,7 @@ comment on column public.tenant_crews.is_active is
 create or replace function public.enforce_saved_crew_tenant()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
@@ -58,11 +59,12 @@ end;
 $$;
 
 comment on function public.enforce_saved_crew_tenant() is
-  'Stops a saved crew from moving to another workspace.';
+  'Stops a saved crew from moving to another workspace. Security definer with search_path pinned. Execute is limited to authenticated and service_role.';
 
 revoke all on function public.enforce_saved_crew_tenant() from public;
 revoke all on function public.enforce_saved_crew_tenant() from anon;
-revoke all on function public.enforce_saved_crew_tenant() from authenticated;
+grant execute on function public.enforce_saved_crew_tenant() to authenticated;
+grant execute on function public.enforce_saved_crew_tenant() to service_role;
 
 drop trigger if exists tenant_crews_tenant_locked on public.tenant_crews;
 create trigger tenant_crews_tenant_locked
@@ -94,6 +96,7 @@ comment on table public.tenant_crew_members is
 create or replace function public.enforce_saved_crew_member_scope()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
@@ -120,11 +123,12 @@ end;
 $$;
 
 comment on function public.enforce_saved_crew_member_scope() is
-  'Rejects a crew member whose crew or membership is in another workspace.';
+  'Rejects a crew member whose crew or membership is in another workspace. Security definer so the check can read tenant_memberships, which authenticated cannot select, and tenant_crews under forced RLS. search_path is pinned to public.';
 
 revoke all on function public.enforce_saved_crew_member_scope() from public;
 revoke all on function public.enforce_saved_crew_member_scope() from anon;
-revoke all on function public.enforce_saved_crew_member_scope() from authenticated;
+grant execute on function public.enforce_saved_crew_member_scope() to authenticated;
+grant execute on function public.enforce_saved_crew_member_scope() to service_role;
 
 drop trigger if exists tenant_crew_members_scope_enforced on public.tenant_crew_members;
 create trigger tenant_crew_members_scope_enforced
