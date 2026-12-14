@@ -27,7 +27,8 @@ describe('NoAddOnComparison', () => {
     const text = host.textContent ?? '';
     expect(text).toContain('Core $49/mo');
     expect(text).toContain('Basic $79/mo');
-    expect(text).toContain('As of Nov 2026');
+    expect(text).toContain('As of December 14, 2026');
+    expect(text).toContain('Included:');
     expect(text).toContain('Varies, see their site');
     expect(text).toContain('No per-user fee');
 
