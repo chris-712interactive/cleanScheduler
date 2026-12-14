@@ -10,7 +10,7 @@
 - Competitor list prices live only in `lib/marketing/competitorListPrices.ts`, with `checkedOn` and `sourceUrl` per vendor. The estimator may add a published extra-user fee on top of a published user tier. It must not use annual prices, commitment prices, promotions, or `unpublishedTeamSizePlans`.
 - Jobber at 16 or more users is `Custom quote` because the snapshot says contact sales. Do not extend Core with `$29` past 15.
 - Housecall Pro Basic and Essentials do not publish an extra-user price. A team those cards do not cover uses MAX, which does publish `$35` per extra user after 8.
-- ZenMaid `plans` stays empty. The `$19` / `$39` / `$49` list prices are not a team-size price.
+- ZenMaid Pro is `baseMonthlyUsd` plus `perUserMonthlyUsd` times the team size (`$39 + $14`), through 20 people. Above that the calculator says 20+, so the cell is `Custom quote` (`20+ team: contact ZenMaid`). Starter (`$19 + $4`, 40 appointments a month) and Pro Max (`$49 + $24`, coming soon) stay `offered: false`. Do not show those formulas on the slider.
 
 The footnote date is `competitorListPriceCheckedOnLabel()`. The feature-table “as of” string uses the same helper.
 

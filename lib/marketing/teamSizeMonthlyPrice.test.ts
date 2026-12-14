@@ -90,12 +90,30 @@ describe('team size monthly price', () => {
       basis: '8 users included, plus 7 extra users at $35',
     });
 
-    for (const cleaners of [2, 5, 10, 15]) {
-      expect(monthlyPriceForTeamSize('zenmaid', cleaners)).toEqual({
-        status: 'not-published',
-        detail: 'The pricing page does not list a price for a chosen team size.',
-      });
-    }
+    expect(priced('zenmaid', 2)).toEqual({
+      status: 'priced',
+      planName: 'Pro',
+      monthlyUsd: 67,
+      basis: 'Pro: $39 + $14 per team member',
+    });
+    expect(priced('zenmaid', 5)).toEqual({
+      status: 'priced',
+      planName: 'Pro',
+      monthlyUsd: 109,
+      basis: 'Pro: $39 + $14 per team member',
+    });
+    expect(priced('zenmaid', 10)).toEqual({
+      status: 'priced',
+      planName: 'Pro',
+      monthlyUsd: 179,
+      basis: 'Pro: $39 + $14 per team member',
+    });
+    expect(priced('zenmaid', 15)).toEqual({
+      status: 'priced',
+      planName: 'Pro',
+      monthlyUsd: 249,
+      basis: 'Pro: $39 + $14 per team member',
+    });
   });
 
   it('follows Clean Scheduler field-seat boundaries and keeps Pro open-ended', () => {
@@ -155,9 +173,14 @@ describe('team size monthly price', () => {
     });
 
     const zenmaid = COMPETITOR_PRICE_SNAPSHOTS.find((snapshot) => snapshot.id === 'zenmaid');
-    expect(zenmaid?.unpublishedTeamSizePlans.map((plan) => plan.monthlyUsd)).toEqual([19, 39, 49]);
-    expect(zenmaid?.plans).toEqual([]);
-    expect(teamSizePriceLabel(monthlyPriceForTeamSize('zenmaid', 2))).toBe('Not published');
+    expect(zenmaid?.plans.find((plan) => plan.name === 'Starter')?.offered).toBe(false);
+    expect(zenmaid?.plans.find((plan) => plan.name === 'Pro Max')?.offered).toBe(false);
+    expect(priced('zenmaid', 20)).toMatchObject({ planName: 'Pro', monthlyUsd: 319 });
+    expect(competitorPriceForCleaners('zenmaid', 21)).toEqual({
+      status: 'custom-quote',
+      detail: '20+ team: contact ZenMaid',
+    });
+    expect(teamSizePriceLabel(monthlyPriceForTeamSize('zenmaid', 21))).toBe('Custom quote');
     expect(teamSizePriceLabel(monthlyPriceForTeamSize('jobber', 16))).toBe('Custom quote');
   });
 

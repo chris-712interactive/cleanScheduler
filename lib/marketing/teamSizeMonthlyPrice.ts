@@ -47,6 +47,7 @@ type Candidate = {
   includedUsers: number;
   extraUsers: number;
   extraUserMonthlyUsd: number | null;
+  basis?: string;
 };
 
 export function assertCleanerCount(cleaners: number): void {
@@ -81,6 +82,7 @@ function userPhrase(count: number): string {
 }
 
 function basisFor(candidate: Candidate): string {
+  if (candidate.basis) return candidate.basis;
   if (candidate.extraUsers === 0) {
     return `${userPhrase(candidate.includedUsers)} included`;
   }
@@ -155,12 +157,28 @@ export function competitorPriceForCleaners(
   if (snapshot.contactSalesAboveUsers !== null && cleaners > snapshot.contactSalesAboveUsers) {
     return {
       status: 'custom-quote',
-      detail: `${snapshot.contactSalesAboveUsers + 1} or more users: contact sales.`,
+      detail:
+        snapshot.contactSalesDetail ??
+        `${snapshot.contactSalesAboveUsers + 1} or more users: contact sales.`,
     };
   }
 
   let best: Candidate | null = null;
   for (const plan of snapshot.plans) {
+    if (plan.offered === false) continue;
+    const perMember = plan.perMember;
+    if (perMember) {
+      if (cleaners > perMember.maxTeamSize) continue;
+      best = preferCandidate(best, {
+        monthlyUsd: perMember.baseMonthlyUsd + perMember.perUserMonthlyUsd * cleaners,
+        planName: plan.name,
+        includedUsers: cleaners,
+        extraUsers: 0,
+        extraUserMonthlyUsd: perMember.perUserMonthlyUsd,
+        basis: `${plan.name}: $${perMember.baseMonthlyUsd} + $${perMember.perUserMonthlyUsd} per team member`,
+      });
+      continue;
+    }
     for (const tier of plan.userTiers) {
       if (tier.includedUsers >= cleaners) {
         best = preferCandidate(best, {

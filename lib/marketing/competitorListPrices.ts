@@ -4,14 +4,23 @@
  * Annual billing, annual-commitment monthly rates, and promotions are omitted.
  *
  * Jobber and Housecall Pro: checked 2026-12-14 (prices unchanged from the
- * 2026-11-23 baseline). ZenMaid: the page lists plan prices and a team-size
- * calculator, but the snapshot does not include per-cleaner amounts.
+ * 2026-11-23 baseline). ZenMaid per-cleaner amounts come from the pricing
+ * calculator script checked the same day: base plus a per-member fee, for a
+ * team of cleaners plus office managers, from 0 through 20.
  */
 
 export type CompetitorUserTier = {
   includedUsers: number;
   /** Monthly list price, no annual commitment, USD. */
   monthlyUsd: number;
+};
+
+/** Base monthly price plus a fee for each person on the team. */
+export type CompetitorPerMemberPrice = {
+  baseMonthlyUsd: number;
+  perUserMonthlyUsd: number;
+  /** Largest team size this formula is published for. */
+  maxTeamSize: number;
 };
 
 export type CompetitorPricedPlan = {
@@ -22,6 +31,16 @@ export type CompetitorPricedPlan = {
    * Null when that plan does not publish an extra-user price.
    */
   extraUserMonthlyUsd: number | null;
+  /**
+   * When set, the monthly price is `baseMonthlyUsd + perUserMonthlyUsd * team size`
+   * instead of `userTiers`.
+   */
+  perMember?: CompetitorPerMemberPrice;
+  /**
+   * False when the formula is recorded but must not be shown.
+   * Omitted means the plan is offered.
+   */
+  offered?: boolean;
 };
 
 /** A published monthly price that is not tied to a team size. */
@@ -41,11 +60,11 @@ export type CompetitorPriceSnapshot = {
    * Null when the snapshot does not publish that cap.
    */
   contactSalesAboveUsers: number | null;
+  /** Shown for a team larger than `contactSalesAboveUsers`. */
+  contactSalesDetail?: string;
   plans: readonly CompetitorPricedPlan[];
   /**
    * List prices that must not be used as a team-size estimate.
-   * ZenMaid's calculator scales with cleaners, and the per-cleaner amounts
-   * were not in the snapshot.
    */
   unpublishedTeamSizePlans: readonly CompetitorUntieredPlan[];
 };
@@ -125,13 +144,33 @@ export const COMPETITOR_PRICE_SNAPSHOTS: readonly CompetitorPriceSnapshot[] = [
     name: 'ZenMaid',
     sourceUrl: 'https://get.zenmaid.com/pricing',
     checkedOn: '2026-12-14',
-    contactSalesAboveUsers: null,
-    plans: [],
-    unpublishedTeamSizePlans: [
-      { name: 'Starter', monthlyUsd: 19 },
-      { name: 'Pro', monthlyUsd: 39 },
-      { name: 'Pro Max', monthlyUsd: 49 },
+    contactSalesAboveUsers: 20,
+    contactSalesDetail: '20+ team: contact ZenMaid',
+    plans: [
+      {
+        name: 'Starter',
+        extraUserMonthlyUsd: null,
+        userTiers: [],
+        perMember: { baseMonthlyUsd: 19, perUserMonthlyUsd: 4, maxTeamSize: 20 },
+        // 40 appointments a month does not cover a multi-cleaner team.
+        offered: false,
+      },
+      {
+        name: 'Pro',
+        extraUserMonthlyUsd: null,
+        userTiers: [],
+        perMember: { baseMonthlyUsd: 39, perUserMonthlyUsd: 14, maxTeamSize: 20 },
+      },
+      {
+        name: 'Pro Max',
+        extraUserMonthlyUsd: null,
+        userTiers: [],
+        perMember: { baseMonthlyUsd: 49, perUserMonthlyUsd: 24, maxTeamSize: 20 },
+        // Still marked coming soon on the pricing page.
+        offered: false,
+      },
     ],
+    unpublishedTeamSizePlans: [],
   },
 ];
 
