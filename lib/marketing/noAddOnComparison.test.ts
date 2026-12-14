@@ -3,6 +3,7 @@ import { PLATFORM_TIER_ENTITLEMENTS } from '@/lib/billing/entitlements';
 import { TEXT_PACKS } from '@/lib/billing/textPacks';
 import {
   buildNoAddOnComparison,
+  comparisonCellKind,
   COMPETITOR_PRICING_AS_OF,
   COMPETITOR_PRICING_DISCLAIMER,
   HOUSECALL_PRO_PRICING_URL,
@@ -36,10 +37,10 @@ describe('no add-on comparison', () => {
   });
 
   it('keeps competitor cells to the confirmed public figures', () => {
-    expect(COMPETITOR_PRICING_AS_OF).toBe('Nov 2026');
+    expect(COMPETITOR_PRICING_AS_OF).toBe('December 14, 2026');
     expect(JOBBER_PRICING_URL).toBe('https://www.getjobber.com/pricing/');
     expect(HOUSECALL_PRO_PRICING_URL).toBe('https://www.housecallpro.com/pricing/');
-    expect(COMPETITOR_PRICING_DISCLAIMER).toContain('Nov 2026');
+    expect(COMPETITOR_PRICING_DISCLAIMER).toContain('December 14, 2026');
 
     const jobberPrice = row('Monthly price').jobber;
     expect(jobberPrice).toContain('Core $49/mo');
@@ -70,5 +71,18 @@ describe('no add-on comparison', () => {
     expect(note).toContain('prepaid packs');
     expect(note.toLowerCase()).not.toContain('add-on');
     expect(note).toContain('Business and Pro');
+  });
+
+  it('marks plan names as included and leaves prices and varies as prose', () => {
+    expect(comparisonCellKind('Not included')).toBe('not-included');
+    expect(comparisonCellKind(row('Route optimization').cleanScheduler)).toBe('included');
+    expect(comparisonCellKind(row('Route optimization').housecallPro)).toBe('included');
+    expect(comparisonCellKind(row('Route optimization').jobber)).toBe('detail');
+    expect(comparisonCellKind(row('Online booking').cleanScheduler)).toBe('included');
+    for (const feature of ['Monthly price', 'Per-user fees']) {
+      expect(comparisonCellKind(row(feature).cleanScheduler)).toBe('detail');
+      expect(comparisonCellKind(row(feature).jobber)).toBe('detail');
+      expect(comparisonCellKind(row(feature).housecallPro)).toBe('detail');
+    }
   });
 });

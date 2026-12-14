@@ -2,19 +2,40 @@ import { PLATFORM_TIER_ENTITLEMENTS, type EntitlementFeature } from '@/lib/billi
 import { MARKETING_PLAN_ORDER } from '@/lib/billing/marketingPlanCatalog';
 import { formatFieldSeatLimit } from '@/lib/billing/teamSeats';
 import { TEXT_PACK_PLAN_MESSAGE, TEXT_PACKS } from '@/lib/billing/textPacks';
+import {
+  COMPETITOR_PRICE_SNAPSHOTS,
+  competitorListPriceCheckedOnLabel,
+} from '@/lib/marketing/competitorListPrices';
 
 /** Public pricing pages checked before these figures were written. */
-export const COMPETITOR_PRICING_AS_OF = 'Nov 2026';
+export const COMPETITOR_PRICING_AS_OF = competitorListPriceCheckedOnLabel();
 
-export const JOBBER_PRICING_URL = 'https://www.getjobber.com/pricing/';
-export const HOUSECALL_PRO_PRICING_URL = 'https://www.housecallpro.com/pricing/';
+function competitorSourceUrl(id: 'jobber' | 'housecallPro'): string {
+  const snapshot = COMPETITOR_PRICE_SNAPSHOTS.find((item) => item.id === id);
+  if (!snapshot) {
+    throw new Error(`Missing competitor snapshot: ${id}`);
+  }
+  return snapshot.sourceUrl;
+}
+
+export const JOBBER_PRICING_URL = competitorSourceUrl('jobber');
+export const HOUSECALL_PRO_PRICING_URL = competitorSourceUrl('housecallPro');
 
 export const NO_ADD_ONS_PATH = '/no-add-ons';
 
 export const NO_ADD_ONS_HEADLINE = 'All features are included in the plan';
 
-export const COMPETITOR_PRICING_DISCLAIMER =
-  'Competitor pricing was taken from public pricing pages in Nov 2026 and may change.';
+export const COMPETITOR_PRICING_DISCLAIMER = `Competitor pricing was taken from public pricing pages on ${COMPETITOR_PRICING_AS_OF} and may change.`;
+
+const INCLUDED_CELL =
+  /^(All plans|Starter|Business|Pro|Business and Pro|Starter and Business|Starter, Business and Pro|Max)$/;
+
+/** How a comparison cell should be marked. Price and "varies" cells stay prose. */
+export function comparisonCellKind(value: string): 'included' | 'not-included' | 'detail' {
+  if (value === 'Not included') return 'not-included';
+  if (INCLUDED_CELL.test(value)) return 'included';
+  return 'detail';
+}
 
 const VARIES = 'Varies, see their site';
 
@@ -65,7 +86,7 @@ export function textPackIncludedNote(): string {
 /**
  * Comparison cells for the public no-add-ons page.
  * Clean Scheduler cells come from plan entitlements.
- * Competitor cells use only figures confirmed on the public pricing pages in Nov 2026.
+ * Competitor cells use only figures confirmed on the public pricing pages.
  */
 export function buildNoAddOnComparison(): NoAddOnComparisonRow[] {
   return [
