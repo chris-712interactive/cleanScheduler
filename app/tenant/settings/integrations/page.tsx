@@ -16,14 +16,27 @@ import {
 import { countActiveIntegrations } from '@/lib/integrations/integrationLimits';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
+import { readQuickBooksEnv } from '@/lib/quickbooks/config';
+import { canConnectQuickBooks, canReviewQuickBooksSync } from '@/lib/quickbooks/roles';
+import { loadQuickBooksConnection } from '@/lib/quickbooks/runner';
 import { IntegrationsPanel } from './IntegrationsPanel';
+import { QuickBooksPanel, quickBooksNotice } from './QuickBooksPanel';
 import styles from './integrations-settings.module.scss';
 
 export const dynamic = 'force-dynamic';
 
-export default async function TenantIntegrationsSettingsPage() {
+function one(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function TenantIntegrationsSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/settings/integrations');
+  const query = await searchParams;
   const canEdit = canManageTeamInvitesAndRoles(membership.role);
   const admin = createAdminClient();
 
@@ -37,6 +50,11 @@ export default async function TenantIntegrationsSettingsPage() {
   ]);
 
   const apiTierEnabled = isFeatureEnabled(tier, 'fullApiWebhooks');
+  const quickBooksEntitled = isFeatureEnabled(tier, 'quickbooksSync');
+  const quickBooksEnv = readQuickBooksEnv();
+  const quickBooksConnection = quickBooksEntitled
+    ? await loadQuickBooksConnection(admin, membership.tenantId)
+    : { view: null, missing: false };
   const billingStatus = (billing?.status ?? 'trialing') as TenantBillingStatus;
   const apiPaid = canUsePaidSubscriptionFeatures(billingStatus);
   const integrationsAllowed = apiTierEnabled && apiPaid;
@@ -78,6 +96,17 @@ export default async function TenantIntegrationsSettingsPage() {
       />
 
       <Stack gap={6}>
+        <QuickBooksPanel
+          tenantSlug={membership.tenantSlug}
+          entitled={quickBooksEntitled}
+          configured={quickBooksEnv.status === 'ready'}
+          misconfigured={quickBooksEnv.status === 'mismatched'}
+          schemaMissing={quickBooksConnection.missing}
+          canConnect={canConnectQuickBooks(membership.role)}
+          canReview={canReviewQuickBooksSync(membership.role)}
+          connection={quickBooksConnection.view}
+          notice={quickBooksNotice(one(query.quickbooks), one(query.message))}
+        />
         {!apiTierEnabled ? (
           <FeatureUpgradePanel
             title="Upgrade to unlock API & webhooks"

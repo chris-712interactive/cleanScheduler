@@ -7560,11 +7560,239 @@ export type Database = {
         };
         Relationships: [];
       };
+      tenant_quickbooks_connections: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          realm_id: string;
+          environment: 'sandbox' | 'production';
+          access_token_ciphertext: string | null;
+          refresh_token_ciphertext: string | null;
+          access_token_expires_at: string | null;
+          refresh_token_expires_at: string | null;
+          income_item_id: string | null;
+          income_item_name: string | null;
+          company_name: string | null;
+          service_items: Json;
+          connected_by_user_id: string | null;
+          disconnected_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          realm_id: string;
+          environment: 'sandbox' | 'production';
+          access_token_ciphertext?: string | null;
+          refresh_token_ciphertext?: string | null;
+          access_token_expires_at?: string | null;
+          refresh_token_expires_at?: string | null;
+          income_item_id?: string | null;
+          income_item_name?: string | null;
+          company_name?: string | null;
+          service_items?: Json;
+          connected_by_user_id?: string | null;
+          disconnected_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          realm_id?: string;
+          environment?: 'sandbox' | 'production';
+          access_token_ciphertext?: string | null;
+          refresh_token_ciphertext?: string | null;
+          access_token_expires_at?: string | null;
+          refresh_token_expires_at?: string | null;
+          income_item_id?: string | null;
+          income_item_name?: string | null;
+          company_name?: string | null;
+          service_items?: Json;
+          connected_by_user_id?: string | null;
+          disconnected_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_quickbooks_connections_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: true;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_quickbooks_oauth_states: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          user_id: string;
+          state_hash: string;
+          return_slug: string;
+          expires_at: string;
+          consumed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          user_id: string;
+          state_hash: string;
+          return_slug: string;
+          expires_at: string;
+          consumed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          user_id?: string;
+          state_hash?: string;
+          return_slug?: string;
+          expires_at?: string;
+          consumed_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_quickbooks_oauth_states_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_quickbooks_record_links: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          local_type: 'customer' | 'invoice' | 'payment';
+          local_id: string;
+          qbo_type: 'Customer' | 'Invoice' | 'Payment' | 'RefundReceipt';
+          qbo_id: string | null;
+          sync_token: string | null;
+          external_key: string;
+          status: 'pending' | 'synced' | 'failed' | 'mismatch';
+          local_total_cents: number | null;
+          qbo_total_cents: number | null;
+          last_error: string | null;
+          attempt_count: number;
+          next_attempt_at: string;
+          sync_claimed_at: string | null;
+          dirty_at: string | null;
+          last_synced_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          local_type: 'customer' | 'invoice' | 'payment';
+          local_id: string;
+          qbo_type: 'Customer' | 'Invoice' | 'Payment' | 'RefundReceipt';
+          qbo_id?: string | null;
+          sync_token?: string | null;
+          external_key: string;
+          status?: 'pending' | 'synced' | 'failed' | 'mismatch';
+          local_total_cents?: number | null;
+          qbo_total_cents?: number | null;
+          last_error?: string | null;
+          attempt_count?: number;
+          next_attempt_at?: string;
+          sync_claimed_at?: string | null;
+          dirty_at?: string | null;
+          last_synced_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          local_type?: 'customer' | 'invoice' | 'payment';
+          local_id?: string;
+          qbo_type?: 'Customer' | 'Invoice' | 'Payment' | 'RefundReceipt';
+          qbo_id?: string | null;
+          sync_token?: string | null;
+          external_key?: string;
+          status?: 'pending' | 'synced' | 'failed' | 'mismatch';
+          local_total_cents?: number | null;
+          qbo_total_cents?: number | null;
+          last_error?: string | null;
+          attempt_count?: number;
+          next_attempt_at?: string;
+          sync_claimed_at?: string | null;
+          dirty_at?: string | null;
+          last_synced_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_quickbooks_record_links_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_quickbooks_sync_log: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          link_id: string | null;
+          local_type: 'customer' | 'invoice' | 'payment';
+          local_id: string;
+          action: string;
+          outcome: 'success' | 'failed' | 'mismatch' | 'waiting' | 'skipped';
+          error_message: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          link_id?: string | null;
+          local_type: 'customer' | 'invoice' | 'payment';
+          local_id: string;
+          action: string;
+          outcome: 'success' | 'failed' | 'mismatch' | 'waiting' | 'skipped';
+          error_message?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          link_id?: string | null;
+          local_type?: 'customer' | 'invoice' | 'payment';
+          local_id?: string;
+          action?: string;
+          outcome?: 'success' | 'failed' | 'mismatch' | 'waiting' | 'skipped';
+          error_message?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_quickbooks_sync_log_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
+      enqueue_quickbooks_backfill: {
+        Args: { p_tenant: string };
+        Returns: number;
+      };
       apply_cleaner_dispatch: {
         Args: {
           p_tenant_id: string;
