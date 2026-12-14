@@ -40,7 +40,22 @@ export function isQuickBooksConfigured(env: EnvSource = process.env): boolean {
   return readQuickBooksEnv(env).status === 'ready';
 }
 
-export function quickBooksApiHost(environment: QuickBooksEnvironment): string {
+/** Production company data is reachable only when this deployment is prod. */
+export function quickBooksEnvironmentAllowed(
+  environment: QuickBooksEnvironment,
+  env: EnvSource = process.env,
+): boolean {
+  if (environment !== 'production') return true;
+  return clean(env.NEXT_PUBLIC_APP_ENV) === 'prod';
+}
+
+export function quickBooksApiHost(
+  environment: QuickBooksEnvironment,
+  env: EnvSource = process.env,
+): string {
+  if (!quickBooksEnvironmentAllowed(environment, env)) {
+    throw new Error('QuickBooks production is only available when the app environment is prod.');
+  }
   return environment === 'production'
     ? 'https://quickbooks.api.intuit.com'
     : 'https://sandbox-quickbooks.api.intuit.com';

@@ -16,6 +16,7 @@ import {
 import { countActiveIntegrations } from '@/lib/integrations/integrationLimits';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
+import { loadQuickBooksSyncAccess } from '@/lib/quickbooks/access';
 import { readQuickBooksEnv } from '@/lib/quickbooks/config';
 import { canConnectQuickBooks, canReviewQuickBooksSync } from '@/lib/quickbooks/roles';
 import { loadQuickBooksConnection } from '@/lib/quickbooks/runner';
@@ -40,17 +41,18 @@ export default async function TenantIntegrationsSettingsPage({
   const canEdit = canManageTeamInvitesAndRoles(membership.role);
   const admin = createAdminClient();
 
-  const [{ data: billing }, tier] = await Promise.all([
+  const [{ data: billing }, tier, quickBooksAccess] = await Promise.all([
     admin
       .from('tenant_billing_accounts')
       .select('status')
       .eq('tenant_id', membership.tenantId)
       .maybeSingle(),
     resolveTenantEntitlementPlan(admin, membership.tenantId),
+    loadQuickBooksSyncAccess(admin, membership.tenantId),
   ]);
 
   const apiTierEnabled = isFeatureEnabled(tier, 'fullApiWebhooks');
-  const quickBooksEntitled = isFeatureEnabled(tier, 'quickbooksSync');
+  const quickBooksEntitled = quickBooksAccess.allowed;
   const quickBooksEnv = readQuickBooksEnv();
   const quickBooksConnection = quickBooksEntitled
     ? await loadQuickBooksConnection(admin, membership.tenantId)
@@ -99,6 +101,7 @@ export default async function TenantIntegrationsSettingsPage({
         <QuickBooksPanel
           tenantSlug={membership.tenantSlug}
           entitled={quickBooksEntitled}
+          paused={quickBooksAccess.paused}
           configured={quickBooksEnv.status === 'ready'}
           misconfigured={quickBooksEnv.status === 'mismatched'}
           schemaMissing={quickBooksConnection.missing}

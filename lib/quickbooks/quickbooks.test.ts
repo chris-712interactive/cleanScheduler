@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OutboundSuppressedError } from '@/lib/outbound/suppression';
-import { readQuickBooksEnv } from '@/lib/quickbooks/config';
+import { isQuickBooksSyncAllowed, quickBooksSettingsBlock } from '@/lib/quickbooks/access';
+import { quickBooksApiHost, readQuickBooksEnv } from '@/lib/quickbooks/config';
 import {
   decryptQuickBooksToken,
   encryptQuickBooksToken,
@@ -105,6 +106,17 @@ describe('QuickBooks config', () => {
     ).toBe('mismatched');
   });
 
+  it('keeps the production company API unreachable unless the app is prod', () => {
+    expect(() => quickBooksApiHost('production', { NEXT_PUBLIC_APP_ENV: 'dev' })).toThrow(/prod/);
+    expect(() => quickBooksApiHost('production', { NEXT_PUBLIC_APP_ENV: 'local' })).toThrow(/prod/);
+    expect(quickBooksApiHost('production', { NEXT_PUBLIC_APP_ENV: 'prod' })).toBe(
+      'https://quickbooks.api.intuit.com',
+    );
+    expect(quickBooksApiHost('sandbox', { NEXT_PUBLIC_APP_ENV: 'dev' })).toBe(
+      'https://sandbox-quickbooks.api.intuit.com',
+    );
+  });
+
   it('is ready for sandbox outside production', () => {
     const state = readQuickBooksEnv({
       QUICKBOOKS_CLIENT_ID: 'id',
@@ -113,6 +125,52 @@ describe('QuickBooks config', () => {
       NEXT_PUBLIC_APP_ENV: 'local',
     });
     expect(state.status).toBe('ready');
+  });
+});
+
+describe('QuickBooks plan gate', () => {
+  it('allows Business and Pro and blocks Starter, trial, and paused', () => {
+    expect(isQuickBooksSyncAllowed({ plan: 'business', stripeSubscriptionStatus: 'active' })).toBe(
+      true,
+    );
+    expect(isQuickBooksSyncAllowed({ plan: 'pro', stripeSubscriptionStatus: null })).toBe(true);
+    expect(isQuickBooksSyncAllowed({ plan: 'starter', stripeSubscriptionStatus: 'active' })).toBe(
+      false,
+    );
+    expect(isQuickBooksSyncAllowed({ plan: 'trial', stripeSubscriptionStatus: null })).toBe(false);
+    expect(isQuickBooksSyncAllowed({ plan: 'pro', stripeSubscriptionStatus: ' paused ' })).toBe(
+      false,
+    );
+  });
+
+  it('hides Connect when the plan is paused or the Intuit env is missing', () => {
+    expect(
+      quickBooksSettingsBlock({
+        paused: true,
+        entitled: false,
+        schemaMissing: false,
+        misconfigured: false,
+        configured: true,
+      }),
+    ).toBe('paused');
+    expect(
+      quickBooksSettingsBlock({
+        paused: false,
+        entitled: false,
+        schemaMissing: false,
+        misconfigured: false,
+        configured: true,
+      }),
+    ).toBe('upgrade');
+    expect(
+      quickBooksSettingsBlock({
+        paused: false,
+        entitled: true,
+        schemaMissing: false,
+        misconfigured: false,
+        configured: false,
+      }),
+    ).toBe('coming-soon');
   });
 });
 
@@ -485,6 +543,130 @@ describe('QuickBooks push', () => {
     expect(result.qboId).toBe('77');
     expect(result.qboTotalCents).toBe(8000);
     expect(result.error).toMatch(/80\.00/);
+  });
+
+  it('voids an invoice and does not create another one', async () => {
+    const posts: string[] = [];
+    let reads = 0;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') {
+        posts.push(url);
+        expect(url).toContain('operation=void');
+        const body = JSON.parse(String(init.body));
+        expect(body).toMatchObject({ Id: '55', SyncToken: '4' });
+        return jsonResponse(200, { Invoice: { Id: '55', SyncToken: '5', TotalAmt: 0 } });
+      }
+      reads += 1;
+      return jsonResponse(200, {
+        Invoice: { Id: '55', SyncToken: '4', TotalAmt: reads === 1 ? 100 : 0 },
+      });
+    });
+    const result = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      snapshot: invoiceSnapshot({ qboId: '55', syncToken: '1', invoiceStatus: 'void' }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(posts).toHaveLength(1);
+    expect(result).toMatchObject({ outcome: 'success', action: 'void', qboId: '55' });
+  });
+
+  it('sends a negative payment as one refund receipt', async () => {
+    const posts: unknown[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/query')) return jsonResponse(200, { QueryResponse: {} });
+      if (init?.method === 'POST') {
+        expect(url).toContain('/refundreceipt');
+        const body = JSON.parse(String(init.body));
+        posts.push(body);
+        expect(body.TxnTaxDetail).toBeUndefined();
+        return jsonResponse(200, { RefundReceipt: { Id: '9', SyncToken: '0', TotalAmt: 25 } });
+      }
+      return jsonResponse(200, { RefundReceipt: { Id: '9', SyncToken: '0', TotalAmt: 25 } });
+    });
+    const result = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      snapshot: invoiceSnapshot({
+        localType: 'payment',
+        localId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        externalKey: 'CSPbbbbbbbbbbbbccc',
+        qboType: 'RefundReceipt',
+        localTotalCents: -2500,
+        invoiceStatus: null,
+        displayName: 'Refund',
+        customerQboId: '42',
+      }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ DocNumber: 'CSPbbbbbbbbbbbbccc' });
+    expect(result).toMatchObject({ outcome: 'success', action: 'create', qboId: '9' });
+  });
+
+  it('deletes a bounced payment and does not create a replacement when it is already gone', async () => {
+    const posts: string[] = [];
+    let reads = 0;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') {
+        posts.push(url);
+        expect(url).toContain('operation=delete');
+        return jsonResponse(200, { Payment: { Id: '55', SyncToken: '3', TotalAmt: 0 } });
+      }
+      reads += 1;
+      return jsonResponse(200, {
+        Payment: { Id: '55', SyncToken: '2', TotalAmt: reads === 1 ? 50 : 0 },
+      });
+    });
+    const bounced = invoiceSnapshot({
+      localType: 'payment',
+      qboType: 'Payment',
+      qboId: '55',
+      syncToken: '1',
+      localTotalCents: 0,
+      bounced: true,
+      invoiceStatus: null,
+      displayName: 'Payment',
+      customerQboId: '42',
+      invoiceQboId: '77',
+    });
+    const deleted = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      snapshot: bounced,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(posts).toHaveLength(1);
+    expect(deleted).toMatchObject({ outcome: 'success', action: 'delete', qboId: '55' });
+
+    const again = vi.fn(async () => jsonResponse(404, {}));
+    const missing = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      snapshot: bounced,
+      fetchImpl: again as unknown as typeof fetch,
+    });
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(missing).toMatchObject({ outcome: 'success', action: 'delete', qboId: '55' });
   });
 });
 

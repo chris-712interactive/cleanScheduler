@@ -3,7 +3,7 @@ import { Stack } from '@/components/layout/Stack';
 import { FeatureUpgradePanel } from '@/components/billing/FeatureUpgradePanel';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
+import { loadQuickBooksSyncAccess, QUICKBOOKS_PAUSED_MESSAGE } from '@/lib/quickbooks/access';
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { canReviewQuickBooksSync } from '@/lib/quickbooks/roles';
 import { isQuickBooksSchemaMissing, loadQuickBooksConnection } from '@/lib/quickbooks/runner';
@@ -31,8 +31,8 @@ export default async function QuickBooksReconciliationPage({
   const query = await searchParams;
   const notice = quickBooksNotice(one(query.quickbooks), one(query.message));
   const admin = createAdminClient();
-  const tier = await resolveTenantEntitlementPlan(admin, membership.tenantId);
-  const entitled = isFeatureEnabled(tier, 'quickbooksSync');
+  const access = await loadQuickBooksSyncAccess(admin, membership.tenantId);
+  const entitled = access.allowed;
   const canReview = canReviewQuickBooksSync(membership.role);
 
   let rows: QuickBooksSyncRow[] = [];
@@ -68,7 +68,11 @@ export default async function QuickBooksReconciliationPage({
             {notice}
           </p>
         ) : null}
-        {!entitled ? (
+        {access.paused ? (
+          <p className={styles.notice} role="status">
+            {QUICKBOOKS_PAUSED_MESSAGE}
+          </p>
+        ) : !entitled ? (
           <FeatureUpgradePanel
             title="Upgrade to sync QuickBooks"
             description={`${minimumTierLabelForFeature('quickbooksSync')} plans include one-way QuickBooks Online sync.`}

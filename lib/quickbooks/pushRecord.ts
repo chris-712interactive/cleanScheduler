@@ -300,7 +300,20 @@ export async function pushQuickBooksRecord(input: {
   };
 
   try {
-    let remote = snapshot.qboId ? await readById(snapshot.qboId) : await findByKey();
+    let remote = snapshot.qboId ? await readById(snapshot.qboId) : null;
+    if (!remote && snapshot.qboId && shouldClear) {
+      return result({
+        outcome: 'success',
+        status: 'synced',
+        qboId: snapshot.qboId,
+        syncToken: snapshot.syncToken,
+        qboType,
+        qboTotalCents: 0,
+        error: null,
+        action: snapshot.localType === 'invoice' ? 'void' : 'delete',
+      });
+    }
+    if (!remote) remote = await findByKey();
     remember(remote);
     let action: QuickBooksPushResult['action'] = remote ? 'update' : 'create';
 

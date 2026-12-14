@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { FeatureUpgradePanel } from '@/components/billing/FeatureUpgradePanel';
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
+import { QUICKBOOKS_PAUSED_MESSAGE, quickBooksSettingsBlock } from '@/lib/quickbooks/access';
 import type { QuickBooksConnectionView } from '@/lib/quickbooks/runner';
 import { quickBooksEnvironmentLabel } from '@/lib/quickbooks/oauth';
 import {
@@ -31,6 +32,7 @@ export function quickBooksNotice(
 export function QuickBooksPanel({
   tenantSlug,
   entitled,
+  paused,
   configured,
   misconfigured,
   schemaMissing,
@@ -41,6 +43,7 @@ export function QuickBooksPanel({
 }: {
   tenantSlug: string;
   entitled: boolean;
+  paused: boolean;
   configured: boolean;
   misconfigured: boolean;
   schemaMissing: boolean;
@@ -49,6 +52,13 @@ export function QuickBooksPanel({
   connection: QuickBooksConnectionView | null;
   notice: string | null;
 }) {
+  const block = quickBooksSettingsBlock({
+    paused,
+    entitled,
+    schemaMissing,
+    misconfigured,
+    configured,
+  });
   return (
     <section className={styles.panel} aria-labelledby="quickbooks-heading">
       <h2 id="quickbooks-heading" className={styles.title}>
@@ -64,20 +74,24 @@ export function QuickBooksPanel({
           {notice}
         </p>
       ) : null}
-      {!entitled ? (
+      {block === 'paused' ? (
+        <p className={styles.notice} role="status">
+          {QUICKBOOKS_PAUSED_MESSAGE}
+        </p>
+      ) : block === 'upgrade' ? (
         <FeatureUpgradePanel
           title="Upgrade to sync QuickBooks"
           description={`${minimumTierLabelForFeature('quickbooksSync')} plans include one-way QuickBooks Online sync for customers, invoices, and payments.`}
         />
-      ) : schemaMissing ? (
+      ) : block === 'missing-schema' ? (
         <p className={styles.notice} role="status">
           QuickBooks sync is not available until the database update is applied.
         </p>
-      ) : misconfigured ? (
+      ) : block === 'misconfigured' ? (
         <p className={styles.notice} role="status">
           QuickBooks is set to the wrong environment for this deployment.
         </p>
-      ) : !configured ? (
+      ) : block === 'coming-soon' ? (
         <p className={styles.notice} role="status">
           Coming soon.
         </p>
@@ -87,6 +101,9 @@ export function QuickBooksPanel({
             <span>{connection.companyName || 'QuickBooks company'}</span>
             <span>Company id {connection.realmId}</span>
             <span>{quickBooksEnvironmentLabel(connection.environment)}</span>
+            {connection.refreshFailedAt ? (
+              <span>QuickBooks rejected the saved connection. Disconnect and connect again.</span>
+            ) : null}
             <span>
               {connection.incomeItemName
                 ? `Income item: ${connection.incomeItemName}`

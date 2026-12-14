@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import type { Database } from '@/lib/supabase/database.types';
-import { readQuickBooksEnv } from '@/lib/quickbooks/config';
+import { OutboundSuppressedError } from '@/lib/outbound/suppression';
+import { loadQuickBooksSyncAccess } from '@/lib/quickbooks/access';
+import { quickBooksEnvironmentAllowed, readQuickBooksEnv } from '@/lib/quickbooks/config';
 import { decryptQuickBooksToken, encryptQuickBooksToken } from '@/lib/quickbooks/crypto';
 import { accessTokenNeedsRefresh, refreshQuickBooksAccessToken } from '@/lib/quickbooks/oauth';
 import { QUICKBOOKS_CLAIM_MS } from '@/lib/quickbooks/policy';
@@ -29,6 +31,7 @@ export type QuickBooksConnectionView = {
   companyName: string | null;
   serviceItems: { id: string; name: string }[];
   disconnectedAt: string | null;
+  refreshFailedAt: string | null;
   connected: boolean;
 };
 
@@ -42,7 +45,7 @@ export function parseServiceItems(value: unknown): { id: string; name: string }[
 }
 
 const PUBLIC_CONNECTION_COLUMNS =
-  'realm_id, environment, income_item_id, income_item_name, company_name, service_items, disconnected_at';
+  'realm_id, environment, income_item_id, income_item_name, company_name, service_items, disconnected_at, refresh_failed_at';
 
 export async function loadQuickBooksConnection(
   admin: Admin,
@@ -65,6 +68,7 @@ export async function loadQuickBooksConnection(
       companyName: data.company_name,
       serviceItems: parseServiceItems(data.service_items),
       disconnectedAt: data.disconnected_at,
+      refreshFailedAt: data.refresh_failed_at,
       connected: data.disconnected_at == null,
     },
     missing: false,
@@ -233,6 +237,9 @@ export async function freshAccessToken(
     'refresh',
     row.refresh_token_ciphertext ?? '',
   );
+  if (!quickBooksEnvironmentAllowed(row.environment)) {
+    throw new Error('QuickBooks production is only available when the app environment is prod.');
+  }
   if (!row.access_token_expires_at || !accessTokenNeedsRefresh(row.access_token_expires_at, now)) {
     return access;
   }
@@ -240,12 +247,25 @@ export async function freshAccessToken(
   if (config.status !== 'ready') {
     throw new Error('QuickBooks is not configured.');
   }
-  const tokens = await refreshQuickBooksAccessToken({
-    clientId: config.clientId,
-    clientSecret: config.clientSecret,
-    refreshToken: refresh,
-    fetchImpl,
-  });
+  let tokens;
+  try {
+    tokens = await refreshQuickBooksAccessToken({
+      clientId: config.clientId,
+      clientSecret: config.clientSecret,
+      refreshToken: refresh,
+      fetchImpl,
+    });
+  } catch (error) {
+    if (!(error instanceof OutboundSuppressedError)) {
+      await admin
+        .from('tenant_quickbooks_connections')
+        .update({ refresh_failed_at: now.toISOString() })
+        .eq('tenant_id', row.tenant_id)
+        .eq('realm_id', row.realm_id)
+        .is('disconnected_at', null);
+    }
+    throw error;
+  }
   const { error } = await admin
     .from('tenant_quickbooks_connections')
     .update({
@@ -259,6 +279,7 @@ export async function freshAccessToken(
       refresh_token_expires_at: new Date(
         now.getTime() + tokens.refreshExpiresIn * 1000,
       ).toISOString(),
+      refresh_failed_at: null,
     })
     .eq('tenant_id', row.tenant_id)
     .eq('realm_id', row.realm_id)
@@ -288,13 +309,20 @@ export async function syncQuickBooksTenant(
   options?: { linkId?: string; fetchImpl?: FetchLike; now?: Date; limit?: number },
 ): Promise<{ processed: number; failed: number; mismatched: number }> {
   const now = options?.now ?? new Date();
+  const access = await loadQuickBooksSyncAccess(admin, tenantId);
+  if (!access.allowed) return { processed: 0, failed: 0, mismatched: 0 };
   const { data: row, error } = await admin
     .from('tenant_quickbooks_connections')
     .select('*')
     .eq('tenant_id', tenantId)
     .maybeSingle();
   if (error) throw new Error('QuickBooks connection could not be loaded.');
-  if (!row || row.disconnected_at) return { processed: 0, failed: 0, mismatched: 0 };
+  if (!row || row.disconnected_at || row.refresh_failed_at) {
+    return { processed: 0, failed: 0, mismatched: 0 };
+  }
+  if (!quickBooksEnvironmentAllowed(row.environment)) {
+    return { processed: 0, failed: 0, mismatched: 0 };
+  }
 
   const accessToken = await freshAccessToken(admin, row, now, options?.fetchImpl);
   const stale = new Date(now.getTime() - QUICKBOOKS_CLAIM_MS).toISOString();
@@ -398,15 +426,20 @@ export async function syncAllQuickBooksConnections(
   let remaining = 40;
   for (const connection of connections ?? []) {
     if (remaining <= 0) break;
-    const result = await syncQuickBooksTenant(admin, connection.tenant_id, {
-      fetchImpl,
-      now,
-      limit: remaining,
-    });
-    processed += result.processed;
-    failed += result.failed;
-    mismatched += result.mismatched;
-    remaining -= result.processed;
+    try {
+      const result = await syncQuickBooksTenant(admin, connection.tenant_id, {
+        fetchImpl,
+        now,
+        limit: remaining,
+      });
+      processed += result.processed;
+      failed += result.failed;
+      mismatched += result.mismatched;
+      remaining -= result.processed;
+    } catch (error) {
+      if (error instanceof OutboundSuppressedError) throw error;
+      failed += 1;
+    }
   }
   return { tenants: connections?.length ?? 0, processed, failed, mismatched };
 }

@@ -165,6 +165,7 @@ export async function GET(request: Request) {
         service_items: serviceItems,
         connected_by_user_id: stored.user_id,
         disconnected_at: null,
+        refresh_failed_at: null,
         income_item_id: sameRealm ? (existing?.income_item_id ?? null) : null,
         income_item_name: sameRealm ? (existing?.income_item_name ?? null) : null,
       },

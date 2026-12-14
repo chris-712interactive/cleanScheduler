@@ -6,7 +6,7 @@ Migration `0152_quickbooks_sync.sql` is not applied from an agent. `0151` is res
 
 ## Plan gate
 
-No existing entitlement covered accounting sync. `quickbooksSync` is on for Business and Pro, and off for Starter and the free trial. The same shape as `plaidReconciliation`.
+No existing entitlement covered accounting sync. `quickbooksSync` is on for Business and Pro, and off for Starter and the free trial. A Stripe subscription whose raw status is `paused` is also blocked in the actions, the cron, and the integrations page, even when the mapped plan is still Business or Pro. `plaidReconciliation` does not use that pause check.
 
 ## What the owner sets up in Intuit
 
@@ -40,13 +40,17 @@ The safe view is the read path for a member JWT. Server pages use the service ro
 
 Customers, invoices, and payments each get one row in `tenant_quickbooks_record_links`. The external key is `CSC` / `CSI` / `CSP` plus the first 17 hex characters of the id (20 characters, under the QuickBooks DocNumber limit). Triggers enqueue a pending row when a connected workspace changes a customer name, an invoice total or status, or a payment, including a negative refund row and a bounced payment. Draft invoices are not queued until they leave draft. Connecting also runs `enqueue_quickbooks_backfill`.
 
-The worker queries by that key before it creates. A later edit GETs the current SyncToken and POSTs an update with that token. A stale SyncToken (`5010`) is read again once. The QuickBooks id is kept after a failure so the next run cannot create a second record. A void invoice is voided in QuickBooks. A bounced payment is deleted there. A negative payment is a RefundReceipt.
+The worker queries by that key before it creates. A later edit GETs the current SyncToken and POSTs an update with that token. A stale SyncToken (`5010`) is read again once. The QuickBooks id is kept after a failure so the next run cannot create a second record. A void invoice is voided in QuickBooks. A bounced payment is deleted there. A negative payment is a RefundReceipt. If that QuickBooks record is already gone, the next run keeps the saved id and does not create another one.
 
 Invoices are one sales line for `amount_cents` on the item the owner picked (labeled Cleaning services in the UI). `TxnTaxDetail` is not sent. If QuickBooks adds tax on read-back, the row becomes **mismatch**. That tax mapping is the follow-up.
 
 Statuses: `pending`, `synced`, `failed`, `mismatch`. Mismatch is not retried by cron until someone presses Retry. Failed and pending rows use a one-minute backoff that doubles up to six hours. A claim column stops two workers from pushing the same row.
 
 `OUTBOUND_SUPPRESSED=1` returns before any Intuit request, including the cron. Disconnect on that environment clears the stored tokens and does not call the revoke endpoint.
+
+A failed token refresh sets `tenant_quickbooks_connections.refresh_failed_at` and the cron does not call Intuit for that workspace again. Connecting again clears the timestamp. A stored `environment` of `production` is not called unless `NEXT_PUBLIC_APP_ENV=prod`.
+
+The header rollback drops the safe view and the mapping tables before `can_read_quickbooks_sync`. Those objects depend on the function, so dropping the function first fails.
 
 ## Where
 

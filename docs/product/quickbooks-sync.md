@@ -1,6 +1,6 @@
 # QuickBooks Online sync
 
-Business and Pro workspaces can send customers, invoices, and payments to QuickBooks Online. QuickBooks does not send changes back. The owner connects QuickBooks from Settings → Integrations, then chooses the service item that should receive cleaning revenue. The page calls that item Cleaning services.
+Business and Pro workspaces can send customers, invoices, and payments to QuickBooks Online. A paused subscription cannot. Starter and the free trial cannot. QuickBooks does not send changes back. The owner connects QuickBooks from Settings → Integrations, then chooses the service item that should receive cleaning revenue. The page calls that item Cleaning services.
 
 Each invoice is one line for the invoice total. Sales tax codes are not mapped yet. If QuickBooks changes the total, the sync list shows **mismatch** and the office can retry.
 

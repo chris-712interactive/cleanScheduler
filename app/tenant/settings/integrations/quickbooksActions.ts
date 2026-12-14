@@ -4,10 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
-import {
-  featureGateErrorMessage,
-  assertTenantFeatureEnabled,
-} from '@/lib/billing/tenantFeatureGate';
+import { featureGateErrorMessage } from '@/lib/billing/tenantFeatureGate';
+import { assertFeatureEnabled } from '@/lib/billing/entitlements';
+import { loadQuickBooksSyncAccess, QUICKBOOKS_PAUSED_MESSAGE } from '@/lib/quickbooks/access';
 import { readQuickBooksEnv } from '@/lib/quickbooks/config';
 import { quickBooksCryptoConfigError } from '@/lib/quickbooks/crypto';
 import {
@@ -45,6 +44,21 @@ async function ownerContext(slug: string, path: string) {
   return { membership, auth };
 }
 
+async function quickBooksBlockedMessage(
+  admin: ReturnType<typeof createAdminClient>,
+  tenantId: string,
+): Promise<string | null> {
+  const access = await loadQuickBooksSyncAccess(admin, tenantId);
+  if (access.allowed) return null;
+  if (access.paused) return QUICKBOOKS_PAUSED_MESSAGE;
+  try {
+    assertFeatureEnabled(access.plan, 'quickbooksSync');
+  } catch (error) {
+    return featureGateErrorMessage(error) ?? 'QuickBooks is not included in this plan.';
+  }
+  return 'QuickBooks is not included in this plan.';
+}
+
 export async function beginQuickBooksConnectAction(formData: FormData): Promise<void> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
@@ -56,11 +70,9 @@ export async function beginQuickBooksConnectAction(formData: FormData): Promise<
     );
   }
   const admin = createAdminClient();
-  try {
-    await assertTenantFeatureEnabled(admin, membership.tenantId, 'quickbooksSync');
-  } catch (error) {
-    const message = featureGateErrorMessage(error) ?? 'QuickBooks is not included in this plan.';
-    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(message)}`);
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
+    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(blocked)}`);
   }
   const config = readQuickBooksEnv();
   if (config.status !== 'ready') {
@@ -104,11 +116,9 @@ export async function disconnectQuickBooksAction(formData: FormData): Promise<vo
     );
   }
   const admin = createAdminClient();
-  try {
-    await assertTenantFeatureEnabled(admin, membership.tenantId, 'quickbooksSync');
-  } catch (error) {
-    const message = featureGateErrorMessage(error) ?? 'QuickBooks is not included in this plan.';
-    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(message)}`);
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
+    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(blocked)}`);
   }
 
   const { data: row } = await admin
@@ -140,6 +150,7 @@ export async function disconnectQuickBooksAction(formData: FormData): Promise<vo
     .from('tenant_quickbooks_connections')
     .update({
       disconnected_at: new Date().toISOString(),
+      refresh_failed_at: null,
       access_token_ciphertext: null,
       refresh_token_ciphertext: null,
       access_token_expires_at: null,
@@ -162,11 +173,9 @@ export async function saveQuickBooksItemAction(formData: FormData): Promise<void
     );
   }
   const admin = createAdminClient();
-  try {
-    await assertTenantFeatureEnabled(admin, membership.tenantId, 'quickbooksSync');
-  } catch (error) {
-    const message = featureGateErrorMessage(error) ?? 'QuickBooks is not included in this plan.';
-    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(message)}`);
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
+    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(blocked)}`);
   }
   const { data: row } = await admin
     .from('tenant_quickbooks_connections')
@@ -221,11 +230,9 @@ export async function refreshQuickBooksItemsAction(formData: FormData): Promise<
     );
   }
   const admin = createAdminClient();
-  try {
-    await assertTenantFeatureEnabled(admin, membership.tenantId, 'quickbooksSync');
-  } catch (error) {
-    const message = featureGateErrorMessage(error) ?? 'QuickBooks is not included in this plan.';
-    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(message)}`);
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
+    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(blocked)}`);
   }
   const { data: row } = await admin
     .from('tenant_quickbooks_connections')
@@ -261,12 +268,10 @@ export async function retryQuickBooksLinkAction(formData: FormData): Promise<voi
     );
   }
   const admin = createAdminClient();
-  try {
-    await assertTenantFeatureEnabled(admin, membership.tenantId, 'quickbooksSync');
-  } catch (error) {
-    const message = featureGateErrorMessage(error) ?? 'QuickBooks is not included in this plan.';
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
     redirect(
-      `/settings/integrations/quickbooks?quickbooks=error&message=${encodeURIComponent(message)}`,
+      `/settings/integrations/quickbooks?quickbooks=error&message=${encodeURIComponent(blocked)}`,
     );
   }
   const { data: link } = await admin

@@ -2,7 +2,7 @@
 -- Apply by hand after 0150. 0151 is reserved for saved crews and this file
 -- does not depend on it. Do not apply this file from an agent.
 --
--- Rollback:
+-- Rollback (view and policies depend on can_read_quickbooks_sync, so they go first):
 --   drop trigger if exists quickbooks_enqueue_invoice_ins on public.tenant_invoices;
 --   drop trigger if exists quickbooks_enqueue_invoice_upd on public.tenant_invoices;
 --   drop trigger if exists quickbooks_enqueue_payment_ins on public.tenant_invoice_payments;
@@ -19,12 +19,12 @@
 --   drop function if exists public.quickbooks_enqueue_profile();
 --   drop function if exists public.enqueue_quickbooks_backfill(uuid);
 --   drop function if exists public.enqueue_quickbooks_record_link(uuid, text, uuid, integer);
---   drop function if exists public.can_read_quickbooks_sync(uuid);
 --   drop view if exists public.tenant_quickbooks_connections_safe;
 --   drop table if exists public.tenant_quickbooks_sync_log;
 --   drop table if exists public.tenant_quickbooks_record_links;
 --   drop table if exists public.tenant_quickbooks_oauth_states;
 --   drop table if exists public.tenant_quickbooks_connections;
+--   drop function if exists public.can_read_quickbooks_sync(uuid);
 --
 -- Tokens live only on tenant_quickbooks_connections. Authenticated has no
 -- privilege on that table. Owners and admins read the safe view and the
@@ -47,6 +47,7 @@ create table if not exists public.tenant_quickbooks_connections (
   service_items jsonb not null default '[]'::jsonb,
   connected_by_user_id uuid,
   disconnected_at timestamptz,
+  refresh_failed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint tenant_quickbooks_connections_environment_check
@@ -72,6 +73,9 @@ comment on column public.tenant_quickbooks_connections.access_token_ciphertext i
 
 comment on column public.tenant_quickbooks_connections.refresh_token_ciphertext is
   'AES-256-GCM payload. Never grant this column to authenticated.';
+
+comment on column public.tenant_quickbooks_connections.refresh_failed_at is
+  'Set when Intuit rejects the refresh token. Sync does not call Intuit again until the owner connects again.';
 
 create table if not exists public.tenant_quickbooks_oauth_states (
   id uuid primary key default gen_random_uuid(),
@@ -200,6 +204,7 @@ select
   c.service_items,
   c.connected_by_user_id,
   c.disconnected_at,
+  c.refresh_failed_at,
   c.access_token_expires_at,
   c.created_at,
   c.updated_at

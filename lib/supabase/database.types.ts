@@ -7576,6 +7576,7 @@ export type Database = {
           service_items: Json;
           connected_by_user_id: string | null;
           disconnected_at: string | null;
+          refresh_failed_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -7594,6 +7595,7 @@ export type Database = {
           service_items?: Json;
           connected_by_user_id?: string | null;
           disconnected_at?: string | null;
+          refresh_failed_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -7612,6 +7614,7 @@ export type Database = {
           service_items?: Json;
           connected_by_user_id?: string | null;
           disconnected_at?: string | null;
+          refresh_failed_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
