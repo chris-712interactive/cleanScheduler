@@ -17,24 +17,54 @@ describe('quickbooks sync cron while outbound calls are suppressed', () => {
     vi.unstubAllEnvs();
   });
 
-  it('is a no-op and does not read connections', async () => {
-    vi.stubEnv('OUTBOUND_SUPPRESSED', '1');
-    vi.stubEnv('VERCEL_ENV', 'preview');
-    vi.stubEnv('NEXT_PUBLIC_APP_DOMAIN', 'dev.cleanscheduler.com');
-    vi.stubEnv('QUICKBOOKS_CLIENT_ID', 'client');
-    vi.stubEnv('QUICKBOOKS_CLIENT_SECRET', 'secret');
-    vi.stubEnv('QUICKBOOKS_ENVIRONMENT', 'sandbox');
-    const response = await GET(
+  async function callCron(): Promise<Response> {
+    return GET(
       new Request('https://dev.cleanscheduler.com/api/cron/quickbooks-sync', {
         headers: { authorization: 'Bearer cron-secret' },
       }),
     );
+  }
+
+  function stubSuppressed(environment?: string) {
+    vi.stubEnv('OUTBOUND_SUPPRESSED', '1');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('NEXT_PUBLIC_APP_DOMAIN', 'dev.cleanscheduler.com');
+    vi.stubEnv('NEXT_PUBLIC_APP_ENV', 'dev');
+    vi.stubEnv('QUICKBOOKS_CLIENT_ID', 'client');
+    vi.stubEnv('QUICKBOOKS_CLIENT_SECRET', 'secret');
+    vi.stubEnv('QUICKBOOKS_ENVIRONMENT', environment ?? '');
+  }
+
+  it('stays a no-op for a production QuickBooks environment', async () => {
+    stubSuppressed('production');
+    const response = await callCron();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       suppressed: true,
       tenants: 0,
       processed: 0,
       failed: 0,
+    });
+  });
+
+  it('stays a no-op when the QuickBooks environment is unset', async () => {
+    stubSuppressed();
+    const response = await callCron();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      suppressed: true,
+      tenants: 0,
+      processed: 0,
+      failed: 0,
+    });
+  });
+
+  it('continues into sync for a sandbox QuickBooks environment', async () => {
+    stubSuppressed('sandbox');
+    const response = await callCron();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'quickbooks sync should not open the database',
     });
   });
 

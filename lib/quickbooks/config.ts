@@ -1,5 +1,8 @@
 export const QUICKBOOKS_SCOPE = 'com.intuit.quickbooks.accounting';
 
+export const QUICKBOOKS_PRODUCTION_API_HOST = 'https://quickbooks.api.intuit.com';
+export const QUICKBOOKS_SANDBOX_API_HOST = 'https://sandbox-quickbooks.api.intuit.com';
+
 export type QuickBooksEnvironment = 'sandbox' | 'production';
 
 export type QuickBooksEnvState =
@@ -57,8 +60,8 @@ export function quickBooksApiHost(
     throw new Error('QuickBooks production is only available when the app environment is prod.');
   }
   return environment === 'production'
-    ? 'https://quickbooks.api.intuit.com'
-    : 'https://sandbox-quickbooks.api.intuit.com';
+    ? QUICKBOOKS_PRODUCTION_API_HOST
+    : QUICKBOOKS_SANDBOX_API_HOST;
 }
 
 export const QUICKBOOKS_AUTHORIZE_URL = 'https://appcenter.intuit.com/connect/oauth2';

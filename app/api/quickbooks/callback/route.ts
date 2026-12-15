@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { readQuickBooksEnv } from '@/lib/quickbooks/config';
+import { QUICKBOOKS_TOKEN_URL, readQuickBooksEnv } from '@/lib/quickbooks/config';
 import { encryptQuickBooksToken, quickBooksCryptoConfigError } from '@/lib/quickbooks/crypto';
 import { listQuickBooksServiceItems, readQuickBooksCompanyName } from '@/lib/quickbooks/items';
 import {
@@ -10,7 +10,8 @@ import {
   QUICKBOOKS_STATE_COOKIE,
   quickBooksRedirectUri,
 } from '@/lib/quickbooks/oauth';
-import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
+import { OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
+import { isQuickBooksOutboundAllowed } from '@/lib/quickbooks/outbound';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { createAdminClient } from '@/lib/supabase/server';
 
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
     );
   }
 
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_TOKEN_URL })) {
     return NextResponse.redirect(
       integrationsUrl(
         stored.return_slug,

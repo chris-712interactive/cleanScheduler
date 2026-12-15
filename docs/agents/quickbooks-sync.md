@@ -46,7 +46,7 @@ Invoices are one sales line for `amount_cents` on the item the owner picked (lab
 
 Statuses: `pending`, `synced`, `failed`, `mismatch`. Mismatch is not retried by cron until someone presses Retry. Failed and pending rows use a one-minute backoff that doubles up to six hours. A claim column stops two workers from pushing the same row.
 
-`OUTBOUND_SUPPRESSED=1` returns before any Intuit request, including the cron. Disconnect on that environment clears the stored tokens and does not call the revoke endpoint.
+`OUTBOUND_SUPPRESSED=1` still blocks every Intuit call, including the cron, when `QUICKBOOKS_ENVIRONMENT` is `production` or unset, and disconnect then clears stored tokens without calling revoke. When that variable is `sandbox`, OAuth, token refresh, revoke, the sync worker, and `/api/cron/quickbooks-sync` may call Intuit only on the sandbox API host (`https://sandbox-quickbooks.api.intuit.com`) or the shared OAuth hosts, never `https://quickbooks.api.intuit.com`.
 
 A failed token refresh sets `tenant_quickbooks_connections.refresh_failed_at` and the cron does not call Intuit for that workspace again. Connecting again clears the timestamp. A stored `environment` of `production` is not called unless `NEXT_PUBLIC_APP_ENV=prod`.
 
