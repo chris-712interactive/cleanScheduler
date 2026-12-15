@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { serverEnv } from '@/lib/env';
-import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { isQuickBooksConfigured } from '@/lib/quickbooks/config';
+import { isQuickBooksOutboundAllowed } from '@/lib/quickbooks/outbound';
 import { syncAllQuickBooksConnections } from '@/lib/quickbooks/runner';
 import { createAdminClient } from '@/lib/supabase/server';
 
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed()) {
     return NextResponse.json({ suppressed: true, tenants: 0, processed: 0, failed: 0 });
   }
 

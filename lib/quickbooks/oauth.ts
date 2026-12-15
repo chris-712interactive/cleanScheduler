@@ -1,9 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import {
-  OutboundSuppressedError,
-  isOutboundSuppressed,
-  logOutboundSuppressed,
-} from '@/lib/outbound/suppression';
+import { OutboundSuppressedError, logOutboundSuppressed } from '@/lib/outbound/suppression';
 import {
   QUICKBOOKS_AUTHORIZE_URL,
   QUICKBOOKS_REVOKE_URL,
@@ -11,6 +7,7 @@ import {
   QUICKBOOKS_TOKEN_URL,
   type QuickBooksEnvironment,
 } from '@/lib/quickbooks/config';
+import { isQuickBooksOutboundAllowed } from '@/lib/quickbooks/outbound';
 
 export const QUICKBOOKS_STATE_COOKIE = 'qbo_oauth_state';
 export const QUICKBOOKS_STATE_TTL_MS = 10 * 60 * 1000;
@@ -112,7 +109,7 @@ async function postToken(input: {
   operation: string;
   fetchImpl?: FetchLike;
 }): Promise<QuickBooksTokenSet> {
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_TOKEN_URL })) {
     logOutboundSuppressed('quickbooks', input.operation);
     throw new OutboundSuppressedError();
   }
@@ -171,7 +168,7 @@ export async function revokeQuickBooksToken(input: {
   refreshToken: string;
   fetchImpl?: FetchLike;
 }): Promise<void> {
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_REVOKE_URL })) {
     logOutboundSuppressed('quickbooks', 'oauth.revoke');
     throw new OutboundSuppressedError();
   }
