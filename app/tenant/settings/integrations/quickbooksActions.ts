@@ -7,7 +7,11 @@ import { getAuthContext } from '@/lib/auth/session';
 import { featureGateErrorMessage } from '@/lib/billing/tenantFeatureGate';
 import { assertFeatureEnabled } from '@/lib/billing/entitlements';
 import { loadQuickBooksSyncAccess, QUICKBOOKS_PAUSED_MESSAGE } from '@/lib/quickbooks/access';
-import { readQuickBooksEnv } from '@/lib/quickbooks/config';
+import {
+  QUICKBOOKS_AUTHORIZE_URL,
+  QUICKBOOKS_REVOKE_URL,
+  readQuickBooksEnv,
+} from '@/lib/quickbooks/config';
 import { quickBooksCryptoConfigError } from '@/lib/quickbooks/crypto';
 import {
   createQuickBooksOAuthState,
@@ -24,7 +28,8 @@ import { listQuickBooksServiceItems } from '@/lib/quickbooks/items';
 import { decryptQuickBooksToken } from '@/lib/quickbooks/crypto';
 import { revokeQuickBooksToken } from '@/lib/quickbooks/oauth';
 import { retryQuickBooksLink } from '@/lib/quickbooks/policy';
-import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
+import { OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
+import { isQuickBooksOutboundAllowed } from '@/lib/quickbooks/outbound';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { createAdminClient } from '@/lib/supabase/server';
 
@@ -82,7 +87,7 @@ export async function beginQuickBooksConnectAction(formData: FormData): Promise<
   if (cryptoError) {
     redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(cryptoError)}`);
   }
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_AUTHORIZE_URL })) {
     redirect(
       `/settings/integrations?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
     );
@@ -126,7 +131,12 @@ export async function disconnectQuickBooksAction(formData: FormData): Promise<vo
     .select('refresh_token_ciphertext, disconnected_at')
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
-  if (row && !row.disconnected_at && row.refresh_token_ciphertext && !isOutboundSuppressed()) {
+  if (
+    row &&
+    !row.disconnected_at &&
+    row.refresh_token_ciphertext &&
+    isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_REVOKE_URL })
+  ) {
     const config = readQuickBooksEnv();
     if (config.status === 'ready') {
       try {
@@ -224,7 +234,7 @@ export async function refreshQuickBooksItemsAction(formData: FormData): Promise<
       '/settings/integrations?quickbooks=error&message=Only%20the%20owner%20can%20refresh%20QuickBooks%20items.',
     );
   }
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed()) {
     redirect(
       `/settings/integrations?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
     );
@@ -314,13 +324,14 @@ export async function retryQuickBooksLinkAction(formData: FormData): Promise<voi
     })
     .eq('tenant_id', membership.tenantId)
     .eq('id', link.id);
-  if (!isOutboundSuppressed()) {
+  const intuitAllowed = isQuickBooksOutboundAllowed();
+  if (intuitAllowed) {
     await syncQuickBooksTenant(admin, membership.tenantId, { linkId: link.id, now });
   }
   revalidateQuickBooks();
   redirect(
-    isOutboundSuppressed()
-      ? `/settings/integrations/quickbooks?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`
-      : '/settings/integrations/quickbooks?quickbooks=retried',
+    intuitAllowed
+      ? '/settings/integrations/quickbooks?quickbooks=retried'
+      : `/settings/integrations/quickbooks?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
   );
 }

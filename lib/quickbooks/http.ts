@@ -1,13 +1,12 @@
-import {
-  OutboundSuppressedError,
-  isOutboundSuppressed,
-  logOutboundSuppressed,
-} from '@/lib/outbound/suppression';
+import { OutboundSuppressedError, logOutboundSuppressed } from '@/lib/outbound/suppression';
 import {
   QUICKBOOKS_MINOR_VERSION,
+  QUICKBOOKS_PRODUCTION_API_HOST,
+  QUICKBOOKS_SANDBOX_API_HOST,
   quickBooksApiHost,
   type QuickBooksEnvironment,
 } from '@/lib/quickbooks/config';
+import { isQuickBooksOutboundAllowed } from '@/lib/quickbooks/outbound';
 
 type FetchLike = typeof fetch;
 
@@ -39,7 +38,16 @@ export async function intuitAccountingRequest(input: {
   operation: string;
   fetchImpl?: FetchLike;
 }): Promise<{ status: number; json: unknown }> {
-  if (isOutboundSuppressed()) {
+  const targetUrl =
+    input.environment === 'production'
+      ? QUICKBOOKS_PRODUCTION_API_HOST
+      : QUICKBOOKS_SANDBOX_API_HOST;
+  if (
+    !isQuickBooksOutboundAllowed({
+      environment: input.environment,
+      targetUrl,
+    })
+  ) {
     logOutboundSuppressed('quickbooks', input.operation);
     throw new OutboundSuppressedError();
   }
