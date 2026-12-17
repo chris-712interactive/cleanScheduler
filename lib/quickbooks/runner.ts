@@ -7,7 +7,11 @@ import { quickBooksEnvironmentAllowed, readQuickBooksEnv } from '@/lib/quickbook
 import { decryptQuickBooksToken, encryptQuickBooksToken } from '@/lib/quickbooks/crypto';
 import { accessTokenNeedsRefresh, refreshQuickBooksAccessToken } from '@/lib/quickbooks/oauth';
 import { QUICKBOOKS_CLAIM_MS } from '@/lib/quickbooks/policy';
-import { runQuickBooksBatch, type QuickBooksBatchRecord } from '@/lib/quickbooks/runBatch';
+import {
+  quickBooksDependencyFailure,
+  runQuickBooksBatch,
+  type QuickBooksBatchRecord,
+} from '@/lib/quickbooks/runBatch';
 
 type Admin = SupabaseClient<Database>;
 type FetchLike = typeof fetch;
@@ -303,6 +307,124 @@ async function claimLink(admin: Admin, link: LinkRow, now: Date): Promise<boolea
   return (data?.length ?? 0) === 1;
 }
 
+function dependencyKey(localType: QuickBooksBatchRecord['localType'], localId: string): string {
+  return `${localType}:${localId}`;
+}
+
+async function loadDependencyLink(
+  admin: Admin,
+  tenantId: string,
+  localType: 'customer' | 'invoice',
+  localId: string,
+): Promise<LinkRow | null> {
+  const { data, error } = await admin
+    .from('tenant_quickbooks_record_links')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('local_type', localType)
+    .eq('local_id', localId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data;
+}
+
+function rememberKnownQboId(
+  records: QuickBooksBatchRecord[],
+  localType: 'customer' | 'invoice',
+  localId: string,
+  qboId: string,
+): void {
+  for (const record of records) {
+    if (localType === 'customer' && record.customerLocalId === localId && !record.customerQboId) {
+      record.customerQboId = qboId;
+    }
+    if (localType === 'invoice' && record.invoiceLocalId === localId && !record.invoiceQboId) {
+      record.invoiceQboId = qboId;
+    }
+  }
+}
+
+/**
+ * Invoice and payment rows selected alone (Retry, or a cron page that did not
+ * include the customer) still push that customer in this run. A payment also
+ * pulls its invoice when QuickBooks does not have that invoice yet.
+ */
+async function includeQuickBooksDependencies(
+  admin: Admin,
+  tenantId: string,
+  records: QuickBooksBatchRecord[],
+  now: Date,
+  blocked: Map<string, string>,
+): Promise<void> {
+  const seen = new Set(records.map((record) => dependencyKey(record.localType, record.localId)));
+  const queue = [...records];
+  let guard = 0;
+  while (queue.length > 0 && guard < 200) {
+    guard += 1;
+    const record = queue.shift();
+    if (!record || record.localType === 'customer') continue;
+
+    const needs: Array<{ localType: 'customer' | 'invoice'; localId: string }> = [];
+    if (!record.customerQboId && record.customerLocalId) {
+      needs.push({ localType: 'customer', localId: record.customerLocalId });
+    }
+    if (
+      record.localType === 'payment' &&
+      !record.invoiceQboId &&
+      record.invoiceLocalId &&
+      (record.localTotalCents ?? 0) >= 0
+    ) {
+      needs.push({ localType: 'invoice', localId: record.invoiceLocalId });
+    }
+
+    for (const need of needs) {
+      const key = dependencyKey(need.localType, need.localId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const link = await loadDependencyLink(admin, tenantId, need.localType, need.localId);
+      if (!link) {
+        blocked.set(
+          record.id,
+          quickBooksDependencyFailure(
+            need.localType === 'customer' ? 'Customer' : 'Invoice',
+            need.localType === 'customer'
+              ? 'This customer has no QuickBooks sync row.'
+              : 'This invoice has no QuickBooks sync row.',
+          ),
+        );
+        continue;
+      }
+      if (link.qbo_id) {
+        rememberKnownQboId(records, need.localType, need.localId, link.qbo_id);
+        continue;
+      }
+      const claimed = await claimLink(admin, link, now);
+      if (!claimed) continue;
+      const dependency = await recordFromLink(admin, link);
+      if (!dependency) {
+        await admin
+          .from('tenant_quickbooks_record_links')
+          .update({ sync_claimed_at: null })
+          .eq('id', link.id)
+          .eq('tenant_id', tenantId);
+        blocked.set(
+          record.id,
+          quickBooksDependencyFailure(
+            need.localType === 'customer' ? 'Customer' : 'Invoice',
+            need.localType === 'customer'
+              ? 'This customer could not be loaded.'
+              : 'This invoice could not be loaded.',
+          ),
+        );
+        continue;
+      }
+      dependency.claimedAt = now.toISOString();
+      records.push(dependency);
+      queue.push(dependency);
+    }
+  }
+}
+
 export async function syncQuickBooksTenant(
   admin: Admin,
   tenantId: string,
@@ -356,6 +478,9 @@ export async function syncQuickBooksTenant(
     records.push(record);
   }
 
+  const blocked = new Map<string, string>();
+  await includeQuickBooksDependencies(admin, tenantId, records, now, blocked);
+
   const outcomes = await runQuickBooksBatch({
     connectionTenantId: tenantId,
     environment: row.environment,
@@ -366,6 +491,7 @@ export async function syncQuickBooksTenant(
     records,
     now,
     fetchImpl: options?.fetchImpl,
+    blocked,
   });
 
   let failed = 0;
