@@ -11,6 +11,7 @@ import { completeInstantBookingCheckout } from '@/lib/booking/instantBookingChec
 import {
   handleConnectAccountUpdated,
   handleTenantInvoiceCheckoutCompleted,
+  handleSavedCardPaymentIntentSucceeded,
   handleTenantCustomerSubscriptionCheckoutCompleted,
   upsertCustomerSubscriptionFromStripe,
 } from '@/lib/stripe/connectWebhookHandlers';
@@ -192,6 +193,17 @@ export async function dispatchStripeWebhookEvent(
       if (!connectAccountId) break;
       const invoice = event.data.object as Stripe.Invoice;
       await handleConnectInvoicePaymentFailed(admin, invoice, connectAccountId);
+      break;
+    }
+    case 'payment_intent.succeeded': {
+      if (!connectAccountId) break;
+      const paymentIntent = event.data.object as Stripe.PaymentIntent;
+      if (paymentIntent.metadata?.kind === 'tenant_invoice_saved_card') {
+        await handleSavedCardPaymentIntentSucceeded(admin, paymentIntent, {
+          stripe,
+          connectAccountId,
+        });
+      }
       break;
     }
     case 'invoice.voided': {

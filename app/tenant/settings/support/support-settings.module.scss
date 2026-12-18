@@ -96,6 +96,83 @@
   gap: var(--space-3);
 }
 
+.access {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.accessTitle {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
+.notice {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+
+.duration {
+  min-height: 2.5rem;
+  max-width: 16rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.revokeRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.auditHeading {
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+
+.auditList,
+.actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.actions {
+  padding-left: var(--space-3);
+}
+
+.session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
 .label {
   display: flex;
   flex-direction: column;

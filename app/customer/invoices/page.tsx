@@ -57,6 +57,11 @@ export default async function CustomerInvoicesPage() {
       <PageHeader
         title="Invoices"
         description="Every invoice your connected providers have issued to you."
+        actions={
+          <Link href="/payment-methods" className={styles.meta}>
+            Payment methods
+          </Link>
+        }
       />
 
       {error ? (

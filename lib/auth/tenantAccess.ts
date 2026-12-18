@@ -18,6 +18,7 @@ import {
   expireStaleMasqueradeIfNeeded,
 } from '@/lib/admin/expireStaleMasquerade';
 import { liveMasqueradeSessionMatches } from '@/lib/auth/masqueradeSession';
+import { supportConsentGrantIsLive } from '@/lib/auth/supportConsent';
 import { decideTenantPortalAdmission } from '@/lib/auth/tenantPortalAdmission';
 import { decideWorkspaceGate } from '@/lib/auth/workspaceGate';
 import { enforceTenantAuthPolicy } from './enforceTenantAuthPolicy';
@@ -293,8 +294,9 @@ export async function requireTenantPortalAccess(
   }
 
   // No membership. Platform admin is not a pass into every workspace.
-  // Support entry requires a masquerade claim aimed at this tenant and a
-  // matching open, unexpired masquerade_sessions row.
+  // Support entry requires a masquerade claim aimed at this tenant, a
+  // matching open masquerade_sessions row inside the one-hour TTL, and a
+  // live owner/admin consent grant for that tenant.
   const masqueradeTarget = auth.claims.masqueradeTargetTenantId;
   let hostTenant: { id: string; slug: string; name: string } | null = null;
   let hostTenantResolved = false;
@@ -306,7 +308,7 @@ export async function requireTenantPortalAccess(
     const admin = createAdminClient();
     const { data: openSession, error: sessionError } = await admin
       .from('masquerade_sessions')
-      .select('id, admin_user_id, target_tenant_id, started_at, ended_at')
+      .select('id, admin_user_id, target_tenant_id, started_at, ended_at, consent_grant_id')
       .eq('admin_user_id', auth.user.id)
       .eq('target_tenant_id', masqueradeTarget)
       .is('ended_at', null)
@@ -315,13 +317,24 @@ export async function requireTenantPortalAccess(
       .maybeSingle();
 
     const nowMs = Date.now();
-    hasLiveMasqueradeSession =
+    const clockOk =
       !sessionError &&
       liveMasqueradeSessionMatches(openSession, {
         userId: auth.user.id,
         tenantId: masqueradeTarget,
         nowMs,
       });
+    let consentOk = false;
+    if (clockOk && openSession?.consent_grant_id) {
+      const { data: grant, error: grantError } = await admin
+        .from('tenant_support_access_grants')
+        .select('id, tenant_id, expires_at, revoked_at')
+        .eq('id', openSession.consent_grant_id)
+        .maybeSingle();
+      consentOk =
+        !grantError && supportConsentGrantIsLive(grant, { tenantId: masqueradeTarget, nowMs });
+    }
+    hasLiveMasqueradeSession = clockOk && consentOk;
 
     if (!sessionError && !hasLiveMasqueradeSession) {
       await clearMasqueradeAppMetadata(admin, auth.user.id);

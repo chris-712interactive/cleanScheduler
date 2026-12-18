@@ -3,11 +3,21 @@ import { PageHeader } from '@/components/portal/PageHeader';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { AddSavedCard } from '@/components/billing/AddSavedCard';
+import { SavedCardList } from '@/components/billing/SavedCardList';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
-import { openCustomerPaymentMethodsPortalAction } from './actions';
+import { loadSavedCardsForCustomer } from '@/lib/billing/savedPaymentMethods';
+import { publicEnv } from '@/lib/env';
+import {
+  beginCustomerCardSetup,
+  completeCustomerCardSetup,
+  openCustomerPaymentMethodsPortalAction,
+  removeCustomerCardAction,
+  setDefaultCustomerCardAction,
+} from './actions';
 import styles from '../invoices/invoices.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -24,14 +34,17 @@ export default async function CustomerPaymentMethodsPage({
 }) {
   const sp = await searchParams;
   const err = firstParam(sp.error);
+  const cardNotice = firstParam(sp.card);
   const auth = await requirePortalAccess('customer', '/payment-methods');
   const ctx = await getCustomerPortalContext(auth.user.id);
   const admin = createAdminClient();
+  const publishableKey = publicEnv.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null;
 
-  const portalLinks = await Promise.all(
+  const companies = await Promise.all(
     (ctx?.links ?? []).map(async (link) => {
-      const [gate, stripeLink] = await Promise.all([
+      const [gate, cards, stripeLinkResult] = await Promise.all([
         requireConnectForOnlinePayments(admin, link.tenantId),
+        loadSavedCardsForCustomer(admin, link.tenantId, link.customerId),
         admin
           .from('tenant_customer_stripe_customers')
           .select('stripe_customer_id')
@@ -39,10 +52,14 @@ export default async function CustomerPaymentMethodsPage({
           .eq('customer_id', link.customerId)
           .maybeSingle(),
       ]);
+      const stripeLink = stripeLinkResult.data;
       return {
         ...link,
-        portalReady: gate.ok && Boolean(stripeLink.data?.stripe_customer_id),
+        canSave: gate.ok,
         gateMessage: gate.ok ? null : gate.message,
+        portalReady: gate.ok && Boolean(stripeLink?.stripe_customer_id),
+        cards: cards.ok ? cards.cards : [],
+        cardError: cards.ok ? null : cards.error,
       };
     }),
   );
@@ -51,36 +68,56 @@ export default async function CustomerPaymentMethodsPage({
     <>
       <PageHeader
         title="Payment methods"
-        description="Manage cards on file with each provider through Stripe's secure billing portal."
+        description="Save a card for each cleaning company. Card numbers stay with Stripe."
       />
 
-      <FeedbackToasts messages={[err ? { title: err, variant: 'danger' } : null]} />
+      <FeedbackToasts
+        messages={[
+          err ? { title: err, variant: 'danger' } : null,
+          cardNotice === 'default' ? { title: 'Default card updated.', variant: 'success' } : null,
+          cardNotice === 'removed' ? { title: 'Card removed.', variant: 'success' } : null,
+        ]}
+      />
 
-      {!portalLinks.length ? (
+      {!companies.length ? (
         <Card title="No providers linked">
           <p className={styles.muted}>
-            When a cleaning company adds you as a customer, you can manage saved cards here after
-            your first online payment or subscription.
+            When a cleaning company adds you as a customer, you can save a card here.
           </p>
         </Card>
       ) : (
         <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
-          {portalLinks.map((link) => (
+          {companies.map((link) => (
             <Card key={link.linkId} title={link.tenantName}>
+              {link.cardError ? <p className={styles.muted}>{link.cardError}</p> : null}
+              <SavedCardList
+                cards={link.cards}
+                canManage
+                hiddenFields={{ tenant_id: link.tenantId, customer_id: link.customerId }}
+                setDefaultAction={setDefaultCustomerCardAction}
+                removeAction={removeCustomerCardAction}
+              />
+              {link.canSave ? (
+                <AddSavedCard
+                  publishableKey={publishableKey}
+                  begin={beginCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
+                  complete={completeCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
+                />
+              ) : (
+                <p className={styles.muted}>{link.gateMessage}</p>
+              )}
               {link.portalReady ? (
-                <form action={openCustomerPaymentMethodsPortalAction}>
+                <form
+                  action={openCustomerPaymentMethodsPortalAction}
+                  style={{ marginTop: 'var(--space-3)' }}
+                >
                   <input type="hidden" name="tenant_id" value={link.tenantId} />
                   <input type="hidden" name="customer_id" value={link.customerId} />
-                  <Button type="submit" variant="primary">
-                    Manage payment methods
+                  <Button type="submit" variant="ghost">
+                    Open Stripe billing portal
                   </Button>
                 </form>
-              ) : (
-                <p className={styles.muted}>
-                  {link.gateMessage ??
-                    'Pay an invoice or subscribe online with this provider first to unlock saved payment methods.'}
-                </p>
-              )}
+              ) : null}
             </Card>
           ))}
         </div>

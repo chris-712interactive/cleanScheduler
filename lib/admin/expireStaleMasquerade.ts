@@ -7,6 +7,7 @@ import {
   openMasqueradeSessionsPastTtl,
   shouldAuditMasqueradeTtlClose,
 } from '@/lib/auth/masqueradeSession';
+import { insertMasqueradeSessionAction } from '@/lib/audit/recordMasqueradeAction';
 import type { AuthContext } from '@/lib/auth/types';
 
 export { MASQUERADE_MAX_DURATION_MS } from '@/lib/auth/masqueradeSession';
@@ -61,10 +62,21 @@ export async function expireStaleMasqueradeIfNeeded(auth: AuthContext): Promise<
         actor_user_id: auth.user.id,
         action: 'masquerade.end',
         target_tenant_id: row.target_tenant_id,
+        masquerade_session_id: row.id,
         payload: { reason: 'session_ttl_expired' },
       }));
     if (audits.length > 0) {
       await admin.from('audit_log_entries').insert(audits);
+    }
+    for (const row of expired) {
+      if (!closedIds.has(row.id) || !row.target_tenant_id) continue;
+      await insertMasqueradeSessionAction(admin, {
+        tenantId: row.target_tenant_id,
+        sessionId: row.id,
+        actorUserId: auth.user.id,
+        action: 'session.end',
+        detail: 'The one-hour support session ended.',
+      });
     }
   }
 

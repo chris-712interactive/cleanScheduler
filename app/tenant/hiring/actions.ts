@@ -22,6 +22,13 @@ import {
   resendSlotOffer,
 } from '@/lib/hiring/engine';
 import { defaultQuestionToggles } from '@/lib/hiring/questions';
+import {
+  isHiringShadowSchemaMissing,
+  isShadowOutcome,
+  parseShadowFormFields,
+  planShadowSave,
+  type ExistingShadow,
+} from '@/lib/hiring/shadowRecord';
 import { clampConfirmWindowMinutes, zonedLocalToUtcIso } from '@/lib/hiring/slots';
 import { slugifyOpeningTitle } from '@/lib/hiring/tokens';
 import { applicationLinkMail, sendBrandedEmail } from '@/lib/hiring/notify';
@@ -426,4 +433,186 @@ export async function emailApplyLinkAction(
   });
   revalidatePath(`/hiring/${openingId}`);
   return { success: `Application link sent to ${email}.` };
+}
+
+function shadowWriteError(error: { code?: string; message?: string }): string {
+  const message = error.message ?? '';
+  if (isHiringShadowSchemaMissing(error)) {
+    return 'The shadow record is not available until the database update is applied.';
+  }
+  if (message.includes('customer_site') || error.code === '23514') {
+    if (message.includes('customer_site') || message.includes('customer site')) {
+      return 'A customer-site shadow needs a background check started and an accompanying team member.';
+    }
+  }
+  if (message.includes('visit must belong') || message.includes('accompanying member')) {
+    return 'That visit or team member is not in this workspace.';
+  }
+  if (message.includes('meeting point must not copy')) {
+    return 'Do not put the customer address in the meeting point. The address is not copied onto the shadow.';
+  }
+  if (message.includes('recorded outcome cannot return')) {
+    return 'A recorded outcome stays on the shadow.';
+  }
+  if (message.includes('only a field paid-shadow')) {
+    return 'A shadow can only be recorded on a field role that uses a paid shadow.';
+  }
+  return 'Could not save the shadow.';
+}
+
+export async function saveShadowRecordAction(
+  _prev: HiringActionState,
+  formData: FormData,
+): Promise<HiringActionState> {
+  const ctx = await officeContext('manage');
+  if (!ctx.ok) return { error: ctx.error };
+  if (!ctx.userId) return { error: 'You must be signed in.' };
+
+  const openingId = String(formData.get('opening_id') ?? '').trim();
+  const applicationId = String(formData.get('application_id') ?? '').trim();
+  const parsed = parseShadowFormFields({
+    slotId: String(formData.get('slot_id') ?? ''),
+    visitId: String(formData.get('visit_id') ?? ''),
+    accompaniedByUserId: String(formData.get('accompanied_by_user_id') ?? ''),
+    meetingText: String(formData.get('meeting_text') ?? ''),
+    customerSite: checked(formData, 'customer_site'),
+    backgroundCheckStarted: checked(formData, 'background_check_started'),
+    durationRaw: String(formData.get('agreed_duration_minutes') ?? ''),
+    payRaw: String(formData.get('agreed_pay') ?? ''),
+    outcome: String(formData.get('outcome') ?? ''),
+  });
+  if (!parsed.ok) return { error: parsed.error };
+
+  const tenantId = ctx.membership.tenantId;
+  const { data: application } = await ctx.admin
+    .from('tenant_hiring_applications')
+    .select('id, opening_id')
+    .eq('id', applicationId)
+    .eq('opening_id', openingId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (!application) return { error: 'Applicant not found.' };
+
+  const { data: opening } = await ctx.admin
+    .from('tenant_hiring_openings')
+    .select('id, kind, interview_kind')
+    .eq('id', openingId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (!opening) return { error: 'Opening not found.' };
+
+  const { data: slot } = await ctx.admin
+    .from('tenant_hiring_slots')
+    .select('id, held_by_application_id')
+    .eq('id', parsed.value.slotId)
+    .eq('opening_id', openingId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+
+  let visit: { id: string; propertyAddressLine1: string | null } | null = null;
+  if (parsed.value.visitId) {
+    const { data: visitRow } = await ctx.admin
+      .from('tenant_scheduled_visits')
+      .select('id, property_id')
+      .eq('id', parsed.value.visitId)
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    if (visitRow) {
+      let propertyAddressLine1: string | null = null;
+      if (visitRow.property_id) {
+        const { data: property } = await ctx.admin
+          .from('tenant_customer_properties')
+          .select('address_line1')
+          .eq('id', visitRow.property_id)
+          .eq('tenant_id', tenantId)
+          .maybeSingle();
+        propertyAddressLine1 = property?.address_line1 ?? null;
+      }
+      visit = { id: visitRow.id, propertyAddressLine1 };
+    }
+  }
+
+  let accompanyingMemberActive = false;
+  if (parsed.value.accompaniedByUserId) {
+    const { data: member } = await ctx.admin
+      .from('tenant_memberships')
+      .select('user_id')
+      .eq('tenant_id', tenantId)
+      .eq('user_id', parsed.value.accompaniedByUserId)
+      .eq('is_active', true)
+      .maybeSingle();
+    accompanyingMemberActive = Boolean(member);
+  }
+
+  const { data: existingRow, error: existingError } = await ctx.admin
+    .from('tenant_hiring_shadows')
+    .select(
+      'id, outcome, background_check_attested_at, background_check_attested_by, outcome_recorded_at, outcome_recorded_by',
+    )
+    .eq('application_id', applicationId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (existingError) {
+    return { error: shadowWriteError(existingError) };
+  }
+  let existing: ExistingShadow | null = null;
+  if (existingRow) {
+    if (!isShadowOutcome(existingRow.outcome)) {
+      return { error: 'This shadow outcome cannot be updated.' };
+    }
+    existing = {
+      outcome: existingRow.outcome,
+      backgroundCheckAttestedAt: existingRow.background_check_attested_at,
+      backgroundCheckAttestedBy: existingRow.background_check_attested_by,
+      outcomeRecordedAt: existingRow.outcome_recorded_at,
+      outcomeRecordedBy: existingRow.outcome_recorded_by,
+    };
+  }
+
+  const plan = planShadowSave({
+    openingKind: opening.kind,
+    interviewKind: opening.interview_kind,
+    applicationId,
+    slot: slot ? { id: slot.id, heldByApplicationId: slot.held_by_application_id } : null,
+    requestedVisitId: parsed.value.visitId,
+    visit,
+    accompaniedByUserId: parsed.value.accompaniedByUserId,
+    accompanyingMemberActive,
+    meetingText: parsed.value.meetingText,
+    customerSite: parsed.value.customerSite,
+    backgroundCheckStarted: parsed.value.backgroundCheckStarted,
+    agreedDurationMinutes: parsed.value.agreedDurationMinutes,
+    agreedPayCents: parsed.value.agreedPayCents,
+    outcome: parsed.value.outcome,
+    actorUserId: ctx.userId,
+    now: new Date(),
+    existing,
+  });
+  if (!plan.ok) return { error: plan.error };
+
+  const write = existingRow
+    ? await ctx.admin
+        .from('tenant_hiring_shadows')
+        .update(plan.row)
+        .eq('id', existingRow.id)
+        .eq('tenant_id', tenantId)
+    : await ctx.admin.from('tenant_hiring_shadows').insert({
+        ...plan.row,
+        tenant_id: tenantId,
+      });
+  if (write.error) return { error: shadowWriteError(write.error) };
+
+  await ctx.admin.from('tenant_hiring_events').insert({
+    tenant_id: tenantId,
+    opening_id: openingId,
+    application_id: applicationId,
+    event_type: plan.eventType,
+    actor_user_id: ctx.userId,
+    detail: plan.row.outcome,
+  });
+
+  revalidatePath(`/hiring/${openingId}`);
+  return {
+    success: plan.row.outcome === 'pending' ? 'Shadow saved.' : 'Shadow outcome recorded.',
+  };
 }

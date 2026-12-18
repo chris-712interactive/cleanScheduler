@@ -7,6 +7,12 @@ import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/en
 import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import { hiringMetrics, type HiringApplicationStatus } from '@/lib/hiring/metrics';
 import { interviewKindLabel } from '@/lib/hiring/notify';
+import {
+  SHADOW_OUTCOME_LABEL,
+  centsToPayInput,
+  isHiringShadowSchemaMissing,
+  isShadowOutcome,
+} from '@/lib/hiring/shadowRecord';
 import { HIRING_GATE_FAIL_REASONS, isHiringGateKey } from '@/lib/hiring/questions';
 import { getPortalContext } from '@/lib/portal';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
@@ -22,6 +28,7 @@ import {
   ApplyLinkBar,
   CloseOpeningForm,
   OpeningEditor,
+  ShadowRecordForm,
 } from '../HiringForms';
 import styles from '../hiring.module.scss';
 
@@ -169,6 +176,10 @@ export default async function HiringOpeningPage({
     ]);
 
   const timeZone = tenant?.timezone ?? 'America/New_York';
+  const shadowMode = opening.kind === 'field' && opening.interview_kind === 'paid_shadow';
+  const shadowContext = shadowMode
+    ? await loadShadowContext(admin, membership.tenantId, opening.id, timeZone)
+    : null;
   const slotByApplication = new Map(
     (slots ?? []).map((slot) => [slot.held_by_application_id, slot]),
   );
@@ -368,6 +379,15 @@ export default async function HiringOpeningPage({
                             {row.applicant_note ? (
                               <p className={styles.note}>{row.applicant_note}</p>
                             ) : null}
+                            {shadowContext ? (
+                              <ShadowRecordBlock
+                                openingId={opening.id}
+                                applicationId={row.id}
+                                status={row.status}
+                                canManage={canManage}
+                                context={shadowContext}
+                              />
+                            ) : null}
                             {canManage ? (
                               <ApplicationButtons
                                 openingId={opening.id}
@@ -493,6 +513,204 @@ type SlotRow = {
   meeting_text: string;
   held_by_application_id: string | null;
 };
+
+const SHADOW_STATUSES = ['slot_offered', 'confirmed', 'showed', 'hired', 'no_show'];
+
+type ShadowContext = {
+  ready: boolean;
+  slots: { id: string; label: string }[];
+  visits: { id: string; label: string }[];
+  members: { userId: string; label: string }[];
+  byApplication: Map<
+    string,
+    {
+      slotId: string;
+      visitId: string | null;
+      accompaniedByUserId: string | null;
+      meetingText: string;
+      customerSite: boolean;
+      attested: boolean;
+      durationMinutes: number | null;
+      payCents: number | null;
+      outcome: string;
+    }
+  >;
+};
+
+async function loadShadowContext(
+  admin: ReturnType<typeof createAdminClient>,
+  tenantId: string,
+  openingId: string,
+  timeZone: string,
+): Promise<ShadowContext> {
+  const empty: ShadowContext = {
+    ready: false,
+    slots: [],
+    visits: [],
+    members: [],
+    byApplication: new Map(),
+  };
+  const shadowResult = await admin
+    .from('tenant_hiring_shadows')
+    .select(
+      'application_id, slot_id, visit_id, accompanied_by_user_id, meeting_text, customer_site, background_check_attested_at, agreed_duration_minutes, agreed_pay_cents, outcome',
+    )
+    .eq('tenant_id', tenantId);
+  if (shadowResult.error || !shadowResult.data) {
+    if (!isHiringShadowSchemaMissing(shadowResult.error)) {
+      return empty;
+    }
+    return empty;
+  }
+
+  const now = new Date();
+  const rangeStart = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const rangeEnd = new Date(now.getTime() + 21 * 24 * 60 * 60 * 1000).toISOString();
+  const linkedVisitIds = shadowResult.data
+    .map((row) => row.visit_id)
+    .filter((id): id is string => Boolean(id));
+  const [{ data: openingSlots }, { data: windowVisits }, { data: memberRows }] = await Promise.all([
+    admin
+      .from('tenant_hiring_slots')
+      .select('id, starts_at, duration_minutes, meeting_text')
+      .eq('tenant_id', tenantId)
+      .eq('opening_id', openingId)
+      .order('starts_at', { ascending: true }),
+    admin
+      .from('tenant_scheduled_visits')
+      .select('id, title, starts_at')
+      .eq('tenant_id', tenantId)
+      .gte('starts_at', rangeStart)
+      .lte('starts_at', rangeEnd)
+      .order('starts_at', { ascending: true })
+      .limit(40),
+    admin
+      .from('tenant_memberships')
+      .select('user_id')
+      .eq('tenant_id', tenantId)
+      .eq('is_active', true),
+  ]);
+  const knownVisitIds = new Set((windowVisits ?? []).map((visit) => visit.id));
+  const missingVisitIds = linkedVisitIds.filter((id) => !knownVisitIds.has(id));
+  const { data: linkedVisits } =
+    missingVisitIds.length > 0
+      ? await admin
+          .from('tenant_scheduled_visits')
+          .select('id, title, starts_at')
+          .eq('tenant_id', tenantId)
+          .in('id', missingVisitIds)
+      : { data: [] };
+  const visitRows = [...(linkedVisits ?? []), ...(windowVisits ?? [])];
+  const memberIds = (memberRows ?? []).map((row) => row.user_id);
+  const { data: profiles } =
+    memberIds.length > 0
+      ? await admin.from('user_profiles').select('user_id, display_name').in('user_id', memberIds)
+      : { data: [] };
+  const names = new Map((profiles ?? []).map((row) => [row.user_id, row.display_name]));
+
+  const slotLabel = (iso: string, meeting: string) => {
+    const when = formatDateTimeInTimeZone(iso, timeZone, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    const place = meeting.trim();
+    return place ? `${when} · ${place}` : when;
+  };
+
+  return {
+    ready: true,
+    slots: (openingSlots ?? []).map((slot) => ({
+      id: slot.id,
+      label: slotLabel(slot.starts_at, slot.meeting_text),
+    })),
+    visits: visitRows.map((visit) => ({
+      id: visit.id,
+      label: `${formatDateTimeInTimeZone(visit.starts_at, timeZone, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })} · ${visit.title}`,
+    })),
+    members: memberIds
+      .map((userId) => ({
+        userId,
+        label: names.get(userId)?.trim() || 'Team member',
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    byApplication: new Map(
+      shadowResult.data.map((row) => [
+        row.application_id,
+        {
+          slotId: row.slot_id,
+          visitId: row.visit_id,
+          accompaniedByUserId: row.accompanied_by_user_id,
+          meetingText: row.meeting_text,
+          customerSite: row.customer_site,
+          attested: Boolean(row.background_check_attested_at),
+          durationMinutes: row.agreed_duration_minutes,
+          payCents: row.agreed_pay_cents,
+          outcome: row.outcome,
+        },
+      ]),
+    ),
+  };
+}
+
+function ShadowRecordBlock({
+  openingId,
+  applicationId,
+  status,
+  canManage,
+  context,
+}: {
+  openingId: string;
+  applicationId: string;
+  status: string;
+  canManage: boolean;
+  context: ShadowContext;
+}) {
+  const shadow = context.byApplication.get(applicationId) ?? null;
+  const show = shadow !== null || SHADOW_STATUSES.includes(status);
+  if (!show) return null;
+  if (!context.ready) {
+    return canManage ? (
+      <p className={styles.note}>
+        The shadow record needs the latest database update before it can be saved.
+      </p>
+    ) : null;
+  }
+  if (!canManage) {
+    if (!shadow) return null;
+    const outcome = isShadowOutcome(shadow.outcome)
+      ? SHADOW_OUTCOME_LABEL[shadow.outcome]
+      : shadow.outcome;
+    const pay = centsToPayInput(shadow.payCents);
+    return (
+      <p className={styles.note}>
+        Shadow: {outcome}
+        {shadow.customerSite ? ' · customer site' : ''}
+        {shadow.attested ? ' · background check started' : ''}
+        {pay ? ` · $${pay}` : ''}
+        {shadow.meetingText ? ` · ${shadow.meetingText}` : ''}
+      </p>
+    );
+  }
+  return (
+    <ShadowRecordForm
+      openingId={openingId}
+      applicationId={applicationId}
+      slots={context.slots}
+      visits={context.visits}
+      members={context.members}
+      shadow={shadow}
+    />
+  );
+}
 
 function slotDayKey(iso: string, timeZone: string): string {
   return formatDateTimeInTimeZone(iso, timeZone, {
