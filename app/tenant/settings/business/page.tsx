@@ -1,6 +1,11 @@
 import { Stack } from '@/components/layout/Stack';
 import { PageHeader } from '@/components/portal/PageHeader';
-import { missingGeocodeMessage } from '@/lib/geo/geocodeStatus';
+import {
+  ADDRESS_GEOCODE_METADATA_COLUMNS,
+  errorMissesAnyColumn,
+  selectWithoutColumns,
+} from '@/lib/geo/geocodeMetadata';
+import { geocodeNotice } from '@/lib/geo/geocodeStatus';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
@@ -26,10 +31,7 @@ export default async function TenantBusinessSettingsPage() {
   const canEdit = canManageTeamInvitesAndRoles(membership.role);
 
   const supabase = createTenantPortalDbClient();
-  const { data: tenantRow, error } = await supabase
-    .from('tenants')
-    .select(
-      `
+  const businessSelect = `
       name,
       timezone,
       business_email,
@@ -45,14 +47,43 @@ export default async function TenantBusinessSettingsPage() {
       latitude,
       longitude,
       geocode_reason,
+      geocode_status,
+      geocode_source,
+      geocode_accuracy,
+      geocoded_at,
       work_week_days,
       work_day_start,
       work_day_end,
       work_day_hours
-    `,
-    )
+    `;
+  let tenantLoaded = await supabase
+    .from('tenants')
+    .select(businessSelect)
     .eq('id', membership.tenantId)
     .maybeSingle();
+  if (
+    tenantLoaded.error &&
+    errorMissesAnyColumn(tenantLoaded.error, ADDRESS_GEOCODE_METADATA_COLUMNS)
+  ) {
+    tenantLoaded = await supabase
+      .from('tenants')
+      .select(selectWithoutColumns(businessSelect, ADDRESS_GEOCODE_METADATA_COLUMNS))
+      .eq('id', membership.tenantId)
+      .maybeSingle();
+  }
+  const tenantRow = tenantLoaded.data
+    ? {
+        ...tenantLoaded.data,
+        geocode_status:
+          'geocode_status' in tenantLoaded.data ? tenantLoaded.data.geocode_status : null,
+        geocode_source:
+          'geocode_source' in tenantLoaded.data ? tenantLoaded.data.geocode_source : null,
+        geocode_accuracy:
+          'geocode_accuracy' in tenantLoaded.data ? tenantLoaded.data.geocode_accuracy : null,
+        geocoded_at: 'geocoded_at' in tenantLoaded.data ? tenantLoaded.data.geocoded_at : null,
+      }
+    : null;
+  const error = tenantLoaded.error;
 
   if (error || !tenantRow) {
     return (
@@ -232,17 +263,20 @@ export default async function TenantBusinessSettingsPage() {
                   tenantSlug={membership.tenantSlug}
                   snapshot={snapshot}
                   readOnly={!canEdit}
-                  geocodeMessage={missingGeocodeMessage({
-                    reason: tenantRow.geocode_reason,
-                    latitude: tenantRow.latitude,
-                    longitude: tenantRow.longitude,
-                    addressParts: [
-                      tenantRow.address_line1,
-                      tenantRow.city,
-                      tenantRow.state,
-                      tenantRow.postal_code,
-                    ],
-                  })}
+                  geocodeMessage={
+                    geocodeNotice({
+                      reason: tenantRow.geocode_reason,
+                      latitude: tenantRow.latitude,
+                      longitude: tenantRow.longitude,
+                      accuracy: tenantRow.geocode_accuracy,
+                      addressParts: [
+                        tenantRow.address_line1,
+                        tenantRow.city,
+                        tenantRow.state,
+                        tenantRow.postal_code,
+                      ],
+                    }).note
+                  }
                 />
               </section>
             </div>

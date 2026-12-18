@@ -88,6 +88,7 @@ export type RouteStartPlace = {
   id: string;
   label: string;
   located: boolean;
+  qualityLabel: string | null;
   addressLine: string;
   addressLine1: string;
   city: string;
@@ -130,6 +131,7 @@ export function RouteStartsEditor({
                 <p className={styles.meta}>{place.label}</p>
                 <p className={styles.meta}>{place.addressLine}</p>
                 {place.located ? null : <p className={styles.meta}>No map point yet</p>}
+                {place.qualityLabel ? <p className={styles.meta}>{place.qualityLabel}</p> : null}
                 <Button
                   type="button"
                   variant="secondary"
