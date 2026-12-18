@@ -114,8 +114,8 @@ todos:
     content: "Phase 3: full masquerade UX with tenant-side consent flow, per-action audit UI, and revocation."
     status: pending
   - id: phase3Pwa
-    content: "Phase 3: PWA polish for employees in the field, offline-tolerant schedule view."
-    status: pending
+    content: "Shipped: installable field schedule on the tenant host. Read-only offline cache of upcoming jobs, addresses, access notes, and checklists. No offline mutation queue."
+    status: completed
   - id: tenantCustomerCsvImport
     content: "Shipped: /customers/import for owners and admins. Jobber Clients preset, Housecall Pro customer columns from the ServiceTitan customers.xlsx list, ZenMaid columns named in ZenMaid help (email/phone/address stay on the column mapper), generic map, preview, skip or update duplicates, error CSV. No portal invites. Launch27 is not a preset. Spec: docs/product/tenant-customer-import.md."
     status: completed
@@ -472,7 +472,7 @@ Note: Concerns raised by the prospective tenant (section 14) have been folded in
 - **Email Campaigns** (gated by plan; spec: [`docs/product/email-campaigns.md`](../../../docs/product/email-campaigns.md)): list/create/detail UI, audience presets, Resend transactional send loop with webhook open/click metrics, marketing opt-in on customer profiles.
 - Founder masquerade UX polish + tenant-side consent flow + per-action audit UI.
 - Customer portal multi-tenant polish (consolidated billing, switch-tenant chip).
-- PWA / installable mobile experience for employees (offline-tolerant Schedule + Accept Payment).
+- Field schedule PWA is shipped as a read-only offline schedule. Check-in, completion, and payment capture stay online.
 - Year-end tax summaries (1099 inputs by customer).
 - Advanced reporting (cohort analysis, customer LTV, churn).
 
