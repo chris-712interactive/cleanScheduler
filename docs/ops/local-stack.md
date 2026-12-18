@@ -21,7 +21,7 @@ First runs download the Supabase images and then build Next.js. The GitHub job a
 
 Results:
 
-- Console line `check:rls-smoke — passed 23 SQL files` (`rls_sql_files=23` in `.local-stack/summary.txt`; both counts are the length of `rlsSmokeSqlPaths` in `scripts/check-rls-smoke.mjs`)
+- Console line `check:rls-smoke — passed 24 SQL files` (`rls_sql_files=24` in `.local-stack/summary.txt`; both counts are the length of `rlsSmokeSqlPaths` in `scripts/check-rls-smoke.mjs`)
 - Console line `authenticated playwright passed=`
 - Console line `geocode backfill smoke passed`
 - `.local-stack/summary.txt` (gitignored)
