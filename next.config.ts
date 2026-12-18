@@ -25,6 +25,18 @@ const config: NextConfig = {
     loadPaths: [path.join(process.cwd(), 'styles')],
     silenceDeprecations: ['legacy-js-api'],
   },
+  serverExternalPackages: ['web-push'],
+  async headers() {
+    return [
+      {
+        source: '/support-push-sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       {
