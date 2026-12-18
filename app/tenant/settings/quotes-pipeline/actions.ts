@@ -7,6 +7,10 @@ import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { assertTenantFeatureEnabled } from '@/lib/billing/tenantFeatureGate';
 import { loadTenantQuotePipelineStages } from '@/lib/tenant/quotePipelineStages';
+import {
+  newCustomStageInsert,
+  readQuotePipelineStageForm,
+} from '@/lib/tenant/quotePipelineStageForm';
 
 export async function updateQuotePipelineStagesAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '')
@@ -30,23 +34,22 @@ export async function updateQuotePipelineStagesAction(formData: FormData): Promi
     redirect(`${returnTo}?error=upgrade`);
   }
 
-  const stageIds = formData.getAll('stage_id').map((v) => String(v));
-  const names = formData.getAll('stage_name').map((v) => String(v).trim());
-  const hiddenFlags = formData.getAll('stage_hidden').map((v) => String(v) === 'on');
-  const sortOrders = formData.getAll('stage_sort').map((v) => Number(v));
+  const parsed = readQuotePipelineStageForm(formData);
+  if (!parsed.ok) {
+    redirect(`${returnTo}?error=${parsed.error}`);
+  }
 
   const existing = await loadTenantQuotePipelineStages(admin, membership.tenantId, {
     includeHidden: true,
   });
   const existingById = new Map(existing.map((s) => [s.id, s]));
 
-  for (let i = 0; i < stageIds.length; i++) {
-    const id = stageIds[i];
-    if (!id) continue;
-    const row = existingById.get(id);
+  for (const submitted of parsed.rows) {
+    const row = existingById.get(submitted.id);
     if (!row) continue;
-    const name = names[i] || row.name;
-    const isHidden = hiddenFlags[i] ?? row.is_hidden;
+    const name = submitted.name || row.name;
+    const isHidden = submitted.hidden ?? row.is_hidden;
+    const sortOrder = submitted.sortOrder;
     if (
       row.is_system &&
       row.system_status &&
@@ -54,36 +57,41 @@ export async function updateQuotePipelineStagesAction(formData: FormData): Promi
     ) {
       await admin
         .from('tenant_quote_pipeline_stages')
-        .update({ name, sort_order: sortOrders[i] ?? row.sort_order, is_hidden: false })
-        .eq('id', id)
+        .update({ name, sort_order: sortOrder, is_hidden: false })
+        .eq('id', submitted.id)
         .eq('tenant_id', membership.tenantId);
     } else if (row.is_system) {
       await admin
         .from('tenant_quote_pipeline_stages')
-        .update({ name, sort_order: sortOrders[i] ?? row.sort_order, is_hidden: isHidden })
-        .eq('id', id)
+        .update({ name, sort_order: sortOrder, is_hidden: isHidden })
+        .eq('id', submitted.id)
         .eq('tenant_id', membership.tenantId);
     } else {
       await admin
         .from('tenant_quote_pipeline_stages')
-        .update({ name, sort_order: sortOrders[i] ?? row.sort_order, is_hidden: isHidden })
-        .eq('id', id)
+        .update({
+          name,
+          sort_order: sortOrder,
+          is_hidden: isHidden,
+          on_enter_status: submitted.onEnterStatus,
+        })
+        .eq('id', submitted.id)
         .eq('tenant_id', membership.tenantId);
     }
   }
 
-  const newName = String(formData.get('new_stage_name') ?? '').trim();
-  if (newName) {
+  if (parsed.newStage) {
     const maxSort = Math.max(...existing.map((s) => s.sort_order), -1);
-    await admin.from('tenant_quote_pipeline_stages').insert({
-      tenant_id: membership.tenantId,
-      name: newName,
-      sort_order: maxSort + 1,
-      is_hidden: false,
-      is_system: false,
-      system_status: null,
-      on_enter_status: null,
-    });
+    await admin
+      .from('tenant_quote_pipeline_stages')
+      .insert(
+        newCustomStageInsert(
+          membership.tenantId,
+          parsed.newStage.name,
+          maxSort + 1,
+          parsed.newStage.onEnterStatus,
+        ),
+      );
   }
 
   revalidatePath('/quotes');
