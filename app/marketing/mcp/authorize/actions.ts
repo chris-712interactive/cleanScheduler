@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { extractClaims } from '@/lib/auth/types';
 import { getAuthContext } from '@/lib/auth/session';
 import { MCP_RATE_LIMITS } from '@/lib/mcp/constants';
+import { grantScope, storedGrantScope } from '@/lib/mcp/scopes';
 import { mcpConnectionBlockReason } from '@/lib/mcp/access';
 import { mcpResourceUrl } from '@/lib/mcp/host';
 import {
@@ -100,6 +101,13 @@ export async function approveMcpAuthorization(formData: FormData): Promise<void>
     redirect(consentPath(formData, 'workspace'));
   }
 
+  const requested = storedGrantScope(request.scope);
+  if (!requested) redirect(consentPath(formData, 'invalid'));
+  const scope = grantScope({
+    requested,
+    allowWrite: formData.get('allow_write') === 'yes',
+  });
+
   let code: string;
   try {
     code = await insertAuthorizationCode(admin, {
@@ -109,6 +117,7 @@ export async function approveMcpAuthorization(formData: FormData): Promise<void>
       redirectUri: request.redirectUri,
       codeChallenge: request.codeChallenge,
       resource: mcpResourceUrl(),
+      scope,
     });
   } catch (insertError) {
     if (insertError && typeof insertError === 'object' && 'message' in insertError) {

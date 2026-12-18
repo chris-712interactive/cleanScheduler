@@ -18,6 +18,8 @@ Two-way in-app messaging between customers and tenant staff. Uses the **`0013`**
 
 **Live alerts:** while either portal is open, a new message from the other side refreshes the page and shows a notice within a few seconds (immediately when Supabase Realtime is available). The check is `/api/messaging/inbound`. That path skips the portal rewrite, so the handler reads the host (`acme.…` vs `my.…`, or a white-label customer domain) instead of `x-portal`. Messages includes a control to allow browser notifications for that signed-in session. Staff replies also email the customer (`email_notify_staff_reply`, default on) so they hear about it when the portal is closed. Apply **`0104`** before relying on the customer email toggle or live database events.
 
+**Closed-tab push:** owners and admins can turn on Web Push from Messages and from Contact support. Platform admins can turn it on from Customer Service. A click focuses that host and opens the thread. Customers do not get this control. Apply **`0159`** by hand, and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`, or the control explains that alerts are off. `OUTBOUND_SUPPRESSED` skips the send. See `docs/agents/support-push.md`.
+
 **Public help:** [`/help/customers/message-your-provider`](/help/customers/message-your-provider) (hub: [`/help/customers`](/help/customers)).
 
 ## Roles (tenant)
@@ -56,10 +58,13 @@ Access helper: `lib/tenant/supportMessagingAccess.ts` → `canReplyToSupportThre
 | `lib/tenant/openSupportThreadCount.ts`                 | Open thread + awaiting-reply counts                            |
 | `lib/tenant/supportMessageNotifications.ts`            | Staff email on customer message; customer email on staff reply |
 | `components/messaging/SupportMessageLiveAlerts.tsx`    | In-portal notice, browser notification, live refresh           |
+| `components/messaging/SupportPushToggle.tsx`           | Operator opt-in for closed-tab Web Push                        |
+| `public/support-push-sw.js`                            | Push event and notification click                              |
+| `app/api/messaging/push/route.ts`                      | Subscription read, save, and delete                            |
 | `app/api/messaging/inbound/route.ts`                   | Poll for the newest inbound message                            |
 | `lib/tenant/buildTenantNavItems.ts`                    | Messages nav item + badge                                      |
 
 ## Follow-ups (backlog)
 
 - SMS two-way inbox (sent.dm stays transactional only)
-- Browser push when the portal tab is fully closed (email covers that case today)
+- Browser push when the customer portal tab is fully closed (email covers that case today). Operator closed-tab push is shipped (`0159`).

@@ -48,6 +48,8 @@ import { SCHEDULE_ISSUES_TAB_HREF } from '@/lib/tenant/scheduleIssuesQueue';
 import { loadJobTypeCatalog, uniqueJobTypeLabels } from '@/lib/tenant/jobTypeCatalog';
 import { listVisitProofPhotos } from '@/lib/visits/visitProofPhotos';
 import { ensureVisitChecklistState } from '@/lib/visits/visitChecklistState';
+import { loadFieldOfflineSnapshot } from '@/lib/schedule/loadFieldOfflineSnapshot';
+import { FieldScheduleOfflineBanner } from '@/components/schedule/FieldScheduleOfflineBanner';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { loadVisitDrive } from '@/lib/mileage/store';
 import { visitCustomerEmailAlreadyLogged } from '@/lib/email/visitCustomerEmailLog';
@@ -88,6 +90,14 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
     .eq('id', membership.tenantId)
     .maybeSingle();
   const tenantTimezone = tenantRow?.timezone ?? 'America/New_York';
+  const offlineSnapshotPromise = isFieldEmployee
+    ? loadFieldOfflineSnapshot({
+        admin: createAdminClient(),
+        tenantId: membership.tenantId,
+        userId: actorUserId,
+        timeZone: tenantTimezone,
+      })
+    : Promise.resolve(null);
 
   const { data: row, error } = await supabase
     .from('tenant_scheduled_visits')
@@ -359,8 +369,11 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
         await loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
       );
 
+  const offlineSnapshot = await offlineSnapshotPromise;
+
   return (
     <>
+      {isFieldEmployee ? <FieldScheduleOfflineBanner snapshot={offlineSnapshot} /> : null}
       <header className={styles.visitPageHeader}>
         <Link
           href={fromIssues ? SCHEDULE_ISSUES_TAB_HREF : (scheduleReturn ?? '/schedule')}

@@ -35,7 +35,11 @@ Google and Mapbox are not called. Their terms forbid storing geocode results.
 - The office shows **Couldn't locate this address** when the reason is `no_match`. That miss stays until the address text changes.
 - A provider outage (`lookup_failed`) stays `pending`. The card says **Lookup will retry**. A later save, Fill schedule, and the backfill try again after 60 seconds. They do not need `--retry-failed`. `--retry-failed` is only for a real miss.
 
-Home addresses and the business address still store a point and a reason. They do not yet store source, accuracy, and timestamp. Those columns are only on the service location, which is where a job happens.
+Home addresses (`tenant_member_scheduling_profiles`), the business address (`tenants`), and named route places (`tenant_route_locations`) store the same status, source, accuracy, and timestamp. Apply **`0160_property_geocode_metadata.sql` by hand** before those writes. Agents and CI do not apply it.
+
+An older row can have a point with null metadata. Routing still uses the point. The office does not show a quality badge until a later save stores accuracy.
+
+A street-range or interpolated match shows **Approximate pin**. A city, county, state, or a score under 0.6 shows **Low-confidence pin**. A Census address match and a Geocodio rooftop or point match stay unmarked. Those cues are on the service location card, the day map, the home address, the business address, and start places.
 
 ## Backfill
 

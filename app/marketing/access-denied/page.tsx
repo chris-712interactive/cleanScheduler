@@ -6,7 +6,8 @@ import { NOINDEX_PAGE_METADATA } from '@/lib/marketing/marketingPageMetadata';
 import { getPortalContext } from '@/lib/portal';
 import { getAuthContext } from '@/lib/auth/session';
 import { resolvePostLoginDestinationForUser } from '@/lib/auth/resolvePostLoginDestination';
-import { signOut } from '@/lib/auth/signOutAction';
+import { SignOutButton } from '@/components/auth/SignOutButton';
+import { FieldOfflineAccessDeniedCleanup } from '@/components/schedule/FieldOfflineAccessDeniedCleanup';
 import styles from './access-denied.module.scss';
 
 export const metadata = NOINDEX_PAGE_METADATA;
@@ -99,6 +100,7 @@ export default async function AccessDeniedPage({ searchParams }: AccessDeniedPag
 
   return (
     <main className={styles.page}>
+      {tenantSlug ? <FieldOfflineAccessDeniedCleanup tenantSlug={tenantSlug} /> : null}
       <Container size="sm">
         <Card title={copy.title} description={copy.description}>
           {tenantSlug ? (
@@ -118,14 +120,9 @@ export default async function AccessDeniedPage({ searchParams }: AccessDeniedPag
               </Link>
             ) : null}
             {auth ? (
-              <form action={signOut}>
-                <button
-                  type="submit"
-                  className={recovery ? styles.linkButton : styles.primaryButton}
-                >
-                  Sign out
-                </button>
-              </form>
+              <SignOutButton
+                buttonClassName={recovery ? styles.linkButton : styles.primaryButton}
+              />
             ) : null}
             <Link href="/sign-in" className={auth ? styles.linkButton : styles.primaryButton}>
               Sign in

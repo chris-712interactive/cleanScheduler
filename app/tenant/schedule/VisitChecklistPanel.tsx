@@ -13,6 +13,8 @@ import {
 } from './visitChecklistActions';
 import type { VisitChecklistItem } from '@/lib/visits/visitChecklist';
 import { checklistProgress } from '@/lib/visits/visitChecklist';
+import { FIELD_OFFLINE_MUTATION_MESSAGE } from '@/lib/schedule/fieldOfflineStatus';
+import { useOnlineStatus } from '@/lib/schedule/useOnlineStatus';
 import styles from './visitDetail.module.scss';
 
 const initial: VisitChecklistActionState = {};
@@ -87,6 +89,7 @@ export function VisitChecklistPanel({
   readOnly?: boolean;
   allowItemPhotos?: boolean;
 }) {
+  const online = useOnlineStatus();
   const [items, setItems] = useState(initialItems);
   const [, startTransition] = useTransition();
   const [state, formAction, pending] = useActionState(toggleVisitChecklistItemAction, initial);
@@ -103,8 +106,15 @@ export function VisitChecklistPanel({
 
   if (items.length === 0) return null;
 
+  const locked = readOnly || !online;
+
   return (
     <section className={styles.checklistPanel} aria-labelledby="visit-checklist-heading">
+      {online ? null : (
+        <p className={styles.fieldVisitMoment} role="status">
+          {FIELD_OFFLINE_MUTATION_MESSAGE}
+        </p>
+      )}
       <div className={styles.checklistHeader}>
         <h3 id="visit-checklist-heading" className={styles.checklistTitle}>
           Visit checklist
@@ -118,7 +128,7 @@ export function VisitChecklistPanel({
               <input
                 type="checkbox"
                 checked={item.done}
-                disabled={readOnly || pending}
+                disabled={locked || pending}
                 onChange={(event) => {
                   const done = event.target.checked;
                   setItems((current) =>
@@ -150,7 +160,7 @@ export function VisitChecklistPanel({
                 ) : null}
               </span>
             </label>
-            {allowItemPhotos && !readOnly ? (
+            {allowItemPhotos && !locked ? (
               <ChecklistItemPhotos tenantSlug={tenantSlug} visitId={visitId} itemId={item.id} />
             ) : null}
           </li>
