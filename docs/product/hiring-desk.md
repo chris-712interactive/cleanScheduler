@@ -2,9 +2,9 @@
 
 Customer guide: [hiring-desk-guide.pdf](hiring-desk-guide.pdf), regenerated with `npm run hiring-guide:pdf`.
 
-**Status:** Phase 1 implemented — review before production use  
-**Date:** 2026-10-26  
-**Migration:** `0115_hiring_desk.sql`
+**Status:** Phase 1 and phase 2 shadow records implemented — review before production use  
+**Date:** 2026-12-18  
+**Migration:** `0115_hiring_desk.sql`, `0157_hiring_shadow_records.sql`
 
 ## Packaging
 
@@ -16,7 +16,7 @@ Customer guide: [hiring-desk-guide.pdf](hiring-desk-guide.pdf), regenerated with
 | Active openings                | —       | 5                                  | 25                                 | —     |
 | Applicant email + confirm link | —       | Yes (transactional, company brand) | Yes                                | —     |
 | Applicant SMS                  | —       | No                                 | Yes, metered on `smsCommunication` | —     |
-| Paid-shadow record             | —       | Yes (phase 2)                      | Yes (phase 2)                      | —     |
+| Paid-shadow record             | —       | Yes                                | Yes                                | —     |
 | Background-check product       | —       | No                                 | No                                 | —     |
 
 Business is the plan a 2–30 person cleaning company is sold. That is who sits on sixty applications and five arrivals. The desk is an office workflow on top of team invites, the schedule, and payroll export, which are already Business and above. Starter is the small-team fallback (6 field seats, no payroll export). A company that hires often enough to need this desk is already a Business conversation.
@@ -133,7 +133,7 @@ This is the part that addresses the no-show. Everything else is a list.
 - Confirm is `GET` of an unguessable token, then a button that `POST`s so mail-prefetch cannot confirm. Token is stored hashed. Confirm and decline both work signed out.
 - Releasing a hold (expiry, decline, office cancel) offers that slot to the oldest `ready` applicant, then to the oldest `offer_expired` applicant who has not been rejected. It does not re-offer someone who declined or no-showed that opening.
 - The office can cancel a confirmed slot. The applicant is emailed, and the status returns to `ready`.
-- Phone and office interviews need a meeting detail the office writes (phone number to expect, or a street address). Paid shadow meeting details are phase 2. Phase 1 may still use interview kind `paid_shadow` as a label on the slot, with the meeting detail typed by hand, and without the visit link or safety gates.
+- Phone and office interviews need a meeting detail the office writes (phone number to expect, or a street address). A paid shadow uses the shadow record: the office types the meeting point, and the customer property address is not copied into it.
 
 ## Paid shadow (phase 2)
 
@@ -300,7 +300,7 @@ Acceptance:
 
 ### Phase 2 — Shadow record
 
-Visit link, accompanied-by, customer-site gate, background-check attestation, agreed pay, outcome. Still no assignee row and no payroll line.
+**Implemented.** `tenant_hiring_shadows` stores the visit link, accompanying member, meeting point, customer-site flag, `background_check_attested_at`, agreed duration and pay, and outcome (`pending`, `completed`, `applicant_no_show`, `company_canceled`). The office saves it on the applicant from `/hiring` when the role is a field paid shadow. Still no assignee row and no payroll line. Apply `0157_hiring_shadow_records.sql` by hand. Do not apply it from an agent. Until it is applied, the shadow form says the database update is required.
 
 Acceptance:
 

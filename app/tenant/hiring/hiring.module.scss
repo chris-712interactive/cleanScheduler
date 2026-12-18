@@ -640,6 +640,24 @@ $flow-node: 2.75rem;
   }
 }
 
+.shadow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.shadowGrid {
+  display: grid;
+  gap: var(--space-3);
+
+  @include mq.up(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .openingTop {
   display: flex;
   gap: var(--space-3);
