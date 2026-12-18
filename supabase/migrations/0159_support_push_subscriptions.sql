@@ -123,20 +123,10 @@ create policy support_push_subscriptions_select
   on public.support_push_subscriptions
   for select
   to authenticated
-  using (
-    user_id = (select auth.uid())
-    and (
-      (
-        audience = 'tenant_office'
-        and (select public.is_tenant_office_member(tenant_id))
-      )
-      or (
-        audience = 'platform_admin'
-        and tenant_id is null
-        and (select public.is_platform_admin())
-      )
-    )
-  );
+  using (user_id = (select auth.uid()));
+
+comment on policy support_push_subscriptions_select on public.support_push_subscriptions is
+  'A user can read only their own subscription. Postgres also applies this policy to DELETE statements that filter on columns, so a demoted user must be able to see their row in order to remove it. Insert and update stay limited to an active office or platform-admin role.';
 
 drop policy if exists support_push_subscriptions_insert on public.support_push_subscriptions;
 create policy support_push_subscriptions_insert

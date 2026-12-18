@@ -11,7 +11,7 @@ Migration `0159_support_push_subscriptions.sql` is not applied from an agent. It
 | `<slug>.<apex>` | Active owner or admin    | A customer message opens `/messages?thread=<id>`. A platform reply opens `/settings/support?ticket=<id>`. |
 | `admin.<apex>`  | `super_admin` or `admin` | A workspace ticket message opens `/support?ticket=<id>`.                                                  |
 
-Employees, viewers, customers, and sales cannot store a row. The signed-in user id comes from the session. The request body cannot choose another user or workspace. RLS is forced. Select, insert, and update stay limited to that user while they are an active owner, admin, or platform admin. Delete of their own row stays allowed after a demotion so the browser can turn alerts off. `search_path` on `enforce_support_push_subscription_scope` is `public`.
+Employees, viewers, customers, and sales cannot store a row. The signed-in user id comes from the session. The request body cannot choose another user or workspace. RLS is forced. Select shows a user only their own row, including after a demotion, because Postgres also applies that policy to a delete that filters on columns. Insert and update stay limited to an active owner, admin, or platform admin. Delete of their own row stays allowed after a demotion so the browser can turn alerts off. `search_path` on `enforce_support_push_subscription_scope` is `public`.
 
 The save uses the service role after that check, because the cookie client often has no JWT for `auth.uid()`. The trigger still rejects a row whose audience and workspace do not match.
 

@@ -246,8 +246,13 @@ BEGIN
     true
   );
   SELECT count(*) INTO own_count FROM public.support_push_subscriptions;
-  IF own_count IS DISTINCT FROM 0 THEN
-    RAISE EXCEPTION 'employee read % push rows', own_count;
+  IF own_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'employee read % push rows, expected only their own', own_count;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.support_push_subscriptions WHERE endpoint = endpoint_owner
+  ) THEN
+    RAISE EXCEPTION 'employee read another user subscription';
   END IF;
   BEGIN
     INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
