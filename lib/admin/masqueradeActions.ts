@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireAuth } from '@/lib/auth/session';
 import { clearedMasqueradeAppMetadata } from '@/lib/auth/masqueradeSession';
+import { supportConsentGrantIsLive, supportSchemaMissing } from '@/lib/auth/supportConsent';
+import { insertMasqueradeSessionAction } from '@/lib/audit/recordMasqueradeAction';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { headers } from 'next/headers';
 import {
@@ -37,6 +39,24 @@ export async function startMasqueradeAction(formData: FormData): Promise<void> {
     redirect('/tenants');
   }
 
+  const nowMs = Date.now();
+  const { data: grant, error: grantErr } = await admin
+    .from('tenant_support_access_grants')
+    .select('id, tenant_id, expires_at, revoked_at')
+    .eq('tenant_id', tenantId)
+    .is('revoked_at', null)
+    .order('granted_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (grantErr) {
+    redirect(
+      `/tenants/${tenantSlug}?error=${supportSchemaMissing(grantErr) ? 'consent_unavailable' : 'masquerade_session'}`,
+    );
+  }
+  if (!grant || !supportConsentGrantIsLive(grant, { tenantId, nowMs })) {
+    redirect(`/tenants/${tenantSlug}?error=consent_required`);
+  }
+
   const endedAt = new Date().toISOString();
   const { error: closeErr } = await admin
     .from('masquerade_sessions')
@@ -52,6 +72,7 @@ export async function startMasqueradeAction(formData: FormData): Promise<void> {
     .insert({
       admin_user_id: auth.user.id,
       target_tenant_id: tenantId,
+      consent_grant_id: grant.id,
     })
     .select('id')
     .single();
@@ -91,7 +112,15 @@ export async function startMasqueradeAction(formData: FormData): Promise<void> {
     actor_user_id: auth.user.id,
     action: 'masquerade.start',
     target_tenant_id: tenantId,
-    payload: { tenant_slug: tenantSlug },
+    masquerade_session_id: insertedSession.id,
+    payload: { tenant_slug: tenantSlug, consent_grant_id: grant.id },
+  });
+  await insertMasqueradeSessionAction(admin, {
+    tenantId,
+    sessionId: insertedSession.id,
+    actorUserId: auth.user.id,
+    action: 'session.start',
+    detail: 'Support started a session.',
   });
 
   redirect(masqueradeHandoffRedirect(getPublicOrigin(tenantSlug), handoffToken));
@@ -114,21 +143,34 @@ export async function endMasqueradeAction(
 
   const targetTenantId = auth.claims.masqueradeTargetTenantId;
 
-  const { error: closeErr } = await admin
+  const { data: closedSessions, error: closeErr } = await admin
     .from('masquerade_sessions')
     .update({ ended_at: new Date().toISOString() })
     .eq('admin_user_id', auth.user.id)
-    .is('ended_at', null);
+    .is('ended_at', null)
+    .select('id, target_tenant_id');
   if (closeErr) {
     return { error: 'Support mode could not be closed. Try again.' };
   }
 
+  const closedSession = closedSessions?.[0] ?? null;
   const { error: auditErr } = await admin.from('audit_log_entries').insert({
     actor_user_id: auth.user.id,
     action: 'masquerade.end',
-    target_tenant_id: targetTenantId,
+    target_tenant_id: targetTenantId ?? closedSession?.target_tenant_id ?? null,
+    masquerade_session_id: closedSession?.id ?? null,
     payload: {},
   });
+  for (const closed of closedSessions ?? []) {
+    if (!closed.target_tenant_id) continue;
+    await insertMasqueradeSessionAction(admin, {
+      tenantId: closed.target_tenant_id,
+      sessionId: closed.id,
+      actorUserId: auth.user.id,
+      action: 'session.end',
+      detail: 'Support signed out of this workspace.',
+    });
+  }
   if (auditErr) {
     console.error('[endMasqueradeAction] end audit was not saved');
   }

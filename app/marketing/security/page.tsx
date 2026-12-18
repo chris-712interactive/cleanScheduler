@@ -77,7 +77,8 @@ export default function SecurityPage() {
               </li>
               <li>
                 <strong>Platform staff:</strong> Founder support masquerade requires an active
-                session record and is limited to authorized platform administrators.
+                session record, a time-limited allowance from a workspace owner or admin, and is
+                limited to authorized platform administrators. The workspace can end that access.
               </li>
             </ul>
 
