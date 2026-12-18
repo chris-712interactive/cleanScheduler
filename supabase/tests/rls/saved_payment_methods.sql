@@ -59,8 +59,8 @@ DECLARE
   owner_id uuid := gen_random_uuid();
   employee_id uuid := gen_random_uuid();
   other_id uuid := gen_random_uuid();
-  customer_id uuid := gen_random_uuid();
-  other_customer_id uuid := gen_random_uuid();
+  customer_user uuid := gen_random_uuid();
+  other_customer_user uuid := gen_random_uuid();
   tenant_a uuid;
   tenant_b uuid;
   cust_a uuid;
@@ -112,8 +112,8 @@ BEGIN
   PERFORM pg_temp.insert_auth_user(owner_id, 'rls-card-owner-' || owner_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(employee_id, 'rls-card-employee-' || employee_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(other_id, 'rls-card-other-' || other_id || '@example.test');
-  PERFORM pg_temp.insert_auth_user(customer_id, 'rls-card-customer-' || customer_id || '@example.test');
-  PERFORM pg_temp.insert_auth_user(other_customer_id, 'rls-card-other-customer-' || other_customer_id || '@example.test');
+  PERFORM pg_temp.insert_auth_user(customer_user, 'rls-card-customer-' || customer_user || '@example.test');
+  PERFORM pg_temp.insert_auth_user(other_customer_user, 'rls-card-other-customer-' || other_customer_user || '@example.test');
 
   INSERT INTO public.tenants (slug, name)
   VALUES ('rlscarda' || substr(replace(owner_id::text, '-', ''), 1, 12), 'RLS Card A')
@@ -130,21 +130,21 @@ BEGIN
 
   INSERT INTO public.customer_identities (auth_user_id, email, full_name)
   VALUES
-    (customer_id, 'rls-card-customer-' || customer_id || '@example.test', 'Pat Customer'),
-    (other_customer_id, 'rls-card-other-customer-' || other_customer_id || '@example.test', 'Other Customer');
+    (customer_user, 'rls-card-customer-' || customer_user || '@example.test', 'Pat Customer'),
+    (other_customer_user, 'rls-card-other-customer-' || other_customer_user || '@example.test', 'Other Customer');
 
   INSERT INTO public.customers (tenant_id, customer_identity_id)
-  SELECT tenant_a, id FROM public.customer_identities WHERE auth_user_id = customer_id
+  SELECT tenant_a, id FROM public.customer_identities WHERE auth_user_id = customer_user
   RETURNING id INTO cust_a;
   INSERT INTO public.customers (tenant_id, customer_identity_id)
-  SELECT tenant_a, id FROM public.customer_identities WHERE auth_user_id = other_customer_id
+  SELECT tenant_a, id FROM public.customer_identities WHERE auth_user_id = other_customer_user
   RETURNING id INTO cust_b;
 
   INSERT INTO public.customer_tenant_links (customer_identity_id, tenant_id, customer_id)
   SELECT ci.id, tenant_a, c.id
   FROM public.customer_identities ci
   JOIN public.customers c ON c.customer_identity_id = ci.id
-  WHERE ci.auth_user_id IN (customer_id, other_customer_id);
+  WHERE ci.auth_user_id IN (customer_user, other_customer_user);
 
   cus_a := 'cus_' || substr(replace(cust_a::text, '-', ''), 1, 20);
   pm_a := 'pm_' || substr(replace(cust_a::text, '-', ''), 1, 20);
@@ -215,14 +215,14 @@ BEGIN
     RAISE EXCEPTION 'other workspace read % cards from forged user_metadata', cross_count;
   END IF;
 
-  PERFORM set_config('request.jwt.claim.sub', customer_id::text, true);
+  PERFORM set_config('request.jwt.claim.sub', customer_user::text, true);
   PERFORM set_config(
     'request.jwt.claims',
-    json_build_object('sub', customer_id::text, 'role', 'authenticated', 'app_metadata', json_build_object('app_role', 'customer'))::text,
+    json_build_object('sub', customer_user::text, 'role', 'authenticated', 'app_metadata', json_build_object('app_role', 'customer'))::text,
     true
   );
-  SELECT count(*) INTO own_count FROM public.tenant_customer_payment_methods WHERE customer_id = cust_a;
-  SELECT count(*) INTO cross_count FROM public.tenant_customer_payment_methods WHERE customer_id = cust_b;
+  SELECT count(*) INTO own_count FROM public.tenant_customer_payment_methods AS saved WHERE saved.customer_id = cust_a;
+  SELECT count(*) INTO cross_count FROM public.tenant_customer_payment_methods AS saved WHERE saved.customer_id = cust_b;
   IF own_count IS DISTINCT FROM 1 OR cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'customer card read leaked (own %, other %)', own_count, cross_count;
   END IF;
