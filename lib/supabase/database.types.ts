@@ -2993,6 +2993,66 @@ export type Database = {
           },
         ];
       };
+      tenant_customer_payment_methods: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          customer_id: string;
+          stripe_payment_method_id: string;
+          stripe_customer_id: string;
+          brand: string;
+          last4: string;
+          exp_month: number;
+          exp_year: number;
+          is_default: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          customer_id: string;
+          stripe_payment_method_id: string;
+          stripe_customer_id: string;
+          brand: string;
+          last4: string;
+          exp_month: number;
+          exp_year: number;
+          is_default?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          customer_id?: string;
+          stripe_payment_method_id?: string;
+          stripe_customer_id?: string;
+          brand?: string;
+          last4?: string;
+          exp_month?: number;
+          exp_year?: number;
+          is_default?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_customer_payment_methods_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_customer_payment_methods_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_customer_stripe_customers: {
         Row: {
           tenant_id: string;
@@ -8097,7 +8157,7 @@ export type Database = {
       tenant_service_segment: 'residential' | 'commercial' | 'both';
       scheduled_visit_purpose: 'service' | 'consultation';
       tenant_invoice_expectation: 'prepay' | 'pay_after_service';
-      tenant_invoice_payment_recorded_via: 'manual' | 'stripe_checkout';
+      tenant_invoice_payment_recorded_via: 'manual' | 'stripe_checkout' | 'stripe_saved_card';
       tenant_marketing_lead_source: 'contact_form' | 'quote_request';
       tenant_marketing_lead_status: 'new' | 'contacted' | 'converted' | 'closed';
       tenant_marketing_page_status: 'draft' | 'published';

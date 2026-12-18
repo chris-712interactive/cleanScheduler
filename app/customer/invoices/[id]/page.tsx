@@ -10,6 +10,13 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { loadInvoicePropertyLabels } from '@/lib/billing/invoiceProperty';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { createCustomerInvoicePayCheckoutSessionAction } from '@/app/customer/invoices/invoicePayCheckoutActions';
+import {
+  finalizeCustomerInvoiceSavedCard,
+  payCustomerInvoiceWithSavedCard,
+} from '@/app/customer/invoices/savedCardPayActions';
+import { PayWithSavedCard } from '@/components/billing/PayWithSavedCard';
+import { loadSavedCardsForCustomer } from '@/lib/billing/savedPaymentMethods';
+import { publicEnv } from '@/lib/env';
 import { CustomerInvoicePromotionPanel } from '@/app/customer/invoices/CustomerInvoicePromotionPanel';
 import { customerPromotionsEnabledForTenant } from '@/lib/promotions/loadCustomerWalletPortal';
 import { getCustomerWalletBalanceCents } from '@/lib/promotions/customerWallet';
@@ -226,15 +233,20 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
             ) : null}
           </div>
         ) : canPayOnline ? (
-          <form
-            action={createCustomerInvoicePayCheckoutSessionAction}
-            style={{ marginTop: 'var(--space-3)' }}
-          >
-            <input type="hidden" name="invoice_id" value={row.id} />
-            <Button type="submit" variant="primary">
-              Pay {formatUsdFromCents(collectible)} with card
-            </Button>
-          </form>
+          <div style={{ marginTop: 'var(--space-3)', display: 'grid', gap: 'var(--space-3)' }}>
+            <SavedCardInvoicePay
+              tenantId={row.tenant_id}
+              customerId={row.customer_id}
+              invoiceId={row.id}
+              amountLabel={formatUsdFromCents(collectible)}
+            />
+            <form action={createCustomerInvoicePayCheckoutSessionAction}>
+              <input type="hidden" name="invoice_id" value={row.id} />
+              <Button type="submit" variant="secondary">
+                Pay {formatUsdFromCents(collectible)} with a new card
+              </Button>
+            </form>
+          </div>
         ) : collectible > 0 ? (
           <p className={styles.muted} style={{ marginTop: 'var(--space-3)' }}>
             Online card payment becomes available when this provider finishes Stripe Connect setup.
@@ -278,5 +290,30 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
         )}
       </Card>
     </>
+  );
+}
+
+async function SavedCardInvoicePay({
+  tenantId,
+  customerId,
+  invoiceId,
+  amountLabel,
+}: {
+  tenantId: string;
+  customerId: string;
+  invoiceId: string;
+  amountLabel: string;
+}) {
+  const admin = createAdminClient();
+  const loaded = await loadSavedCardsForCustomer(admin, tenantId, customerId);
+  if (!loaded.ok || !loaded.cards.length) return null;
+  return (
+    <PayWithSavedCard
+      cards={loaded.cards}
+      amountLabel={amountLabel}
+      publishableKey={publicEnv.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null}
+      pay={payCustomerInvoiceWithSavedCard.bind(null, invoiceId)}
+      finalize={finalizeCustomerInvoiceSavedCard.bind(null, invoiceId)}
+    />
   );
 }
