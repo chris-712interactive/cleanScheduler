@@ -12,6 +12,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { loadTenantQuotePipelineStages } from '@/lib/tenant/quotePipelineStages';
+import { QUOTE_STATUS_OPTIONS } from '@/lib/tenant/quoteLabels';
 import { deleteQuotePipelineStageAction, updateQuotePipelineStagesAction } from './actions';
 import styles from './quotes-pipeline.module.scss';
 
@@ -48,7 +49,7 @@ export default async function QuotePipelineSettingsPage({ searchParams }: PagePr
     <>
       <PageHeader
         title="Quotes pipeline"
-        description="Rename, reorder, hide, and add custom Kanban columns on your quotes board."
+        description="Rename, reorder, hide, and add custom Kanban columns. A custom column can also set the quote status when a card enters it."
         backHref="/settings"
         backLabel="Settings"
       />
@@ -67,6 +68,12 @@ export default async function QuotePipelineSettingsPage({ searchParams }: PagePr
             errorCode === 'in_use'
               ? {
                   title: 'Remove all quotes from a custom stage before deleting it.',
+                  variant: 'danger',
+                }
+              : null,
+            errorCode === 'invalid_on_enter_status'
+              ? {
+                  title: 'Choose a system quote status, or leave the stage unchanged.',
                   variant: 'danger',
                 }
               : null,
@@ -106,6 +113,30 @@ export default async function QuotePipelineSettingsPage({ searchParams }: PagePr
                       Hidden on board
                     </label>
                   )}
+                  {stage.is_system ? (
+                    <input
+                      type="hidden"
+                      name="stage_on_enter_status"
+                      value={stage.on_enter_status ?? ''}
+                    />
+                  ) : (
+                    <label className={styles.label}>
+                      When a quote enters
+                      <select
+                        name="stage_on_enter_status"
+                        defaultValue={stage.on_enter_status ?? ''}
+                        className={styles.input}
+                        disabled={!kanbanEnabled}
+                      >
+                        <option value="">None / leave unchanged</option>
+                        {QUOTE_STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {!stage.is_system && kanbanEnabled ? (
                     <Button
                       type="submit"
@@ -129,6 +160,21 @@ export default async function QuotePipelineSettingsPage({ searchParams }: PagePr
                     placeholder="e.g. Viewed, Follow-up"
                   />
                 </label>
+                <label className={styles.label}>
+                  When a quote enters the new stage
+                  <select name="new_stage_on_enter_status" className={styles.input} defaultValue="">
+                    <option value="">None / leave unchanged</option>
+                    {QUOTE_STATUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className={styles.muted}>
+                  None keeps the quote&apos;s current status and only moves the card. Accepted still
+                  has to be signed by the customer.
+                </p>
                 <Button type="submit" variant="primary">
                   Save pipeline
                 </Button>
