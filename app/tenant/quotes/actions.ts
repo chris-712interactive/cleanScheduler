@@ -91,8 +91,8 @@ import {
   applyQuoteStatusAndStage,
   isAcceptedSystemStage,
   loadTenantQuotePipelineStages,
+  quoteStageMoveWrites,
   resolvePipelineStageIdForStatus,
-  resolveStatusForStage,
 } from '@/lib/tenant/quotePipelineStages';
 import {
   assertPermission,
@@ -310,14 +310,14 @@ export async function moveTenantQuoteToStage(
     };
   }
 
-  const nextStatus = resolveStatusForStage(targetStage);
+  const writes = quoteStageMoveWrites(targetStage);
 
-  if (!nextStatus) {
+  if (writes.kind === 'stage_only') {
     const stageOnly = await applyQuotePipelineStageOnly(
       admin,
       membership.tenantId,
       quoteId,
-      stageId,
+      writes.stageId,
     );
     if (stageOnly.error) return { ok: false, error: stageOnly.error };
     revalidatePath('/tenant/quotes', 'page');
@@ -325,15 +325,15 @@ export async function moveTenantQuoteToStage(
     return { ok: true };
   }
 
-  const res = await moveTenantQuoteStatus(slug, quoteId, nextStatus);
+  const res = await moveTenantQuoteStatus(slug, quoteId, writes.status);
   if (!res.ok) return res;
 
-  if (!targetStage.system_status) {
+  if (writes.thenStageId) {
     const stageOnly = await applyQuotePipelineStageOnly(
       admin,
       membership.tenantId,
       quoteId,
-      stageId,
+      writes.thenStageId,
     );
     if (stageOnly.error) return { ok: false, error: stageOnly.error };
   }

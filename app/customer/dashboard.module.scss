@@ -192,6 +192,35 @@
   line-height: 1.1;
 }
 
+.amountDueList {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.amountDueListItem {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.amountDueCurrency {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.amountDueSplit {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--color-brand-primary);
+  line-height: 1.1;
+}
+
 .quoteAwaitingCard {
   border-left: 4px solid color-mix(in srgb, var(--color-brand-primary) 80%, var(--color-info-500));
 }

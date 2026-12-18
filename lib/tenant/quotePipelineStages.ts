@@ -106,6 +106,22 @@ export function resolveStatusForStage(stage: QuotePipelineStage): QuoteStatus | 
   return null;
 }
 
+/** What a board move writes. A custom stage with no enter status only changes the column. */
+export type QuoteStageMoveWrite =
+  | { kind: 'stage_only'; stageId: string }
+  | { kind: 'set_status'; status: QuoteStatus; stageId: string; thenStageId: string | null };
+
+export function quoteStageMoveWrites(stage: QuotePipelineStage): QuoteStageMoveWrite {
+  const status = resolveStatusForStage(stage);
+  if (!status) return { kind: 'stage_only', stageId: stage.id };
+  return {
+    kind: 'set_status',
+    status,
+    stageId: stage.id,
+    thenStageId: stage.system_status ? null : stage.id,
+  };
+}
+
 export function isAcceptedSystemStage(stage: QuotePipelineStage): boolean {
   return stage.system_status === 'accepted';
 }

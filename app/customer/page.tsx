@@ -6,7 +6,6 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { CustomerCrewChips } from '@/components/customer/CustomerCrewChips';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
-import { formatUsdFromCents } from '@/lib/format/money';
 import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
 import { resolveVisitSiteLine } from '@/lib/schedule/resolveVisitSiteLine';
 import type { ScheduleAssigneeChip } from '@/lib/schedule/assigneeDisplay';
@@ -17,7 +16,11 @@ import {
   type CustomerQuoteListRow,
 } from '@/lib/customer/customerQuoteList';
 import { formatQuoteMoney } from '@/lib/tenant/quoteMoney';
-import { createAdminClient, createClient } from '@/lib/supabase/server';
+import {
+  combinedAmountDueByCurrency,
+  openInvoiceBalanceCents,
+} from '@/lib/customer/combinedAmountDue';
+import { createAdminClient } from '@/lib/supabase/server';
 import { headers } from 'next/headers';
 import { getPortalContext } from '@/lib/portal';
 import {
@@ -74,13 +77,24 @@ type VisitRow = {
 
 type InvoiceRow = {
   id: string;
+  tenant_id: string;
   title: string;
   status: string;
+  currency: string | null;
   amount_cents: number;
   amount_paid_cents: number;
   due_date: string | null;
   created_at: string;
 };
+
+function invoiceBalance(row: InvoiceRow): number {
+  return openInvoiceBalanceCents({
+    status: row.status,
+    currency: row.currency,
+    amountCents: row.amount_cents,
+    amountPaidCents: row.amount_paid_cents,
+  });
+}
 
 function visitTimeZone(row: VisitRow): string {
   return row.tenants?.timezone ?? 'America/New_York';
@@ -161,7 +175,6 @@ export default async function CustomerHomePage({
       )
     : null;
 
-  const supabase = await createClient();
   const nowIso = new Date().toISOString();
 
   const { data: identity } = await admin
@@ -232,30 +245,39 @@ export default async function CustomerHomePage({
 
   let openInvoice: InvoiceRow | null = null;
   let recentInvoices: InvoiceRow[] = [];
+  let amountDueByCurrency: { currency: string; amountCents: number }[] = [];
+  let dueInvoiceCount = 0;
+  let dueCompanyCount = 0;
 
   if (ctx.customerIds.length > 0) {
-    const { data: invoices } = await supabase
+    const { data: invoices } = await admin
       .from('tenant_invoices')
-      .select('id, title, status, amount_cents, amount_paid_cents, due_date, created_at')
+      .select(
+        'id, tenant_id, title, status, currency, amount_cents, amount_paid_cents, due_date, created_at',
+      )
       .in('customer_id', ctx.customerIds)
-      .order('created_at', { ascending: false })
-      .limit(20);
+      .order('created_at', { ascending: false });
 
     const list = (invoices ?? []) as InvoiceRow[];
     recentInvoices = list.slice(0, 4);
+    amountDueByCurrency = combinedAmountDueByCurrency(
+      list.map((row) => ({
+        status: row.status,
+        currency: row.currency,
+        amountCents: row.amount_cents,
+        amountPaidCents: row.amount_paid_cents,
+      })),
+    );
+    const dueInvoices = list.filter((row) => invoiceBalance(row) > 0);
+    dueInvoiceCount = dueInvoices.length;
+    dueCompanyCount = new Set(dueInvoices.map((row) => row.tenant_id)).size;
 
     openInvoice =
-      list
-        .map((row) => ({
-          row,
-          balance: Math.max(0, row.amount_cents - row.amount_paid_cents),
-        }))
-        .filter(({ row, balance }) => balance > 0 && row.status !== 'void' && row.status !== 'paid')
-        .sort((a, b) => {
-          const ad = a.row.due_date ? new Date(a.row.due_date).getTime() : Infinity;
-          const bd = b.row.due_date ? new Date(b.row.due_date).getTime() : Infinity;
-          return ad - bd;
-        })[0]?.row ?? null;
+      [...dueInvoices].sort((a, b) => {
+        const ad = a.due_date ? new Date(a.due_date).getTime() : Infinity;
+        const bd = b.due_date ? new Date(b.due_date).getTime() : Infinity;
+        return ad - bd;
+      })[0] ?? null;
   }
 
   let pendingQuote: CustomerQuoteListRow | null = null;
@@ -274,10 +296,6 @@ export default async function CustomerHomePage({
   const nextServiceLine = nextVisit
     ? [nextVisit.title || 'Cleaning visit', nextDuration].filter(Boolean).join(' · ')
     : '';
-
-  const openBalance = openInvoice
-    ? Math.max(0, openInvoice.amount_cents - openInvoice.amount_paid_cents)
-    : 0;
 
   const pendingRescheduleVisitIds = await getCustomerPendingRescheduleVisitIds(ctx.customerIds);
   const openPropertyRequest = await customerHasOpenPropertyConsultation(admin, ctx.customerIds);
@@ -396,29 +414,57 @@ export default async function CustomerHomePage({
             </div>
           </section>
 
-          {openInvoice && openBalance > 0 ? (
+          {amountDueByCurrency.length > 0 ? (
             <section className={`${styles.card} ${styles.amountDueCard}`}>
               <div className={styles.cardBody}>
                 <p className={`${styles.eyebrow} ${styles.amountDueEyebrow}`}>Amount due</p>
                 <div className={styles.amountDueInner}>
                   <div>
-                    <p className={styles.amountDueAmount}>{formatUsdFromCents(openBalance)}</p>
+                    {amountDueByCurrency.length === 1 ? (
+                      <p className={styles.amountDueAmount}>
+                        {formatQuoteMoney(
+                          amountDueByCurrency[0]?.amountCents ?? 0,
+                          amountDueByCurrency[0]?.currency ?? 'usd',
+                        )}
+                      </p>
+                    ) : (
+                      <ul className={styles.amountDueList}>
+                        {amountDueByCurrency.map((row) => (
+                          <li key={row.currency} className={styles.amountDueListItem}>
+                            <span className={styles.amountDueCurrency}>
+                              {row.currency.toUpperCase()}
+                            </span>
+                            <span className={styles.amountDueSplit}>
+                              {formatQuoteMoney(row.amountCents, row.currency)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <p className={styles.nextMeta}>
-                      Invoice {formatInvoiceRef(openInvoice.id, openInvoice.title)}
-                      {openInvoice.due_date
-                        ? ` · Due ${new Date(String(openInvoice.due_date)).toLocaleDateString(
-                            undefined,
-                            {
-                              month: 'short',
-                              day: 'numeric',
-                            },
-                          )}`
-                        : ''}
+                      {dueCompanyCount > 1
+                        ? `Combined across ${dueCompanyCount} cleaning companies`
+                        : dueInvoiceCount > 1
+                          ? `Combined across ${dueInvoiceCount} open invoices`
+                          : openInvoice
+                            ? `Invoice ${formatInvoiceRef(openInvoice.id, openInvoice.title)}${
+                                openInvoice.due_date
+                                  ? ` · Due ${new Date(
+                                      String(openInvoice.due_date),
+                                    ).toLocaleDateString(undefined, {
+                                      month: 'short',
+                                      day: 'numeric',
+                                    })}`
+                                  : ''
+                              }`
+                            : 'Open balance'}
                     </p>
                   </div>
-                  <Button variant="primary" as="a" href={`/invoices/${openInvoice.id}`}>
-                    Pay now
-                  </Button>
+                  {openInvoice ? (
+                    <Button variant="primary" as="a" href={`/invoices/${openInvoice.id}`}>
+                      Pay now
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </section>
@@ -490,7 +536,7 @@ export default async function CustomerHomePage({
                             </Link>
                           </td>
                           <td className={styles.invoiceAmount}>
-                            {formatUsdFromCents(row.amount_cents)}
+                            {formatQuoteMoney(row.amount_cents, row.currency ?? 'usd')}
                           </td>
                           <td>
                             <StatusPill tone={invoiceStatusTone(row.status, balance)}>
