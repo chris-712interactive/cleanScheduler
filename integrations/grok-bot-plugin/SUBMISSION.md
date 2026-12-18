@@ -6,7 +6,7 @@ Do not put workspace passwords, API keys, or customer data in the form. The publ
 
 ## What it does
 
-Clean Scheduler connects Cursor or Grok Bot to one cleaning-company workspace. An owner, admin, employee, or viewer signs in and allows read access. The app can then read visits, clients, quotes, and invoices that person is allowed to see. It cannot create or change records, send messages, or take payment. Employees only see visits assigned to them. Revoke it under Settings, Connected AI apps. Support: support@cleanscheduler.com. Privacy: https://cleanscheduler.com/privacy. Terms: https://cleanscheduler.com/terms.
+Clean Scheduler connects Cursor or Grok Bot to one cleaning-company workspace. An owner, admin, employee, or viewer signs in and allows read access. The app can then read visits, clients, quotes, and invoices that person is allowed to see. This package does not request write access. Employees only see visits assigned to them. Revoke it under Settings, Connected AI apps. Support: support@cleanscheduler.com. Privacy: https://cleanscheduler.com/privacy. Terms: https://cleanscheduler.com/terms.
 
 ## How to test it
 

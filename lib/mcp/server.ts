@@ -1,12 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import {
+  isWriteTool,
   parseInvoiceStatus,
   parseQuoteStatus,
   parseRecordId,
   resolveVisitWindow,
   searchText,
   toolAllowed,
+  toolCallGate,
+  toolDeniedMessage,
   visitListFilter,
   type McpActor,
   type McpToolName,
@@ -19,6 +22,8 @@ import {
   listUpcomingVisits,
   searchClients,
 } from '@/lib/mcp/data';
+import { insufficientScopeResponse } from '@/lib/mcp/http';
+import { executeMcpWrite } from '@/lib/mcp/writes';
 
 type Db = SupabaseClient<Database>;
 
@@ -28,6 +33,7 @@ type ToolHandler = {
   name: McpToolName;
   description: string;
   inputSchema: Json;
+  readOnly: boolean;
   call: (args: Json) => Promise<{ text: string; isError?: boolean }>;
 };
 
@@ -60,6 +66,7 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
   if (toolAllowed(actor, 'list_upcoming_visits')) {
     tools.push({
       name: 'list_upcoming_visits',
+      readOnly: true,
       description:
         'List scheduled visits in a date range for this workspace. Field employees only see visits assigned to them. At most 50 visits, and the range can be at most 90 days. Defaults to the next 14 days.',
       inputSchema: objectSchema({
@@ -82,6 +89,7 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
   if (toolAllowed(actor, 'get_visit')) {
     tools.push({
       name: 'get_visit',
+      readOnly: true,
       description:
         'Read one visit in this workspace. A visit in another workspace is not found. Field employees only see a visit assigned to them. Payment methods and entry codes are not included.',
       inputSchema: objectSchema({ visit_id: stringProp('Visit id.') }, ['visit_id']),
@@ -98,6 +106,7 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
   if (toolAllowed(actor, 'search_clients')) {
     tools.push({
       name: 'search_clients',
+      readOnly: true,
       description:
         'Search this workspace for clients by name, email, phone, or company. At most 25 matches. Does not include payment methods or entry codes.',
       inputSchema: objectSchema({ query: stringProp('Name, email, phone, or company.') }, [
@@ -115,6 +124,7 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
   if (toolAllowed(actor, 'get_client')) {
     tools.push({
       name: 'get_client',
+      readOnly: true,
       description:
         'Read one client in this workspace, including service addresses. A client in another workspace is not found. Payment methods and entry codes are not included.',
       inputSchema: objectSchema({ client_id: stringProp('Client id.') }, ['client_id']),
@@ -131,6 +141,7 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
   if (toolAllowed(actor, 'list_quotes')) {
     tools.push({
       name: 'list_quotes',
+      readOnly: true,
       description:
         'List quotes in this workspace. Optional status: draft, sent, accepted, declined, or expired. At most 50 quotes.',
       inputSchema: objectSchema({ status: stringProp('Quote status filter.') }),
@@ -146,6 +157,7 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
   if (toolAllowed(actor, 'list_invoices')) {
     tools.push({
       name: 'list_invoices',
+      readOnly: true,
       description:
         'List invoices in this workspace. Optional status: draft, open, paid, or void. At most 50 invoices. total_outstanding_cents is the unpaid balance of open invoices in this workspace. No card or bank details are included.',
       inputSchema: objectSchema({ status: stringProp('Invoice status filter.') }),
@@ -157,7 +169,161 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
     });
   }
 
+  if (toolAllowed(actor, 'create_client')) {
+    tools.push({
+      name: 'create_client',
+      readOnly: false,
+      description:
+        'Create a client in this workspace. Requires idempotency_key. Does not send email or a portal invite. Optional address is stored for later geocoding.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          first_name: stringProp('Given name.'),
+          last_name: stringProp('Family name.'),
+          email: stringProp('Email address.'),
+          phone: stringProp('Phone number.'),
+          company_name: stringProp('Company name.'),
+          notes: stringProp('Office notes. Not an entry code.'),
+          address_line1: stringProp('Street address.'),
+          address_line2: stringProp('Apartment or suite.'),
+          city: stringProp('City.'),
+          state: stringProp('State.'),
+          postal_code: stringProp('Postal code.'),
+        },
+        ['idempotency_key', 'first_name'],
+      ),
+      call: (args) => runWrite(admin, actor, 'create_client', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'update_client')) {
+    tools.push({
+      name: 'update_client',
+      readOnly: false,
+      description:
+        'Update a client name, phone, company, or office notes in this workspace. Does not change email, status, or payment methods.',
+      inputSchema: objectSchema(
+        {
+          client_id: stringProp('Client id.'),
+          idempotency_key: stringProp('Optional idempotency key.'),
+          first_name: stringProp('Given name.'),
+          last_name: stringProp('Family name.'),
+          phone: stringProp('Phone number.'),
+          company_name: stringProp('Company name.'),
+          notes: stringProp('Office notes.'),
+        },
+        ['client_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'update_client', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'create_visit')) {
+    tools.push({
+      name: 'create_visit',
+      readOnly: false,
+      description:
+        'Schedule one service visit in this workspace. Status is scheduled. Does not set a price, assign crew, or cancel anything.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          customer_id: stringProp('Client id in this workspace.'),
+          title: stringProp('Visit title. Defaults to Visit.'),
+          notes: stringProp('Job notes.'),
+          starts_at: stringProp('Start, ISO-8601.'),
+          ends_at: stringProp('End, ISO-8601. At most 7 days after the start.'),
+        },
+        ['idempotency_key', 'customer_id', 'starts_at', 'ends_at'],
+      ),
+      call: (args) => runWrite(admin, actor, 'create_visit', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'update_visit')) {
+    tools.push({
+      name: 'update_visit',
+      readOnly: false,
+      description:
+        'Update the title, notes, or time of one scheduled visit in this workspace. Repeating visits, checked-in visits, price, and crew stay in the schedule.',
+      inputSchema: objectSchema(
+        {
+          visit_id: stringProp('Visit id.'),
+          idempotency_key: stringProp('Optional idempotency key.'),
+          title: stringProp('Visit title.'),
+          notes: stringProp('Job notes.'),
+          starts_at: stringProp('New start, ISO-8601. Send ends_at too.'),
+          ends_at: stringProp('New end, ISO-8601.'),
+        },
+        ['visit_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'update_visit', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'create_quote')) {
+    tools.push({
+      name: 'create_quote',
+      readOnly: false,
+      description:
+        'Create a draft quote in this workspace. It is not sent. Lines are a label and amount_cents. Does not charge a card.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          customer_id: stringProp('Client id in this workspace.'),
+          title: stringProp('Quote title.'),
+          notes: stringProp('Notes the client can see on the draft.'),
+          internal_notes: stringProp('Office notes.'),
+          lines: {
+            type: 'array',
+            description: '1 to 20 services, each with label and amount_cents.',
+            items: objectSchema(
+              {
+                label: stringProp('Service name.'),
+                amount_cents: { type: 'integer', description: 'Price in cents.' },
+              },
+              ['label', 'amount_cents'],
+            ),
+          },
+        },
+        ['idempotency_key', 'customer_id', 'title', 'lines'],
+      ),
+      call: (args) => runWrite(admin, actor, 'create_quote', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'update_quote')) {
+    tools.push({
+      name: 'update_quote',
+      readOnly: false,
+      description:
+        'Update the title or notes on an unlocked draft quote in this workspace. Does not send the quote or change the price.',
+      inputSchema: objectSchema(
+        {
+          quote_id: stringProp('Quote id.'),
+          idempotency_key: stringProp('Optional idempotency key.'),
+          title: stringProp('Quote title.'),
+          notes: stringProp('Notes the client can see.'),
+          internal_notes: stringProp('Office notes.'),
+        },
+        ['quote_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'update_quote', args),
+    });
+  }
+
   return tools;
+}
+
+async function runWrite(
+  admin: Db,
+  actor: McpActor,
+  tool: McpToolName,
+  args: Json,
+): Promise<{ text: string; isError?: boolean }> {
+  if (!isWriteTool(tool)) return failure('That tool cannot change records.');
+  const result = await executeMcpWrite(admin, actor, tool, args);
+  if (!result.ok) return failure(result.error);
+  return text(result.body);
 }
 
 function rpc(id: unknown, result: unknown): Response {
@@ -226,7 +392,7 @@ export async function handleMcpTransport(
         description: tool.description,
         inputSchema: tool.inputSchema,
         annotations: {
-          readOnlyHint: true,
+          readOnlyHint: tool.readOnly,
           destructiveHint: false,
           idempotentHint: true,
           openWorldHint: false,
@@ -244,6 +410,18 @@ export async function handleMcpTransport(
       record.arguments && typeof record.arguments === 'object' && !Array.isArray(record.arguments)
         ? (record.arguments as Json)
         : {};
+    const gate = toolCallGate(actor, name);
+    if (gate === 'insufficient_scope') {
+      const metadata = `${new URL(request.url).origin}/.well-known/oauth-protected-resource`;
+      return insufficientScopeResponse(metadata);
+    }
+    if (gate === 'unknown') return rpcError(id, -32602, `Unknown tool: ${name}`);
+    if (gate === 'denied') {
+      return rpc(id, {
+        isError: true,
+        content: [{ type: 'text', text: toolDeniedMessage(name as McpToolName) }],
+      });
+    }
     const tool = tools.find((item) => item.name === name);
     if (!tool) return rpcError(id, -32602, `Unknown tool: ${name}`);
     try {

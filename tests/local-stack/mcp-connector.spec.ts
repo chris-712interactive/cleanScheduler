@@ -45,7 +45,7 @@ async function signIn(page: Page, origin: string, email: string) {
   await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
 }
 
-async function registerClient(name: string): Promise<string> {
+async function registerClient(name: string, scope = 'mcp:read'): Promise<string> {
   const response = await fetch(`${apex}/api/mcp/oauth/register`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -55,7 +55,7 @@ async function registerClient(name: string): Promise<string> {
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
-      scope: 'mcp:read',
+      scope,
     }),
   });
   const body = (await response.json()) as {
@@ -74,6 +74,7 @@ async function authorize(
   email: string,
   clientId: string,
   challenge: string,
+  options?: { scope?: string; allowWrite?: boolean },
 ): Promise<string> {
   const state = randomBytes(8).toString('hex');
   const url = new URL(`${apex}/mcp/authorize`);
@@ -83,7 +84,7 @@ async function authorize(
   url.searchParams.set('code_challenge', challenge);
   url.searchParams.set('code_challenge_method', 'S256');
   url.searchParams.set('state', state);
-  url.searchParams.set('scope', 'mcp:read');
+  url.searchParams.set('scope', options?.scope ?? 'mcp:read');
   url.searchParams.set('resource', `${apex}/api/mcp`);
   await page.route('https://www.cursor.com/agents/mcp/oauth/callback*', async (route) => {
     await route.fulfill({
@@ -94,16 +95,26 @@ async function authorize(
   });
   await page.goto(url.toString());
   const signInHeading = page.getByRole('heading', { name: /sign in to clean scheduler/i });
-  await expect(signInHeading).toBeVisible();
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Connect an AI app' })).toBeVisible({
+  const consentHeading = page.getByRole('heading', { name: 'Connect an AI app' });
+  await expect(signInHeading.or(consentHeading)).toBeVisible({ timeout: 30_000 });
+  if (await signInHeading.isVisible()) {
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  }
+  await expect(consentHeading).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.getByText('www.cursor.com', { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/\/sign-in/);
-  await page.getByRole('button', { name: 'Allow read access' }).click();
+  if (options?.scope?.includes('mcp:write')) {
+    const allowChanges = page.getByRole('checkbox', { name: /Allow changes/i });
+    await expect(allowChanges).toBeVisible();
+    if (options.allowWrite) await allowChanges.check();
+    await page.getByRole('button', { name: 'Allow access' }).click();
+  } else {
+    await page.getByRole('button', { name: 'Allow read access' }).click();
+  }
   await page.waitForURL(
     (url) => url.hostname === 'www.cursor.com' && url.pathname === '/agents/mcp/oauth/callback',
     { timeout: 30_000 },
@@ -115,7 +126,11 @@ async function authorize(
   return code;
 }
 
-async function exchange(clientId: string, code: string, verifier: string): Promise<string> {
+async function exchange(
+  clientId: string,
+  code: string,
+  verifier: string,
+): Promise<{ accessToken: string; scope: string }> {
   const response = await fetch(`${apex}/api/mcp/oauth/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -128,10 +143,11 @@ async function exchange(clientId: string, code: string, verifier: string): Promi
       resource: `${apex}/api/mcp`,
     }),
   });
-  const body = (await response.json()) as { access_token?: string; error?: string };
+  const body = (await response.json()) as { access_token?: string; scope?: string; error?: string };
   expect(response.status, JSON.stringify(body)).toBe(200);
-  if (!body.access_token?.startsWith('csmcp_')) throw new Error('missing access token');
-  return body.access_token;
+  if (!body.access_token?.startsWith('csmcp_') || !body.scope)
+    throw new Error('missing access token');
+  return { accessToken: body.access_token, scope: body.scope };
 }
 
 async function rpc(token: string, method: string, params?: Record<string, unknown>, id = 1) {
@@ -232,7 +248,9 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
     ownerClient,
     ownerPkce.challenge,
   );
-  const ownerToken = await exchange(ownerClient, ownerCode, ownerPkce.verifier);
+  const ownerIssued = await exchange(ownerClient, ownerCode, ownerPkce.verifier);
+  expect(ownerIssued.scope).toBe('mcp:read');
+  const ownerToken = ownerIssued.accessToken;
 
   const listed = await rpc(ownerToken, 'tools/list', {}, 2);
   expect(listed.status).toBe(200);
@@ -247,6 +265,15 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
       'list_invoices',
     ]),
   );
+  expect(toolNames).not.toContain('create_client');
+  const deniedWrite = await rpc(
+    ownerToken,
+    'tools/call',
+    { name: 'create_client', arguments: { first_name: 'Nope', idempotency_key: 'read-only-key' } },
+    14,
+  );
+  expect(deniedWrite.status).toBe(403);
+  expect(deniedWrite.text).toContain('insufficient_scope');
 
   const from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const to = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
@@ -344,7 +371,8 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
     cleanerClient,
     cleanerPkce.challenge,
   );
-  const cleanerToken = await exchange(cleanerClient, cleanerCode, cleanerPkce.verifier);
+  const cleanerIssued = await exchange(cleanerClient, cleanerCode, cleanerPkce.verifier);
+  const cleanerToken = cleanerIssued.accessToken;
   const cleanerTools = await rpc(cleanerToken, 'tools/list', {}, 10);
   const cleanerNames = (cleanerTools.body.result?.tools ?? []).map((tool) => tool.name);
   expect(cleanerNames).toEqual(['list_upcoming_visits', 'get_visit']);
@@ -392,4 +420,212 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
 
   await cleanerContext.close();
   await ownerContext.close();
+});
+
+test('mcp:write is opt-in and stays inside the workspace', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const clientId = await registerClient('QA write inspector', 'mcp:read mcp:write');
+  const readPkce = verifierPair();
+  const readCode = await authorize(
+    page,
+    accounts.residential.owner.email,
+    clientId,
+    readPkce.challenge,
+    {
+      scope: 'mcp:read mcp:write',
+    },
+  );
+  const readIssued = await exchange(clientId, readCode, readPkce.verifier);
+  expect(readIssued.scope).toBe('mcp:read');
+  const denied = await rpc(readIssued.accessToken, 'tools/call', {
+    name: 'create_client',
+    arguments: { first_name: 'Blocked', idempotency_key: 'blocked-write-1' },
+  });
+  expect(denied.status).toBe(403);
+  expect(denied.text).toContain('insufficient_scope');
+
+  const writePkce = verifierPair();
+  const writeCode = await authorize(
+    page,
+    accounts.residential.owner.email,
+    clientId,
+    writePkce.challenge,
+    {
+      scope: 'mcp:read mcp:write',
+      allowWrite: true,
+    },
+  );
+  const writeIssued = await exchange(clientId, writeCode, writePkce.verifier);
+  expect(writeIssued.scope).toBe('mcp:read mcp:write');
+  const token = writeIssued.accessToken;
+  const listed = await rpc(token, 'tools/list', {}, 2);
+  const names = (listed.body.result?.tools ?? []).map((tool) => tool.name);
+  expect(names).toEqual(
+    expect.arrayContaining([
+      'create_client',
+      'update_client',
+      'create_visit',
+      'update_visit',
+      'create_quote',
+      'update_quote',
+    ]),
+  );
+
+  const invalid = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_client',
+      arguments: { idempotency_key: 'missing-name-1', tenant_id: accounts.commercial.tenantId },
+    },
+    3,
+  );
+  expect(invalid.status).toBe(200);
+  expect(toolText(invalid.body)).toMatch(/workspace comes from the connection|first_name/i);
+
+  const key = `client${Date.now().toString(36)}`;
+  const created = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_client',
+      arguments: {
+        idempotency_key: key,
+        first_name: 'Mcpwrite',
+        last_name: key.slice(0, 12),
+        notes: 'Office note from the connector',
+      },
+    },
+    4,
+  );
+  const createdBody = JSON.parse(toolText(created.body)) as {
+    client_id?: string;
+    replayed?: boolean;
+  };
+  expect(created.status).toBe(200);
+  expect(createdBody.client_id).toMatch(/^[0-9a-f-]{36}$/i);
+  const replay = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_client',
+      arguments: {
+        idempotency_key: key,
+        first_name: 'Mcpwrite',
+        last_name: 'Other',
+      },
+    },
+    5,
+  );
+  const replayBody = JSON.parse(toolText(replay.body)) as {
+    client_id?: string;
+    replayed?: boolean;
+  };
+  expect(replayBody.client_id).toBe(createdBody.client_id);
+  expect(replayBody.replayed).toBe(true);
+
+  const foreignVisit = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_visit',
+      arguments: {
+        idempotency_key: `visitforeign${key}`,
+        customer_id: accounts.commercial.customers.quinn.id,
+        starts_at: new Date(Date.now() + 3_600_000).toISOString(),
+        ends_at: new Date(Date.now() + 7_200_000).toISOString(),
+      },
+    },
+    6,
+  );
+  expect(toolText(foreignVisit.body)).toContain('not found');
+
+  const starts = new Date(Date.now() + 86_400_000);
+  const ends = new Date(starts.getTime() + 3_600_000);
+  const visit = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_visit',
+      arguments: {
+        idempotency_key: `visit${key}`,
+        customer_id: createdBody.client_id,
+        title: `Connector visit ${key}`,
+        notes: 'Bring the labeled supplies',
+        starts_at: starts.toISOString(),
+        ends_at: ends.toISOString(),
+      },
+    },
+    7,
+  );
+  const visitBody = JSON.parse(toolText(visit.body)) as { visit_id?: string };
+  expect(visitBody.visit_id).toMatch(/^[0-9a-f-]{36}$/i);
+  const noted = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'update_visit',
+      arguments: { visit_id: visitBody.visit_id, notes: 'Updated job note' },
+    },
+    8,
+  );
+  expect(toolText(noted.body)).toContain(visitBody.visit_id ?? '');
+  const loaded = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'get_visit',
+      arguments: { visit_id: visitBody.visit_id },
+    },
+    9,
+  );
+  expect(toolText(loaded.body)).toContain('Updated job note');
+
+  const quote = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_quote',
+      arguments: {
+        idempotency_key: `quote${key}`,
+        customer_id: createdBody.client_id,
+        title: `Connector quote ${key}`,
+        lines: [{ label: 'Deep clean', amount_cents: 15000 }],
+      },
+    },
+    10,
+  );
+  const quoteBody = JSON.parse(toolText(quote.body)) as { quote_id?: string; status?: string };
+  expect(quoteBody.status).toBe('draft');
+  const quoteNotes = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'update_quote',
+      arguments: { quote_id: quoteBody.quote_id, notes: 'Draft note only' },
+    },
+    11,
+  );
+  expect(toolText(quoteNotes.body)).toContain('draft');
+
+  const priced = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_visit',
+      arguments: {
+        idempotency_key: `priced${key}`,
+        customer_id: createdBody.client_id,
+        starts_at: starts.toISOString(),
+        ends_at: ends.toISOString(),
+        expected_amount_cents: 100,
+      },
+    },
+    12,
+  );
+  expect(toolText(priced.body)).toMatch(/cannot change billing/i);
+
+  await context.close();
 });

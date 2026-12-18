@@ -1,4 +1,5 @@
-import { MCP_RATE_LIMITS, MCP_SCOPE } from '@/lib/mcp/constants';
+import { MCP_RATE_LIMITS } from '@/lib/mcp/constants';
+import { parseRequestedScope } from '@/lib/mcp/scopes';
 import { asMcpError, guardMcpRequest, noStore, oauthError } from '@/lib/mcp/http';
 import { clientAuthMethodAllowed, registrationError } from '@/lib/mcp/oauthLogic';
 import { redirectUrisError } from '@/lib/mcp/redirectUri';
@@ -35,6 +36,7 @@ export async function POST(request: Request): Promise<Response> {
   const authMethod =
     typeof body.token_endpoint_auth_method === 'string' ? body.token_endpoint_auth_method : 'none';
   const scope = typeof body.scope === 'string' ? body.scope.trim() : '';
+  const registeredScope = parseRequestedScope(scope);
   const clientName = typeof body.client_name === 'string' ? body.client_name : '';
   const metadataError = registrationError({
     clientName,
@@ -69,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: created.client.authMethod,
-        scope: MCP_SCOPE,
+        scope: registeredScope.ok ? registeredScope.scope : scope,
         client_id_issued_at: Math.floor(Date.now() / 1000),
       },
       { status: 201, headers: noStore },

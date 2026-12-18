@@ -4,9 +4,9 @@ import type { Database } from '@/lib/supabase/database.types';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   AUTH_CODE_TTL_SECONDS,
-  MCP_SCOPE,
   REFRESH_TOKEN_TTL_SECONDS,
 } from '@/lib/mcp/constants';
+import { storedGrantScope, type McpGrantScope } from '@/lib/mcp/scopes';
 import { hashOauthSecret } from '@/lib/mcp/pkce';
 
 type Db = SupabaseClient<Database>;
@@ -49,6 +49,7 @@ export function mcpTableMissing(error: DbError): boolean {
     error.code === '42P01' ||
     error.code === 'PGRST205' ||
     message.includes('mcp_oauth') ||
+    message.includes('mcp_write_requests') ||
     message.includes('schema cache')
   );
 }
@@ -131,6 +132,7 @@ export async function insertAuthorizationCode(
     redirectUri: string;
     codeChallenge: string;
     resource: string;
+    scope: McpGrantScope;
   },
 ): Promise<string> {
   const code = `csmcpc_${randomBytes(32).toString('base64url')}`;
@@ -146,7 +148,7 @@ export async function insertAuthorizationCode(
       code_challenge: input.codeChallenge,
       code_challenge_method: 'S256',
       resource: input.resource,
-      scope: MCP_SCOPE,
+      scope: input.scope,
       expires_at: expires,
     })
     .select('id')
@@ -163,11 +165,14 @@ export type AuthorizationCodeRecord = {
   redirectUri: string;
   codeChallenge: string;
   resource: string;
+  scope: McpGrantScope;
   expiresAt: string;
   usedAt: string | null;
 };
 
-function asCode(row: Row): AuthorizationCodeRecord {
+function asCode(row: Row): AuthorizationCodeRecord | null {
+  const scope = storedGrantScope(row.scope);
+  if (!scope) return null;
   return {
     id: String(row.id),
     clientId: String(row.client_id),
@@ -176,6 +181,7 @@ function asCode(row: Row): AuthorizationCodeRecord {
     redirectUri: String(row.redirect_uri),
     codeChallenge: String(row.code_challenge),
     resource: String(row.resource),
+    scope,
     expiresAt: String(row.expires_at),
     usedAt: row.used_at ? String(row.used_at) : null,
   };
@@ -188,7 +194,7 @@ export async function findAuthorizationCode(
   const { data, error } = await tables(admin)
     .from('mcp_oauth_authorization_codes')
     .select(
-      'id, client_id, user_id, tenant_id, redirect_uri, code_challenge, resource, expires_at, used_at',
+      'id, client_id, user_id, tenant_id, redirect_uri, code_challenge, resource, scope, expires_at, used_at',
     )
     .eq('code_hash', hashOauthSecret(code))
     .maybeSingle();
@@ -207,7 +213,7 @@ export async function consumeAuthorizationCode(
     .eq('id', codeId)
     .is('used_at', null)
     .select(
-      'id, client_id, user_id, tenant_id, redirect_uri, code_challenge, resource, expires_at, used_at',
+      'id, client_id, user_id, tenant_id, redirect_uri, code_challenge, resource, scope, expires_at, used_at',
     )
     .maybeSingle();
   if (error) throw error;
@@ -221,15 +227,16 @@ export type IssuedTokens = {
   grantId: string;
   tenantId: string;
   userId: string;
+  scope: McpGrantScope;
 };
 
 async function activeGrant(
   admin: Db,
   input: { clientRowId: string; userId: string; tenantId: string; resource: string },
-): Promise<{ id: string; userId: string; tenantId: string; revoked: boolean } | null> {
+): Promise<{ id: string; userId: string; tenantId: string; scope: McpGrantScope } | null> {
   const { data, error } = await tables(admin)
     .from('mcp_oauth_grants')
-    .select('id, user_id, tenant_id, revoked_at')
+    .select('id, user_id, tenant_id, scope, revoked_at')
     .eq('client_row_id', input.clientRowId)
     .eq('user_id', input.userId)
     .eq('tenant_id', input.tenantId)
@@ -237,33 +244,59 @@ async function activeGrant(
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
+  const scope = storedGrantScope(data.scope);
+  if (!scope) return null;
   return {
     id: String(data.id),
     userId: String(data.user_id),
     tenantId: String(data.tenant_id),
-    revoked: false,
+    scope,
   };
 }
 
 async function ensureGrant(
   admin: Db,
-  input: { clientRowId: string; userId: string; tenantId: string; resource: string },
-): Promise<{ id: string; userId: string; tenantId: string }> {
+  input: {
+    clientRowId: string;
+    userId: string;
+    tenantId: string;
+    resource: string;
+    scope: McpGrantScope;
+  },
+): Promise<{ id: string; userId: string; tenantId: string; scope: McpGrantScope }> {
   const existing = await activeGrant(admin, input);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.scope !== input.scope) {
+      const { error } = await tables(admin)
+        .from('mcp_oauth_grants')
+        .update({ scope: input.scope })
+        .eq('id', existing.id)
+        .eq('tenant_id', input.tenantId)
+        .is('revoked_at', null)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+    }
+    return { ...existing, scope: input.scope };
+  }
   const { data, error } = await tables(admin)
     .from('mcp_oauth_grants')
     .insert({
       client_row_id: input.clientRowId,
       user_id: input.userId,
       tenant_id: input.tenantId,
-      scope: MCP_SCOPE,
+      scope: input.scope,
       resource: input.resource,
     })
     .select('id, user_id, tenant_id')
     .maybeSingle();
   if (data) {
-    return { id: String(data.id), userId: String(data.user_id), tenantId: String(data.tenant_id) };
+    return {
+      id: String(data.id),
+      userId: String(data.user_id),
+      tenantId: String(data.tenant_id),
+      scope: input.scope,
+    };
   }
   const again = await activeGrant(admin, input);
   if (again) return again;
@@ -272,7 +305,7 @@ async function ensureGrant(
 
 async function insertTokenPair(
   admin: Db,
-  grant: { id: string; userId: string; tenantId: string },
+  grant: { id: string; userId: string; tenantId: string; scope: McpGrantScope },
 ): Promise<IssuedTokens> {
   const accessToken = `csmcp_${randomBytes(32).toString('base64url')}`;
   const refreshToken = `csmcpr_${randomBytes(32).toString('base64url')}`;
@@ -296,12 +329,19 @@ async function insertTokenPair(
     grantId: grant.id,
     tenantId: grant.tenantId,
     userId: grant.userId,
+    scope: grant.scope,
   };
 }
 
 export async function issueTokensForCode(
   admin: Db,
-  input: { clientRowId: string; userId: string; tenantId: string; resource: string },
+  input: {
+    clientRowId: string;
+    userId: string;
+    tenantId: string;
+    resource: string;
+    scope: McpGrantScope;
+  },
 ): Promise<IssuedTokens> {
   const grant = await ensureGrant(admin, input);
   return insertTokenPair(admin, grant);
@@ -314,6 +354,7 @@ export type AccessTokenContext = {
   tenantId: string;
   resource: string;
   clientId: string;
+  scope: McpGrantScope;
   accessExpiresAt: string;
   tokenRevoked: boolean;
   grantRevoked: boolean;
@@ -367,7 +408,7 @@ async function loadTokenContext(
 ): Promise<(AccessTokenContext & { clientRowId: string }) | null> {
   const { data: grant, error } = await tables(admin)
     .from('mcp_oauth_grants')
-    .select('id, user_id, tenant_id, resource, revoked_at, client_row_id')
+    .select('id, user_id, tenant_id, resource, scope, revoked_at, client_row_id')
     .eq('id', String(token.grant_id))
     .maybeSingle();
   if (error) throw error;
@@ -379,12 +420,15 @@ async function loadTokenContext(
     .maybeSingle();
   if (clientError) throw clientError;
   if (!client) return null;
+  const scope = storedGrantScope(grant.scope);
+  if (!scope) return null;
   return {
     tokenId: String(token.id),
     grantId: String(grant.id),
     userId: String(grant.user_id),
     tenantId: String(grant.tenant_id),
     resource: String(grant.resource),
+    scope,
     clientId: String(client.client_id),
     clientRowId: String(grant.client_row_id),
     accessExpiresAt: String(token.access_expires_at),
@@ -460,10 +504,19 @@ export async function rotateRefresh(
     await revokeGrant(admin, input.grantId);
     return null;
   }
+  const { data: grant, error } = await tables(admin)
+    .from('mcp_oauth_grants')
+    .select('scope')
+    .eq('id', input.grantId)
+    .maybeSingle();
+  if (error) throw error;
+  const scope = storedGrantScope(grant?.scope);
+  if (!scope) return null;
   return insertTokenPair(admin, {
     id: input.grantId,
     userId: input.userId,
     tenantId: input.tenantId,
+    scope,
   });
 }
 
@@ -471,6 +524,7 @@ export type ConnectedApp = {
   grantId: string;
   clientName: string;
   userId: string;
+  scope: McpGrantScope;
   createdAt: string;
   lastUsedAt: string | null;
 };
@@ -478,7 +532,7 @@ export type ConnectedApp = {
 export async function listConnectedApps(admin: Db, tenantId: string): Promise<ConnectedApp[]> {
   const { data, error } = await tables(admin)
     .from('mcp_oauth_grants')
-    .select('id, client_row_id, user_id, created_at, last_used_at')
+    .select('id, client_row_id, user_id, scope, created_at, last_used_at')
     .eq('tenant_id', tenantId)
     .is('revoked_at', null)
     .order('created_at', { ascending: false })
@@ -495,13 +549,20 @@ export async function listConnectedApps(admin: Db, tenantId: string): Promise<Co
     if (clientError) throw clientError;
     for (const client of clients ?? []) names.set(String(client.id), String(client.client_name));
   }
-  return grants.map((row) => ({
-    grantId: String(row.id),
-    clientName: names.get(String(row.client_row_id)) ?? 'AI app',
-    userId: String(row.user_id),
-    createdAt: String(row.created_at),
-    lastUsedAt: row.last_used_at ? String(row.last_used_at) : null,
-  }));
+  return grants.flatMap((row) => {
+    const scope = storedGrantScope(row.scope);
+    if (!scope) return [];
+    return [
+      {
+        grantId: String(row.id),
+        clientName: names.get(String(row.client_row_id)) ?? 'AI app',
+        userId: String(row.user_id),
+        scope,
+        createdAt: String(row.created_at),
+        lastUsedAt: row.last_used_at ? String(row.last_used_at) : null,
+      },
+    ];
+  });
 }
 
 export async function revokePresentedToken(admin: Db, token: string): Promise<void> {

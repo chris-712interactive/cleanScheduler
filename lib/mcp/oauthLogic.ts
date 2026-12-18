@@ -1,4 +1,4 @@
-import { MCP_SCOPE } from '@/lib/mcp/constants';
+import { parseRequestedScope } from '@/lib/mcp/scopes';
 import { redirectUriError, redirectUriIsRegistered } from '@/lib/mcp/redirectUri';
 import { pkceVerifierMatches } from '@/lib/mcp/pkce';
 
@@ -34,7 +34,6 @@ export function parseAuthorizeParams(
   const state = params.get('state')?.trim() ?? '';
   const resource = params.get('resource')?.trim() ?? '';
   const rawScope = params.get('scope')?.trim() ?? '';
-  const scope = rawScope || MCP_SCOPE;
 
   if (!clientId || !CLIENT_ID_RE.test(clientId)) {
     return {
@@ -60,9 +59,11 @@ export function parseAuthorizeParams(
   if (codeChallengeMethod !== 'S256' || codeChallenge.length < 43 || codeChallenge.length > 128) {
     return { error: 'invalid_request', description: 'PKCE S256 code_challenge is required.' };
   }
-  if (scope !== MCP_SCOPE) {
-    return { error: 'invalid_scope', description: 'The only scope is mcp:read.' };
+  const parsedScope = parseRequestedScope(rawScope);
+  if (!parsedScope.ok) {
+    return { error: 'invalid_scope', description: parsedScope.description };
   }
+  const scope = parsedScope.scope;
   if (!resource) {
     return { error: 'invalid_target', description: 'resource is required.' };
   }
@@ -227,6 +228,8 @@ export function registrationError(input: {
   if (!clientAuthMethodAllowed(input.authMethod)) {
     return 'token_endpoint_auth_method must be none, client_secret_post, or client_secret_basic.';
   }
-  if (input.scope && input.scope !== MCP_SCOPE) return 'The only scope is mcp:read.';
+  if (input.scope && !parseRequestedScope(input.scope).ok) {
+    return 'Scopes are mcp:read and, when changes are needed, mcp:read mcp:write.';
+  }
   return null;
 }
