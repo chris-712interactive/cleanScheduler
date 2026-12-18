@@ -1,3 +1,4 @@
+import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -77,6 +78,8 @@ export default async function AdminSupportPage({ searchParams }: PageProps) {
       />
 
       <FeedbackToasts messages={[error ? { title: error, variant: 'danger' } : null]} />
+
+      <SupportPushToggle description="Hear about new workspace tickets when this tab is closed." />
 
       <div className={styles.page}>
         <div className={styles.workspace}>
