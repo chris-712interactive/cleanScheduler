@@ -7,7 +7,11 @@ import { getAuthContext } from '@/lib/auth/session';
 import { featureGateErrorMessage } from '@/lib/billing/tenantFeatureGate';
 import { assertFeatureEnabled } from '@/lib/billing/entitlements';
 import { loadQuickBooksSyncAccess, QUICKBOOKS_PAUSED_MESSAGE } from '@/lib/quickbooks/access';
-import { readQuickBooksEnv } from '@/lib/quickbooks/config';
+import {
+  QUICKBOOKS_AUTHORIZE_URL,
+  QUICKBOOKS_REVOKE_URL,
+  readQuickBooksEnv,
+} from '@/lib/quickbooks/config';
 import { quickBooksCryptoConfigError } from '@/lib/quickbooks/crypto';
 import {
   createQuickBooksOAuthState,
@@ -21,10 +25,12 @@ import {
   syncQuickBooksTenant,
 } from '@/lib/quickbooks/runner';
 import { listQuickBooksServiceItems } from '@/lib/quickbooks/items';
+import { listQuickBooksTaxCodes, parseQuickBooksTaxCodes } from '@/lib/quickbooks/taxCodes';
 import { decryptQuickBooksToken } from '@/lib/quickbooks/crypto';
 import { revokeQuickBooksToken } from '@/lib/quickbooks/oauth';
 import { retryQuickBooksLink } from '@/lib/quickbooks/policy';
-import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
+import { OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
+import { isQuickBooksOutboundAllowed } from '@/lib/quickbooks/outbound';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { createAdminClient } from '@/lib/supabase/server';
 
@@ -82,7 +88,7 @@ export async function beginQuickBooksConnectAction(formData: FormData): Promise<
   if (cryptoError) {
     redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(cryptoError)}`);
   }
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_AUTHORIZE_URL })) {
     redirect(
       `/settings/integrations?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
     );
@@ -126,7 +132,12 @@ export async function disconnectQuickBooksAction(formData: FormData): Promise<vo
     .select('refresh_token_ciphertext, disconnected_at')
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
-  if (row && !row.disconnected_at && row.refresh_token_ciphertext && !isOutboundSuppressed()) {
+  if (
+    row &&
+    !row.disconnected_at &&
+    row.refresh_token_ciphertext &&
+    isQuickBooksOutboundAllowed({ targetUrl: QUICKBOOKS_REVOKE_URL })
+  ) {
     const config = readQuickBooksEnv();
     if (config.status === 'ready') {
       try {
@@ -214,6 +225,149 @@ export async function saveQuickBooksItemAction(formData: FormData): Promise<void
   redirect('/settings/integrations?quickbooks=item-saved');
 }
 
+export async function saveQuickBooksTaxCodesAction(formData: FormData): Promise<void> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const taxableId = String(formData.get('taxable_tax_code_id') ?? '').trim();
+  const nontaxableId = String(formData.get('nontaxable_tax_code_id') ?? '').trim();
+  const { membership } = await ownerContext(slug, '/settings/integrations');
+  if (!canConnectQuickBooks(membership.role)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=Only%20the%20owner%20can%20choose%20QuickBooks%20tax%20codes.',
+    );
+  }
+  const admin = createAdminClient();
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
+    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(blocked)}`);
+  }
+  const { data: row, error: loadError } = await admin
+    .from('tenant_quickbooks_connections')
+    .select('tax_codes, disconnected_at')
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (loadError && isQuickBooksSchemaMissing(loadError)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=QuickBooks%20tax%20codes%20need%20the%20database%20update.',
+    );
+  }
+  if (!row || row.disconnected_at) {
+    redirect('/settings/integrations?quickbooks=error&message=Connect%20QuickBooks%20first.');
+  }
+  const codes = parseQuickBooksTaxCodes(row.tax_codes);
+  const taxable = taxableId ? codes.find((code) => code.id === taxableId) : null;
+  const nontaxable = nontaxableId ? codes.find((code) => code.id === nontaxableId) : null;
+  if ((taxableId && !taxable) || (nontaxableId && !nontaxable)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=Choose%20a%20QuickBooks%20tax%20code%20from%20the%20list.',
+    );
+  }
+  if (taxable && nontaxable && taxable.id === nontaxable.id) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=Choose%20different%20taxable%20and%20non-taxable%20codes.',
+    );
+  }
+  const { error } = await admin
+    .from('tenant_quickbooks_connections')
+    .update({
+      taxable_tax_code_id: taxable?.id ?? null,
+      taxable_tax_code_name: taxable?.name ?? null,
+      nontaxable_tax_code_id: nontaxable?.id ?? null,
+      nontaxable_tax_code_name: nontaxable?.name ?? null,
+    })
+    .eq('tenant_id', membership.tenantId);
+  if (error && isQuickBooksSchemaMissing(error)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=QuickBooks%20tax%20codes%20need%20the%20database%20update.',
+    );
+  }
+  if (error) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=QuickBooks%20tax%20codes%20could%20not%20be%20saved.',
+    );
+  }
+  await admin
+    .from('tenant_quickbooks_record_links')
+    .update({
+      status: 'pending',
+      next_attempt_at: new Date().toISOString(),
+      attempt_count: 0,
+      sync_claimed_at: null,
+    })
+    .eq('tenant_id', membership.tenantId)
+    .eq('local_type', 'invoice')
+    .in('status', ['pending', 'failed', 'synced', 'mismatch']);
+  revalidateQuickBooks();
+  redirect('/settings/integrations?quickbooks=tax-codes-saved');
+}
+
+export async function refreshQuickBooksTaxCodesAction(formData: FormData): Promise<void> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const { membership } = await ownerContext(slug, '/settings/integrations');
+  if (!canConnectQuickBooks(membership.role)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=Only%20the%20owner%20can%20refresh%20QuickBooks%20tax%20codes.',
+    );
+  }
+  if (!isQuickBooksOutboundAllowed()) {
+    redirect(
+      `/settings/integrations?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
+    );
+  }
+  const admin = createAdminClient();
+  const blocked = await quickBooksBlockedMessage(admin, membership.tenantId);
+  if (blocked) {
+    redirect(`/settings/integrations?quickbooks=error&message=${encodeURIComponent(blocked)}`);
+  }
+  const { data: row } = await admin
+    .from('tenant_quickbooks_connections')
+    .select('*')
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (!row || row.disconnected_at || !row.access_token_ciphertext) {
+    redirect('/settings/integrations?quickbooks=error&message=Connect%20QuickBooks%20first.');
+  }
+  if (!('tax_codes' in row)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=QuickBooks%20tax%20codes%20need%20the%20database%20update.',
+    );
+  }
+  const accessToken = await freshAccessToken(admin, row, new Date());
+  const taxCodes = await listQuickBooksTaxCodes({
+    environment: row.environment,
+    realmId: row.realm_id,
+    accessToken,
+  });
+  const ids = new Set(taxCodes.map((code) => code.id));
+  const { error } = await admin
+    .from('tenant_quickbooks_connections')
+    .update({
+      tax_codes: taxCodes,
+      ...(row.taxable_tax_code_id && !ids.has(row.taxable_tax_code_id)
+        ? { taxable_tax_code_id: null, taxable_tax_code_name: null }
+        : {}),
+      ...(row.nontaxable_tax_code_id && !ids.has(row.nontaxable_tax_code_id)
+        ? { nontaxable_tax_code_id: null, nontaxable_tax_code_name: null }
+        : {}),
+    })
+    .eq('tenant_id', membership.tenantId);
+  if (error && isQuickBooksSchemaMissing(error)) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=QuickBooks%20tax%20codes%20need%20the%20database%20update.',
+    );
+  }
+  if (error) {
+    redirect(
+      '/settings/integrations?quickbooks=error&message=QuickBooks%20tax%20codes%20could%20not%20be%20saved.',
+    );
+  }
+  revalidateQuickBooks();
+  redirect('/settings/integrations?quickbooks=tax-codes-refreshed');
+}
+
 export async function refreshQuickBooksItemsAction(formData: FormData): Promise<void> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
@@ -224,7 +378,7 @@ export async function refreshQuickBooksItemsAction(formData: FormData): Promise<
       '/settings/integrations?quickbooks=error&message=Only%20the%20owner%20can%20refresh%20QuickBooks%20items.',
     );
   }
-  if (isOutboundSuppressed()) {
+  if (!isQuickBooksOutboundAllowed()) {
     redirect(
       `/settings/integrations?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
     );
@@ -314,13 +468,14 @@ export async function retryQuickBooksLinkAction(formData: FormData): Promise<voi
     })
     .eq('tenant_id', membership.tenantId)
     .eq('id', link.id);
-  if (!isOutboundSuppressed()) {
+  const intuitAllowed = isQuickBooksOutboundAllowed();
+  if (intuitAllowed) {
     await syncQuickBooksTenant(admin, membership.tenantId, { linkId: link.id, now });
   }
   revalidateQuickBooks();
   redirect(
-    isOutboundSuppressed()
-      ? `/settings/integrations/quickbooks?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`
-      : '/settings/integrations/quickbooks?quickbooks=retried',
+    intuitAllowed
+      ? '/settings/integrations/quickbooks?quickbooks=retried'
+      : `/settings/integrations/quickbooks?quickbooks=error&message=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`,
   );
 }

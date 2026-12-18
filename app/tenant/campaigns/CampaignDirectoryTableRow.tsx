@@ -63,10 +63,11 @@ export function CampaignDirectoryTableRow({ row }: { row: CampaignDirectoryRow }
       <td>{formatCampaignRate(row.clicked_count, row.delivered_count || row.sent_count)}</td>
       <td>
         {row.sent_at
-          ? new Date(row.sent_at).toLocaleDateString('en-US', {
+          ? new Date(row.sent_at).toLocaleString('en-US', {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
+              ...(row.status === 'scheduled' ? { hour: 'numeric', minute: '2-digit' } : {}),
             })
           : '—'}
       </td>

@@ -671,6 +671,20 @@
   color: var(--color-text-muted);
 }
 
+.assignCrewSeries {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: 40rem;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+.assignCrewSeries input {
+  margin-top: 0.2rem;
+}
+
 .filterSelect {
   width: 100%;
   min-width: 0;

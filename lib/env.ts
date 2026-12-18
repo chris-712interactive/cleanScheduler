@@ -201,6 +201,15 @@ const serverEnvSchema = z.object({
   SENT_DM_TEMPLATE_HIRING_REMINDER: z.string().optional(),
   SENT_DM_TEMPLATE_HIRING_SLOT_CANCELED: z.string().optional(),
 
+  /**
+   * Optional inbox for new platform support tickets. Unset skips the email
+   * and still saves the ticket. One address, not a list.
+   */
+  PLATFORM_SUPPORT_NOTIFY_EMAIL: whitespaceEnvAsUnset(
+    z
+      .string()
+      .regex(RESEND_EMAIL_ADDRESS, 'PLATFORM_SUPPORT_NOTIFY_EMAIL must be one email address'),
+  ),
   /** Resend — API key from https://resend.com/api-keys */
   RESEND_API_KEY: z.string().optional(),
   /** Resend — verified sender. Display name is set per message (tenant or Clean Scheduler). */

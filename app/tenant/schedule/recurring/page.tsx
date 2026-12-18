@@ -21,12 +21,21 @@ import { RecurringConceptCallout } from '@/components/billing/RecurringConceptCa
 import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { seriesPreviewCleanerName } from '@/lib/schedule/seriesVisitPreview';
+import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
+import { isMissingSeriesSavedCrewColumn } from '@/lib/schedule/seriesSavedCrew';
 import { deactivateRecurringVisitRuleAction } from './actions';
 import { RecurringRuleEditForm } from './RecurringRuleEditForm';
 import { RecurringRuleForm } from './RecurringRuleForm';
 import styles from '../schedule.module.scss';
 
 export const dynamic = 'force-dynamic';
+
+function seriesSavedCrewId(rule: object): string | null {
+  if (!('saved_crew_id' in rule)) return null;
+  const value = rule.saved_crew_id;
+  return typeof value === 'string' && value ? value : null;
+}
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   if (!value) return undefined;
@@ -93,7 +102,6 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
     { data: customers },
     { data: properties },
     { data: quotes },
-    { data: rules },
     { data: tenantRow },
     { data: members },
   ] = await Promise.all([
@@ -121,13 +129,6 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
       .eq('tenant_id', membership.tenantId)
       .order('created_at', { ascending: false })
       .limit(40),
-    db
-      .from('recurring_appointment_rules')
-      .select(
-        'id, title, rrule_definition, anchor_starts_at, is_active, horizon_days, visit_duration_minutes, customer_id, expected_amount_cents',
-      )
-      .eq('tenant_id', membership.tenantId)
-      .order('created_at', { ascending: false }),
     admin.from('tenants').select('timezone').eq('id', membership.tenantId).maybeSingle(),
     db
       .from('tenant_memberships')
@@ -137,6 +138,26 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
       .order('role', { ascending: true }),
   ]);
 
+  const ruleColumns =
+    'id, title, rrule_definition, anchor_starts_at, is_active, horizon_days, visit_duration_minutes, customer_id, expected_amount_cents';
+  const rulesWithCrew = await db
+    .from('recurring_appointment_rules')
+    .select(`${ruleColumns}, saved_crew_id`)
+    .eq('tenant_id', membership.tenantId)
+    .order('created_at', { ascending: false });
+  const seriesCrewReady = !isMissingSeriesSavedCrewColumn(rulesWithCrew.error);
+  const rulesResult = seriesCrewReady
+    ? rulesWithCrew
+    : await db
+        .from('recurring_appointment_rules')
+        .select(ruleColumns)
+        .eq('tenant_id', membership.tenantId)
+        .order('created_at', { ascending: false });
+  const rules = rulesResult.data;
+  const savedCrewOptions =
+    seriesCrewReady && canManageScheduledVisit(membership.role)
+      ? await loadAssignableSavedCrews(admin, membership.tenantId)
+      : [];
   const tenantTimezone = tenantRow?.timezone ?? DEFAULT_TENANT_TIMEZONE;
   const memberIds = [...new Set((members ?? []).map((member) => member.user_id))];
   const { data: memberProfiles } =
@@ -150,6 +171,14 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
     id: member.user_id,
     label: `${displayByUserId.get(member.user_id) || 'Team member'} (${member.role})`,
   }));
+  const seriesCrewChoices = savedCrewOptions.map((crew) => ({
+    id: crew.id,
+    name: crew.name,
+    memberNames: crew.memberUserIds
+      .map((userId) => displayByUserId.get(userId) || 'Team member')
+      .join(', '),
+  }));
+  const savedCrewNameById = new Map(seriesCrewChoices.map((crew) => [crew.id, crew.name]));
   const activeRuleIds = (rules ?? []).filter((rule) => rule.is_active).map((rule) => rule.id);
   const [{ data: seriesVisits }, { data: seriesSkips }] =
     activeRuleIds.length > 0
@@ -266,6 +295,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
             customers={customerOptions}
             customerPropertyGroups={customerPropertyGroups}
             quoteOptions={quoteOptions}
+            savedCrews={seriesCrewChoices}
           />
         </Card>
 
@@ -284,6 +314,9 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
                       {r.expected_amount_cents != null && r.expected_amount_cents > 0
                         ? ` · $${formatCentsAsDollars(r.expected_amount_cents)}/visit`
                         : ' · no job price'}
+                      {seriesSavedCrewId(r)
+                        ? ` · ${savedCrewNameById.get(seriesSavedCrewId(r) ?? '') ?? 'Saved crew'}`
+                        : ''}
                     </div>
                     <pre
                       style={{
@@ -310,6 +343,12 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
                         currentCleanerName={cleanerByRule.get(r.id) ?? 'Unassigned'}
                         skipStartsAt={skipsByRule.get(r.id) ?? []}
                         cleanerOptions={cleanerOptions}
+                        savedCrews={seriesCrewChoices}
+                        currentSavedCrewName={
+                          seriesSavedCrewId(r)
+                            ? (savedCrewNameById.get(seriesSavedCrewId(r) ?? '') ?? 'Saved crew')
+                            : ''
+                        }
                       />
                       <form
                         action={deactivateRecurringVisitRuleAction}

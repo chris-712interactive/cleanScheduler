@@ -25,7 +25,11 @@ Statuses: `open`, `waiting_on_tenant`, `waiting_on_platform`, `resolved`, `close
 - `app/admin/support/`, `app/tenant/settings/support/`
 - Inbox chrome is `app/tenant/messages/support-messages.module.scss`, shared with tenant Messages. Ticket rows stay a vertical stack inside `.threadButton`.
 
+## Founder email
+
+After the ticket and first message are saved, `notifyFounderOfNewPlatformSupportTicket` emails `PLATFORM_SUPPORT_NOTIFY_EMAIL` when that address is set. A missing address, `OUTBOUND_SUPPRESSED`, or a mail failure is logged and the settings page still opens the new ticket. A later tenant reply does not send this email.
+
 ## Follow-ups
 
-- Email founder ops on new tenant message
+- Email founder ops when the tenant replies on an existing ticket
 - Link from marketing `/help/contact` for logged-in tenants

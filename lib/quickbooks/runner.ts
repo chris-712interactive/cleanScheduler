@@ -7,7 +7,18 @@ import { quickBooksEnvironmentAllowed, readQuickBooksEnv } from '@/lib/quickbook
 import { decryptQuickBooksToken, encryptQuickBooksToken } from '@/lib/quickbooks/crypto';
 import { accessTokenNeedsRefresh, refreshQuickBooksAccessToken } from '@/lib/quickbooks/oauth';
 import { QUICKBOOKS_CLAIM_MS } from '@/lib/quickbooks/policy';
-import { runQuickBooksBatch, type QuickBooksBatchRecord } from '@/lib/quickbooks/runBatch';
+import {
+  quickBooksDependencyFailure,
+  runQuickBooksBatch,
+  type QuickBooksBatchRecord,
+} from '@/lib/quickbooks/runBatch';
+import {
+  connectionHasQuickBooksTaxColumns,
+  invoiceSalesTaxCents,
+  quickBooksTaxMappingFromConnection,
+  parseQuickBooksTaxCodes,
+  type QuickBooksTaxCode,
+} from '@/lib/quickbooks/taxCodes';
 
 type Admin = SupabaseClient<Database>;
 type FetchLike = typeof fetch;
@@ -17,7 +28,13 @@ export function isQuickBooksSchemaMissing(
 ): boolean {
   if (!error) return false;
   const text = error.message?.toLowerCase() ?? '';
-  return error.code === '42P01' || error.code === 'PGRST205' || text.includes('tenant_quickbooks');
+  if (error.code === '42P01' || error.code === 'PGRST205' || text.includes('tenant_quickbooks')) {
+    return true;
+  }
+  return (
+    (error.code === '42703' || error.code === 'PGRST204') &&
+    (text.includes('quickbooks') || text.includes('tax_code'))
+  );
 }
 
 type ConnectionRow = Database['public']['Tables']['tenant_quickbooks_connections']['Row'];
@@ -30,6 +47,12 @@ export type QuickBooksConnectionView = {
   incomeItemName: string | null;
   companyName: string | null;
   serviceItems: { id: string; name: string }[];
+  taxCodes: QuickBooksTaxCode[];
+  taxableTaxCodeId: string | null;
+  taxableTaxCodeName: string | null;
+  nontaxableTaxCodeId: string | null;
+  nontaxableTaxCodeName: string | null;
+  taxCodesAvailable: boolean;
   disconnectedAt: string | null;
   refreshFailedAt: string | null;
   connected: boolean;
@@ -47,6 +70,9 @@ export function parseServiceItems(value: unknown): { id: string; name: string }[
 const PUBLIC_CONNECTION_COLUMNS =
   'realm_id, environment, income_item_id, income_item_name, company_name, service_items, disconnected_at, refresh_failed_at';
 
+const TAX_CODE_COLUMNS =
+  'tax_codes, taxable_tax_code_id, taxable_tax_code_name, nontaxable_tax_code_id, nontaxable_tax_code_name';
+
 export async function loadQuickBooksConnection(
   admin: Admin,
   tenantId: string,
@@ -59,6 +85,16 @@ export async function loadQuickBooksConnection(
   if (isQuickBooksSchemaMissing(error)) return { view: null, missing: true };
   if (error) throw new Error('QuickBooks connection could not be loaded.');
   if (!data) return { view: null, missing: false };
+  const tax = await admin
+    .from('tenant_quickbooks_connections')
+    .select(TAX_CODE_COLUMNS)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  const taxCodesAvailable = !tax.error;
+  if (tax.error && !isQuickBooksSchemaMissing(tax.error)) {
+    throw new Error('QuickBooks connection could not be loaded.');
+  }
+  const taxRow = tax.data;
   return {
     view: {
       realmId: data.realm_id,
@@ -67,12 +103,43 @@ export async function loadQuickBooksConnection(
       incomeItemName: data.income_item_name,
       companyName: data.company_name,
       serviceItems: parseServiceItems(data.service_items),
+      taxCodes: taxCodesAvailable ? parseQuickBooksTaxCodes(taxRow?.tax_codes) : [],
+      taxableTaxCodeId: taxRow?.taxable_tax_code_id ?? null,
+      taxableTaxCodeName: taxRow?.taxable_tax_code_name ?? null,
+      nontaxableTaxCodeId: taxRow?.nontaxable_tax_code_id ?? null,
+      nontaxableTaxCodeName: taxRow?.nontaxable_tax_code_name ?? null,
+      taxCodesAvailable,
       disconnectedAt: data.disconnected_at,
       refreshFailedAt: data.refresh_failed_at,
       connected: data.disconnected_at == null,
     },
     missing: false,
   };
+}
+
+async function salesTaxCentsForInvoice(
+  admin: Admin,
+  tenantId: string,
+  invoice: { quote_id: string | null; amount_cents: number },
+): Promise<number> {
+  if (!invoice.quote_id) return 0;
+  const { data: quote } = await admin
+    .from('tenant_quotes')
+    .select('tax_mode, tax_rate_bps, quote_discount_kind, quote_discount_value')
+    .eq('tenant_id', tenantId)
+    .eq('id', invoice.quote_id)
+    .maybeSingle();
+  if (!quote) return 0;
+  const { data: lines } = await admin
+    .from('tenant_quote_line_items')
+    .select('amount_cents, line_discount_kind, line_discount_value')
+    .eq('tenant_id', tenantId)
+    .eq('quote_id', invoice.quote_id);
+  return invoiceSalesTaxCents({
+    invoiceAmountCents: invoice.amount_cents,
+    quote,
+    lines: lines ?? [],
+  });
 }
 
 async function qboIdFor(
@@ -145,7 +212,7 @@ async function recordFromLink(admin: Admin, link: LinkRow): Promise<QuickBooksBa
   if (link.local_type === 'invoice') {
     const { data: invoice } = await admin
       .from('tenant_invoices')
-      .select('id, customer_id, status, amount_cents, title')
+      .select('id, customer_id, status, amount_cents, title, quote_id')
       .eq('tenant_id', link.tenant_id)
       .eq('id', link.local_id)
       .maybeSingle();
@@ -160,6 +227,10 @@ async function recordFromLink(admin: Admin, link: LinkRow): Promise<QuickBooksBa
       syncToken: link.sync_token,
       qboType: 'Invoice',
       localTotalCents: invoice.status === 'void' ? 0 : invoice.amount_cents,
+      taxCents:
+        invoice.status === 'void'
+          ? 0
+          : await salesTaxCentsForInvoice(admin, link.tenant_id, invoice),
       invoiceStatus: invoice.status,
       bounced: false,
       displayName: invoice.title || 'Invoice',
@@ -303,6 +374,124 @@ async function claimLink(admin: Admin, link: LinkRow, now: Date): Promise<boolea
   return (data?.length ?? 0) === 1;
 }
 
+function dependencyKey(localType: QuickBooksBatchRecord['localType'], localId: string): string {
+  return `${localType}:${localId}`;
+}
+
+async function loadDependencyLink(
+  admin: Admin,
+  tenantId: string,
+  localType: 'customer' | 'invoice',
+  localId: string,
+): Promise<LinkRow | null> {
+  const { data, error } = await admin
+    .from('tenant_quickbooks_record_links')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('local_type', localType)
+    .eq('local_id', localId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data;
+}
+
+function rememberKnownQboId(
+  records: QuickBooksBatchRecord[],
+  localType: 'customer' | 'invoice',
+  localId: string,
+  qboId: string,
+): void {
+  for (const record of records) {
+    if (localType === 'customer' && record.customerLocalId === localId && !record.customerQboId) {
+      record.customerQboId = qboId;
+    }
+    if (localType === 'invoice' && record.invoiceLocalId === localId && !record.invoiceQboId) {
+      record.invoiceQboId = qboId;
+    }
+  }
+}
+
+/**
+ * Invoice and payment rows selected alone (Retry, or a cron page that did not
+ * include the customer) still push that customer in this run. A payment also
+ * pulls its invoice when QuickBooks does not have that invoice yet.
+ */
+async function includeQuickBooksDependencies(
+  admin: Admin,
+  tenantId: string,
+  records: QuickBooksBatchRecord[],
+  now: Date,
+  blocked: Map<string, string>,
+): Promise<void> {
+  const seen = new Set(records.map((record) => dependencyKey(record.localType, record.localId)));
+  const queue = [...records];
+  let guard = 0;
+  while (queue.length > 0 && guard < 200) {
+    guard += 1;
+    const record = queue.shift();
+    if (!record || record.localType === 'customer') continue;
+
+    const needs: Array<{ localType: 'customer' | 'invoice'; localId: string }> = [];
+    if (!record.customerQboId && record.customerLocalId) {
+      needs.push({ localType: 'customer', localId: record.customerLocalId });
+    }
+    if (
+      record.localType === 'payment' &&
+      !record.invoiceQboId &&
+      record.invoiceLocalId &&
+      (record.localTotalCents ?? 0) >= 0
+    ) {
+      needs.push({ localType: 'invoice', localId: record.invoiceLocalId });
+    }
+
+    for (const need of needs) {
+      const key = dependencyKey(need.localType, need.localId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const link = await loadDependencyLink(admin, tenantId, need.localType, need.localId);
+      if (!link) {
+        blocked.set(
+          record.id,
+          quickBooksDependencyFailure(
+            need.localType === 'customer' ? 'Customer' : 'Invoice',
+            need.localType === 'customer'
+              ? 'This customer has no QuickBooks sync row.'
+              : 'This invoice has no QuickBooks sync row.',
+          ),
+        );
+        continue;
+      }
+      if (link.qbo_id) {
+        rememberKnownQboId(records, need.localType, need.localId, link.qbo_id);
+        continue;
+      }
+      const claimed = await claimLink(admin, link, now);
+      if (!claimed) continue;
+      const dependency = await recordFromLink(admin, link);
+      if (!dependency) {
+        await admin
+          .from('tenant_quickbooks_record_links')
+          .update({ sync_claimed_at: null })
+          .eq('id', link.id)
+          .eq('tenant_id', tenantId);
+        blocked.set(
+          record.id,
+          quickBooksDependencyFailure(
+            need.localType === 'customer' ? 'Customer' : 'Invoice',
+            need.localType === 'customer'
+              ? 'This customer could not be loaded.'
+              : 'This invoice could not be loaded.',
+          ),
+        );
+        continue;
+      }
+      dependency.claimedAt = now.toISOString();
+      records.push(dependency);
+      queue.push(dependency);
+    }
+  }
+}
+
 export async function syncQuickBooksTenant(
   admin: Admin,
   tenantId: string,
@@ -356,6 +545,9 @@ export async function syncQuickBooksTenant(
     records.push(record);
   }
 
+  const blocked = new Map<string, string>();
+  await includeQuickBooksDependencies(admin, tenantId, records, now, blocked);
+
   const outcomes = await runQuickBooksBatch({
     connectionTenantId: tenantId,
     environment: row.environment,
@@ -363,9 +555,13 @@ export async function syncQuickBooksTenant(
     accessToken,
     incomeItemId: row.income_item_id,
     incomeItemName: row.income_item_name,
+    taxMapping: connectionHasQuickBooksTaxColumns(row)
+      ? quickBooksTaxMappingFromConnection(row)
+      : null,
     records,
     now,
     fetchImpl: options?.fetchImpl,
+    blocked,
   });
 
   let failed = 0;

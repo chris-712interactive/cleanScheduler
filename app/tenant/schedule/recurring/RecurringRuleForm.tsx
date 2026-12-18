@@ -28,17 +28,20 @@ export function RecurringRuleForm({
   customers,
   customerPropertyGroups,
   quoteOptions,
+  savedCrews = [],
 }: {
   tenantSlug: string;
   tenantTimezone: string;
   customers: { id: string; label: string }[];
   customerPropertyGroups: CustomerPropertyGroup[];
   quoteOptions: { id: string; label: string }[];
+  savedCrews?: { id: string; name: string; memberNames: string }[];
 }) {
   const [customerId, setCustomerId] = useState('');
   const [preset, setPreset] = useState('weekly_mon');
   const [startsAt, setStartsAt] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('120');
+  const [savedCrewId, setSavedCrewId] = useState('');
   const browserOffset = new Date().getTimezoneOffset();
   const preview = useMemo(() => {
     const rruleDefinition = rruleForRecurringPreset(preset);
@@ -47,14 +50,15 @@ export function RecurringRuleForm({
     if (!rruleDefinition || !anchorStartsAt || !Number.isFinite(duration) || duration <= 0) {
       return [];
     }
+    const selectedCrew = savedCrews.find((crew) => crew.id === savedCrewId);
     return previewSeriesVisits({
       rruleDefinition,
       anchorStartsAt,
       durationMinutes: duration,
       timeZone: tenantTimezone,
-      cleanerName: 'Unassigned',
+      cleanerName: selectedCrew?.memberNames || selectedCrew?.name || 'Unassigned',
     });
-  }, [browserOffset, durationMinutes, preset, startsAt, tenantTimezone]);
+  }, [browserOffset, durationMinutes, preset, savedCrewId, savedCrews, startsAt, tenantTimezone]);
 
   const propertyOptions = useMemo(() => {
     return customerPropertyGroups.find((group) => group.customerId === customerId)?.options ?? [];
@@ -184,10 +188,28 @@ export function RecurringRuleForm({
         visits={preview}
         hint={
           preview.length === 0
-            ? 'Enter the first visit to see the dates, times, and cleaner for the next 60 days. A new series is unassigned until you set a cleaner.'
+            ? 'Enter the first visit to see the dates, times, and cleaner for the next 60 days. A new series stays unassigned until you choose a saved crew.'
             : null
         }
       />
+      {savedCrews.length > 0 ? (
+        <label className={styles.label}>
+          Saved crew (optional)
+          <select
+            name="saved_crew_id"
+            className={styles.select}
+            value={savedCrewId}
+            onChange={(event) => setSavedCrewId(event.target.value)}
+          >
+            <option value="">No saved crew</option>
+            {savedCrews.map((crew) => (
+              <option key={crew.id} value={crew.id}>
+                {crew.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <SaveRuleButton />
     </form>
   );

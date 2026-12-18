@@ -7,6 +7,7 @@ import type {
 
 export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
   draft: 'Draft',
+  scheduled: 'Scheduled',
   sending: 'Sending',
   sent: 'Sent',
   failed: 'Failed',
@@ -15,7 +16,7 @@ export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
 
 export function campaignStatusTone(status: CampaignStatus): StatusTone {
   if (status === 'sent') return 'success';
-  if (status === 'sending') return 'warning';
+  if (status === 'sending' || status === 'scheduled') return 'warning';
   if (status === 'failed') return 'danger';
   if (status === 'cancelled') return 'neutral';
   return 'info';

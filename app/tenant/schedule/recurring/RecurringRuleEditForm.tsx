@@ -25,6 +25,8 @@ export function RecurringRuleEditForm({
   currentCleanerName,
   skipStartsAt,
   cleanerOptions,
+  savedCrews = [],
+  currentSavedCrewName = '',
 }: {
   tenantSlug: string;
   tenantTimezone: string;
@@ -35,20 +37,26 @@ export function RecurringRuleEditForm({
   currentCleanerName: string;
   skipStartsAt: string[];
   cleanerOptions: { id: string; label: string }[];
+  savedCrews?: { id: string; name: string; memberNames: string }[];
+  currentSavedCrewName?: string;
 }) {
   const knownPreset = recurringPresetIdForRrule(rruleDefinition);
   const [preset, setPreset] = useState(knownPreset ?? KEEP_PATTERN);
   const [startsAt, setStartsAt] = useState(anchorLocal);
   const [cleanerId, setCleanerId] = useState('');
+  const [savedCrewId, setSavedCrewId] = useState('');
 
   const preview = useMemo(() => {
     const nextRrule = preset === KEEP_PATTERN ? rruleDefinition : rruleForRecurringPreset(preset);
     const anchorStartsAt = parseTenantDatetimeLocalToIso(startsAt, tenantTimezone);
     if (!nextRrule || !anchorStartsAt) return [];
     const selected = cleanerOptions.find((cleaner) => cleaner.id === cleanerId);
-    const cleanerName = selected
-      ? selected.label.replace(/\s*\([^)]*\)\s*$/, '')
-      : currentCleanerName;
+    const selectedCrew = savedCrews.find((crew) => crew.id === savedCrewId);
+    const cleanerName = selectedCrew
+      ? selectedCrew.memberNames || selectedCrew.name
+      : selected
+        ? selected.label.replace(/\s*\([^)]*\)\s*$/, '')
+        : currentCleanerName;
     return previewSeriesVisits({
       rruleDefinition: nextRrule,
       anchorStartsAt,
@@ -61,6 +69,8 @@ export function RecurringRuleEditForm({
     cleanerId,
     cleanerOptions,
     currentCleanerName,
+    savedCrewId,
+    savedCrews,
     durationMinutes,
     preset,
     rruleDefinition,
@@ -116,6 +126,25 @@ export function RecurringRuleEditForm({
           ))}
         </select>
       </label>
+      {savedCrews.length > 0 ? (
+        <label className={styles.label}>
+          Saved crew{currentSavedCrewName ? ` (currently ${currentSavedCrewName})` : ''}
+          <select
+            name="saved_crew_id"
+            className={styles.select}
+            value={savedCrewId}
+            onChange={(event) => setSavedCrewId(event.target.value)}
+          >
+            <option value="">Leave the saved crew</option>
+            <option value="__clear__">No saved crew</option>
+            {savedCrews.map((crew) => (
+              <option key={crew.id} value={crew.id}>
+                {crew.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <SeriesPreviewList
         visits={preview}
         hint="These are the visits this series will have over the next 60 days if you save."
