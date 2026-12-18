@@ -71,6 +71,8 @@ DECLARE
   membership_admin uuid;
   crew_a uuid;
   crew_b uuid;
+  book_customer uuid;
+  series_id uuid;
   own_count integer;
   cross_count integer;
   updated_count integer;
@@ -181,6 +183,67 @@ BEGIN
   INSERT INTO public.tenant_crew_members (crew_id, membership_id, tenant_id)
   VALUES (crew_a, membership_a, tenant_a);
 
+  IF NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'recurring_appointment_rules'
+      AND column_name = 'saved_crew_id'
+  ) THEN
+    RAISE EXCEPTION 'recurring series saved crew column is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'enforce_recurring_rule_saved_crew'
+      AND p.prosecdef
+      AND p.proconfig @> ARRAY['search_path=public']
+  ) THEN
+    RAISE EXCEPTION 'series saved crew trigger must be security definer with search_path=public';
+  END IF;
+
+  IF position(
+    'saved_crew_id' in pg_get_functiondef('public.split_recurring_series(uuid,uuid,jsonb)'::regprocedure)
+  ) = 0 THEN
+    RAISE EXCEPTION 'split_recurring_series does not keep saved_crew_id';
+  END IF;
+
+  SELECT id INTO book_customer FROM public.customers WHERE tenant_id = tenant_a LIMIT 1;
+  INSERT INTO public.recurring_appointment_rules (
+    tenant_id, customer_id, title, rrule_definition, anchor_starts_at
+  ) VALUES (
+    tenant_a, book_customer, 'Weekly', 'FREQ=WEEKLY;BYDAY=MO', now()
+  ) RETURNING id INTO series_id;
+
+  UPDATE public.recurring_appointment_rules
+  SET saved_crew_id = crew_a
+  WHERE id = series_id;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.recurring_appointment_rules
+    WHERE id = series_id AND saved_crew_id = crew_a
+  ) THEN
+    RAISE EXCEPTION 'same-tenant saved crew was not stored on the series';
+  END IF;
+
+  BEGIN
+    UPDATE public.recurring_appointment_rules
+    SET saved_crew_id = crew_b
+    WHERE id = series_id;
+    RAISE EXCEPTION 'cross-tenant saved crew was stored on the series';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE '%saved crew must belong%' THEN
+        RAISE;
+      END IF;
+  END;
+
+  UPDATE public.recurring_appointment_rules
+  SET saved_crew_id = null
+  WHERE id = series_id;
+
   BEGIN
     INSERT INTO public.tenant_crew_members (crew_id, membership_id, tenant_id)
     VALUES (crew_a, membership_b, tenant_a);
@@ -221,6 +284,18 @@ BEGIN
   EXCEPTION
     WHEN insufficient_privilege THEN
       NULL;
+  END;
+
+  BEGIN
+    UPDATE public.recurring_appointment_rules
+    SET saved_crew_id = crew_a
+    WHERE id = series_id;
+    RAISE EXCEPTION 'employee set a saved crew on a series';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE '%only an owner or admin%' THEN
+        RAISE;
+      END IF;
   END;
 
   BEGIN
@@ -308,6 +383,24 @@ BEGIN
     true
   );
   UPDATE public.tenant_crews SET color = 'amber' WHERE id = crew_a;
+  UPDATE public.recurring_appointment_rules
+  SET saved_crew_id = crew_a
+  WHERE id = series_id;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.recurring_appointment_rules
+    WHERE id = series_id AND saved_crew_id = crew_a
+  ) THEN
+    RAISE EXCEPTION 'admin could not assign the saved crew to the series';
+  END IF;
+  UPDATE public.recurring_appointment_rules
+  SET saved_crew_id = null
+  WHERE id = series_id;
+  IF EXISTS (
+    SELECT 1 FROM public.recurring_appointment_rules
+    WHERE id = series_id AND saved_crew_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'admin could not clear the saved crew on the series';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.tenant_crews WHERE id = crew_a AND color = 'amber'
   ) THEN

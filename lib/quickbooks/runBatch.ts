@@ -6,6 +6,7 @@ import {
   type QuickBooksPushResult,
 } from '@/lib/quickbooks/policy';
 import { pushQuickBooksRecord, type QuickBooksSnapshot } from '@/lib/quickbooks/pushRecord';
+import type { QuickBooksTaxMapping } from '@/lib/quickbooks/taxCodes';
 
 const TYPE_ORDER = { customer: 0, invoice: 1, payment: 2 } as const;
 
@@ -64,6 +65,7 @@ export async function runQuickBooksBatch(input: {
   accessToken: string;
   incomeItemId: string | null;
   incomeItemName: string | null;
+  taxMapping?: QuickBooksTaxMapping | null;
   records: QuickBooksBatchRecord[];
   now: Date;
   fetchImpl?: typeof fetch;
@@ -122,6 +124,7 @@ export async function runQuickBooksBatch(input: {
         accessToken: input.accessToken,
         incomeItemId: input.incomeItemId,
         incomeItemName: input.incomeItemName,
+        taxMapping: input.taxMapping,
         snapshot,
         fetchImpl: input.fetchImpl,
       });
