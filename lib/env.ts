@@ -271,6 +271,15 @@ const serverEnvSchema = z.object({
    * the repo. Create the coupon in Stripe or leave it blank.
    */
   LAUNCH_PROGRAM_STRIPE_COUPON_ID: z.string().optional(),
+  /**
+   * Web Push (VAPID) for closed-tab support alerts. All three must be set or
+   * the send is skipped. The public key is returned only to signed-in operators.
+   * Do not prefix these with NEXT_PUBLIC_. Generate a key pair outside the repo.
+   */
+  VAPID_PUBLIC_KEY: whitespaceEnvAsUnset(z.string().max(300)),
+  VAPID_PRIVATE_KEY: whitespaceEnvAsUnset(z.string().max(300)),
+  /** mailto: address or https URL. The push service shows this to the browser. */
+  VAPID_SUBJECT: whitespaceEnvAsUnset(z.string().max(300)),
 });
 
 // We lazy-instantiate so importing this module from a client component does
