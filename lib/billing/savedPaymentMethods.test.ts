@@ -12,6 +12,7 @@ import {
   createCardSetupIntent,
   displayFromPaymentMethod,
   finalizeSavedCardPayment,
+  INVOICE_PAYMENT_IN_PROGRESS,
   listSavedCards,
   removeSavedCard,
   setDefaultSavedCard,
@@ -72,6 +73,10 @@ function memoryDb(seed?: {
     notes: string;
   }[];
   receipts: number;
+  attempts: {
+    id: string;
+    status: string;
+  }[];
 } {
   const cards = [...(seed?.cards ?? [])];
   const invoices = [...(seed?.invoices ?? [invoice()])];
@@ -93,11 +98,27 @@ function memoryDb(seed?: {
   }[] = [];
   let receipts = 0;
   let seq = 1;
+  const attempts: {
+    id: string;
+    tenantId: string;
+    invoiceId: string;
+    kind: 'saved_card' | 'checkout';
+    status: 'open' | 'succeeded' | 'failed';
+    amountCents: number;
+    currency: string;
+    cardId: string | null;
+    customerPresent: boolean | null;
+    idempotencyKey: string;
+    stripePaymentIntentId: string | null;
+  }[] = [];
+  const refunds: string[] = [];
 
   const db: SavedPaymentMethodDb & {
     cards: SavedCardRow[];
     payments: typeof payments;
     receipts: number;
+    attempts: typeof attempts;
+    refunds: string[];
   } = {
     cards,
     payments,
@@ -211,6 +232,83 @@ function memoryDb(seed?: {
     async settleInvoiceIfCovered() {},
     async afterCardPayment() {
       receipts += 1;
+    },
+    attempts,
+    refunds,
+    async claimCardAttempt(input) {
+      const open = attempts.find(
+        (row) =>
+          row.tenantId === input.tenantId &&
+          row.invoiceId === input.invoiceId &&
+          row.status === 'open',
+      );
+      if (open) {
+        const sameCard =
+          open.kind === 'saved_card' &&
+          input.kind === 'saved_card' &&
+          open.cardId === input.cardId &&
+          open.customerPresent === input.customerPresent &&
+          open.amountCents === input.amountCents &&
+          open.currency === input.currency.toLowerCase();
+        if (!sameCard) return { ok: false, error: INVOICE_PAYMENT_IN_PROGRESS };
+        return {
+          ok: true,
+          attemptId: open.id,
+          idempotencyKey: open.idempotencyKey,
+          reused: true,
+          stripePaymentIntentId: open.stripePaymentIntentId,
+          stripeCheckoutSessionId: null,
+        };
+      }
+      const id = `attempt-${seq++}`;
+      const idempotencyKey = `card-attempt:${id}`;
+      attempts.push({
+        id,
+        tenantId: input.tenantId,
+        invoiceId: input.invoiceId,
+        kind: input.kind,
+        status: 'open',
+        amountCents: input.amountCents,
+        currency: input.currency.toLowerCase(),
+        cardId: input.cardId,
+        customerPresent: input.customerPresent,
+        idempotencyKey,
+        stripePaymentIntentId: null,
+      });
+      return {
+        ok: true,
+        attemptId: id,
+        idempotencyKey,
+        reused: false,
+        stripePaymentIntentId: null,
+        stripeCheckoutSessionId: null,
+      };
+    },
+    async finishCardAttempt(input) {
+      const row = attempts.find((item) => item.id === input.attemptId && item.status === 'open');
+      if (!row) return;
+      row.status = input.status;
+      if (input.stripePaymentIntentId) row.stripePaymentIntentId = input.stripePaymentIntentId;
+    },
+    async noteCardAttemptProcessor(input) {
+      const row = attempts.find((item) => item.id === input.attemptId && item.status === 'open');
+      if (row && input.stripePaymentIntentId)
+        row.stripePaymentIntentId = input.stripePaymentIntentId;
+    },
+    async completeCardAttemptForIntent(input) {
+      for (const row of attempts) {
+        if (row.status !== 'open' || row.tenantId !== input.tenantId) continue;
+        if (
+          row.id === input.attemptId ||
+          row.stripePaymentIntentId === input.stripePaymentIntentId
+        ) {
+          row.status = input.status;
+          row.stripePaymentIntentId = input.stripePaymentIntentId;
+        }
+      }
+    },
+    async refundSettledCapture(input) {
+      refunds.push(input.paymentIntentId);
     },
   };
   return db;
@@ -591,6 +689,7 @@ describe('saved card stripe flows', () => {
           error.payment_intent = actionIntent;
           throw error;
         }),
+        cancel: vi.fn(async () => ({})),
       },
     } as unknown as Stripe;
     const customer = await chargeInvoiceWithSavedCard(
@@ -609,6 +708,107 @@ describe('saved card stripe flows', () => {
       clientSecret: 'pi_secret_action',
       paymentIntentId: 'pi_saved',
     });
+    expect(db.attempts.filter((row) => row.status === 'open')).toHaveLength(1);
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('rejects a void invoice, a paid invoice, and a second card while a charge is open', async () => {
+    const db = memoryDb({
+      cards: [
+        card({ id: 'card-1', tenantId: TENANT_A, customerId: CUSTOMER_A }),
+        card({
+          id: 'card-2',
+          tenantId: TENANT_A,
+          customerId: CUSTOMER_A,
+          stripePaymentMethodId: 'pm_second',
+          last4: '4444',
+        }),
+      ],
+      invoices: [
+        invoice({ id: 'inv-void', status: 'void' }),
+        invoice({ id: 'inv-paid', amountPaidCents: 5000 }),
+        invoice({ id: 'inv-open' }),
+      ],
+    });
+    const create = vi.fn(async () =>
+      succeededIntent({ id: 'pi_open', status: 'requires_action', client_secret: 'secret_open' }),
+    );
+    const stripe = { paymentIntents: { create, cancel: vi.fn() } } as unknown as Stripe;
+    const voided = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-void',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    const paid = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-paid',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(voided).toEqual({ ok: false, error: 'Invoice not found.' });
+    expect(paid).toEqual({ ok: false, error: 'Invoice is already paid.' });
+
+    const first = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-open',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(first).toMatchObject({ ok: false, requiresAction: true });
+    const secondCard = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-open',
+        cardId: 'card-2',
+        customerPresent: true,
+      },
+    );
+    expect(secondCard).toEqual({ ok: false, error: INVOICE_PAYMENT_IN_PROGRESS });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a new idempotency key after an office decline when the customer pays on session', async () => {
+    const db = memoryDb({
+      cards: [card({ id: 'card-1', tenantId: TENANT_A, customerId: CUSTOMER_A })],
+    });
+    const keys: string[] = [];
+    const stripe = {
+      paymentIntents: {
+        create: vi.fn(async (_params: unknown, options: { idempotencyKey?: string }) => {
+          keys.push(options.idempotencyKey ?? '');
+          if (keys.length === 1) {
+            const error = new Error('authentication') as Error & {
+              code: string;
+              payment_intent: Stripe.PaymentIntent;
+            };
+            error.code = 'authentication_required';
+            error.payment_intent = succeededIntent({
+              id: 'pi_office',
+              status: 'requires_action',
+              client_secret: 'secret_office',
+            });
+            throw error;
+          }
+          return succeededIntent({ id: 'pi_customer' });
+        }),
+        cancel: vi.fn(async () => ({})),
+      },
+    } as unknown as Stripe;
     const office = await chargeInvoiceWithSavedCard(
       { stripe, db },
       {
@@ -623,6 +823,27 @@ describe('saved card stripe flows', () => {
       ok: false,
       error: 'This card needs the customer to approve the charge.',
     });
-    expect(db.payments).toHaveLength(0);
+    const customer = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(customer).toEqual({ ok: true });
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(keys[0]?.startsWith('card-attempt:')).toBe(true);
+    expect(stripe.paymentIntents.create).toHaveBeenCalledWith(
+      expect.objectContaining({ off_session: true }),
+      expect.objectContaining({ idempotencyKey: keys[0] }),
+    );
+    expect(stripe.paymentIntents.create).toHaveBeenCalledWith(
+      expect.objectContaining({ off_session: false }),
+      expect.objectContaining({ idempotencyKey: keys[1] }),
+    );
   });
 });

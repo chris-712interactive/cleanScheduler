@@ -11,6 +11,7 @@ import { sendInvoiceReceiptEmail } from '@/lib/email/invoiceReceiptEmail';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import type { Database } from '@/lib/supabase/database.types';
 import { getStripe } from '@/lib/stripe/server';
+import { refundCaptureOnSettledInvoice } from '@/lib/billing/invoiceOverpay';
 import {
   SAVED_CARD_FORBIDDEN,
   savedCardBrandLabel,
@@ -27,6 +28,11 @@ const INVOICE_NOT_FOUND = 'Invoice not found.';
 const ALREADY_PAID = 'Invoice is already paid.';
 const CARD_DECLINED = 'The card could not be charged.';
 const NEEDS_CUSTOMER = 'This card needs the customer to approve the charge.';
+const CURRENCY_MISMATCH = 'The charge currency does not match the invoice.';
+
+export const INVOICE_PAYMENT_IN_PROGRESS = 'A payment is already in progress for this invoice.';
+export const SAVED_CARD_ATTEMPT_TTL_MS = 15 * 60 * 1000;
+export const CHECKOUT_ATTEMPT_TTL_MS = 31 * 60 * 1000;
 
 const BRAND_PATTERN = /^(visa|mastercard|amex|discover|diners|jcb|unionpay|unknown)$/;
 const PM_PATTERN = /^pm_[A-Za-z0-9]+$/;
@@ -115,6 +121,56 @@ export type SavedPaymentMethodDb = {
   }): Promise<{ ok: true; duplicate: boolean } | Fail>;
   afterCardPayment(tenantId: string, invoiceId: string, amountCents: number): Promise<void>;
   settleInvoiceIfCovered(invoice: SavedCardInvoice, appliedCents: number): Promise<void>;
+  claimCardAttempt(input: {
+    tenantId: string;
+    invoiceId: string;
+    customerId: string;
+    kind: 'saved_card' | 'checkout';
+    amountCents: number;
+    currency: string;
+    cardId: string | null;
+    stripePaymentMethodId: string | null;
+    customerPresent: boolean | null;
+    ttlMs: number;
+  }): Promise<
+    | {
+        ok: true;
+        attemptId: string;
+        idempotencyKey: string;
+        reused: boolean;
+        stripePaymentIntentId: string | null;
+        stripeCheckoutSessionId: string | null;
+      }
+    | Fail
+  >;
+  finishCardAttempt(input: {
+    attemptId: string;
+    tenantId: string;
+    status: 'succeeded' | 'failed';
+    stripePaymentIntentId?: string | null;
+    stripeCheckoutSessionId?: string | null;
+  }): Promise<void>;
+  noteCardAttemptProcessor(input: {
+    attemptId: string;
+    tenantId: string;
+    stripePaymentIntentId?: string | null;
+    stripeCheckoutSessionId?: string | null;
+  }): Promise<void>;
+  completeCardAttemptForIntent(input: {
+    tenantId: string;
+    attemptId: string | null;
+    stripePaymentIntentId: string;
+    status: 'succeeded' | 'failed';
+  }): Promise<void>;
+  refundSettledCapture(input: {
+    stripe: Stripe;
+    connectAccountId: string;
+    tenantId: string;
+    invoiceId: string;
+    paymentIntentId: string;
+    amountCents: number;
+    source: 'checkout' | 'saved_card';
+  }): Promise<void>;
 };
 
 export type SavedCardDeps = {
@@ -661,6 +717,12 @@ async function recordSucceededPayment(
   if (stripeResourceId(input.paymentIntent.payment_method) !== input.card.stripePaymentMethodId) {
     return { ok: false, error: SAVED_CARD_FORBIDDEN };
   }
+  const invoiceCurrency = (input.invoice.currency || 'usd').toLowerCase();
+  const chargedCurrency = (input.paymentIntent.currency || '').toLowerCase();
+  if (!chargedCurrency || chargedCurrency !== invoiceCurrency) {
+    return { ok: false, error: CURRENCY_MISMATCH };
+  }
+  if (collectible <= 0) return { ok: false, error: ALREADY_PAID };
 
   const already = await deps.db.findCardPayment(input.paymentIntent.id);
   if (already) {
@@ -726,6 +788,31 @@ async function loadInvoiceAndCard(
   return { ok: true, invoice, card, collectible };
 }
 
+async function releaseFailedAttempt(
+  deps: SavedCardDeps,
+  input: {
+    attemptId: string;
+    tenantId: string;
+    stripeAccountId: string;
+    paymentIntent: Stripe.PaymentIntent | null;
+  },
+): Promise<void> {
+  const pi = input.paymentIntent;
+  if (pi && pi.status !== 'succeeded' && pi.status !== 'canceled') {
+    try {
+      await deps.stripe.paymentIntents.cancel(pi.id, {}, { stripeAccount: input.stripeAccountId });
+    } catch {
+      // A processor that already finished is closed by the webhook.
+    }
+  }
+  await deps.db.finishCardAttempt({
+    attemptId: input.attemptId,
+    tenantId: input.tenantId,
+    status: 'failed',
+    stripePaymentIntentId: pi?.id ?? null,
+  });
+}
+
 export async function chargeInvoiceWithSavedCard(
   deps: SavedCardDeps,
   input: {
@@ -751,13 +838,28 @@ export async function chargeInvoiceWithSavedCard(
   const account = await accountFor(deps, input.tenantId);
   if (!account.ok) return account;
 
+  const currency = (loaded.invoice.currency || 'usd').toLowerCase();
+  const claim = await deps.db.claimCardAttempt({
+    tenantId: input.tenantId,
+    invoiceId: input.invoiceId,
+    customerId: input.customerId,
+    kind: 'saved_card',
+    amountCents: loaded.collectible,
+    currency,
+    cardId: loaded.card.id,
+    stripePaymentMethodId: loaded.card.stripePaymentMethodId,
+    customerPresent: input.customerPresent,
+    ttlMs: SAVED_CARD_ATTEMPT_TTL_MS,
+  });
+  if (!claim.ok) return claim;
+
   const fee = paymentIntentApplicationFeeAmountCents(
     loaded.collectible,
     parseConnectApplicationFeeBps(),
   );
   const params: Stripe.PaymentIntentCreateParams = {
     amount: loaded.collectible,
-    currency: (loaded.invoice.currency || 'usd').toLowerCase(),
+    currency,
     customer: loaded.card.stripeCustomerId,
     payment_method: loaded.card.stripePaymentMethodId,
     payment_method_types: ['card'],
@@ -768,13 +870,14 @@ export async function chargeInvoiceWithSavedCard(
       tenant_id: input.tenantId,
       customer_id: input.customerId,
       invoice_id: input.invoiceId,
+      attempt_id: claim.attemptId,
     },
     ...(fee ? { application_fee_amount: fee } : {}),
     expand: ['latest_charge.balance_transaction'],
   };
   const requestOptions: Stripe.RequestOptions = {
     stripeAccount: account.stripeAccountId,
-    idempotencyKey: `saved-card:${input.tenantId}:${input.invoiceId}:${loaded.card.stripePaymentMethodId}:${loaded.collectible}`,
+    idempotencyKey: claim.idempotencyKey,
   };
 
   let paymentIntent: Stripe.PaymentIntent;
@@ -786,11 +889,14 @@ export async function chargeInvoiceWithSavedCard(
       error && typeof error === 'object' && 'code' in error
         ? String((error as { code?: string }).code)
         : '';
-    if (
-      input.customerPresent &&
-      onError?.client_secret &&
-      (code === 'authentication_required' || onError.status === 'requires_action')
-    ) {
+    const needsAuthentication =
+      code === 'authentication_required' || onError?.status === 'requires_action';
+    if (input.customerPresent && needsAuthentication && onError?.client_secret) {
+      await deps.db.noteCardAttemptProcessor({
+        attemptId: claim.attemptId,
+        tenantId: input.tenantId,
+        stripePaymentIntentId: onError.id,
+      });
       return {
         ok: false,
         requiresAction: true,
@@ -799,17 +905,33 @@ export async function chargeInvoiceWithSavedCard(
         paymentIntentId: onError.id,
       };
     }
-    if (
-      !input.customerPresent &&
-      (code === 'authentication_required' || onError?.status === 'requires_action')
-    ) {
+    await releaseFailedAttempt(deps, {
+      attemptId: claim.attemptId,
+      tenantId: input.tenantId,
+      stripeAccountId: account.stripeAccountId,
+      paymentIntent: onError,
+    });
+    if (!input.customerPresent && needsAuthentication) {
       return { ok: false, error: NEEDS_CUSTOMER };
     }
     return { ok: false, error: stripeMessage(error, CARD_DECLINED) };
   }
 
   if (paymentIntent.status === 'requires_action' && paymentIntent.client_secret) {
-    if (!input.customerPresent) return { ok: false, error: NEEDS_CUSTOMER };
+    if (!input.customerPresent) {
+      await releaseFailedAttempt(deps, {
+        attemptId: claim.attemptId,
+        tenantId: input.tenantId,
+        stripeAccountId: account.stripeAccountId,
+        paymentIntent,
+      });
+      return { ok: false, error: NEEDS_CUSTOMER };
+    }
+    await deps.db.noteCardAttemptProcessor({
+      attemptId: claim.attemptId,
+      tenantId: input.tenantId,
+      stripePaymentIntentId: paymentIntent.id,
+    });
     return {
       ok: false,
       requiresAction: true,
@@ -818,12 +940,51 @@ export async function chargeInvoiceWithSavedCard(
       paymentIntentId: paymentIntent.id,
     };
   }
-  if (paymentIntent.status !== 'succeeded') return { ok: false, error: CARD_DECLINED };
-  return recordSucceededPayment(deps, {
+  if (paymentIntent.status !== 'succeeded') {
+    await releaseFailedAttempt(deps, {
+      attemptId: claim.attemptId,
+      tenantId: input.tenantId,
+      stripeAccountId: account.stripeAccountId,
+      paymentIntent,
+    });
+    return { ok: false, error: CARD_DECLINED };
+  }
+  const recorded = await recordSucceededPayment(deps, {
     invoice: loaded.invoice,
     card: loaded.card,
     paymentIntent,
   });
+  if (recorded.ok) {
+    await deps.db.finishCardAttempt({
+      attemptId: claim.attemptId,
+      tenantId: input.tenantId,
+      status: 'succeeded',
+      stripePaymentIntentId: paymentIntent.id,
+    });
+    return recorded;
+  }
+  if (recorded.error === ALREADY_PAID || recorded.error === CURRENCY_MISMATCH) {
+    try {
+      await deps.db.refundSettledCapture({
+        stripe: deps.stripe,
+        connectAccountId: account.stripeAccountId,
+        tenantId: input.tenantId,
+        invoiceId: input.invoiceId,
+        paymentIntentId: paymentIntent.id,
+        amountCents: paymentIntent.amount,
+        source: 'saved_card',
+      });
+    } catch (error) {
+      console.error('[invoice-overpay] refund failed', error);
+    }
+  }
+  await deps.db.finishCardAttempt({
+    attemptId: claim.attemptId,
+    tenantId: input.tenantId,
+    status: 'failed',
+    stripePaymentIntentId: paymentIntent.id,
+  });
+  return recorded;
 }
 
 export async function finalizeSavedCardPayment(
@@ -1182,5 +1343,319 @@ export function savedPaymentMethodDb(admin: Admin): SavedPaymentMethodDb {
         // The payment row is already stored. A receipt failure does not undo the charge.
       }
     },
+    async claimCardAttempt(input) {
+      const now = new Date().toISOString();
+      const expired = await admin
+        .from('tenant_invoice_card_attempts')
+        .update({ status: 'expired' })
+        .eq('tenant_id', input.tenantId)
+        .eq('invoice_id', input.invoiceId)
+        .eq('status', 'open')
+        .is('stripe_payment_intent_id', null)
+        .is('stripe_checkout_session_id', null)
+        .lt('expires_at', now);
+      if (expired.error && !missingAttemptTable(expired.error)) {
+        return { ok: false, error: 'Could not start the payment.' };
+      }
+      if (expired.error && missingAttemptTable(expired.error)) {
+        return { ok: false, error: UNAVAILABLE };
+      }
+      const attemptId = crypto.randomUUID();
+      const idempotencyKey = `card-attempt:${attemptId}`;
+      const { error } = await admin.from('tenant_invoice_card_attempts').insert({
+        id: attemptId,
+        tenant_id: input.tenantId,
+        invoice_id: input.invoiceId,
+        customer_id: input.customerId,
+        kind: input.kind,
+        status: 'open',
+        amount_cents: input.amountCents,
+        currency: input.currency.toLowerCase(),
+        saved_card_id: input.cardId,
+        stripe_payment_method_id: input.stripePaymentMethodId,
+        customer_present: input.customerPresent,
+        idempotency_key: `card-attempt:${attemptId}`,
+        expires_at: new Date(Date.now() + input.ttlMs).toISOString(),
+      });
+      if (error?.code === '23505') {
+        const { data: open } = await admin
+          .from('tenant_invoice_card_attempts')
+          .select(
+            'id, kind, amount_cents, currency, saved_card_id, customer_present, idempotency_key, stripe_payment_intent_id, stripe_checkout_session_id',
+          )
+          .eq('tenant_id', input.tenantId)
+          .eq('invoice_id', input.invoiceId)
+          .eq('status', 'open')
+          .maybeSingle();
+        const sameSavedCard =
+          open?.kind === 'saved_card' &&
+          input.kind === 'saved_card' &&
+          open.saved_card_id === input.cardId &&
+          open.customer_present === input.customerPresent &&
+          open.amount_cents === input.amountCents &&
+          open.currency === input.currency.toLowerCase();
+        const sameCheckout =
+          open?.kind === 'checkout' &&
+          input.kind === 'checkout' &&
+          open.amount_cents === input.amountCents &&
+          open.currency === input.currency.toLowerCase();
+        if (open && (sameSavedCard || sameCheckout)) {
+          return {
+            ok: true,
+            attemptId: open.id,
+            idempotencyKey: open.idempotency_key,
+            reused: true,
+            stripePaymentIntentId: open.stripe_payment_intent_id,
+            stripeCheckoutSessionId: open.stripe_checkout_session_id,
+          };
+        }
+        return { ok: false, error: INVOICE_PAYMENT_IN_PROGRESS };
+      }
+      if (error) {
+        if (missingAttemptTable(error)) return { ok: false, error: UNAVAILABLE };
+        return { ok: false, error: 'Could not start the payment.' };
+      }
+      return {
+        ok: true,
+        attemptId,
+        idempotencyKey,
+        reused: false,
+        stripePaymentIntentId: null,
+        stripeCheckoutSessionId: null,
+      };
+    },
+    async finishCardAttempt(input) {
+      await admin
+        .from('tenant_invoice_card_attempts')
+        .update({
+          status: input.status,
+          ...(input.stripePaymentIntentId
+            ? { stripe_payment_intent_id: input.stripePaymentIntentId }
+            : {}),
+          ...(input.stripeCheckoutSessionId
+            ? { stripe_checkout_session_id: input.stripeCheckoutSessionId }
+            : {}),
+        })
+        .eq('id', input.attemptId)
+        .eq('tenant_id', input.tenantId)
+        .eq('status', 'open');
+    },
+    async noteCardAttemptProcessor(input) {
+      await admin
+        .from('tenant_invoice_card_attempts')
+        .update({
+          ...(input.stripePaymentIntentId
+            ? { stripe_payment_intent_id: input.stripePaymentIntentId }
+            : {}),
+          ...(input.stripeCheckoutSessionId
+            ? { stripe_checkout_session_id: input.stripeCheckoutSessionId }
+            : {}),
+        })
+        .eq('id', input.attemptId)
+        .eq('tenant_id', input.tenantId)
+        .eq('status', 'open');
+    },
+    async completeCardAttemptForIntent(input) {
+      if (input.attemptId) {
+        await admin
+          .from('tenant_invoice_card_attempts')
+          .update({
+            status: input.status,
+            stripe_payment_intent_id: input.stripePaymentIntentId,
+          })
+          .eq('id', input.attemptId)
+          .eq('tenant_id', input.tenantId)
+          .eq('status', 'open');
+      }
+      await admin
+        .from('tenant_invoice_card_attempts')
+        .update({ status: input.status })
+        .eq('tenant_id', input.tenantId)
+        .eq('stripe_payment_intent_id', input.stripePaymentIntentId)
+        .eq('status', 'open');
+    },
+    async refundSettledCapture(input) {
+      await refundCaptureOnSettledInvoice({ admin, ...input });
+    },
   };
+}
+
+function missingAttemptTable(error: QueryError): boolean {
+  if (!error) return false;
+  if (error.code === '42P01' || error.code === 'PGRST205') return true;
+  const text = (error.message ?? '').toLowerCase();
+  return (
+    text.includes('tenant_invoice_card_attempts') &&
+    (text.includes('does not exist') || text.includes('schema cache'))
+  );
+}
+
+export async function beginInvoiceCheckoutAttempt(
+  admin: Admin,
+  input: {
+    tenantId: string;
+    invoiceId: string;
+    customerId: string;
+    amountCents: number;
+    currency: string;
+  },
+): Promise<
+  | { ok: true; skipped: true }
+  | {
+      ok: true;
+      skipped: false;
+      attemptId: string;
+      stripeCheckoutSessionId: string | null;
+    }
+  | Fail
+> {
+  const db = savedPaymentMethodDb(admin);
+  const claim = await db.claimCardAttempt({
+    tenantId: input.tenantId,
+    invoiceId: input.invoiceId,
+    customerId: input.customerId,
+    kind: 'checkout',
+    amountCents: input.amountCents,
+    currency: input.currency,
+    cardId: null,
+    stripePaymentMethodId: null,
+    customerPresent: null,
+    ttlMs: CHECKOUT_ATTEMPT_TTL_MS,
+  });
+  if (!claim.ok) {
+    if (claim.error === UNAVAILABLE) return { ok: true, skipped: true };
+    return claim;
+  }
+  return {
+    ok: true,
+    skipped: false,
+    attemptId: claim.attemptId,
+    stripeCheckoutSessionId: claim.stripeCheckoutSessionId,
+  };
+}
+
+export async function handleSavedCardPaymentIntentSucceeded(
+  admin: Admin,
+  paymentIntent: Stripe.PaymentIntent,
+  options: { stripe: Stripe; connectAccountId: string },
+): Promise<void> {
+  if (paymentIntent.metadata?.kind !== PAY_KIND) return;
+  const tenantId = paymentIntent.metadata.tenant_id;
+  const invoiceId = paymentIntent.metadata.invoice_id;
+  const customerId = paymentIntent.metadata.customer_id;
+  const attemptId = paymentIntent.metadata.attempt_id?.trim() || null;
+  if (!tenantId || !invoiceId || !customerId) return;
+
+  const db = savedPaymentMethodDb(admin);
+  const invoice = await db.getInvoice(tenantId, invoiceId);
+  if (!invoice || invoice.tenantId !== tenantId || invoice.customerId !== customerId) {
+    console.error('[saved-card] payment intent invoice was not found', {
+      tenantId,
+      invoiceId,
+      paymentIntentId: paymentIntent.id,
+    });
+    return;
+  }
+
+  const already = await db.findCardPayment(paymentIntent.id);
+  if (already?.tenantId === tenantId && already.invoiceId === invoiceId) {
+    await db.completeCardAttemptForIntent({
+      tenantId,
+      attemptId,
+      stripePaymentIntentId: paymentIntent.id,
+      status: 'succeeded',
+    });
+    return;
+  }
+
+  const collectible = invoiceCollectibleCents({
+    amount_cents: invoice.amountCents,
+    amount_paid_cents: invoice.amountPaidCents,
+    promo_discount_cents: invoice.promoDiscountCents,
+    wallet_credit_applied_cents: invoice.walletCreditAppliedCents,
+  });
+  const invoiceCurrency = (invoice.currency || 'usd').toLowerCase();
+  const chargedCurrency = (paymentIntent.currency || '').toLowerCase();
+  if (
+    invoice.status === 'void' ||
+    collectible <= 0 ||
+    !chargedCurrency ||
+    chargedCurrency !== invoiceCurrency
+  ) {
+    await refundCaptureOnSettledInvoice({
+      admin,
+      stripe: options.stripe,
+      connectAccountId: options.connectAccountId,
+      tenantId,
+      invoiceId,
+      paymentIntentId: paymentIntent.id,
+      amountCents: paymentIntent.amount_received || paymentIntent.amount,
+      source: 'saved_card',
+    });
+    await db.completeCardAttemptForIntent({
+      tenantId,
+      attemptId,
+      stripePaymentIntentId: paymentIntent.id,
+      status: 'failed',
+    });
+    return;
+  }
+
+  const pmId = stripeResourceId(paymentIntent.payment_method);
+  const rows = await db.listCards(tenantId, customerId);
+  const stored = rows.ok
+    ? rows.value.find(
+        (row) =>
+          row.tenantId === tenantId &&
+          row.customerId === customerId &&
+          row.stripePaymentMethodId === pmId,
+      )
+    : null;
+  const card: SavedCardRow = stored ?? {
+    id: attemptId ?? paymentIntent.id,
+    tenantId,
+    customerId,
+    stripePaymentMethodId: pmId ?? 'pm_unknown',
+    stripeCustomerId: stripeResourceId(paymentIntent.customer) ?? 'cus_unknown',
+    brand: 'unknown',
+    last4: '0000',
+    expMonth: 1,
+    expYear: 2000,
+    isDefault: false,
+  };
+  if (!pmId || (stored && stripeResourceId(paymentIntent.customer) !== stored.stripeCustomerId)) {
+    throw new Error('Saved-card payment intent does not match the card on file.');
+  }
+  const recorded = await recordSucceededPayment(
+    { stripe: options.stripe, db },
+    { invoice, card, paymentIntent },
+  );
+  if (!recorded.ok) {
+    if (recorded.error === ALREADY_PAID || recorded.error === CURRENCY_MISMATCH) {
+      await refundCaptureOnSettledInvoice({
+        admin,
+        stripe: options.stripe,
+        connectAccountId: options.connectAccountId,
+        tenantId,
+        invoiceId,
+        paymentIntentId: paymentIntent.id,
+        amountCents: paymentIntent.amount,
+        source: 'saved_card',
+      });
+      await db.completeCardAttemptForIntent({
+        tenantId,
+        attemptId,
+        stripePaymentIntentId: paymentIntent.id,
+        status: 'failed',
+      });
+      return;
+    }
+    throw new Error(recorded.error);
+  }
+  await db.completeCardAttemptForIntent({
+    tenantId,
+    attemptId,
+    stripePaymentIntentId: paymentIntent.id,
+    status: 'succeeded',
+  });
 }

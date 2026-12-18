@@ -313,7 +313,8 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                   const refundable =
                     inv.status !== 'void' &&
                     connectComplete &&
-                    p.recorded_via === 'stripe_checkout' &&
+                    (p.recorded_via === 'stripe_checkout' ||
+                      p.recorded_via === 'stripe_saved_card') &&
                     Boolean(p.stripe_charge_id) &&
                     p.amount_cents > 0;
                   return (
