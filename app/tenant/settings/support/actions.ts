@@ -7,6 +7,7 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { isPlatformSupportTicketOpen } from '@/lib/admin/platformSupportLabels';
 import { notifyFounderOfNewPlatformSupportTicket } from '@/lib/admin/notifyPlatformSupportTicket';
+import { notifyPlatformAdminsOfTenantSupportMessage } from '@/lib/messaging/supportPushNotifications';
 import { canManagePlatformSupportTickets } from '@/lib/tenant/platformSupportAccess';
 
 const VALID_CATEGORIES = ['billing', 'technical', 'account', 'other'] as const;
@@ -84,6 +85,13 @@ export async function createTenantPlatformSupportTicketAction(formData: FormData
     console.error('[createTenantPlatformSupportTicket] founder email failed:', err);
   }
 
+  await notifyPlatformAdminsOfTenantSupportMessage(supabase, {
+    ticketId: ticket.id,
+    authorUserId: auth.user.id,
+    subject,
+    body,
+  });
+
   revalidatePath('/settings/support');
   revalidatePath('/support');
   redirect(`${returnTo}?ticket=${ticket.id}`);
@@ -115,7 +123,7 @@ export async function replyToTenantPlatformSupportTicketAction(formData: FormDat
   const supabase = createTenantPortalDbClient();
   const { data: ticket, error: ticketError } = await supabase
     .from('platform_support_tickets')
-    .select('id, status')
+    .select('id, status, subject')
     .eq('id', ticketId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
@@ -143,6 +151,13 @@ export async function replyToTenantPlatformSupportTicketAction(formData: FormDat
     .from('platform_support_tickets')
     .update({ status: 'waiting_on_platform' })
     .eq('id', ticketId);
+
+  await notifyPlatformAdminsOfTenantSupportMessage(supabase, {
+    ticketId,
+    authorUserId: auth.user.id,
+    subject: ticket.subject,
+    body,
+  });
 
   revalidatePath('/settings/support');
   revalidatePath('/support');

@@ -8,6 +8,7 @@ import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { tenantNavBadgesTag } from '@/lib/portal/cacheTags';
 import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
 import { sendCustomerSupportMessageNotification } from '@/lib/tenant/supportMessageNotifications';
+import { notifyTenantOfficeOfCustomerSupportMessage } from '@/lib/messaging/supportPushNotifications';
 
 function revalidateSupportMessaging(tenantId: string, threadId: string) {
   revalidatePath('/messages');
@@ -69,6 +70,13 @@ export async function createCustomerSupportThreadAction(
     subject,
     body,
   });
+  await notifyTenantOfficeOfCustomerSupportMessage(supabase, {
+    tenantId: link.tenantId,
+    threadId: thread.id,
+    authorUserId: auth.user.id,
+    subject,
+    body,
+  });
 
   revalidateSupportMessaging(link.tenantId, thread.id);
   return { threadId: thread.id };
@@ -119,6 +127,13 @@ export async function replyToCustomerSupportThreadAction(
     tenantId: thread.tenant_id,
     threadId,
     customerId: thread.customer_id,
+    subject: thread.subject,
+    body,
+  });
+  await notifyTenantOfficeOfCustomerSupportMessage(supabase, {
+    tenantId: thread.tenant_id,
+    threadId,
+    authorUserId: auth.user.id,
     subject: thread.subject,
     body,
   });

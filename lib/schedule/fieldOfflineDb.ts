@@ -187,7 +187,8 @@ export async function clearBrowserFieldOfflineSession(deps?: {
 
 export async function registerFieldScheduleServiceWorker(): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  await navigator.serviceWorker.register('/field-schedule-sw.js', { scope: '/' });
+  // Same script as support push. Registering a different worker at "/" would replace it.
+  await navigator.serviceWorker.register('/support-push-sw.js', { scope: '/' });
 }
 
 export const fieldOfflineCachePrefix = FIELD_OFFLINE_CACHE_PREFIX;

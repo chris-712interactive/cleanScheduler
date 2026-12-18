@@ -36,6 +36,7 @@ import { PortalNavSkeleton } from '@/components/portal/portalNav/PortalNavSkelet
 import { TenantNavList } from '@/components/portal/portalNav/TenantNavList';
 import { TenantDeferredSessionNotices } from '@/components/portal/portalNav/TenantDeferredSessionNotices';
 import { SupportMessageLiveAlerts } from '@/components/messaging/SupportMessageLiveAlerts';
+import { SupportPushNavigateListener } from '@/components/messaging/SupportPushNavigateListener';
 import { FieldOfflineSessionBoundary } from '@/components/schedule/FieldOfflineSessionBoundary';
 
 export const metadata: Metadata = {
@@ -224,6 +225,7 @@ export default async function TenantLayout({ children }: { children: React.React
             {isFieldEmployeeRole(membership.role) ? null : (
               <SupportMessageLiveAlerts portal="tenant" />
             )}
+            <SupportPushNavigateListener />
             {children}
           </RouteContentShell>
         </PortalShell>

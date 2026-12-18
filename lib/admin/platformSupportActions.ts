@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth/session';
 import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isPlatformSupportTicketOpen } from '@/lib/admin/platformSupportLabels';
+import { notifyTenantOfficeOfPlatformSupportReply } from '@/lib/messaging/supportPushNotifications';
 
 const VALID_STATUSES = [
   'open',
@@ -45,7 +46,7 @@ export async function replyToPlatformSupportTicketAction(formData: FormData): Pr
   const admin = createAdminClient();
   const { data: ticket, error: ticketError } = await admin
     .from('platform_support_tickets')
-    .select('id, status, tenant_id, tenants:tenants!inner ( slug )')
+    .select('id, status, subject, tenant_id, tenants:tenants!inner ( slug )')
     .eq('id', ticketId)
     .maybeSingle();
 
@@ -82,6 +83,13 @@ export async function replyToPlatformSupportTicketAction(formData: FormData): Pr
     .eq('id', ticketId);
 
   const tenantSlug = (ticket.tenants as { slug: string } | null)?.slug;
+  await notifyTenantOfficeOfPlatformSupportReply(admin, {
+    tenantId: ticket.tenant_id,
+    ticketId,
+    authorUserId: auth.user.id,
+    subject: ticket.subject,
+    body,
+  });
   revalidateSupportPaths(tenantSlug);
   redirect(returnTo);
 }

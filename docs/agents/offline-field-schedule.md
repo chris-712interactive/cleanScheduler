@@ -10,7 +10,7 @@ The browser copy is IndexedDB `cs-field-schedule`, key `` `${tenantId}:${userId}
 
 ## Service worker
 
-`public/field-schedule-sw.js` is registered from `FieldOfflineSessionBoundary` for field employees only, scope `/`. The fetch handler:
+`public/field-schedule-sw.js` holds the fetch handler. Field employees register `public/support-push-sw.js`, which loads that file with `importScripts`. Both features need scope `/`, and a second worker at that scope would replace the other. Sign-out still deletes the field cache. It unregisters only a leftover `field-schedule-sw.js` registration, not the shared support worker. The fetch handler:
 
 - leaves document requests alone while `navigator.onLine` is true, so sign-in, cookies, and server rendering are unchanged
 - while offline, answers a navigation to `/schedule` or `/schedule/{uuid}` with `public/field-offline.html`
