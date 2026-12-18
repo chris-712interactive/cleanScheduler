@@ -566,6 +566,7 @@ async function AccountSchedulingProfile({
           reason: crewRow?.home_geocode_reason ?? null,
           latitude: crewRow?.home_latitude ?? null,
           longitude: crewRow?.home_longitude ?? null,
+          accuracy: crewRow?.home_geocode_accuracy ?? null,
         }}
         canEditLimits={canEditLimits}
         allowedPropertyKinds={

@@ -2650,6 +2650,10 @@ export type Database = {
           home_latitude: number | null;
           home_longitude: number | null;
           home_geocode_reason: string | null;
+          home_geocode_status: string | null;
+          home_geocode_source: string | null;
+          home_geocode_accuracy: string | null;
+          home_geocoded_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -2678,6 +2682,10 @@ export type Database = {
           home_latitude?: number | null;
           home_longitude?: number | null;
           home_geocode_reason?: string | null;
+          home_geocode_status?: string | null;
+          home_geocode_source?: string | null;
+          home_geocode_accuracy?: string | null;
+          home_geocoded_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -2706,6 +2714,10 @@ export type Database = {
           home_latitude?: number | null;
           home_longitude?: number | null;
           home_geocode_reason?: string | null;
+          home_geocode_status?: string | null;
+          home_geocode_source?: string | null;
+          home_geocode_accuracy?: string | null;
+          home_geocoded_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5898,6 +5910,9 @@ export type Database = {
           longitude: number | null;
           geocode_status: string | null;
           geocode_reason: string | null;
+          geocode_source: string | null;
+          geocode_accuracy: string | null;
+          geocoded_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -5913,6 +5928,9 @@ export type Database = {
           longitude?: number | null;
           geocode_status?: string | null;
           geocode_reason?: string | null;
+          geocode_source?: string | null;
+          geocode_accuracy?: string | null;
+          geocoded_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5928,6 +5946,9 @@ export type Database = {
           longitude?: number | null;
           geocode_status?: string | null;
           geocode_reason?: string | null;
+          geocode_source?: string | null;
+          geocode_accuracy?: string | null;
+          geocoded_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -7256,6 +7277,10 @@ export type Database = {
           latitude: number | null;
           longitude: number | null;
           geocode_reason: string | null;
+          geocode_status: string | null;
+          geocode_source: string | null;
+          geocode_accuracy: string | null;
+          geocoded_at: string | null;
           country: string;
           work_week_days: string[];
           work_day_start: string;
@@ -7292,6 +7317,10 @@ export type Database = {
           latitude?: number | null;
           longitude?: number | null;
           geocode_reason?: string | null;
+          geocode_status?: string | null;
+          geocode_source?: string | null;
+          geocode_accuracy?: string | null;
+          geocoded_at?: string | null;
           country?: string;
           work_week_days?: string[];
           work_day_start?: string;
@@ -7328,6 +7357,10 @@ export type Database = {
           latitude?: number | null;
           longitude?: number | null;
           geocode_reason?: string | null;
+          geocode_status?: string | null;
+          geocode_source?: string | null;
+          geocode_accuracy?: string | null;
+          geocoded_at?: string | null;
           country?: string;
           work_week_days?: string[];
           work_day_start?: string;

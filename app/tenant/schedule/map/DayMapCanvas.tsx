@@ -37,6 +37,12 @@ function popupNode(pin: DayMapPin, popupClass: string): HTMLElement {
     site.textContent = pin.siteLine;
     nodes.splice(1, 0, site);
   }
+  if (pin.qualityLabel) {
+    const quality = document.createElement('p');
+    quality.className = styles.quality ?? '';
+    quality.textContent = pin.qualityLabel;
+    nodes.push(quality);
+  }
   if (pin.status === 'completed') {
     const status = document.createElement('p');
     status.textContent = 'Completed';
