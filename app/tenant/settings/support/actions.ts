@@ -6,6 +6,7 @@ import { getAuthContext } from '@/lib/auth/session';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { isPlatformSupportTicketOpen } from '@/lib/admin/platformSupportLabels';
+import { notifyFounderOfNewPlatformSupportTicket } from '@/lib/admin/notifyPlatformSupportTicket';
 import { canManagePlatformSupportTickets } from '@/lib/tenant/platformSupportAccess';
 
 const VALID_CATEGORIES = ['billing', 'technical', 'account', 'other'] as const;
@@ -68,6 +69,19 @@ export async function createTenantPlatformSupportTicketAction(formData: FormData
 
   if (messageError) {
     redirect(returnToWithError(returnTo, 'create'));
+  }
+
+  try {
+    await notifyFounderOfNewPlatformSupportTicket({
+      ticketId: ticket.id,
+      tenantName: membership.tenantName,
+      tenantSlug: membership.tenantSlug,
+      subject,
+      category,
+      body,
+    });
+  } catch (err) {
+    console.error('[createTenantPlatformSupportTicket] founder email failed:', err);
   }
 
   revalidatePath('/settings/support');

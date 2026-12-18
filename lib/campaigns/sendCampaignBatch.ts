@@ -20,7 +20,7 @@ export async function sendEmailCampaignNow(params: {
   admin: AdminClient;
   tenantId: string;
   campaignId: string;
-  actorUserId: string;
+  actorUserId: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string; suppressed?: true }> {
   if (isOutboundSuppressed()) {
     return suppressedProviderResult('resend', 'emails.send');
@@ -37,8 +37,8 @@ export async function sendEmailCampaignNow(params: {
     return { ok: false, error: campaignError?.message ?? 'Campaign not found.' };
   }
 
-  if (campaign.status !== 'draft') {
-    return { ok: false, error: 'Only draft campaigns can be sent.' };
+  if (campaign.status !== 'draft' && campaign.status !== 'scheduled') {
+    return { ok: false, error: 'Only draft or scheduled campaigns can be sent.' };
   }
 
   const audience = await resolveCampaignAudience({
@@ -96,18 +96,31 @@ export async function sendEmailCampaignNow(params: {
   });
   const portalOrigin = await getCustomerPortalOriginForTenant(params.admin, params.tenantId);
 
-  const { error: markSendingError } = await params.admin
+  const claimPatch: {
+    status: 'sending';
+    recipient_count: number;
+    created_by_user_id?: string;
+    updated_at: string;
+  } = {
+    status: 'sending',
+    recipient_count: audience.length,
+    updated_at: new Date().toISOString(),
+  };
+  if (params.actorUserId) claimPatch.created_by_user_id = params.actorUserId;
+
+  const { data: claimed, error: markSendingError } = await params.admin
     .from('tenant_email_campaigns')
-    .update({
-      status: 'sending',
-      recipient_count: audience.length,
-      created_by_user_id: params.actorUserId,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', params.campaignId);
+    .update(claimPatch)
+    .eq('id', params.campaignId)
+    .eq('tenant_id', params.tenantId)
+    .in('status', ['draft', 'scheduled'])
+    .select('id');
 
   if (markSendingError) {
     return { ok: false, error: markSendingError.message };
+  }
+  if (!claimed || claimed.length === 0) {
+    return { ok: false, error: 'Campaign is no longer waiting to send.' };
   }
 
   const recipientRows = audience.map((member) => ({
