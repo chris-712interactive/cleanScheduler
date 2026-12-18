@@ -773,6 +773,109 @@ export type Database = {
           },
         ];
       };
+      platform_fraud_signals: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          signal_key: string;
+          window_start: string;
+          score: number;
+          severity: string;
+          title: string;
+          detail: string;
+          evidence: Json;
+          status: string;
+          detected_at: string;
+          reviewed_at: string | null;
+          reviewed_by_user_id: string | null;
+          review_note: string | null;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          signal_key: string;
+          window_start: string;
+          score: number;
+          severity: string;
+          title: string;
+          detail: string;
+          evidence?: Json;
+          status?: string;
+          detected_at?: string;
+          reviewed_at?: string | null;
+          reviewed_by_user_id?: string | null;
+          review_note?: string | null;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          signal_key?: string;
+          window_start?: string;
+          score?: number;
+          severity?: string;
+          title?: string;
+          detail?: string;
+          evidence?: Json;
+          status?: string;
+          detected_at?: string;
+          reviewed_at?: string | null;
+          reviewed_by_user_id?: string | null;
+          review_note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'platform_fraud_signals_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      platform_fraud_playbook_runs: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          actor_user_id: string | null;
+          reason: string;
+          stripe_action: string;
+          block_owner_email: boolean;
+          outcome: string;
+          steps: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          actor_user_id?: string | null;
+          reason: string;
+          stripe_action: string;
+          block_owner_email?: boolean;
+          outcome: string;
+          steps?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          actor_user_id?: string | null;
+          reason?: string;
+          stripe_action?: string;
+          block_owner_email?: boolean;
+          outcome?: string;
+          steps?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'platform_fraud_playbook_runs_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       platform_signup_email_blocks: {
         Row: {
           id: string;
@@ -7157,6 +7260,11 @@ export type Database = {
           admin_access_suspended_reason: string | null;
           connect_charges_frozen_at: string | null;
           connect_charges_frozen_reason: string | null;
+          fraud_high_risk_at: string | null;
+          fraud_high_risk_reason: string | null;
+          connect_enforcement_status: string;
+          connect_enforcement_at: string | null;
+          connect_enforcement_error: string | null;
           business_email: string | null;
           business_phone: string | null;
           customer_review_url: string | null;
@@ -7192,6 +7300,11 @@ export type Database = {
           admin_access_suspended_reason?: string | null;
           connect_charges_frozen_at?: string | null;
           connect_charges_frozen_reason?: string | null;
+          fraud_high_risk_at?: string | null;
+          fraud_high_risk_reason?: string | null;
+          connect_enforcement_status?: string;
+          connect_enforcement_at?: string | null;
+          connect_enforcement_error?: string | null;
           business_email?: string | null;
           business_phone?: string | null;
           customer_review_url?: string | null;
@@ -7227,6 +7340,11 @@ export type Database = {
           admin_access_suspended_reason?: string | null;
           connect_charges_frozen_at?: string | null;
           connect_charges_frozen_reason?: string | null;
+          fraud_high_risk_at?: string | null;
+          fraud_high_risk_reason?: string | null;
+          connect_enforcement_status?: string;
+          connect_enforcement_at?: string | null;
+          connect_enforcement_error?: string | null;
           business_email?: string | null;
           business_phone?: string | null;
           customer_review_url?: string | null;

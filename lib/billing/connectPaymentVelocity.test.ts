@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONNECT_VELOCITY_CUSTOMER_LIMIT_MESSAGE,
+  CONNECT_VELOCITY_HIGH_RISK_TENANT_LIMIT_MESSAGE,
   CONNECT_VELOCITY_TENANT_LIMIT_MESSAGE,
   evaluateConnectVelocityCounts,
+  interpretFraudHighRiskLookup,
   isWithinNewTenantVelocityWindow,
 } from '@/lib/billing/connectPaymentVelocity';
 
@@ -70,6 +72,53 @@ describe('evaluateConnectVelocityCounts', () => {
       ok: false,
       reason: 'customer',
       message: CONNECT_VELOCITY_CUSTOMER_LIMIT_MESSAGE,
+    });
+  });
+
+  it('uses the tighter cap when the workspace is high risk', () => {
+    const result = evaluateConnectVelocityCounts(
+      {
+        tenantPayments: 1,
+        tenantCheckoutStarts: 0,
+        customerPayments: 0,
+        customerCheckoutStarts: 0,
+      },
+      { highRisk: true },
+    );
+    expect(result).toEqual({
+      ok: false,
+      reason: 'tenant',
+      message: CONNECT_VELOCITY_HIGH_RISK_TENANT_LIMIT_MESSAGE,
+    });
+  });
+});
+
+describe('interpretFraudHighRiskLookup', () => {
+  it('fails open when phase 2 columns are not migrated yet', () => {
+    expect(
+      interpretFraudHighRiskLookup(
+        { message: 'column fraud_high_risk_at does not exist', code: '42703' },
+        null,
+      ),
+    ).toEqual({
+      highRisk: false,
+      failClosed: false,
+    });
+  });
+
+  it('fails closed when the lookup errors for another reason', () => {
+    expect(
+      interpretFraudHighRiskLookup({ message: 'permission denied', code: '42501' }, null),
+    ).toEqual({
+      highRisk: false,
+      failClosed: true,
+    });
+  });
+
+  it('reads the flag when the lookup succeeds', () => {
+    expect(interpretFraudHighRiskLookup(null, '2026-12-18T00:00:00.000Z')).toEqual({
+      highRisk: true,
+      failClosed: false,
     });
   });
 });
