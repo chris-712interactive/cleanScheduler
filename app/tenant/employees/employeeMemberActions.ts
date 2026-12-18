@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
@@ -26,17 +27,22 @@ import {
 import { syncTenantClaimsFromMemberships } from '@/lib/auth/syncTenantClaimsFromMemberships';
 import { syncTenantClaimsAfterDeactivation } from '@/lib/auth/tenantClaimsAfterDeactivation';
 import { assertActiveAdministratorRemains } from '@/lib/tenant/workspaceAdminGuards';
+import { prepareEmployeeAvatar } from '@/lib/images/employeeAvatar';
 import {
-  AVATAR_ALLOWED_INPUT_MIME,
+  AVATAR_FILE_EXTENSIONS,
   AVATAR_MAX_UPLOAD_BYTES,
-  prepareEmployeeAvatar,
-} from '@/lib/images/employeeAvatar';
+  avatarObjectPath,
+  siblingObjectPaths,
+  uploadFailureMessage,
+  versionedPublicUrl,
+} from '@/lib/images/imageFiles';
 
 type MemberRoleUpdate = Exclude<TenantRole, 'owner'>;
 
 export interface MemberActionState {
   error?: string;
   success?: string;
+  avatarUrl?: string;
 }
 
 async function assertTargetInTenant(
@@ -401,70 +407,77 @@ export async function uploadTeamMemberAvatarAction(
   _prev: MemberActionState,
   formData: FormData,
 ): Promise<MemberActionState> {
-  const slug = String(formData.get('tenant_slug') ?? '')
-    .trim()
-    .toLowerCase();
-  const targetUserId = String(formData.get('target_user_id') ?? '').trim();
-  if (!slug || !targetUserId) {
-    return { error: 'Missing fields.' };
-  }
-
-  const membership = await requireTenantPortalAccess(slug, '/employees');
-  const auth = await getAuthContext();
-  if (!auth) return { error: 'Not signed in.' };
-
-  const admin = createAdminClient();
-  const actorPermissions = await resolveMembershipPermissions(admin, membership);
   try {
-    assertPermission(actorPermissions, 'team.manage_members');
+    const slug = String(formData.get('tenant_slug') ?? '')
+      .trim()
+      .toLowerCase();
+    const targetUserId = String(formData.get('target_user_id') ?? '').trim();
+    if (!slug || !targetUserId) {
+      return { error: 'Missing fields.' };
+    }
+
+    const membership = await requireTenantPortalAccess(slug, '/employees');
+    const auth = await getAuthContext();
+    if (!auth) return { error: 'Not signed in.' };
+
+    const admin = createAdminClient();
+    const actorPermissions = await resolveMembershipPermissions(admin, membership);
+    try {
+      assertPermission(actorPermissions, 'team.manage_members');
+    } catch (error) {
+      unstable_rethrow(error);
+      const message = permissionDeniedMessage(error);
+      return { error: message ?? 'You cannot update this member’s photo.' };
+    }
+
+    if (!(await assertTargetInTenant(admin, membership.tenantId, targetUserId))) {
+      return { error: 'Member not in this workspace.' };
+    }
+
+    const file = formData.get('avatar') as File | null;
+    if (!file || typeof file === 'string' || file.size < 1) {
+      return { error: 'Choose an image file.' };
+    }
+    if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
+      return { error: 'Image is too large to upload (max 10MB). Try a smaller file.' };
+    }
+
+    const prepared = await prepareEmployeeAvatar(Buffer.from(await file.arrayBuffer()));
+    if (!prepared.ok) return { error: prepared.error };
+
+    const path = avatarObjectPath(membership.tenantId, targetUserId, prepared.extension);
+    const { error: upStorage } = await admin.storage
+      .from('employee_avatars')
+      .upload(path, prepared.buffer, {
+        contentType: prepared.contentType,
+        upsert: true,
+        cacheControl: '0',
+      });
+    if (upStorage) return { error: upStorage.message };
+
+    const { data: pub } = admin.storage.from('employee_avatars').getPublicUrl(path);
+    const avatarUrl = versionedPublicUrl(pub.publicUrl, Date.now());
+
+    const { error: pErr } = await admin
+      .from('user_profiles')
+      .update({ avatar_url: avatarUrl, updated_at: new Date().toISOString() })
+      .eq('user_id', targetUserId);
+    if (pErr) return { error: pErr.message };
+
+    const stalePaths = siblingObjectPaths(
+      (extension) => avatarObjectPath(membership.tenantId, targetUserId, extension),
+      AVATAR_FILE_EXTENSIONS,
+      path,
+    );
+    if (stalePaths.length > 0) {
+      await admin.storage.from('employee_avatars').remove(stalePaths);
+    }
+
+    revalidateMemberPaths(targetUserId);
+    revalidatePath('/settings');
+    return { success: 'Photo updated.', avatarUrl };
   } catch (error) {
-    const message = permissionDeniedMessage(error);
-    return { error: message ?? 'You cannot update this member’s photo.' };
+    unstable_rethrow(error);
+    return { error: uploadFailureMessage(error) };
   }
-
-  if (!(await assertTargetInTenant(admin, membership.tenantId, targetUserId))) {
-    return { error: 'Member not in this workspace.' };
-  }
-
-  const file = formData.get('avatar') as File | null;
-  if (!file || typeof file === 'string' || file.size < 1) {
-    return { error: 'Choose an image file.' };
-  }
-  if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
-    return { error: 'Image is too large to upload (max 10MB). Try a smaller file.' };
-  }
-  if (!AVATAR_ALLOWED_INPUT_MIME.has(file.type)) {
-    return { error: 'Use JPEG, PNG, WebP, or GIF.' };
-  }
-
-  const raw = Buffer.from(await file.arrayBuffer());
-  const prepared = await prepareEmployeeAvatar(raw);
-  if (!prepared.ok) {
-    return { error: prepared.error };
-  }
-
-  const path = `${membership.tenantId}/${targetUserId}.${prepared.fileExtension}`;
-
-  const { error: upStorage } = await admin.storage
-    .from('employee_avatars')
-    .upload(path, prepared.buffer, {
-      contentType: prepared.contentType,
-      upsert: true,
-    });
-  if (upStorage) {
-    return { error: upStorage.message };
-  }
-
-  const { data: pub } = admin.storage.from('employee_avatars').getPublicUrl(path);
-  const publicUrl = pub.publicUrl;
-
-  const { error: pErr } = await admin
-    .from('user_profiles')
-    .update({ avatar_url: publicUrl, updated_at: new Date().toISOString() })
-    .eq('user_id', targetUserId);
-  if (pErr) return { error: pErr.message };
-
-  revalidateMemberPaths(targetUserId);
-  revalidatePath('/settings');
-  return { success: 'Photo updated.' };
 }

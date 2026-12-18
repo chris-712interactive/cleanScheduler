@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
+import { LOGO_MAX_BYTES } from '@/lib/images/imageFiles';
 import { submitServerActionForm } from '@/lib/forms/submitServerActionForm';
 import { useServerActionSnapshot } from '@/lib/hooks/useServerActionSnapshot';
 import { ColorField } from '@/components/ui/ColorField';
@@ -79,8 +80,10 @@ function LogoUploadForm({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [state, action, pending] = useActionState(uploadTenantLogoAction, logoInitial);
-  useFeedbackToast({ error: state.error, success: state.success, pending });
+  const error = localError || state.error;
+  useFeedbackToast({ error, success: state.success, pending });
 
   useEffect(() => {
     setLogoUrl(initialLogoUrl);
@@ -101,6 +104,13 @@ function LogoUploadForm({
   }, [state.success]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const selected = new FormData(event.currentTarget).get('logo');
+    if (selected instanceof File && selected.size > LOGO_MAX_BYTES) {
+      event.preventDefault();
+      setLocalError('Logo must be 2MB or smaller.');
+      return;
+    }
+    setLocalError(null);
     submitServerActionForm(event, action);
   };
 
@@ -112,6 +122,7 @@ function LogoUploadForm({
       {logoUrl ? (
         <div className={styles.logoPreviewWrap}>
           <Image
+            key={logoUrl}
             src={logoUrl}
             alt="Current workspace logo"
             width={120}
@@ -121,6 +132,7 @@ function LogoUploadForm({
           />
         </div>
       ) : null}
+      {error ? <p className={styles.error}>{error}</p> : null}
       {!readOnly ? (
         <label className={styles.logoDropzone}>
           <input type="file" name="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" />

@@ -1,11 +1,12 @@
 'use client';
 
 import Image from 'next/image';
-import { useActionState, useRef } from 'react';
+import { useActionState, useEffect, useState, useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
+import { AVATAR_MAX_UPLOAD_BYTES } from '@/lib/images/imageFiles';
 import {
   uploadOwnAvatarAction,
   updateOwnDisplayNameAction,
@@ -33,8 +34,19 @@ export function AccountIdentityHero({
   initials: string;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const [shownUrl, setShownUrl] = useState(avatarUrl);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [state, formAction, pending] = useActionState(uploadOwnAvatarAction, initial);
-  useFeedbackToast({ error: state.error, success: state.success, pending });
+  const error = localError || state.error;
+  useFeedbackToast({ error, success: state.success, pending });
+
+  useEffect(() => {
+    setShownUrl(avatarUrl);
+  }, [avatarUrl]);
+
+  useEffect(() => {
+    if (state.avatarUrl) setShownUrl(state.avatarUrl);
+  }, [state.avatarUrl]);
 
   return (
     <header className={styles.accountHero} aria-label="Your account">
@@ -45,8 +57,15 @@ export function AccountIdentityHero({
         aria-label="Profile photo"
       >
         <input type="hidden" name="tenant_slug" value={tenantSlug} />
-        {avatarUrl ? (
-          <Image src={avatarUrl} alt="" width={80} height={80} className={styles.avatarImage} />
+        {shownUrl ? (
+          <Image
+            key={shownUrl}
+            src={shownUrl}
+            alt=""
+            width={80}
+            height={80}
+            className={styles.avatarImage}
+          />
         ) : (
           <span className={styles.avatarFallback} aria-hidden>
             {initials}
@@ -59,10 +78,25 @@ export function AccountIdentityHero({
             accept="image/jpeg,image/png,image/webp,image/gif"
             className={styles.hiddenFileInput}
             disabled={pending}
-            onChange={() => formRef.current?.requestSubmit()}
+            onChange={(event) => {
+              const selected = event.target.files?.[0];
+              if (!selected) return;
+              if (selected.size > AVATAR_MAX_UPLOAD_BYTES) {
+                setLocalError('Image is too large to upload (max 10MB). Try a smaller file.');
+                event.target.value = '';
+                return;
+              }
+              setLocalError(null);
+              formRef.current?.requestSubmit();
+            }}
           />
           {pending ? 'Uploading…' : 'Change photo'}
         </label>
+        {error ? (
+          <p className={styles.inlineFeedback} data-tone="error">
+            {error}
+          </p>
+        ) : null}
       </form>
 
       <div className={styles.heroIdentity}>

@@ -1,10 +1,11 @@
 'use client';
 
-import { useActionState, useRef } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { AVATAR_MAX_UPLOAD_BYTES } from '@/lib/images/imageFiles';
 import type { TenantRole } from '@/lib/auth/types';
 import { teamMemberStatusLabel, teamRoleLabel } from '@/lib/tenant/teamMemberDisplay';
 import {
@@ -48,6 +49,8 @@ export function EmployeeMemberEditForm({
   canToggleActive: boolean;
 }) {
   const avatarFormRef = useRef<HTMLFormElement>(null);
+  const [shownAvatarUrl, setShownAvatarUrl] = useState(avatarUrl);
+  const [avatarLocalError, setAvatarLocalError] = useState<string | null>(null);
   const [nameState, nameAction, namePending] = useActionState(
     updateTeamMemberDisplayNameAction,
     initial,
@@ -64,11 +67,21 @@ export function EmployeeMemberEditForm({
     uploadTeamMemberAvatarAction,
     initial,
   );
+  const avatarError = avatarLocalError || avatarState.error;
+
+  useEffect(() => {
+    setShownAvatarUrl(avatarUrl);
+  }, [avatarUrl]);
+
+  useEffect(() => {
+    if (avatarState.avatarUrl) setShownAvatarUrl(avatarState.avatarUrl);
+  }, [avatarState.avatarUrl]);
+
   useFeedbackToast([
     { error: nameState.error, success: nameState.success, pending: namePending },
     { error: roleState.error, success: roleState.success, pending: rolePending },
     { error: activeState.error, success: activeState.success, pending: activePending },
-    { error: avatarState.error, success: avatarState.success, pending: avatarPending },
+    { error: avatarError, success: avatarState.success, pending: avatarPending },
   ]);
 
   const label = displayName.trim() || 'Team member';
@@ -87,8 +100,15 @@ export function EmployeeMemberEditForm({
         >
           <input type="hidden" name="tenant_slug" value={tenantSlug} />
           <input type="hidden" name="target_user_id" value={targetUserId} />
-          {avatarUrl ? (
-            <Image src={avatarUrl} alt="" width={80} height={80} className={styles.avatarImage} />
+          {shownAvatarUrl ? (
+            <Image
+              key={shownAvatarUrl}
+              src={shownAvatarUrl}
+              alt=""
+              width={80}
+              height={80}
+              className={styles.avatarImage}
+            />
           ) : (
             <span className={styles.avatarFallback} aria-hidden>
               {initials}
@@ -101,10 +121,23 @@ export function EmployeeMemberEditForm({
               accept="image/jpeg,image/png,image/webp,image/gif"
               className={styles.hiddenFileInput}
               disabled={avatarPending}
-              onChange={() => avatarFormRef.current?.requestSubmit()}
+              onChange={(event) => {
+                const selected = event.target.files?.[0];
+                if (!selected) return;
+                if (selected.size > AVATAR_MAX_UPLOAD_BYTES) {
+                  setAvatarLocalError(
+                    'Image is too large to upload (max 10MB). Try a smaller file.',
+                  );
+                  event.target.value = '';
+                  return;
+                }
+                setAvatarLocalError(null);
+                avatarFormRef.current?.requestSubmit();
+              }}
             />
             {avatarPending ? 'Uploading…' : 'Change photo'}
           </label>
+          {avatarError ? <p className={styles.inlineError}>{avatarError}</p> : null}
         </form>
 
         <div className={styles.heroIdentity}>

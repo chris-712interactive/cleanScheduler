@@ -10,6 +10,8 @@ import {
   previewMatchesOffer,
 } from '@/lib/booking/bookingGuards';
 import { CUSTOMER_ARRIVAL_NOTE } from '@/lib/booking/bookingSafeguards';
+import { IMAGE_BATCH_MAX_BYTES, imageBatchError } from '@/lib/images/imageFiles';
+import { PROOF_PHOTO_MAX_BYTES } from '@/lib/visits/proofPhotoLimits';
 import {
   confirmInstantBookingAction,
   previewInstantBookingAction,
@@ -96,6 +98,7 @@ export function InstantBookingFlow({
   const [confirmChallenge, setConfirmChallenge] = useState('');
   const [prefill, setPrefill] = useState({ bedrooms: '', bathrooms: '', sqft: '' });
   const [sizeKey, setSizeKey] = useState(0);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   async function lookupPropertyRecord(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -317,7 +320,29 @@ export function InstantBookingFlow({
       </form>
 
       {slots.length > 0 && preview.priceLabel ? (
-        <form action={confirmAction} className={styles.form}>
+        <form
+          action={confirmAction}
+          className={styles.form}
+          onSubmit={(event) => {
+            if (!requirePhotos) {
+              setPhotoError(null);
+              return;
+            }
+            const selected = new FormData(event.currentTarget)
+              .getAll('booking_photos')
+              .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+            const message = imageBatchError(selected, {
+              maxEachBytes: PROOF_PHOTO_MAX_BYTES,
+              maxTotalBytes: IMAGE_BATCH_MAX_BYTES,
+            });
+            if (message) {
+              event.preventDefault();
+              setPhotoError(message);
+              return;
+            }
+            setPhotoError(null);
+          }}
+        >
           <input type="hidden" name="tenant_slug" value={tenantSlug} />
           <input type="hidden" name="offer_id" value={offer?.id ?? ''} />
           {DETAIL_FIELDS.map((key) => (
@@ -391,7 +416,9 @@ export function InstantBookingFlow({
           <input type="hidden" name="price_terms_version" value={String(priceTermsVersion)} />
           <p className={styles.lead}>{CUSTOMER_ARRIVAL_NOTE}</p>
 
-          {confirmState.error ? <p className={styles.error}>{confirmState.error}</p> : null}
+          {photoError || confirmState.error ? (
+            <p className={styles.error}>{photoError || confirmState.error}</p>
+          ) : null}
           <BookingTurnstile siteKey={turnstileSiteKey} onToken={setConfirmChallenge} />
           <Button
             type="submit"

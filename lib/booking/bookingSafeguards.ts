@@ -3,6 +3,7 @@ import {
   type InstantOfferPriceInput,
   type InstantPricingMethod,
 } from '@/lib/booking/priceInstantOffer';
+import { PHOTO_DECLARED_TYPES } from '@/lib/images/imageFiles';
 
 /** Card networks typically drop an uncaptured authorization after about 7 days. */
 export const CARD_AUTHORIZATION_WINDOW_MS = 6 * 24 * 60 * 60 * 1000;
@@ -261,7 +262,7 @@ export function validateBookingPhotoFiles(
   }
   if (present.length > 6) return { ok: false, error: 'Upload up to 6 photos.' };
   for (const file of present) {
-    if (file.type !== 'image/jpeg' && file.type !== 'image/png' && file.type !== 'image/webp') {
+    if (!PHOTO_DECLARED_TYPES.has(file.type)) {
       return { ok: false, error: 'Photos must be JPG, PNG, or WebP.' };
     }
     if (file.size > 5 * 1024 * 1024) {
