@@ -1,4 +1,4 @@
-export type CampaignStatus = 'draft' | 'sending' | 'sent' | 'failed' | 'cancelled';
+export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
 
 export type CampaignAudiencePreset =
   'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';

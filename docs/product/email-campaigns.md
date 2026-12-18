@@ -33,9 +33,9 @@ Canonical values live in `lib/billing/entitlements.ts`. Transactional Resend sen
 
 ## Campaign lifecycle
 
-`draft` → `sending` → `sent` | `failed` | `cancelled`
+`draft` → `scheduled` → `sending` → `sent` | `failed` | `cancelled`
 
-**MVP:** send now only. **V1.1:** scheduled sends via cron.
+**Send now** stays on the compose form. **Schedule** stores `scheduled_at` in UTC and sets status `scheduled` (`0155`). Cancel returns the campaign to `draft`. Cron `app/api/cron/send-scheduled-campaigns` sends due rows every five minutes. Saved segments and duplicate campaign stay later.
 
 ## Audience presets (MVP)
 
@@ -79,7 +79,8 @@ Starter: upgrade card on `/campaigns` (billing hub pattern).
 | Phase                     | Scope                                                                         |
 | ------------------------- | ----------------------------------------------------------------------------- |
 | **MVP (shipped in repo)** | Feature gate, schema, list/create/detail, presets, send now, webhooks, opt-in |
-| **V1.1**                  | Scheduled sends, saved segments, credit warning banners, duplicate campaign   |
+| **Scheduled sends**       | Schedule, edit, and cancel. Cron sends due campaigns (`0155`)                 |
+| **Later**                 | Saved segments, credit warning banners, duplicate campaign                    |
 | **V2**                    | WYSIWYG builder, Resend Broadcasts, advanced segmentation, Pro branded domain |
 
 ## Related docs
