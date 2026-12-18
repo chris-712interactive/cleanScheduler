@@ -1,19 +1,25 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
+import { prepareEmployeeAvatar } from '@/lib/images/employeeAvatar';
 import {
-  AVATAR_ALLOWED_INPUT_MIME,
+  AVATAR_FILE_EXTENSIONS,
   AVATAR_MAX_UPLOAD_BYTES,
-  prepareEmployeeAvatar,
-} from '@/lib/images/employeeAvatar';
+  avatarObjectPath,
+  siblingObjectPaths,
+  uploadFailureMessage,
+  versionedPublicUrl,
+} from '@/lib/images/imageFiles';
 import { syncedFullNameFromParts } from '@/lib/people/personName';
 
 export interface ProfileActionState {
   error?: string;
   success?: string;
+  avatarUrl?: string;
 }
 
 export async function updateOwnDisplayNameAction(
@@ -84,52 +90,61 @@ export async function uploadOwnAvatarAction(
   _prev: ProfileActionState,
   formData: FormData,
 ): Promise<ProfileActionState> {
-  const slug = String(formData.get('tenant_slug') ?? '')
-    .trim()
-    .toLowerCase();
-  if (!slug) return { error: 'Missing workspace.' };
+  try {
+    const slug = String(formData.get('tenant_slug') ?? '')
+      .trim()
+      .toLowerCase();
+    if (!slug) return { error: 'Missing workspace.' };
 
-  const membership = await requireTenantPortalAccess(slug, '/settings');
-  const auth = await getAuthContext();
-  if (!auth) return { error: 'Not signed in.' };
+    const membership = await requireTenantPortalAccess(slug, '/settings');
+    const auth = await getAuthContext();
+    if (!auth) return { error: 'Not signed in.' };
 
-  const file = formData.get('avatar') as File | null;
-  if (!file || typeof file === 'string' || file.size < 1) {
-    return { error: 'Choose an image file.' };
+    const file = formData.get('avatar') as File | null;
+    if (!file || typeof file === 'string' || file.size < 1) {
+      return { error: 'Choose an image file.' };
+    }
+    if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
+      return { error: 'Image is too large to upload (max 10MB). Try a smaller file.' };
+    }
+
+    const admin = createAdminClient();
+    const prepared = await prepareEmployeeAvatar(Buffer.from(await file.arrayBuffer()));
+    if (!prepared.ok) return { error: prepared.error };
+
+    const path = avatarObjectPath(membership.tenantId, auth.user.id, prepared.extension);
+    const { error: upStorage } = await admin.storage
+      .from('employee_avatars')
+      .upload(path, prepared.buffer, {
+        contentType: prepared.contentType,
+        upsert: true,
+        cacheControl: '0',
+      });
+    if (upStorage) return { error: upStorage.message };
+
+    const { data: pub } = admin.storage.from('employee_avatars').getPublicUrl(path);
+    const avatarUrl = versionedPublicUrl(pub.publicUrl, Date.now());
+    const { error: pErr } = await admin
+      .from('user_profiles')
+      .update({ avatar_url: avatarUrl, updated_at: new Date().toISOString() })
+      .eq('user_id', auth.user.id);
+    if (pErr) return { error: pErr.message };
+
+    const stalePaths = siblingObjectPaths(
+      (extension) => avatarObjectPath(membership.tenantId, auth.user.id, extension),
+      AVATAR_FILE_EXTENSIONS,
+      path,
+    );
+    if (stalePaths.length > 0) {
+      await admin.storage.from('employee_avatars').remove(stalePaths);
+    }
+
+    revalidatePath('/settings');
+    revalidatePath('/settings/account');
+    revalidatePath('/employees');
+    return { success: 'Profile photo updated.', avatarUrl };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: uploadFailureMessage(error) };
   }
-  if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
-    return { error: 'Image is too large to upload (max 10MB). Try a smaller file.' };
-  }
-  if (!AVATAR_ALLOWED_INPUT_MIME.has(file.type)) {
-    return { error: 'Use JPEG, PNG, WebP, or GIF.' };
-  }
-
-  const admin = createAdminClient();
-  const raw = Buffer.from(await file.arrayBuffer());
-  const prepared = await prepareEmployeeAvatar(raw);
-  if (!prepared.ok) {
-    return { error: prepared.error };
-  }
-
-  const path = `${membership.tenantId}/${auth.user.id}.${prepared.fileExtension}`;
-
-  const { error: upStorage } = await admin.storage
-    .from('employee_avatars')
-    .upload(path, prepared.buffer, {
-      contentType: prepared.contentType,
-      upsert: true,
-    });
-  if (upStorage) return { error: upStorage.message };
-
-  const { data: pub } = admin.storage.from('employee_avatars').getPublicUrl(path);
-  const { error: pErr } = await admin
-    .from('user_profiles')
-    .update({ avatar_url: pub.publicUrl, updated_at: new Date().toISOString() })
-    .eq('user_id', auth.user.id);
-  if (pErr) return { error: pErr.message };
-
-  revalidatePath('/settings');
-  revalidatePath('/settings/account');
-  revalidatePath('/employees');
-  return { success: 'Profile photo updated.' };
 }
