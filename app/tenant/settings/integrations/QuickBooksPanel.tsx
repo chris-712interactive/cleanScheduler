@@ -9,7 +9,9 @@ import {
   beginQuickBooksConnectAction,
   disconnectQuickBooksAction,
   refreshQuickBooksItemsAction,
+  refreshQuickBooksTaxCodesAction,
   saveQuickBooksItemAction,
+  saveQuickBooksTaxCodesAction,
 } from './quickbooksActions';
 import styles from './quickbooks.module.scss';
 
@@ -25,6 +27,10 @@ export function quickBooksNotice(
     return 'Cleaning services item saved. Changed invoices and payments will sync again.';
   }
   if (code === 'items-refreshed') return 'QuickBooks item list refreshed.';
+  if (code === 'tax-codes-saved') {
+    return 'Sales tax codes saved. Taxed invoices will sync again.';
+  }
+  if (code === 'tax-codes-refreshed') return 'QuickBooks tax code list refreshed.';
   if (code === 'error' && message) return message.slice(0, 300);
   return null;
 }
@@ -66,8 +72,8 @@ export function QuickBooksPanel({
       </h2>
       <p className={styles.lead}>
         Send customers, invoices, and payments to QuickBooks. Edits update the same QuickBooks
-        record. Tax codes are not mapped yet; each invoice is one Cleaning services line for the
-        invoice total.
+        record. A taxed invoice sends the pre-tax amount with the sales tax code you choose. An
+        invoice with no tax still sends one line for the total.
       </p>
       {notice ? (
         <p className={styles.notice} role="status">
@@ -109,6 +115,16 @@ export function QuickBooksPanel({
                 ? `Income item: ${connection.incomeItemName}`
                 : 'Income item not chosen'}
             </span>
+            <span>
+              {connection.taxableTaxCodeName
+                ? `Taxable code: ${connection.taxableTaxCodeName}`
+                : 'Taxable code not chosen'}
+            </span>
+            <span>
+              {connection.nontaxableTaxCodeName
+                ? `Non-taxable code: ${connection.nontaxableTaxCodeName}`
+                : 'Non-taxable code not chosen'}
+            </span>
           </p>
           {canConnect ? (
             <form className={styles.form} action={saveQuickBooksItemAction}>
@@ -137,7 +153,51 @@ export function QuickBooksPanel({
             </form>
           ) : (
             <p className={styles.lead}>
-              Only the owner can connect, disconnect, or change the item.
+              Only the owner can connect, disconnect, or change the item and tax codes.
+            </p>
+          )}
+          {connection.taxCodesAvailable && canConnect ? (
+            <form className={styles.form} action={saveQuickBooksTaxCodesAction}>
+              <input type="hidden" name="tenant_slug" value={tenantSlug} />
+              <label className={styles.label}>
+                Taxable sales
+                <select
+                  className={styles.select}
+                  name="taxable_tax_code_id"
+                  defaultValue={connection.taxableTaxCodeId ?? ''}
+                >
+                  <option value="">Not set</option>
+                  {connection.taxCodes.map((code) => (
+                    <option key={code.id} value={code.id}>
+                      {code.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.label}>
+                Non-taxable sales
+                <select
+                  className={styles.select}
+                  name="nontaxable_tax_code_id"
+                  defaultValue={connection.nontaxableTaxCodeId ?? ''}
+                >
+                  <option value="">Not set</option>
+                  {connection.taxCodes.map((code) => (
+                    <option key={code.id} value={code.id}>
+                      {code.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button type="submit" variant="secondary">
+                Save tax codes
+              </Button>
+            </form>
+          ) : null}
+          {connection.taxCodesAvailable ? null : (
+            <p className={styles.notice} role="status">
+              Sales tax codes need the database update. Invoices keep syncing without a tax code
+              until then.
             </p>
           )}
           <div className={styles.actions}>
@@ -150,6 +210,14 @@ export function QuickBooksPanel({
                     Refresh items
                   </Button>
                 </form>
+                {connection.taxCodesAvailable ? (
+                  <form action={refreshQuickBooksTaxCodesAction}>
+                    <input type="hidden" name="tenant_slug" value={tenantSlug} />
+                    <Button type="submit" variant="secondary">
+                      Refresh tax codes
+                    </Button>
+                  </form>
+                ) : null}
                 <form action={disconnectQuickBooksAction}>
                   <input type="hidden" name="tenant_slug" value={tenantSlug} />
                   <Button type="submit" variant="danger">

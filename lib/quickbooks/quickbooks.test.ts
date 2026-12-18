@@ -24,6 +24,7 @@ import {
   type QuickBooksLinkState,
 } from '@/lib/quickbooks/policy';
 import { pushQuickBooksRecord, type QuickBooksSnapshot } from '@/lib/quickbooks/pushRecord';
+import type { QuickBooksTaxMapping } from '@/lib/quickbooks/taxCodes';
 import { canConnectQuickBooks, canReviewQuickBooksSync } from '@/lib/quickbooks/roles';
 import { runQuickBooksBatch, type QuickBooksBatchRecord } from '@/lib/quickbooks/runBatch';
 
@@ -431,6 +432,164 @@ describe('QuickBooks push', () => {
     });
     expect(result).toMatchObject({ outcome: 'success', qboId: '77', action: 'create' });
     expect(calls.filter((call) => call.startsWith('POST'))).toHaveLength(1);
+  });
+
+  const taxMapping: QuickBooksTaxMapping = {
+    taxableCodeId: 'TAX',
+    nontaxableCodeId: 'NON',
+    knownCodeIds: ['TAX', 'NON', '5'],
+  };
+
+  it('sends a taxed invoice as a pre-tax line plus the mapped tax code', async () => {
+    const posts: unknown[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/query')) return jsonResponse(200, { QueryResponse: {} });
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        posts.push(body);
+        return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 108 } });
+      }
+      return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 108 } });
+    });
+    const result = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      taxMapping,
+      snapshot: invoiceSnapshot({ localTotalCents: 10800, taxCents: 800 }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      TxnTaxDetail: { TotalTax: 8, TxnTaxCodeRef: { value: 'TAX' } },
+      Line: [
+        {
+          Amount: 100,
+          SalesItemLineDetail: {
+            UnitPrice: 100,
+            TaxCodeRef: { value: 'TAX' },
+          },
+        },
+      ],
+    });
+    expect(result).toMatchObject({ outcome: 'success', qboId: '77', qboTotalCents: 10800 });
+  });
+
+  it('sends an untaxed invoice as one full-total line when tax is zero', async () => {
+    const posts: unknown[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/query')) return jsonResponse(200, { QueryResponse: {} });
+      if (init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)));
+        return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 100 } });
+      }
+      return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 100 } });
+    });
+    const result = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      taxMapping,
+      snapshot: invoiceSnapshot({ taxCents: 0 }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const body = posts[0] as {
+      TxnTaxDetail?: unknown;
+      Line: Array<{ Amount: number; SalesItemLineDetail: { TaxCodeRef?: { value: string } } }>;
+    };
+    expect(body.TxnTaxDetail).toBeUndefined();
+    expect(body.Line[0]?.Amount).toBe(100);
+    expect(body.Line[0]?.SalesItemLineDetail.TaxCodeRef).toEqual({ value: 'NON' });
+    expect(result).toMatchObject({ outcome: 'success', qboTotalCents: 10000 });
+  });
+
+  it('keeps the untaxed full-total line when no tax code is configured', async () => {
+    const posts: unknown[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/query')) return jsonResponse(200, { QueryResponse: {} });
+      if (init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)));
+        return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 100 } });
+      }
+      return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 100 } });
+    });
+    const result = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      taxMapping: { taxableCodeId: null, nontaxableCodeId: null, knownCodeIds: [] },
+      snapshot: invoiceSnapshot({ taxCents: 0 }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const body = posts[0] as {
+      TxnTaxDetail?: unknown;
+      Line: Array<{ Amount: number; SalesItemLineDetail: { TaxCodeRef?: unknown } }>;
+    };
+    expect(body.TxnTaxDetail).toBeUndefined();
+    expect(body.Line[0]?.SalesItemLineDetail.TaxCodeRef).toBeUndefined();
+    expect(body.Line[0]?.Amount).toBe(100);
+    expect(result.outcome).toBe('success');
+  });
+
+  it('does not call QuickBooks when a taxed invoice has no tax code', async () => {
+    const fetchImpl = vi.fn();
+    const result = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      taxMapping: { taxableCodeId: null, nontaxableCodeId: 'NON', knownCodeIds: ['NON'] },
+      snapshot: invoiceSnapshot({ localTotalCents: 10800, taxCents: 800 }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ outcome: 'failed', qboId: null });
+    expect(result.error).toMatch(/Choose a QuickBooks sales tax code/);
+  });
+
+  it('does not call QuickBooks when the mapped tax code is not in the company list', async () => {
+    const fetchImpl = vi.fn();
+    const missing = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      taxMapping: { taxableCodeId: '9', nontaxableCodeId: null, knownCodeIds: ['TAX', 'NON'] },
+      snapshot: invoiceSnapshot({ localTotalCents: 10800, taxCents: 800 }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const malformed = await pushQuickBooksRecord({
+      connectionTenantId: 'tenant-a',
+      environment: 'sandbox',
+      realmId: '123',
+      accessToken: 'token',
+      incomeItemId: '1',
+      incomeItemName: 'Cleaning services',
+      taxMapping: { taxableCodeId: 'TAX CODE', nontaxableCodeId: null, knownCodeIds: [] },
+      snapshot: invoiceSnapshot({ localTotalCents: 10800, taxCents: 800 }),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(missing.outcome).toBe('failed');
+    expect(missing.error).toMatch(/not valid/);
+    expect(malformed.outcome).toBe('failed');
+    expect(malformed.error).toMatch(/not valid/);
   });
 
   it('updates with the SyncToken from QuickBooks instead of creating another invoice', async () => {

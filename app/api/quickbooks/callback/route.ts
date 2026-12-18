@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { QUICKBOOKS_TOKEN_URL, readQuickBooksEnv } from '@/lib/quickbooks/config';
 import { encryptQuickBooksToken, quickBooksCryptoConfigError } from '@/lib/quickbooks/crypto';
 import { listQuickBooksServiceItems, readQuickBooksCompanyName } from '@/lib/quickbooks/items';
+import { listQuickBooksTaxCodes } from '@/lib/quickbooks/taxCodes';
+import { isQuickBooksSchemaMissing } from '@/lib/quickbooks/runner';
 import {
   evaluateOAuthCallback,
   exchangeQuickBooksCode,
@@ -130,19 +132,33 @@ export async function GET(request: Request) {
     const sameRealm = existing?.realm_id === realmId;
     let companyName: string | null = null;
     let serviceItems: { id: string; name: string }[] = [];
+    let taxCodes: { id: string; name: string; taxable: boolean }[] | null = null;
     try {
       companyName = await readQuickBooksCompanyName({
         environment: config.environment,
         realmId,
         accessToken: tokens.accessToken,
       });
+    } catch {
+      companyName = null;
+    }
+    try {
       serviceItems = await listQuickBooksServiceItems({
         environment: config.environment,
         realmId,
         accessToken: tokens.accessToken,
       });
     } catch {
-      companyName = null;
+      serviceItems = [];
+    }
+    try {
+      taxCodes = await listQuickBooksTaxCodes({
+        environment: config.environment,
+        realmId,
+        accessToken: tokens.accessToken,
+      });
+    } catch {
+      taxCodes = null;
     }
 
     const { error } = await admin.from('tenant_quickbooks_connections').upsert(
@@ -173,6 +189,27 @@ export async function GET(request: Request) {
       { onConflict: 'tenant_id' },
     );
     if (error) throw new Error('QuickBooks connection could not be saved.');
+
+    const taxUpdate = !sameRealm
+      ? {
+          tax_codes: taxCodes ?? [],
+          taxable_tax_code_id: null,
+          taxable_tax_code_name: null,
+          nontaxable_tax_code_id: null,
+          nontaxable_tax_code_name: null,
+        }
+      : taxCodes
+        ? { tax_codes: taxCodes }
+        : null;
+    if (taxUpdate) {
+      const { error: taxError } = await admin
+        .from('tenant_quickbooks_connections')
+        .update(taxUpdate)
+        .eq('tenant_id', stored.tenant_id);
+      if (taxError && !isQuickBooksSchemaMissing(taxError)) {
+        throw new Error('QuickBooks tax codes could not be saved.');
+      }
+    }
 
     if (existing && !sameRealm) {
       await admin
