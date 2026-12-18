@@ -11,6 +11,8 @@ const LIST_METHODS = new Set(['list', 'listLineItems', 'search']);
 const REFUSE_SUCCESS = new Set([
   'refunds.create',
   'accounts.create',
+  'accounts.update',
+  'accounts.reject',
   'accountLinks.create',
   'subscriptions.update',
   'subscriptions.cancel',
