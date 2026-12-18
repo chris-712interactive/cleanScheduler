@@ -64,6 +64,8 @@ const config = {
     '**/._*',
     // Static HTML/CSS prototypes — not part of the app theme system
     'docs/design/**',
+    // Standalone offline shell. It cannot load the app token sheet.
+    'public/field-offline.css',
   ],
 };
 

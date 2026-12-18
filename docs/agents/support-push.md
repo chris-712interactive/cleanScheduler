@@ -21,7 +21,7 @@ A new customer message, a workspace ticket message, and a platform reply call `d
 
 A push service response of 404 or 410 deletes that subscription. Other send errors leave the row. Before a send, each workspace subscription is checked against an active owner or admin membership, and each platform subscription is checked against Auth `app_metadata.app_role`. A row that no longer qualifies is deleted and is not sent. `user_metadata` is not read.
 
-The service worker is `public/support-push-sw.js`. `notificationclick` focuses an open tab on that host and navigates to the thread. The path has to be one of the three routes above. The same check lives in `lib/messaging/supportPushPaths.ts`.
+The service worker is `public/support-push-sw.js`. It loads `public/field-schedule-sw.js` so the offline field schedule can share this registration instead of replacing it. `notificationclick` focuses an open tab on that host and navigates to the thread. The path has to be one of the three routes above. The same check lives in `lib/messaging/supportPushPaths.ts`.
 
 ## Environment
 

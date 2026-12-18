@@ -19,6 +19,8 @@ import {
   notifyCustomerOnOurWayAction,
   type VisitFieldActionState,
 } from './visitFieldActions';
+import { FIELD_OFFLINE_MUTATION_MESSAGE } from '@/lib/schedule/fieldOfflineStatus';
+import { useOnlineStatus } from '@/lib/schedule/useOnlineStatus';
 import { CompleteVisitPaymentModal } from './CompleteVisitPaymentModal';
 import styles from './visitDetail.module.scss';
 
@@ -77,6 +79,7 @@ export function VisitFieldWorkPanel({
     initial,
   );
   const [locating, setLocating] = useState(false);
+  const online = useOnlineStatus();
   useServerActionVisitPatch(checkInState.success, checkInState.visitPatch, onVisitPatch);
   useFeedbackToast([
     {
@@ -92,6 +95,14 @@ export function VisitFieldWorkPanel({
   ]);
 
   if (!canCheckIn && !canComplete) return null;
+
+  if (!online) {
+    return (
+      <p className={styles.fieldVisitMoment} role="status">
+        {FIELD_OFFLINE_MUTATION_MESSAGE}
+      </p>
+    );
+  }
 
   const includedCoverage =
     coverageKind === 'covered' || coverageKind === 'waiting' || coverageKind === 'makeup';

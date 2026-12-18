@@ -2,6 +2,8 @@
 
 import { useActionState, useState, type ReactNode } from 'react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
+import { FIELD_OFFLINE_MUTATION_MESSAGE } from '@/lib/schedule/fieldOfflineStatus';
+import { useOnlineStatus } from '@/lib/schedule/useOnlineStatus';
 import { saveConsultationIntakeAction } from './visitFieldActions';
 import {
   CONSULTATION_ADDONS,
@@ -71,6 +73,7 @@ export function ConsultationIntakeForm({
   serviceSegment?: TenantServiceSegment;
 }) {
   const capabilities = useTenantSegmentCapabilities(serviceSegment);
+  const online = useOnlineStatus();
   const [state, action, pending] = useActionState(saveConsultationIntakeAction, {});
   useFeedbackToast({ error: state.error, success: state.success, pending });
   const [frequency, setFrequency] = useState(initial?.frequency ?? '');
@@ -547,7 +550,12 @@ export function ConsultationIntakeForm({
         </Field>
       </fieldset>
 
-      <button type="submit" className={styles.intakeSave} disabled={pending}>
+      {online ? null : (
+        <p className={styles.intakeHint} role="status">
+          {FIELD_OFFLINE_MUTATION_MESSAGE}
+        </p>
+      )}
+      <button type="submit" className={styles.intakeSave} disabled={pending || !online}>
         {pending ? 'Saving…' : 'Save consultation details'}
       </button>
     </form>

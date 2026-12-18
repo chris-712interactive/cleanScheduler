@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from 'react';
+import type { Metadata } from 'next';
 import { PortalShell } from '@/components/portal/PortalShell';
 import { MasqueradeExitBanner } from '@/components/portal/MasqueradeExitBanner';
 import { TrialSubscriptionBanner } from '@/components/billing/TrialSubscriptionBanner';
@@ -36,6 +37,16 @@ import { TenantNavList } from '@/components/portal/portalNav/TenantNavList';
 import { TenantDeferredSessionNotices } from '@/components/portal/portalNav/TenantDeferredSessionNotices';
 import { SupportMessageLiveAlerts } from '@/components/messaging/SupportMessageLiveAlerts';
 import { SupportPushNavigateListener } from '@/components/messaging/SupportPushNavigateListener';
+import { FieldOfflineSessionBoundary } from '@/components/schedule/FieldOfflineSessionBoundary';
+
+export const metadata: Metadata = {
+  manifest: '/field-schedule.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Schedule',
+    statusBarStyle: 'default',
+  },
+};
 
 const GlobalSearchLazy = nextDynamic(
   () => import('@/components/portal/GlobalSearch').then((m) => ({ default: m.GlobalSearch })),
@@ -161,6 +172,13 @@ export default async function TenantLayout({ children }: { children: React.React
     return (
       <>
         <WebVitalsReporter portal="tenant" />
+        {auth?.user.id ? (
+          <FieldOfflineSessionBoundary
+            tenantId={membership.tenantId}
+            userId={auth.user.id}
+            fieldEmployee={isFieldEmployeeRole(membership.role)}
+          />
+        ) : null}
         <PortalShell
           brandLabel={slug}
           brandHref={brandHref}
