@@ -12,6 +12,8 @@ import { VisitFieldWorkPanel } from './VisitFieldWorkPanel';
 import { VisitProofPhotos } from '@/components/visits/VisitProofPhotos';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
 import { ConsultationIntakeForm } from './ConsultationIntakeForm';
+import { FIELD_OFFLINE_MUTATION_MESSAGE } from '@/lib/schedule/fieldOfflineStatus';
+import { useOnlineStatus } from '@/lib/schedule/useOnlineStatus';
 import { dropAssignedVisitAction, type VisitFieldActionState } from './visitFieldActions';
 import type { VisitDetailSnapshot } from './VisitDetailCard';
 import type { TenantServiceSegment } from '@/lib/tenant/serviceSegment';
@@ -78,6 +80,7 @@ export function FieldEmployeeVisitDetail({
   const showAmountDue =
     Boolean(visit.checkedInAt) && visit.status !== 'cancelled' && defaultAmountCents != null;
   const canDrop = visit.status === 'scheduled' && !visit.checkedInAt;
+  const online = useOnlineStatus();
   const [dropState, dropAction, dropPending] = useActionState(dropAssignedVisitAction, dropInitial);
   useFeedbackToast([{ error: dropState.error, pending: dropPending }]);
 
@@ -136,7 +139,12 @@ export function FieldEmployeeVisitDetail({
           </p>
           <input type="hidden" name="tenant_slug" value={visit.tenantSlug} />
           <input type="hidden" name="visit_id" value={visit.visitId} />
-          <Button type="submit" variant="secondary" fullWidth disabled={dropPending}>
+          {online ? null : (
+            <p className={styles.fieldVisitMoment} role="status">
+              {FIELD_OFFLINE_MUTATION_MESSAGE}
+            </p>
+          )}
+          <Button type="submit" variant="secondary" fullWidth disabled={dropPending || !online}>
             {dropPending ? 'Updating…' : "I can't take this visit"}
           </Button>
         </form>

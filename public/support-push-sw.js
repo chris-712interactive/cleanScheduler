@@ -1,4 +1,6 @@
 /* Closed-tab support alerts. Paths must stay aligned with lib/messaging/supportPushPaths.ts. */
+/* The field schedule uses this same registration. A second worker at scope "/" would replace push. */
+importScripts('/field-schedule-sw.js');
 
 const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

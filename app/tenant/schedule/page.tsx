@@ -20,6 +20,8 @@ import {
   normalizeView,
 } from '@/lib/tenant/scheduleDateRange';
 import { loadScheduleVisits } from '@/lib/tenant/loadScheduleVisits';
+import { loadFieldOfflineSnapshot } from '@/lib/schedule/loadFieldOfflineSnapshot';
+import { FieldScheduleOfflineBanner } from '@/components/schedule/FieldScheduleOfflineBanner';
 import type { TenantRole } from '@/lib/auth/types';
 import {
   FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE,
@@ -135,15 +137,25 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
     .maybeSingle();
   const tenantTimezone = tenantRow?.timezone ?? 'America/New_York';
 
-  const { visits, weekDayKeys } = await loadScheduleVisits({
-    supabase,
-    tenantId: membership.tenantId,
-    dateKey,
-    view,
-    locationFilter,
-    fieldEmployeeMode: isFieldEmployee,
-    currentUserId,
-  });
+  const [{ visits, weekDayKeys }, offlineSnapshot] = await Promise.all([
+    loadScheduleVisits({
+      supabase,
+      tenantId: membership.tenantId,
+      dateKey,
+      view,
+      locationFilter,
+      fieldEmployeeMode: isFieldEmployee,
+      currentUserId,
+    }),
+    isFieldEmployee
+      ? loadFieldOfflineSnapshot({
+          admin,
+          tenantId: membership.tenantId,
+          userId: currentUserId,
+          timeZone: tenantTimezone,
+        })
+      : Promise.resolve(null),
+  ]);
 
   const membersRes = await supabase
     .from('tenant_memberships')
@@ -491,27 +503,30 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
       {tab === 'issues' && !isFieldEmployee ? (
         <ScheduleIssuesList items={scheduleIssues} tenantTimezone={tenantTimezone} />
       ) : (
-        <TenantScheduleClient
-          tenantSlug={membership.tenantSlug}
-          tenantTimezone={tenantTimezone}
-          visits={visits}
-          dateKey={dateKey}
-          view={view}
-          weekDayKeys={weekDayKeys}
-          employeeFilter={employeeFilter}
-          employeeOptions={employeeOptions}
-          savedCrews={savedCrews}
-          crewFilter={crewFilter}
-          currentUserId={currentUserId}
-          fieldEmployeeMode={isFieldEmployee}
-          locationFilter={locationFilter || 'all'}
-          locationOptions={locationsEnabled ? locationOptions : []}
-          distinguishSegments={
-            capabilitiesForSegment(await loadTenantServiceSegment(admin, membership.tenantId))
-              .offersBoth
-          }
-          canManageVisits={canManageScheduledVisit(membership.role as TenantRole)}
-        />
+        <>
+          {isFieldEmployee ? <FieldScheduleOfflineBanner snapshot={offlineSnapshot} /> : null}
+          <TenantScheduleClient
+            tenantSlug={membership.tenantSlug}
+            tenantTimezone={tenantTimezone}
+            visits={visits}
+            dateKey={dateKey}
+            view={view}
+            weekDayKeys={weekDayKeys}
+            employeeFilter={employeeFilter}
+            employeeOptions={employeeOptions}
+            savedCrews={savedCrews}
+            crewFilter={crewFilter}
+            currentUserId={currentUserId}
+            fieldEmployeeMode={isFieldEmployee}
+            locationFilter={locationFilter || 'all'}
+            locationOptions={locationsEnabled ? locationOptions : []}
+            distinguishSegments={
+              capabilitiesForSegment(await loadTenantServiceSegment(admin, membership.tenantId))
+                .offersBoth
+            }
+            canManageVisits={canManageScheduledVisit(membership.role as TenantRole)}
+          />
+        </>
       )}
     </div>
   );
