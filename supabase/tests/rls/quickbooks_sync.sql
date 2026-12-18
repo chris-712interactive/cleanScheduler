@@ -65,6 +65,8 @@ DECLARE
   tenant_b uuid;
   own_count integer;
   cross_count integer;
+  taxable_code text;
+  exempt_code text;
   link_id uuid := gen_random_uuid();
   local_id uuid := gen_random_uuid();
 BEGIN
@@ -114,6 +116,13 @@ BEGIN
     tenant_b, '67890', 'sandbox', 'other-access', 'other-refresh', now() + interval '1 hour', owner_id
   );
 
+  UPDATE public.tenant_quickbooks_connections
+  SET taxable_tax_code_id = 'TAX',
+      taxable_tax_code_name = 'Taxable',
+      nontaxable_tax_code_id = 'NON',
+      nontaxable_tax_code_name = 'Non-taxable'
+  WHERE tenant_id = tenant_a;
+
   INSERT INTO public.tenant_quickbooks_record_links (
     id, tenant_id, local_type, local_id, qbo_type, external_key, status, local_total_cents
   ) VALUES (
@@ -144,6 +153,14 @@ BEGIN
   WHERE tenant_id = tenant_b;
   IF own_count IS DISTINCT FROM 1 OR cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'owner safe connection read (own %, other %)', own_count, cross_count;
+  END IF;
+
+  SELECT taxable_tax_code_id, nontaxable_tax_code_id
+  INTO taxable_code, exempt_code
+  FROM public.tenant_quickbooks_connections_safe
+  WHERE tenant_id = tenant_a;
+  IF taxable_code IS DISTINCT FROM 'TAX' OR exempt_code IS DISTINCT FROM 'NON' THEN
+    RAISE EXCEPTION 'owner tax code read (taxable %, non-taxable %)', taxable_code, exempt_code;
   END IF;
 
   BEGIN

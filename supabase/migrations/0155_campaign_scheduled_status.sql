@@ -1,5 +1,5 @@
 -- Allow email campaigns to wait in status `scheduled` until scheduled_at.
--- `scheduled_at` already exists from 0033. 0153 and 0154 are left for other work.
+-- `scheduled_at` already exists from 0033. This file does not depend on 0153 or 0154.
 -- Apply by hand. Do not apply this file from an agent.
 --
 -- Rollback:
