@@ -6,6 +6,12 @@ import {
   resolveTenantRoutingPlan,
   routingFeatureMessage,
 } from '@/lib/billing/entitlements';
+import { geocodePinBadge } from '@/lib/geo/geocodeStatus';
+import {
+  errorMissesAnyColumn,
+  ROUTE_PLACE_GEOCODE_METADATA_COLUMNS,
+  selectWithoutColumns,
+} from '@/lib/geo/geocodeMetadata';
 import { canApplyStopOrder } from '@/lib/routing/locks';
 import {
   isMissingRelationError,
@@ -58,7 +64,9 @@ export default async function RouteStartsPage() {
     );
   }
 
-  const [members, placesResult, homesResult, basesResult] = await Promise.all([
+  const placeSelect =
+    'id, label, address_line1, city, state, postal_code, latitude, longitude, geocode_accuracy';
+  const [members, placesLoaded, homesResult, basesResult] = await Promise.all([
     admin
       .from('tenant_memberships')
       .select('user_id, role, exclude_from_job_schedule, exclude_from_consultation_schedule')
@@ -66,7 +74,7 @@ export default async function RouteStartsPage() {
       .eq('is_active', true),
     admin
       .from('tenant_route_locations')
-      .select('id, label, address_line1, city, state, postal_code, latitude, longitude')
+      .select(placeSelect)
       .eq('tenant_id', membership.tenantId)
       .order('label'),
     admin
@@ -79,8 +87,22 @@ export default async function RouteStartsPage() {
       .eq('tenant_id', membership.tenantId),
   ]);
   if (members.error) throw new Error(members.error.message);
-  if (placesResult.error && !isMissingRelationError(placesResult.error)) {
-    throw new Error(placesResult.error.message);
+  let placeRows = placesLoaded.data ?? [];
+  let placesError = placesLoaded.error;
+  if (placesError && errorMissesAnyColumn(placesError, ROUTE_PLACE_GEOCODE_METADATA_COLUMNS)) {
+    const retry = await admin
+      .from('tenant_route_locations')
+      .select(selectWithoutColumns(placeSelect, ROUTE_PLACE_GEOCODE_METADATA_COLUMNS))
+      .eq('tenant_id', membership.tenantId)
+      .order('label');
+    placesError = retry.error;
+    placeRows = ((retry.data ?? []) as unknown as typeof placeRows).map((place) => ({
+      ...place,
+      geocode_accuracy: null,
+    }));
+  }
+  if (placesError && !isMissingRelationError(placesError)) {
+    throw new Error(placesError.message);
   }
   if (basesResult.error && !isMissingRelationError(basesResult.error)) {
     throw new Error(basesResult.error.message);
@@ -115,7 +137,7 @@ export default async function RouteStartsPage() {
       return [row.user_id, line || null] as const;
     }),
   );
-  const placeLabels = (placesResult.data ?? []).map((place) => ({
+  const placeLabels = placeRows.map((place) => ({
     id: place.id,
     label: place.label,
   }));
@@ -136,10 +158,13 @@ export default async function RouteStartsPage() {
       />
       <RouteStartsEditor
         tenantSlug={membership.tenantSlug}
-        places={(placesResult.data ?? []).map((place) => ({
+        places={placeRows.map((place) => ({
           id: place.id,
           label: place.label,
           located: place.latitude != null && place.longitude != null,
+          qualityLabel: geocodePinBadge(
+            'geocode_accuracy' in place ? place.geocode_accuracy : null,
+          ),
           addressLine1: place.address_line1,
           city: place.city ?? '',
           state: place.state ?? '',

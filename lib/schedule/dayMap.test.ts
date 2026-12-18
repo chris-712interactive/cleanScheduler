@@ -151,6 +151,26 @@ describe('shapeDayMap', () => {
     expect(model.pins.find((pin) => pin.visitId === VISIT_B)?.assigneeLabel).toBe('Unassigned');
   });
 
+  it('labels an approximate pin and stays quiet when accuracy was never stored', () => {
+    const model = shapeDayMap({
+      ...base,
+      rows: [
+        row({
+          id: VISIT_A,
+          tenant_customer_properties: property({ geocode_accuracy: 'interpolated:L' }),
+        }),
+        row({
+          id: VISIT_B,
+          starts_at: '2026-06-01T16:00:00.000Z',
+          ends_at: '2026-06-01T17:00:00.000Z',
+          tenant_customer_properties: property({ geocode_accuracy: null }),
+        }),
+      ],
+    });
+    expect(model.pins.find((pin) => pin.visitId === VISIT_A)?.qualityLabel).toBe('Approximate pin');
+    expect(model.pins.find((pin) => pin.visitId === VISIT_B)?.qualityLabel).toBeNull();
+  });
+
   it('lists visits with no point and the geocode reason', () => {
     const model = shapeDayMap({
       ...base,
@@ -482,6 +502,7 @@ describe('loadDayMap', () => {
     ]);
     expect(model.pins.map((pin) => pin.visitId)).toEqual([VISIT_A]);
     expect(DAY_MAP_VISIT_SELECT).toContain('geocode_reason');
+    expect(DAY_MAP_VISIT_SELECT).toContain('geocode_accuracy');
     expect(DAY_MAP_VISIT_SELECT).not.toContain('user_metadata');
   });
 

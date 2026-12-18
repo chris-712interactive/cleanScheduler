@@ -8,7 +8,7 @@ import {
   applyCustomerPropertiesPatch,
   type CustomerPropertyVM,
 } from '@/lib/tenant/customerPropertyPatch';
-import { geocodeBadgeLabel, missingGeocodeMessage } from '@/lib/geo/geocodeStatus';
+import { geocodeNotice } from '@/lib/geo/geocodeStatus';
 import { buildScheduleConsultationPath } from '@/lib/tenant/customerConsultation';
 import type { PropertyConsultationPrompt } from '@/lib/tenant/propertyConsultationRequest';
 import { customerLocationDomId } from '@/lib/tenant/customerLocationHref';
@@ -221,10 +221,11 @@ export function CustomerPropertySection({
         ) : (
           sorted.map((p) => {
             const zoneName = zoneLabel(serviceZones, p.service_zone_id);
-            const geocodeMessage = missingGeocodeMessage({
+            const geocode = geocodeNotice({
               reason: p.geocode_reason,
               latitude: p.latitude,
               longitude: p.longitude,
+              accuracy: p.geocode_accuracy,
               addressParts: [p.address_line1, p.city, p.state, p.postal_code],
             });
             const consultation = propertyConsultations[p.id];
@@ -234,10 +235,8 @@ export function CustomerPropertySection({
                   <span className={styles.propertyTitle}>
                     {p.label?.trim() || 'Unnamed location'}
                     {p.is_primary ? <span className={styles.primaryBadge}>Primary</span> : null}
-                    {geocodeMessage ? (
-                      <span className={styles.geocodeBadge}>
-                        {geocodeBadgeLabel(p.geocode_reason)}
-                      </span>
+                    {geocode.badge ? (
+                      <span className={styles.geocodeBadge}>{geocode.badge}</span>
                     ) : null}
                     {consultation ? (
                       <span className={styles.geocodeBadge}>
@@ -254,9 +253,7 @@ export function CustomerPropertySection({
                     {formatPropertyAddressLine(p) || 'No address on file'}
                     {schedulingOverrides[p.id] != null ? ' · Custom schedule' : ''}
                   </span>
-                  {geocodeMessage ? (
-                    <span className={styles.geocodeNote}>{geocodeMessage}</span>
-                  ) : null}
+                  {geocode.note ? <span className={styles.geocodeNote}>{geocode.note}</span> : null}
                   {consultation?.phase === 'needs_scheduling' ? (
                     <span className={styles.consultationRequestNote}>
                       This customer asked to add this location.{' '}

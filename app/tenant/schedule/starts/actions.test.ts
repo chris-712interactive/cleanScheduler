@@ -253,8 +253,10 @@ describe('updateRouteLocationAction', () => {
       longitude: -82.55,
       geocode_status: 'ok',
       geocode_reason: null,
+      geocode_source: 'census',
+      geocode_accuracy: 'address:L',
+      geocoded_at: '2026-11-20T00:00:00.000Z',
     });
-    expect(harness.updates[0]).not.toHaveProperty('geocode_source');
     expect(harness.tables).not.toContain('tenant_cleaner_route_bases');
   });
 
