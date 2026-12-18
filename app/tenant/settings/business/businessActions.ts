@@ -1,8 +1,19 @@
 'use server';
 
 import { createAdminClient } from '@/lib/supabase/server';
-import { resolveGeocodedPoint } from '@/lib/geo/censusGeocode';
-import { missingGeocodeMessage } from '@/lib/geo/geocodeStatus';
+import {
+  resolveGeocodedPoint,
+  storedGeocodeSource,
+  type StoredGeocode,
+} from '@/lib/geo/censusGeocode';
+import {
+  ADDRESS_GEOCODE_METADATA_COLUMNS,
+  addressGeocodeColumnsFromResult,
+  errorMissesAnyColumn,
+  omitColumns,
+  selectWithoutColumns,
+} from '@/lib/geo/geocodeMetadata';
+import { geocodeNotice } from '@/lib/geo/geocodeStatus';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { parseTenantServiceSegment } from '@/lib/tenant/serviceSegment';
@@ -241,49 +252,81 @@ export async function updateBusinessAddressAction(
     const postalCode = String(formData.get('postal_code') ?? '').trim();
     const country = String(formData.get('country') ?? 'US').trim() || 'US';
     const admin = createAdminClient();
-    const { data: current } = await admin
+    const businessSelect =
+      'address_line1, city, state, postal_code, country, latitude, longitude, geocode_reason, geocode_status, geocode_source, geocode_accuracy, geocoded_at';
+    let currentResult = await admin
       .from('tenants')
-      .select('address_line1, city, state, postal_code, country, latitude, longitude')
+      .select(businessSelect)
       .eq('id', membership.tenantId)
       .maybeSingle();
+    if (
+      currentResult.error &&
+      errorMissesAnyColumn(currentResult.error, ADDRESS_GEOCODE_METADATA_COLUMNS)
+    ) {
+      currentResult = await admin
+        .from('tenants')
+        .select(selectWithoutColumns(businessSelect, ADDRESS_GEOCODE_METADATA_COLUMNS))
+        .eq('id', membership.tenantId)
+        .maybeSingle();
+    }
+    const current = currentResult.data;
+    const previous: StoredGeocode | null = current
+      ? {
+          line1: current.address_line1,
+          city: current.city,
+          state: current.state,
+          postalCode: current.postal_code,
+          country: current.country,
+          latitude: current.latitude,
+          longitude: current.longitude,
+          geocodeStatus: 'geocode_status' in current ? current.geocode_status : null,
+          geocodeSource: storedGeocodeSource(
+            'geocode_source' in current ? current.geocode_source : null,
+          ),
+          geocodeAccuracy: 'geocode_accuracy' in current ? current.geocode_accuracy : null,
+          geocodedAt: 'geocoded_at' in current ? current.geocoded_at : null,
+          reason: current.geocode_reason,
+        }
+      : null;
+    const recordedAt = new Date().toISOString();
     const geocoded = await resolveGeocodedPoint(
       { line1: addressLine1, city, state, postalCode, country },
-      current
-        ? {
-            line1: current.address_line1,
-            city: current.city,
-            state: current.state,
-            postalCode: current.postal_code,
-            country: current.country,
-            latitude: current.latitude,
-            longitude: current.longitude,
-          }
-        : null,
+      previous,
     );
-    const { error } = await admin
-      .from('tenants')
-      .update({
-        address_line1: addressLine1 || null,
-        city: city || null,
-        state: state || null,
-        postal_code: postalCode || null,
-        country,
-        latitude: geocoded.point?.lat ?? null,
-        longitude: geocoded.point?.lng ?? null,
-        geocode_reason: geocoded.reason,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', membership.tenantId);
+    const point = addressGeocodeColumnsFromResult(geocoded, recordedAt, previous);
+    const addressUpdate = {
+      address_line1: addressLine1 || null,
+      city: city || null,
+      state: state || null,
+      postal_code: postalCode || null,
+      country,
+      latitude: point.latitude,
+      longitude: point.longitude,
+      geocode_reason: point.geocode_reason,
+      geocode_status: point.geocode_status,
+      geocode_source: point.geocode_source,
+      geocode_accuracy: point.geocode_accuracy,
+      geocoded_at: point.geocoded_at,
+      updated_at: recordedAt,
+    };
+    let saved = await admin.from('tenants').update(addressUpdate).eq('id', membership.tenantId);
+    if (errorMissesAnyColumn(saved.error, ADDRESS_GEOCODE_METADATA_COLUMNS)) {
+      saved = await admin
+        .from('tenants')
+        .update(omitColumns(addressUpdate, ADDRESS_GEOCODE_METADATA_COLUMNS))
+        .eq('id', membership.tenantId);
+    }
 
-    if (error) return { error: error.message };
+    if (saved.error) return { error: saved.error.message };
     return {
       success: 'Business address saved.',
-      geocodeMessage: missingGeocodeMessage({
-        reason: geocoded.reason,
-        latitude: geocoded.point?.lat ?? null,
-        longitude: geocoded.point?.lng ?? null,
+      geocodeMessage: geocodeNotice({
+        reason: point.geocode_reason,
+        latitude: point.latitude,
+        longitude: point.longitude,
+        accuracy: point.geocode_accuracy,
         addressParts: [addressLine1, city, state, postalCode],
-      }),
+      }).note,
       businessPatch: {
         addressLine1,
         city,

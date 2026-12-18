@@ -5,6 +5,7 @@ import {
   customerHasAnyNameParts,
   formatCustomerDisplayName,
 } from '@/lib/tenant/customerIdentityName';
+import { geocodePinBadge } from '@/lib/geo/geocodeStatus';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 
 /**
@@ -53,6 +54,7 @@ export type DayMapPropertyRow = {
   latitude: number | string | null;
   longitude: number | string | null;
   geocode_reason: string | null;
+  geocode_accuracy?: string | null;
   scheduling_override?: unknown;
 };
 
@@ -99,6 +101,7 @@ export type DayMapPin = {
   groupId: string;
   color: string;
   status: 'scheduled' | 'completed';
+  qualityLabel: string | null;
 };
 
 export type DayMapGroup = {
@@ -279,6 +282,7 @@ export function shapeDayMap(input: {
       groupId,
       color,
       status: row.status,
+      qualityLabel: geocodePinBadge(location.property?.geocode_accuracy),
     });
   }
 
