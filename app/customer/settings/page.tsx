@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Stack } from '@/components/layout/Stack';
@@ -62,6 +63,10 @@ export default async function CustomerSettingsPage() {
             <span className={styles.label}>Theme</span>
             <ThemeToggle />
           </div>
+        </Card>
+
+        <Card title="Payment methods" description="Cards saved with your cleaning companies.">
+          <Link href="/payment-methods">Manage cards on file</Link>
         </Card>
 
         <Card title="Contact" description="From your linked customer identity.">

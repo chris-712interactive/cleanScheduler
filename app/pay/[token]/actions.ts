@@ -11,6 +11,11 @@ import {
   paymentIntentApplicationFeeAmountCents,
 } from '@/lib/billing/connectApplicationFee';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
+import {
+  beginInvoiceCheckoutAttempt,
+  CHECKOUT_ATTEMPT_TTL_MS,
+  savedPaymentMethodDb,
+} from '@/lib/billing/savedPaymentMethods';
 
 export async function startGuestInvoicePayCheckoutAction(formData: FormData): Promise<void> {
   const token = String(formData.get('token') ?? '').trim();
@@ -79,44 +84,92 @@ export async function startGuestInvoicePayCheckoutAction(formData: FormData): Pr
   const origin = getPublicOrigin(null);
   const feeBps = parseConnectApplicationFeeBps();
   const applicationFeeAmount = paymentIntentApplicationFeeAmountCents(remaining, feeBps);
+  const currency = (inv.currency ?? 'usd').toLowerCase();
+  const claim = await beginInvoiceCheckoutAttempt(admin, {
+    tenantId: row.tenant_id,
+    invoiceId: inv.id,
+    customerId: inv.customer_id,
+    amountCents: remaining,
+    currency,
+  });
+  if (!claim.ok) {
+    redirect(`/pay/${encodeURIComponent(token)}?error=${encodeURIComponent(claim.error)}`);
+  }
+  if (!claim.skipped && claim.stripeCheckoutSessionId) {
+    const existing = await stripe.checkout.sessions.retrieve(
+      claim.stripeCheckoutSessionId,
+      {},
+      { stripeAccount: conn.stripe_account_id },
+    );
+    if (existing.url && existing.status === 'open') redirect(existing.url);
+  }
 
-  const session = await stripe.checkout.sessions.create(
-    {
-      mode: 'payment',
-      line_items: [
-        {
-          price_data: {
-            currency: (inv.currency ?? 'usd').toLowerCase(),
-            unit_amount: remaining,
-            product_data: {
-              name: inv.title?.trim() || 'Invoice',
+  let session: Awaited<ReturnType<typeof stripe.checkout.sessions.create>>;
+  try {
+    session = await stripe.checkout.sessions.create(
+      {
+        mode: 'payment',
+        line_items: [
+          {
+            price_data: {
+              currency: (inv.currency ?? 'usd').toLowerCase(),
+              unit_amount: remaining,
+              product_data: {
+                name: inv.title?.trim() || 'Invoice',
+              },
             },
+            quantity: 1,
           },
-          quantity: 1,
-        },
-      ],
-      success_url: `${origin}/pay/${encodeURIComponent(token)}?checkout=success`,
-      cancel_url: `${origin}/pay/${encodeURIComponent(token)}?checkout=canceled`,
-      metadata: {
-        tenant_id: row.tenant_id,
-        invoice_id: inv.id,
-        kind: 'tenant_invoice_pay',
-        pay_token: token,
-      },
-      payment_intent_data: {
+        ],
+        success_url: `${origin}/pay/${encodeURIComponent(token)}?checkout=success`,
+        cancel_url: `${origin}/pay/${encodeURIComponent(token)}?checkout=canceled`,
+        expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_ATTEMPT_TTL_MS / 1000,
         metadata: {
           tenant_id: row.tenant_id,
           invoice_id: inv.id,
           kind: 'tenant_invoice_pay',
+          pay_token: token,
+          ...(!claim.skipped ? { attempt_id: claim.attemptId } : {}),
         },
-        ...(applicationFeeAmount ? { application_fee_amount: applicationFeeAmount } : {}),
+        payment_intent_data: {
+          metadata: {
+            tenant_id: row.tenant_id,
+            invoice_id: inv.id,
+            kind: 'tenant_invoice_pay',
+          },
+          ...(applicationFeeAmount ? { application_fee_amount: applicationFeeAmount } : {}),
+        },
       },
-    },
-    { stripeAccount: conn.stripe_account_id },
-  );
+      { stripeAccount: conn.stripe_account_id },
+    );
+  } catch {
+    if (!claim.skipped) {
+      await savedPaymentMethodDb(admin).finishCardAttempt({
+        attemptId: claim.attemptId,
+        tenantId: row.tenant_id,
+        status: 'failed',
+      });
+    }
+    redirect(`/pay/${encodeURIComponent(token)}`);
+  }
 
   if (!session.url) {
+    if (!claim.skipped) {
+      await savedPaymentMethodDb(admin).finishCardAttempt({
+        attemptId: claim.attemptId,
+        tenantId: row.tenant_id,
+        status: 'failed',
+      });
+    }
     redirect(`/pay/${encodeURIComponent(token)}`);
+  }
+
+  if (!claim.skipped) {
+    await savedPaymentMethodDb(admin).noteCardAttemptProcessor({
+      attemptId: claim.attemptId,
+      tenantId: row.tenant_id,
+      stripeCheckoutSessionId: session.id,
+    });
   }
 
   redirect(session.url);

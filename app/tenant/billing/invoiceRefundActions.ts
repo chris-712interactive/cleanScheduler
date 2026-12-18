@@ -28,9 +28,13 @@ export async function refundStripeInvoicePaymentAction(formData: FormData): Prom
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
 
-  if (pErr || !pay?.stripe_charge_id || pay.recorded_via !== 'stripe_checkout') {
+  if (
+    pErr ||
+    !pay?.stripe_charge_id ||
+    (pay.recorded_via !== 'stripe_checkout' && pay.recorded_via !== 'stripe_saved_card')
+  ) {
     redirect(
-      `/billing/invoices/${invoiceId}?error=${encodeURIComponent('Only Stripe Checkout card payments can be refunded here.')}`,
+      `/billing/invoices/${invoiceId}?error=${encodeURIComponent('Only Stripe card payments can be refunded here.')}`,
     );
   }
 

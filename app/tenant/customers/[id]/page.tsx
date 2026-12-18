@@ -23,6 +23,7 @@ import { loadPropertyAccessCodes } from '@/lib/security/propertyAccessCodeCrypto
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { loadServiceZonesForAssignment } from '@/lib/tenant/serviceZones';
 import { RecurringBillingPanel } from '../RecurringBillingPanel';
+import { CustomerSavedCardsPanel } from '../CustomerSavedCardsPanel';
 import { CustomerActivityPanel } from '../CustomerActivityPanel';
 import { CustomerWalletPanel } from '../CustomerWalletPanel';
 import { CustomerReferralAttributionPanel } from '../CustomerReferralAttributionPanel';
@@ -32,6 +33,10 @@ import { resolveCustomerConsultationStatus } from '@/lib/tenant/customerConsulta
 import { getCustomerWalletBalanceCents } from '@/lib/promotions/customerWallet';
 import { loadCustomerReferralAttributionView } from '@/lib/referrals/loadCustomerReferralAttribution';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { loadJobTypeCatalog } from '@/lib/tenant/jobTypeCatalog';
 import { PROPERTY_KIND_LABEL } from '@/lib/tenant/propertyKindLabels';
 import { loadCustomerChecklistOverrides } from '@/lib/visits/checklistOverrides';
@@ -68,6 +73,11 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
   const promotionsEnabled = isFeatureEnabled(tier, 'customerPromotions');
   const referralsEnabled = isFeatureEnabled(tier, 'customerReferralProgram');
   const canEditPromotions = canManageTeamInvitesAndRoles(membership.role);
+  const billingPermissions = await resolveMembershipPermissions(admin, membership);
+  const canViewBilling =
+    hasPermission(billingPermissions, 'billing.view') ||
+    hasPermission(billingPermissions, 'billing.manage');
+  const canManageBilling = hasPermission(billingPermissions, 'billing.manage');
   const checklistsEnabled = isFeatureEnabled(tier, 'visitChecklists');
   const canEditChecklist = canManageTeamInvitesAndRoles(membership.role);
   const walletBalanceCents = promotionsEnabled
@@ -257,6 +267,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
   const emailReady = isResendConfigured();
 
   const errMsg = firstParam(sp.error);
+  const cardNotice = firstParam(sp.card);
   const subscriptionCheckoutOk = firstParam(sp.subscription_checkout) === 'success';
   const subscriptionCheckoutCanceled = firstParam(sp.subscription_checkout) === 'canceled';
   const subscriptionCancelScheduled = firstParam(sp.subscription_cancel) === 'scheduled';
@@ -295,6 +306,8 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
       <FeedbackToasts
         messages={[
           errMsg ? { title: errMsg, variant: 'danger' } : null,
+          cardNotice === 'default' ? { title: 'Default card updated.', variant: 'success' } : null,
+          cardNotice === 'removed' ? { title: 'Card removed.', variant: 'success' } : null,
           subscriptionCheckoutOk
             ? {
                 title:
@@ -491,6 +504,15 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
               />
             )}
           </Card>
+
+          {canViewBilling ? (
+            <CustomerSavedCardsPanel
+              tenantSlug={membership.tenantSlug}
+              tenantId={membership.tenantId}
+              customerId={customer.id}
+              canManage={canManageBilling}
+            />
+          ) : null}
 
           <RecurringBillingPanel
             tenantSlug={membership.tenantSlug}

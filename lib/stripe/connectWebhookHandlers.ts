@@ -7,6 +7,9 @@ import { retrieveConnectSubscription, subscriptionPeriodIso } from '@/lib/stripe
 import { settleWaitingVisits } from '@/lib/billing/applySubscriptionCoverage';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { invoiceCollectibleCents } from '@/lib/promotions/invoiceCollectible';
+import { refundCaptureOnSettledInvoice } from '@/lib/billing/invoiceOverpay';
+
+export { handleSavedCardPaymentIntentSucceeded } from '@/lib/billing/savedPaymentMethods';
 
 type Admin = SupabaseClient<Database>;
 
@@ -75,7 +78,46 @@ export async function handleTenantInvoiceCheckoutCompleted(
     .eq('source', 'manual');
 
   const remaining = inv.amount_cents - inv.amount_paid_cents;
-  if (remaining <= 0) return;
+  const attemptId = session.metadata?.attempt_id?.trim() || null;
+  if (remaining <= 0) {
+    if (pi) {
+      const { data: existing } = await admin
+        .from('tenant_invoice_payments')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .eq('invoice_id', invoiceId)
+        .eq('stripe_payment_intent_id', pi)
+        .maybeSingle();
+      if (existing) return;
+    }
+    if (!options?.stripe || !options.connectAccountId || !pi) {
+      console.error('[invoice-overpay] checkout capture on a settled invoice was not refunded', {
+        tenantId,
+        invoiceId,
+        paymentIntentId: pi,
+      });
+      throw new Error('Settled invoice received a Checkout capture that could not be refunded.');
+    }
+    await refundCaptureOnSettledInvoice({
+      admin,
+      stripe: options.stripe,
+      connectAccountId: options.connectAccountId,
+      tenantId,
+      invoiceId,
+      paymentIntentId: pi,
+      amountCents: amountTotal,
+      source: 'checkout',
+    });
+    if (attemptId) {
+      await admin
+        .from('tenant_invoice_card_attempts')
+        .update({ status: 'failed', stripe_payment_intent_id: pi })
+        .eq('id', attemptId)
+        .eq('tenant_id', tenantId)
+        .eq('status', 'open');
+    }
+    return;
+  }
 
   const collectible = invoiceCollectibleCents(inv);
   const applied = Math.min(amountTotal, remaining);
@@ -95,6 +137,19 @@ export async function handleTenantInvoiceCheckoutCompleted(
     })
     .select('id')
     .maybeSingle();
+
+  if (attemptId && !insErr) {
+    await admin
+      .from('tenant_invoice_card_attempts')
+      .update({
+        status: 'succeeded',
+        ...(pi ? { stripe_payment_intent_id: pi } : {}),
+        stripe_checkout_session_id: session.id,
+      })
+      .eq('id', attemptId)
+      .eq('tenant_id', tenantId)
+      .eq('status', 'open');
+  }
 
   if (insErr?.code === '23505') {
     return;
