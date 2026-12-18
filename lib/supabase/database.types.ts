@@ -4098,6 +4098,7 @@ export type Database = {
           visit_duration_minutes: number;
           horizon_days: number;
           is_active: boolean;
+          saved_crew_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -4114,6 +4115,7 @@ export type Database = {
           visit_duration_minutes?: number;
           horizon_days?: number;
           is_active?: boolean;
+          saved_crew_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4130,6 +4132,7 @@ export type Database = {
           visit_duration_minutes?: number;
           horizon_days?: number;
           is_active?: boolean;
+          saved_crew_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4146,6 +4149,13 @@ export type Database = {
             columns: ['property_id'];
             isOneToOne: false;
             referencedRelation: 'tenant_customer_properties';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'recurring_appointment_rules_saved_crew_id_fkey';
+            columns: ['saved_crew_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_crews';
             referencedColumns: ['id'];
           },
           {

@@ -12,6 +12,7 @@ import {
 } from '@/lib/crews/savedCrews';
 import { queueCleanerScheduleNotice } from '@/lib/email/notifyCleanerScheduleChanges';
 import { applyVisitAssignees } from '@/lib/schedule/applyVisitAssignees';
+import { assignSavedCrewToSeries } from '@/lib/schedule/seriesSavedCrew';
 import { loadCleanerScheduleVisitSnapshots } from '@/lib/schedule/loadCleanerScheduleVisits';
 import { loadTenantTimezone } from '@/lib/schedule/memberScheduleProfile';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
@@ -51,16 +52,75 @@ export async function assignSavedCrewAction(
   }
 
   const scope = String(formData.get('edit_scope') ?? '').trim();
-  if (scope === 'future') {
-    return {
-      error:
-        'Saved crews apply to this visit only. Assigning a crew to the whole series is not available yet.',
-    };
-  }
-
   const admin = createAdminClient();
   const gate = await readSavedCrewsGate(admin, membership.tenantId);
   if (!gate.enabled) return { error: gate.message };
+
+  if (scope === 'future') {
+    const visit = await admin
+      .from('tenant_scheduled_visits')
+      .select('id, recurring_rule_id')
+      .eq('id', visitId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    if (visit.error) return { error: visit.error.message };
+    if (!visit.data?.recurring_rule_id) {
+      return { error: 'This visit is not part of a repeating series.' };
+    }
+
+    const { data: upcoming } = await admin
+      .from('tenant_scheduled_visits')
+      .select('id')
+      .eq('tenant_id', membership.tenantId)
+      .eq('recurring_rule_id', visit.data.recurring_rule_id)
+      .eq('status', 'scheduled')
+      .is('checked_in_at', null)
+      .gte('starts_at', new Date().toISOString());
+    const visitIds = (upcoming ?? []).map((row) => row.id);
+    const beforeCrew = await loadCleanerScheduleVisitSnapshots(
+      admin,
+      membership.tenantId,
+      visitIds,
+    );
+    const assigned = await assignSavedCrewToSeries(admin, {
+      tenantId: membership.tenantId,
+      ruleId: visit.data.recurring_rule_id,
+      crewId,
+    });
+    if (!assigned.ok) return { error: assigned.error };
+
+    if (beforeCrew.ok && assigned.visitIds.length > 0) {
+      const afterCrew = await loadCleanerScheduleVisitSnapshots(
+        admin,
+        membership.tenantId,
+        assigned.visitIds,
+      );
+      if (afterCrew.ok) {
+        const auth = await getAuthContext();
+        publishCleanerScheduleNotice(admin, {
+          tenantId: membership.tenantId,
+          actorUserId: auth?.user.id ?? null,
+          before: beforeCrew.visits,
+          after: afterCrew.visits,
+        });
+      }
+    }
+
+    revalidatePath('/schedule');
+    revalidatePath('/schedule/recurring');
+    revalidatePath(`/schedule/${visitId}`);
+    const patched = assigned.visitIds.includes(visitId);
+    return {
+      success: true,
+      ...(patched
+        ? {
+            visitPatch: {
+              assigneeUserIds: assigned.assigneeUserIds,
+            },
+          }
+        : {}),
+    };
+  }
 
   const crew = await admin
     .from('tenant_crews')

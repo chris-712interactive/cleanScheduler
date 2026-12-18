@@ -11,6 +11,8 @@ const harness = vi.hoisted(() => ({
   enabled: true,
   gateMessage: 'This feature is included in the Business plan. Upgrade your plan to use it.',
   applyCalls: [] as string[][],
+  seriesAssigns: [] as Array<{ tenantId: string; ruleId: string; crewId: string }>,
+  recurringRuleId: 'rule-1' as string | null,
   crews: [] as Array<{ id: string; tenant_id: string; is_active: boolean }>,
   links: [] as Array<{ crew_id: string; membership_id: string; tenant_id: string }>,
   memberships: [] as Array<{ id: string; tenant_id: string; user_id: string; is_active: boolean }>,
@@ -52,6 +54,22 @@ vi.mock('@/lib/email/notifyCleanerScheduleChanges', () => ({
   queueCleanerScheduleNotice: () => {},
 }));
 
+vi.mock('@/lib/schedule/seriesSavedCrew', () => ({
+  assignSavedCrewToSeries: async (
+    _admin: unknown,
+    params: { tenantId: string; ruleId: string; crewId: string },
+  ) => {
+    harness.seriesAssigns.push(params);
+    return {
+      ok: true as const,
+      visitIds: ['visit-1'],
+      assigneeUserIds: ['maria', 'jo'],
+      changed: true,
+      columnStored: true,
+    };
+  },
+}));
+
 vi.mock('@/lib/schedule/applyVisitAssignees', () => ({
   applyVisitAssignees: async (_admin: unknown, params: { assigneeUserIds: string[] }) => {
     harness.applyCalls.push([...params.assigneeUserIds]);
@@ -72,7 +90,7 @@ vi.mock('@/lib/supabase/server', () => ({
     from(table: string) {
       const filters: Record<string, unknown> = {};
       const state: { ids: string[] | null } = { ids: null };
-      const finish = () => {
+      const finish = (list: boolean) => {
         if (table === 'tenant_crews') {
           const row = harness.crews.find(
             (crew) => crew.id === filters.id && crew.tenant_id === filters.tenant_id,
@@ -84,6 +102,15 @@ vi.mock('@/lib/supabase/server', () => ({
             (link) => link.crew_id === filters.crew_id && link.tenant_id === filters.tenant_id,
           );
           return { data: rows.map((link) => ({ membership_id: link.membership_id })), error: null };
+        }
+        if (table === 'tenant_scheduled_visits') {
+          const row = harness.recurringRuleId
+            ? { id: 'visit-1', recurring_rule_id: harness.recurringRuleId }
+            : null;
+          return {
+            data: list ? (row ? [row] : []) : row,
+            error: null,
+          };
         }
         if (table === 'tenant_memberships') {
           const rows = harness.memberships.filter((row) => {
@@ -110,9 +137,15 @@ vi.mock('@/lib/supabase/server', () => ({
           state.ids = values;
           return builder;
         },
-        maybeSingle: async () => finish(),
+        is() {
+          return builder;
+        },
+        gte() {
+          return builder;
+        },
+        maybeSingle: async () => finish(false),
         then(resolve: (value: unknown) => void, reject?: (reason: unknown) => void) {
-          return Promise.resolve(finish()).then(resolve, reject);
+          return Promise.resolve(finish(true)).then(resolve, reject);
         },
       };
       return builder;
@@ -139,6 +172,8 @@ describe('assignSavedCrewAction', () => {
     harness.gateMessage =
       'This feature is included in the Business plan. Upgrade your plan to use it.';
     harness.applyCalls = [];
+    harness.seriesAssigns = [];
+    harness.recurringRuleId = 'rule-1';
     harness.crews = [{ id: CREW, tenant_id: 'tenant-a', is_active: true }];
     harness.links = [
       { crew_id: CREW, membership_id: MEM_MARIA, tenant_id: 'tenant-a' },
@@ -202,9 +237,21 @@ describe('assignSavedCrewAction', () => {
     expect(harness.applyCalls).toEqual([]);
   });
 
-  it('does not assign the crew onto the rest of a series', async () => {
+  it('assigns the saved crew to the whole series and its future visits', async () => {
     const result = await assignSavedCrewAction({}, form({ edit_scope: 'future' }));
-    expect(result.error).toMatch(/this visit only/i);
+    expect(result.success).toBe(true);
+    expect(result.visitPatch?.assigneeUserIds).toEqual(['maria', 'jo']);
+    expect(harness.applyCalls).toEqual([]);
+    expect(harness.seriesAssigns).toEqual([
+      { tenantId: 'tenant-a', ruleId: 'rule-1', crewId: CREW },
+    ]);
+  });
+
+  it('does not change a visit that is not on a series', async () => {
+    harness.recurringRuleId = null;
+    const result = await assignSavedCrewAction({}, form({ edit_scope: 'future' }));
+    expect(result.error).toMatch(/not part of a repeating series/i);
+    expect(harness.seriesAssigns).toEqual([]);
     expect(harness.applyCalls).toEqual([]);
   });
 });
