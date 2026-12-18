@@ -1,10 +1,10 @@
 # Connected AI apps
 
-A workspace member can let an AI app read one workspace. The connection is read-only.
+A workspace member can let an AI app read one workspace. Write access is off unless that person turns it on for that app.
 
 The public guide is `/help/developers`. The address to add in Cursor or Grok Bot is `https://cleanscheduler.com/api/mcp`.
 
-The app can read visits, clients, quotes, and invoices that the connecting person is allowed to see. An employee only sees visits assigned to them, without amounts. The app cannot create or change records, send messages, or take payment. Entry codes and payment methods are not included.
+The app can read visits, clients, quotes, and invoices that the connecting person is allowed to see. An employee only sees visits assigned to them, without amounts. If the person allows changes, the app can create and update visits, clients, quotes, and notes in that workspace. It still cannot send a quote or invoice, charge a card, or delete the workspace. Entry codes and payment methods are not included.
 
 An owner or admin revokes a connection under Settings → Connected AI apps.
 

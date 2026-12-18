@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { listConnectedApps, mcpTableMissing } from '@/lib/mcp/store';
+import { scopeLabel } from '@/lib/mcp/scopes';
 import { createAdminClient } from '@/lib/supabase/server';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { revokeConnectedAiApp } from './actions';
@@ -75,7 +76,7 @@ export default async function ConnectedAiAppsPage({
     <>
       <PageHeader
         title="Connected AI apps"
-        titleHint="Apps that can read this workspace. Disconnecting one signs it out immediately."
+        titleHint="Apps connected to this workspace. Disconnecting one signs it out immediately."
         backHref="/settings"
         backLabel="Settings"
       />
@@ -86,8 +87,10 @@ export default async function ConnectedAiAppsPage({
           <>
             <p className={styles.note}>
               An AI app can ask about visits, clients, quotes, and invoices that the connected
-              person is allowed to see. It cannot create or change records. A field employee
-              connection only includes that person’s assigned visits.
+              person is allowed to see. Read is the default. Write is a separate choice and can
+              create or update visits, clients, quotes, and notes. It cannot charge a card, send an
+              invoice, or delete the workspace. A field employee connection only includes that
+              person’s assigned visits.
             </p>
             {revoked ? (
               <p className={styles.success} role="status">
@@ -113,8 +116,8 @@ export default async function ConnectedAiAppsPage({
                     <div>
                       <p className={styles.name}>{app.clientName}</p>
                       <p className={styles.meta}>
-                        Connected by {names.get(app.userId) ?? 'a teammate'} ·{' '}
-                        {formatWhen(app.createdAt)}
+                        {scopeLabel(app.scope)} · Connected by{' '}
+                        {names.get(app.userId) ?? 'a teammate'} · {formatWhen(app.createdAt)}
                         {' · '}
                         Last used {formatWhen(app.lastUsedAt)}
                       </p>

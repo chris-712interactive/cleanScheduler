@@ -14,8 +14,10 @@ import {
   type InvoiceStatusFilter,
   type QuoteStatusFilter,
 } from '@/lib/mcp/constants';
+import { MCP_READ_SCOPE, scopeIncludesWrite, type McpGrantScope } from '@/lib/mcp/scopes';
+import { MCP_WRITE_TOOL_NAMES, type McpWriteToolName } from '@/lib/mcp/writeTools';
 
-export const MCP_TOOL_NAMES = [
+export const MCP_READ_TOOL_NAMES = [
   'list_upcoming_visits',
   'get_visit',
   'search_clients',
@@ -24,6 +26,8 @@ export const MCP_TOOL_NAMES = [
   'list_invoices',
 ] as const;
 
+export const MCP_TOOL_NAMES = [...MCP_READ_TOOL_NAMES, ...MCP_WRITE_TOOL_NAMES] as const;
+
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
 export type McpActor = {
@@ -31,6 +35,8 @@ export type McpActor = {
   tenantId: string;
   role: TenantRole;
   permissions: ReadonlySet<PermissionKey>;
+  scope: McpGrantScope;
+  grantId: string;
 };
 
 export type McpConnectionBlock = 'platform_staff' | 'support_session';
@@ -64,12 +70,16 @@ export function actorFromMembership(input: {
   membershipTenantId: string;
   role: TenantRole;
   permissions: ReadonlySet<PermissionKey>;
+  scope?: McpGrantScope;
+  grantId?: string;
 }): McpActor {
   return {
     userId: input.userId,
     tenantId: input.membershipTenantId,
     role: input.role,
     permissions: input.permissions,
+    scope: input.scope ?? MCP_READ_SCOPE,
+    grantId: input.grantId ?? '',
   };
 }
 
@@ -91,7 +101,30 @@ export function mcpToolsFor(actor: McpActor): McpToolName[] {
   if (actor.permissions.has('billing.view')) {
     tools.push('list_invoices');
   }
+  if (scopeIncludesWrite(actor.scope) && !isFieldEmployeeRole(actor.role)) {
+    if (actor.permissions.has('customers.manage')) {
+      tools.push('create_client', 'update_client');
+    }
+    if (actor.permissions.has('schedule.manage')) {
+      tools.push('create_visit', 'update_visit');
+    }
+    if (actor.permissions.has('quotes.manage')) {
+      tools.push('create_quote', 'update_quote');
+    }
+  }
   return tools;
+}
+
+export type ToolCallGate = 'ok' | 'unknown' | 'insufficient_scope' | 'denied';
+
+/** Write tools without mcp:write are insufficient_scope even when the role could edit. */
+export function toolCallGate(actor: McpActor, name: string): ToolCallGate {
+  const known = (MCP_TOOL_NAMES as readonly string[]).includes(name);
+  if (!known) return 'unknown';
+  const writeTool = (MCP_WRITE_TOOL_NAMES as readonly string[]).includes(name);
+  if (writeTool && !scopeIncludesWrite(actor.scope)) return 'insufficient_scope';
+  if (!toolAllowed(actor, name as McpToolName)) return 'denied';
+  return 'ok';
 }
 
 export function toolAllowed(actor: McpActor, tool: McpToolName): boolean {
@@ -273,11 +306,28 @@ export function toolDeniedMessage(tool: McpToolName): string {
   if (tool === 'list_invoices') {
     return 'You do not have billing access in this workspace.';
   }
-  if (tool === 'list_quotes') {
+  if (tool === 'list_quotes' || tool === 'create_quote' || tool === 'update_quote') {
     return 'You do not have quote access in this workspace.';
   }
-  if (tool === 'search_clients' || tool === 'get_client') {
+  if (
+    tool === 'search_clients' ||
+    tool === 'get_client' ||
+    tool === 'create_client' ||
+    tool === 'update_client'
+  ) {
     return 'You do not have customer access in this workspace.';
   }
-  return 'You do not have schedule access in this workspace.';
+  if (
+    tool === 'create_visit' ||
+    tool === 'update_visit' ||
+    tool === 'list_upcoming_visits' ||
+    tool === 'get_visit'
+  ) {
+    return 'You do not have schedule access in this workspace.';
+  }
+  return 'You do not have access to that in this workspace.';
+}
+
+export function isWriteTool(tool: McpToolName): tool is McpWriteToolName {
+  return (MCP_WRITE_TOOL_NAMES as readonly string[]).includes(tool);
 }

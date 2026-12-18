@@ -180,12 +180,14 @@ export default function TermsOfServicePage() {
             <p>
               An owner, admin, or other workspace member can authorize a third-party AI app to read
               one workspace. The app can read the visits, clients, quotes, and invoices that member
-              is allowed to see. It cannot create or change records, send messages, or take payment
-              through this connection. Field employees only expose visits assigned to them, without
-              amounts. The third party&apos;s own terms and privacy policy apply to what that app
-              does with the data. An owner or admin can revoke the connection from Settings →
-              Connected AI apps. {PRODUCT_NAME} stores a SHA-256 hash of the tokens and the tokens
-              expire: access tokens after one hour, refresh tokens after 30 days. See the{' '}
+              is allowed to see. Write access is off unless that member turns it on, and then the
+              app can create and update visits, clients, quotes, and notes. It cannot send messages,
+              charge a card, or delete the workspace through this connection. Field employees only
+              expose visits assigned to them, without amounts, and do not get write access. The
+              third party&apos;s own terms and privacy policy apply to what that app does with the
+              data. An owner or admin can revoke the connection from Settings → Connected AI apps.{' '}
+              {PRODUCT_NAME} stores a SHA-256 hash of the tokens and the tokens expire: access
+              tokens after one hour, refresh tokens after 30 days. See the{' '}
               <Link href="/privacy">Privacy Policy</Link> for the same facts.
             </p>
 

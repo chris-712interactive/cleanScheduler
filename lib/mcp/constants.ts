@@ -1,4 +1,4 @@
-/** Read-only MCP connector. One scope, short-lived tokens, capped tool results. */
+/** MCP connector. Read is the default scope. Write is opt-in. Tokens are short-lived and results are capped. */
 
 export const MCP_SCOPE = 'mcp:read';
 export const MCP_PROTOCOL_RESOURCE_PATH = '/api/mcp';
