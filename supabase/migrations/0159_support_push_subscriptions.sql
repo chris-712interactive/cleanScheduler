@@ -197,17 +197,7 @@ create policy support_push_subscriptions_delete
   on public.support_push_subscriptions
   for delete
   to authenticated
-  using (
-    user_id = (select auth.uid())
-    and (
-      (
-        audience = 'tenant_office'
-        and (select public.is_tenant_office_member(tenant_id))
-      )
-      or (
-        audience = 'platform_admin'
-        and tenant_id is null
-        and (select public.is_platform_admin())
-      )
-    )
-  );
+  using (user_id = (select auth.uid()));
+
+comment on policy support_push_subscriptions_delete on public.support_push_subscriptions is
+  'The signed-in user can delete their own row after a demotion. Select, insert, and update still require an active office or platform-admin role.';

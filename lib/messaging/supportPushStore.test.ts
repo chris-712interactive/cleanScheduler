@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import type { SupportPushOperator } from '@/lib/messaging/supportPushAccess';
 import {
-  deleteSupportPushSubscription,
+  deleteOwnSupportPushSubscription,
   listSupportPushEndpoints,
   parseSupportPushSubscriptionBody,
   saveSupportPushSubscription,
@@ -177,9 +177,21 @@ describe('support push subscription CRUD', () => {
     });
     expect(other).toEqual({ ok: true, endpoints: [] });
 
-    const removed = await deleteSupportPushSubscription(admin, office, endpoint);
+    const removed = await deleteOwnSupportPushSubscription(admin, office.userId, endpoint);
     expect(removed).toEqual({ ok: true });
     expect(client.rows).toHaveLength(0);
+  });
+
+  it('does not delete another user subscription when the session user differs', async () => {
+    const client = memoryClient();
+    const admin = client as unknown as SupabaseClient<Database>;
+    const parsed = parseSupportPushSubscriptionBody({ endpoint, keys }, null);
+    if (!parsed.ok) throw new Error('parse failed');
+    await saveSupportPushSubscription(admin, office, parsed.subscription);
+
+    const removed = await deleteOwnSupportPushSubscription(admin, 'user-other', endpoint);
+    expect(removed).toEqual({ ok: true });
+    expect(client.rows).toHaveLength(1);
   });
 
   it('reports a missing table without throwing', async () => {
@@ -201,7 +213,7 @@ describe('support push subscription CRUD', () => {
   it('refuses to delete a non-https endpoint', async () => {
     const admin = memoryClient() as unknown as SupabaseClient<Database>;
     await expect(
-      deleteSupportPushSubscription(admin, office, 'http://push.example.test/a'),
+      deleteOwnSupportPushSubscription(admin, office.userId, 'http://push.example.test/a'),
     ).resolves.toEqual({
       ok: false,
       unavailable: false,

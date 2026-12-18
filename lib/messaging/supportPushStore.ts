@@ -114,26 +114,24 @@ export async function saveSupportPushSubscription(
   return { ok: false, unavailable: isMissingSupportPushTable(error) };
 }
 
-export async function deleteSupportPushSubscription(
+/**
+ * Deletes the signed-in user's subscription for this browser.
+ * Role is not checked: a demoted or deactivated operator can still turn alerts off.
+ * The caller must pass the session user id, not a user id from the request body.
+ */
+export async function deleteOwnSupportPushSubscription(
   admin: Admin,
-  operator: SupportPushOperator,
+  userId: string,
   endpoint: string,
 ): Promise<{ ok: true } | { ok: false; unavailable: boolean }> {
   const trimmed = endpoint.trim();
-  if (!isHttpsPushEndpoint(trimmed)) return { ok: false, unavailable: false };
+  if (!userId || !isHttpsPushEndpoint(trimmed)) return { ok: false, unavailable: false };
 
-  let query = admin
+  const { error } = await admin
     .from('support_push_subscriptions')
     .delete()
-    .eq('user_id', operator.userId)
-    .eq('audience', operator.audience)
+    .eq('user_id', userId)
     .eq('endpoint', trimmed);
-  query =
-    operator.tenantId === null
-      ? query.is('tenant_id', null)
-      : query.eq('tenant_id', operator.tenantId);
-
-  const { error } = await query;
   if (!error) return { ok: true };
   return { ok: false, unavailable: isMissingSupportPushTable(error) };
 }

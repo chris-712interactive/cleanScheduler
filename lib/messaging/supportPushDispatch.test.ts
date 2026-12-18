@@ -17,6 +17,16 @@ const harness = vi.hoisted(() => ({
     audience: string;
     tenant_id: string | null;
   }>,
+  memberships: [] as Array<{
+    user_id: string;
+    tenant_id: string;
+    role: string;
+    is_active: boolean;
+  }>,
+  authUsers: {} as Record<
+    string,
+    { app_metadata: Record<string, unknown>; user_metadata?: Record<string, unknown> }
+  >,
   deleted: [] as string[],
 }));
 
@@ -63,55 +73,107 @@ import { dispatchSupportPushAlert } from '@/lib/messaging/supportPushDispatch';
 const threadId = '11111111-1111-4111-8111-111111111111';
 const path = `/messages?thread=${threadId}`;
 
+function matchesFilters(
+  row: Record<string, unknown>,
+  filters: Array<{ op: 'eq' | 'neq' | 'is' | 'in'; column: string; value: unknown }>,
+): boolean {
+  return filters.every((filter) => {
+    const value = row[filter.column];
+    if (filter.op === 'eq') return value === filter.value;
+    if (filter.op === 'neq') return value !== filter.value;
+    if (filter.op === 'in') return Array.isArray(filter.value) && filter.value.includes(value);
+    return value === null;
+  });
+}
+
 function adminClient(): SupabaseClient<Database> {
-  const filters: Array<{ op: 'eq' | 'neq' | 'is'; column: string; value: unknown }> = [];
-  const builder = {
-    eq(column: string, value: unknown) {
-      filters.push({ op: 'eq', column, value });
-      return builder;
-    },
-    neq(column: string, value: unknown) {
-      filters.push({ op: 'neq', column, value });
-      return builder;
-    },
-    is(column: string, value: unknown) {
-      filters.push({ op: 'is', column, value });
-      return builder;
-    },
-    limit() {
-      return builder;
-    },
-    then(resolve: (value: { data: typeof harness.rows | null; error: null }) => void) {
-      const data = harness.rows.filter((row) =>
-        filters.every((filter) => {
-          const value = row[filter.column as keyof typeof row];
-          if (filter.op === 'eq') return value === filter.value;
-          if (filter.op === 'neq') return value !== filter.value;
-          return value === null;
-        }),
-      );
-      resolve({ data, error: null });
-    },
-  };
+  function selectBuilder(source: () => Array<Record<string, unknown>>) {
+    const filters: Array<{ op: 'eq' | 'neq' | 'is' | 'in'; column: string; value: unknown }> = [];
+    const builder = {
+      eq(column: string, value: unknown) {
+        filters.push({ op: 'eq', column, value });
+        return builder;
+      },
+      neq(column: string, value: unknown) {
+        filters.push({ op: 'neq', column, value });
+        return builder;
+      },
+      is(column: string, value: unknown) {
+        filters.push({ op: 'is', column, value });
+        return builder;
+      },
+      in(column: string, value: unknown) {
+        filters.push({ op: 'in', column, value });
+        return builder;
+      },
+      limit() {
+        return builder;
+      },
+      then(resolve: (value: { data: Array<Record<string, unknown>>; error: null }) => void) {
+        resolve({ data: source().filter((row) => matchesFilters(row, filters)), error: null });
+      },
+    };
+    return builder;
+  }
 
   return {
     from(table: string) {
+      if (table === 'tenant_memberships') {
+        return {
+          select() {
+            return selectBuilder(() => harness.memberships);
+          },
+        };
+      }
       if (table !== 'support_push_subscriptions') throw new Error(table);
       return {
         select() {
-          filters.length = 0;
-          return builder;
+          return selectBuilder(() => harness.rows);
         },
         delete() {
-          return {
-            eq(_column: string, id: string) {
-              harness.deleted.push(id);
-              harness.rows = harness.rows.filter((row) => row.id !== id);
-              return Promise.resolve({ error: null });
+          const filters: Array<{ op: 'eq' | 'in'; column: string; value: unknown }> = [];
+          const builder = {
+            eq(column: string, value: unknown) {
+              filters.push({ op: 'eq', column, value });
+              return builder;
+            },
+            in(column: string, value: unknown) {
+              filters.push({ op: 'in', column, value });
+              return builder;
+            },
+            then(resolve: (value: { error: null }) => void) {
+              const removed = harness.rows.filter((row) =>
+                matchesFilters(row as unknown as Record<string, unknown>, filters),
+              );
+              for (const row of removed) harness.deleted.push(row.id);
+              const removedIds = new Set(removed.map((row) => row.id));
+              harness.rows = harness.rows.filter((row) => !removedIds.has(row.id));
+              resolve({ error: null });
             },
           };
+          return builder;
         },
       };
+    },
+    auth: {
+      admin: {
+        getUserById: async (userId: string) => {
+          const user = harness.authUsers[userId];
+          if (!user) {
+            return { data: { user: null }, error: { message: 'User not found', status: 404 } };
+          }
+          return {
+            data: {
+              user: {
+                id: userId,
+                app_metadata: user.app_metadata,
+                user_metadata: user.user_metadata ?? {},
+              },
+            },
+            error: null,
+          };
+        },
+      },
     },
   } as unknown as SupabaseClient<Database>;
 }
@@ -125,6 +187,12 @@ describe('support push dispatch', () => {
     harness.send.mockReset();
     harness.send.mockResolvedValue({ statusCode: 201, body: '', headers: {} });
     harness.deleted = [];
+    harness.memberships = [
+      { user_id: 'owner-1', tenant_id: 'tenant-a', role: 'owner', is_active: true },
+      { user_id: 'admin-2', tenant_id: 'tenant-a', role: 'admin', is_active: true },
+      { user_id: 'admin-3', tenant_id: 'tenant-a', role: 'admin', is_active: true },
+    ];
+    harness.authUsers = {};
     harness.rows = [
       {
         id: 'sub-1',
@@ -279,5 +347,104 @@ describe('support push dispatch', () => {
     });
     expect(result.sent).toBe(1);
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('does not push to a demoted employee and deletes that subscription', async () => {
+    harness.rows = [
+      {
+        id: 'sub-demoted',
+        user_id: 'former-admin',
+        endpoint: 'https://push.example.test/demoted',
+        p256dh: 'a'.repeat(40),
+        auth_key: 'b'.repeat(22),
+        audience: 'tenant_office',
+        tenant_id: 'tenant-a',
+      },
+    ];
+    harness.memberships = [
+      { user_id: 'former-admin', tenant_id: 'tenant-a', role: 'employee', is_active: true },
+    ];
+
+    const result = await dispatchSupportPushAlert(adminClient(), {
+      audience: 'tenant_office',
+      tenantId: 'tenant-a',
+      excludeUserId: null,
+      title: 'New customer message',
+      body: 'Hello',
+      path,
+      tag: threadId,
+    });
+
+    expect(result.sent).toBe(0);
+    expect(harness.send).not.toHaveBeenCalled();
+    expect(harness.deleted).toEqual(['sub-demoted']);
+    expect(harness.rows).toHaveLength(0);
+  });
+
+  it('does not push to an inactive owner and deletes that subscription', async () => {
+    harness.rows = [
+      {
+        id: 'sub-inactive',
+        user_id: 'paused-owner',
+        endpoint: 'https://push.example.test/inactive',
+        p256dh: 'a'.repeat(40),
+        auth_key: 'b'.repeat(22),
+        audience: 'tenant_office',
+        tenant_id: 'tenant-a',
+      },
+    ];
+    harness.memberships = [
+      { user_id: 'paused-owner', tenant_id: 'tenant-a', role: 'owner', is_active: false },
+    ];
+
+    const result = await dispatchSupportPushAlert(adminClient(), {
+      audience: 'tenant_office',
+      tenantId: 'tenant-a',
+      excludeUserId: null,
+      title: 'New customer message',
+      body: 'Hello',
+      path,
+      tag: threadId,
+    });
+
+    expect(result.sent).toBe(0);
+    expect(harness.send).not.toHaveBeenCalled();
+    expect(harness.deleted).toEqual(['sub-inactive']);
+    expect(harness.rows).toHaveLength(0);
+  });
+
+  it('does not push to a former platform admin and ignores user_metadata', async () => {
+    harness.rows = [
+      {
+        id: 'sub-former-staff',
+        user_id: 'former-staff',
+        endpoint: 'https://push.example.test/staff',
+        p256dh: 'a'.repeat(40),
+        auth_key: 'b'.repeat(22),
+        audience: 'platform_admin',
+        tenant_id: null,
+      },
+    ];
+    harness.authUsers = {
+      'former-staff': {
+        app_metadata: { app_role: 'employee' },
+        user_metadata: { app_role: 'super_admin' },
+      },
+    };
+
+    const result = await dispatchSupportPushAlert(adminClient(), {
+      audience: 'platform_admin',
+      tenantId: null,
+      excludeUserId: null,
+      title: 'New workspace support message',
+      body: 'Hello',
+      path: '/support?ticket=11111111-1111-4111-8111-111111111111',
+      tag: threadId,
+    });
+
+    expect(result.sent).toBe(0);
+    expect(harness.send).not.toHaveBeenCalled();
+    expect(harness.deleted).toEqual(['sub-former-staff']);
+    expect(harness.rows).toHaveLength(0);
   });
 });

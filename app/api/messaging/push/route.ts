@@ -9,7 +9,7 @@ import {
 } from '@/lib/messaging/supportPushAccess';
 import { readSupportPushConfig } from '@/lib/messaging/supportPushDispatch';
 import {
-  deleteSupportPushSubscription,
+  deleteOwnSupportPushSubscription,
   listSupportPushEndpoints,
   parseSupportPushSubscriptionBody,
   saveSupportPushSubscription,
@@ -120,10 +120,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const resolved = await resolveOperator();
-  if (resolved.status === 'anonymous') return json({ error: 'Sign in again.' }, 401);
-  if (resolved.status === 'forbidden')
-    return json({ error: 'This account cannot turn on alerts.' }, 403);
+  const auth = await getAuthContext();
+  if (!auth?.user.id) return json({ error: 'Sign in again.' }, 401);
 
   let body: unknown;
   try {
@@ -136,9 +134,9 @@ export async function DELETE(request: Request) {
       ? body.endpoint
       : '';
 
-  const removed = await deleteSupportPushSubscription(
+  const removed = await deleteOwnSupportPushSubscription(
     createAdminClient(),
-    resolved.operator,
+    auth.user.id,
     endpoint,
   );
   if (!removed.ok && !removed.unavailable) {

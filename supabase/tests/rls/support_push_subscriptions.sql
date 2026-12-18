@@ -254,7 +254,39 @@ BEGIN
     WHEN insufficient_privilege THEN NULL;
   END;
 
+  RESET ROLE;
+  INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+  VALUES (employee_id, 'tenant_office', tenant_a, 'https://push.example.test/former-office', key_p256, key_auth);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claim.sub', employee_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object(
+      'sub', employee_id::text,
+      'role', 'authenticated',
+      'app_metadata', json_build_object('app_role', 'employee')
+    )::text,
+    true
+  );
+  DELETE FROM public.support_push_subscriptions WHERE endpoint = 'https://push.example.test/former-office';
+  DELETE FROM public.support_push_subscriptions WHERE endpoint = endpoint_owner;
+  RESET ROLE;
+  IF EXISTS (
+    SELECT 1 FROM public.support_push_subscriptions
+    WHERE endpoint = 'https://push.example.test/former-office'
+  ) THEN
+    RAISE EXCEPTION 'demoted member could not delete their own subscription';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.support_push_subscriptions WHERE endpoint = endpoint_owner
+  ) THEN
+    RAISE EXCEPTION 'demoted member deleted another user subscription';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claim.sub', viewer_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config(
     'request.jwt.claims',
     json_build_object(
@@ -333,6 +365,37 @@ BEGIN
     WHEN insufficient_privilege THEN NULL;
   END;
 
+  RESET ROLE;
+  INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+  VALUES (sales_id, 'platform_admin', null, 'https://push.example.test/former-staff', key_p256, key_auth);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claim.sub', sales_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object(
+      'sub', sales_id::text,
+      'role', 'authenticated',
+      'app_metadata', json_build_object('app_role', 'sales')
+    )::text,
+    true
+  );
+  DELETE FROM public.support_push_subscriptions WHERE endpoint = 'https://push.example.test/former-staff';
+  DELETE FROM public.support_push_subscriptions WHERE endpoint = endpoint_staff;
+  RESET ROLE;
+  IF EXISTS (
+    SELECT 1 FROM public.support_push_subscriptions
+    WHERE endpoint = 'https://push.example.test/former-staff'
+  ) THEN
+    RAISE EXCEPTION 'former platform admin could not delete their own subscription';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.support_push_subscriptions WHERE endpoint = endpoint_staff
+  ) THEN
+    RAISE EXCEPTION 'former platform admin deleted another subscription';
+  END IF;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claim.sub', sales_id::text, true);
   PERFORM set_config(
     'request.jwt.claims',
