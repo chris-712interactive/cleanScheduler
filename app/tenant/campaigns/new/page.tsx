@@ -9,6 +9,7 @@ import { resolveCampaignAudience } from '@/lib/campaigns/resolveCampaignAudience
 import { campaignPreviewBrandingFromTenant } from '@/lib/campaigns/campaignPreviewBranding';
 import type { CampaignAudiencePreset } from '@/lib/campaigns/types';
 import { CAMPAIGN_AUDIENCE_PRESET_LABEL } from '@/lib/campaigns/campaignDisplay';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { getCustomerPortalOriginForTenant } from '@/lib/portal/customerPortalOrigin';
 import { CampaignForm } from '../CampaignForm';
 import styles from '../campaigns.module.scss';
@@ -45,7 +46,7 @@ export default async function NewCampaignPage() {
   const [{ data: tenant }, portalOrigin, audienceCountsEntries] = await Promise.all([
     admin
       .from('tenants')
-      .select('name, brand_color, logo_url, address_line1, city, state, postal_code')
+      .select('name, brand_color, logo_url, address_line1, city, state, postal_code, timezone')
       .eq('id', membership.tenantId)
       .maybeSingle(),
     getCustomerPortalOriginForTenant(admin, membership.tenantId),
@@ -100,6 +101,7 @@ export default async function NewCampaignPage() {
         audienceCounts={audienceCounts}
         previewBranding={previewBranding}
         readOnly={!canManage}
+        timeZone={tenant?.timezone?.trim() || DEFAULT_TENANT_TIMEZONE}
       />
     </>
   );

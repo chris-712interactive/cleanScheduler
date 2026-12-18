@@ -5068,7 +5068,7 @@ export type Database = {
           body_html: string;
           audience_preset:
             'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
-          status: 'draft' | 'sending' | 'sent' | 'failed' | 'cancelled';
+          status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count: number;
           sent_count: number;
           delivered_count: number;
@@ -5093,7 +5093,7 @@ export type Database = {
           body_html?: string;
           audience_preset:
             'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
-          status?: 'draft' | 'sending' | 'sent' | 'failed' | 'cancelled';
+          status?: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count?: number;
           sent_count?: number;
           delivered_count?: number;
@@ -5118,7 +5118,7 @@ export type Database = {
           body_html?: string;
           audience_preset?:
             'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
-          status?: 'draft' | 'sending' | 'sent' | 'failed' | 'cancelled';
+          status?: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count?: number;
           sent_count?: number;
           delivered_count?: number;
