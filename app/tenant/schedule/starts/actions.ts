@@ -10,6 +10,11 @@ import {
 } from '@/lib/billing/entitlements';
 import { sameGeocodeAddress } from '@/lib/geo/censusGeocode';
 import { geocodeColumnsForAddress } from '@/lib/geo/ensurePropertyGeocoded';
+import {
+  errorMissesAnyColumn,
+  omitColumns,
+  ROUTE_PLACE_GEOCODE_METADATA_COLUMNS,
+} from '@/lib/geo/geocodeMetadata';
 import { canApplyStopOrder } from '@/lib/routing/locks';
 import {
   isMissingRelationError,
@@ -101,6 +106,9 @@ export async function saveRouteLocationAction(
   let longitude: number | null = null;
   let geocodeStatus: string | null = 'pending';
   let geocodeReason: string | null = null;
+  let geocodeSource: string | null = null;
+  let geocodeAccuracy: string | null = null;
+  let geocodedAt: string | null = null;
   try {
     const patch = await geocodeColumnsForAddress({
       line1,
@@ -112,6 +120,9 @@ export async function saveRouteLocationAction(
     longitude = patch.longitude;
     geocodeStatus = patch.geocode_status;
     geocodeReason = patch.geocode_reason;
+    geocodeSource = patch.geocode_source;
+    geocodeAccuracy = patch.geocode_accuracy;
+    geocodedAt = patch.geocoded_at;
   } catch (error) {
     console.error(
       '[routing] start location geocode failed:',
@@ -119,7 +130,7 @@ export async function saveRouteLocationAction(
     );
   }
 
-  const { error } = await gate.admin.from('tenant_route_locations').insert({
+  const placeRow = {
     tenant_id: gate.tenantId,
     label,
     address_line1: line1,
@@ -130,7 +141,16 @@ export async function saveRouteLocationAction(
     longitude,
     geocode_status: geocodeStatus,
     geocode_reason: geocodeReason,
-  });
+    geocode_source: geocodeSource,
+    geocode_accuracy: geocodeAccuracy,
+    geocoded_at: geocodedAt,
+  };
+  let { error } = await gate.admin.from('tenant_route_locations').insert(placeRow);
+  if (errorMissesAnyColumn(error, ROUTE_PLACE_GEOCODE_METADATA_COLUMNS)) {
+    ({ error } = await gate.admin
+      .from('tenant_route_locations')
+      .insert(omitColumns(placeRow, ROUTE_PLACE_GEOCODE_METADATA_COLUMNS)));
+  }
   if (error) {
     if (isMissingRelationError(error)) return { error: 'Start locations are not available yet.' };
     if (error.code === '23505') return { error: 'That name is already used.' };
@@ -229,6 +249,9 @@ export async function updateRouteLocationAction(
     longitude: number | null;
     geocode_status: string | null;
     geocode_reason: string | null;
+    geocode_source: string | null;
+    geocode_accuracy: string | null;
+    geocoded_at: string | null;
   } | null = null;
   if (addressChanged) {
     try {
@@ -251,6 +274,9 @@ export async function updateRouteLocationAction(
         longitude: patch.longitude,
         geocode_status: patch.geocode_status,
         geocode_reason: patch.geocode_reason,
+        geocode_source: patch.geocode_source,
+        geocode_accuracy: patch.geocode_accuracy,
+        geocoded_at: patch.geocoded_at,
       };
     } catch (error) {
       console.error(
@@ -261,25 +287,35 @@ export async function updateRouteLocationAction(
     }
   }
 
-  const { data: saved, error } = await gate.admin
+  const placeUpdate = {
+    label,
+    address_line1: line1,
+    city: nextCity,
+    state: nextState,
+    postal_code: nextPostal,
+    ...(geocodePatch ?? {}),
+  };
+  let saved = await gate.admin
     .from('tenant_route_locations')
-    .update({
-      label,
-      address_line1: line1,
-      city: nextCity,
-      state: nextState,
-      postal_code: nextPostal,
-      ...(geocodePatch ?? {}),
-    })
+    .update(placeUpdate)
     .eq('tenant_id', gate.tenantId)
     .eq('id', locationId)
     .select('id');
+  if (errorMissesAnyColumn(saved.error, ROUTE_PLACE_GEOCODE_METADATA_COLUMNS)) {
+    saved = await gate.admin
+      .from('tenant_route_locations')
+      .update(omitColumns(placeUpdate, ROUTE_PLACE_GEOCODE_METADATA_COLUMNS))
+      .eq('tenant_id', gate.tenantId)
+      .eq('id', locationId)
+      .select('id');
+  }
+  const { data, error } = saved;
   if (error) {
     if (isMissingRelationError(error)) return { error: 'Start locations are not available yet.' };
     if (error.code === '23505') return { error: 'That name is already used.' };
     return { error: 'Could not update the place.' };
   }
-  if (!saved || saved.length === 0) return { error: 'That place is not on this workspace.' };
+  if (!data || data.length === 0) return { error: 'That place is not on this workspace.' };
 
   revalidatePath('/schedule', 'page');
   revalidatePath('/schedule/starts', 'page');
