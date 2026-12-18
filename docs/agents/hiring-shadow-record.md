@@ -4,7 +4,7 @@ Phase 2 of the hiring desk. A field opening whose interview kind is `paid_shadow
 
 ## Data
 
-Migration `0157_hiring_shadow_records.sql` adds `tenant_hiring_shadows`. Do not apply it from an agent. `0156` is reserved and is not this file. `0155_campaign_scheduled_status.sql` is scheduled campaign status and is unrelated.
+Migration `0157_hiring_shadow_records.sql` adds `tenant_hiring_shadows`. Do not apply it from an agent. `0156_saved_payment_methods.sql` is saved cards and is not this file. `0155_campaign_scheduled_status.sql` is scheduled campaign status and is unrelated.
 
 One row per application. Columns: optional visit in the same workspace, accompanying member, office-written `meeting_text`, `customer_site`, `background_check_attested_at` and `background_check_attested_by`, agreed duration and `agreed_pay_cents`, and outcome (`pending`, `completed`, `applicant_no_show`, `company_canceled`). A recorded outcome cannot return to `pending`.
 

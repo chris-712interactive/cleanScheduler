@@ -3053,6 +3053,66 @@ export type Database = {
           },
         ];
       };
+      tenant_customer_payment_methods: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          customer_id: string;
+          stripe_payment_method_id: string;
+          stripe_customer_id: string;
+          brand: string;
+          last4: string;
+          exp_month: number;
+          exp_year: number;
+          is_default: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          customer_id: string;
+          stripe_payment_method_id: string;
+          stripe_customer_id: string;
+          brand: string;
+          last4: string;
+          exp_month: number;
+          exp_year: number;
+          is_default?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          customer_id?: string;
+          stripe_payment_method_id?: string;
+          stripe_customer_id?: string;
+          brand?: string;
+          last4?: string;
+          exp_month?: number;
+          exp_year?: number;
+          is_default?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_customer_payment_methods_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_customer_payment_methods_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_customer_stripe_customers: {
         Row: {
           tenant_id: string;
@@ -4600,6 +4660,95 @@ export type Database = {
             columns: ['visit_id'];
             isOneToOne: false;
             referencedRelation: 'tenant_scheduled_visits';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_invoice_card_attempts: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          invoice_id: string;
+          customer_id: string;
+          kind: string;
+          status: string;
+          amount_cents: number;
+          currency: string;
+          saved_card_id: string | null;
+          stripe_payment_method_id: string | null;
+          customer_present: boolean | null;
+          idempotency_key: string;
+          stripe_payment_intent_id: string | null;
+          stripe_checkout_session_id: string | null;
+          expires_at: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          invoice_id: string;
+          customer_id: string;
+          kind: string;
+          status: string;
+          amount_cents: number;
+          currency: string;
+          saved_card_id?: string | null;
+          stripe_payment_method_id?: string | null;
+          customer_present?: boolean | null;
+          idempotency_key: string;
+          stripe_payment_intent_id?: string | null;
+          stripe_checkout_session_id?: string | null;
+          expires_at: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          invoice_id?: string;
+          customer_id?: string;
+          kind?: string;
+          status?: string;
+          amount_cents?: number;
+          currency?: string;
+          saved_card_id?: string | null;
+          stripe_payment_method_id?: string | null;
+          customer_present?: boolean | null;
+          idempotency_key?: string;
+          stripe_payment_intent_id?: string | null;
+          stripe_checkout_session_id?: string | null;
+          expires_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_invoice_card_attempts_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_invoice_card_attempts_invoice_id_fkey';
+            columns: ['invoice_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_invoices';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_invoice_card_attempts_saved_card_id_fkey';
+            columns: ['saved_card_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_customer_payment_methods';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_invoice_card_attempts_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
             referencedColumns: ['id'];
           },
         ];
@@ -8182,7 +8331,7 @@ export type Database = {
       tenant_service_segment: 'residential' | 'commercial' | 'both';
       scheduled_visit_purpose: 'service' | 'consultation';
       tenant_invoice_expectation: 'prepay' | 'pay_after_service';
-      tenant_invoice_payment_recorded_via: 'manual' | 'stripe_checkout';
+      tenant_invoice_payment_recorded_via: 'manual' | 'stripe_checkout' | 'stripe_saved_card';
       tenant_marketing_lead_source: 'contact_form' | 'quote_request';
       tenant_marketing_lead_status: 'new' | 'contacted' | 'converted' | 'closed';
       tenant_marketing_page_status: 'draft' | 'published';

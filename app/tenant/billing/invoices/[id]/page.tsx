@@ -4,7 +4,7 @@ import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { KeyValueList } from '@/components/ui/KeyValueList';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createInvoicePayCheckoutSessionAction } from '@/app/tenant/billing/invoiceCheckoutActions';
@@ -13,6 +13,18 @@ import { refundStripeInvoicePaymentAction } from '@/app/tenant/billing/invoiceRe
 import { RecordInvoicePaymentForm } from './RecordInvoicePaymentForm';
 import { loadInvoicePropertyLabels } from '@/lib/billing/invoiceProperty';
 import { formatUsdFromCents } from '@/lib/format/money';
+import { invoiceCollectibleCents } from '@/lib/promotions/invoiceCollectible';
+import { loadSavedCardsForCustomer } from '@/lib/billing/savedPaymentMethods';
+import { PayWithSavedCard } from '@/components/billing/PayWithSavedCard';
+import {
+  finalizeOfficeInvoiceSavedCard,
+  payOfficeInvoiceWithSavedCard,
+} from '@/app/tenant/billing/savedCardPayActions';
+import { publicEnv } from '@/lib/env';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { isResendConfigured } from '@/lib/email/resend';
 import { getInvoiceRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { RelatedRecordsPanel } from '@/app/tenant/RelatedRecordsPanel';
@@ -30,8 +42,35 @@ interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+async function OfficeSavedCardPay({
+  tenantSlug,
+  tenantId,
+  customerId,
+  invoiceId,
+  amountLabel,
+}: {
+  tenantSlug: string;
+  tenantId: string;
+  customerId: string;
+  invoiceId: string;
+  amountLabel: string;
+}) {
+  const loaded = await loadSavedCardsForCustomer(createAdminClient(), tenantId, customerId);
+  if (!loaded.ok || !loaded.cards.length) return null;
+  return (
+    <PayWithSavedCard
+      cards={loaded.cards}
+      amountLabel={amountLabel}
+      publishableKey={publicEnv.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null}
+      pay={payOfficeInvoiceWithSavedCard.bind(null, tenantSlug, invoiceId)}
+      finalize={finalizeOfficeInvoiceSavedCard.bind(null, tenantSlug, invoiceId)}
+    />
+  );
+}
+
 function paymentMethodLabel(p: { method: string; recorded_via?: string | null }): string {
   if (p.recorded_via === 'stripe_checkout') return 'Card (Stripe Checkout)';
+  if (p.recorded_via === 'stripe_saved_card') return 'Card on file';
   return p.method;
 }
 
@@ -73,8 +112,11 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
     .maybeSingle();
 
   const connectComplete = tenantRow?.stripe_connect_status === 'complete';
+  const permissions = await resolveMembershipPermissions(db, membership);
+  const canChargeSavedCard = hasPermission(permissions, 'billing.manage');
 
   const remaining = inv.amount_cents - inv.amount_paid_cents;
+  const collectible = invoiceCollectibleCents(inv);
   const propertyLabels = await loadInvoicePropertyLabels(db, membership.tenantId, [
     inv.property_id,
   ]);
@@ -170,6 +212,15 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                       <p className={styles.invoiceActionHint}>
                         Opens Stripe Checkout for the remaining balance.
                       </p>
+                      {canChargeSavedCard && collectible > 0 ? (
+                        <OfficeSavedCardPay
+                          tenantSlug={membership.tenantSlug}
+                          tenantId={membership.tenantId}
+                          customerId={inv.customer_id}
+                          invoiceId={inv.id}
+                          amountLabel={formatUsdFromCents(collectible)}
+                        />
+                      ) : null}
                       <form action={createInvoicePayCheckoutSessionAction}>
                         <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
                         <input type="hidden" name="invoice_id" value={inv.id} />
@@ -262,7 +313,8 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                   const refundable =
                     inv.status !== 'void' &&
                     connectComplete &&
-                    p.recorded_via === 'stripe_checkout' &&
+                    (p.recorded_via === 'stripe_checkout' ||
+                      p.recorded_via === 'stripe_saved_card') &&
                     Boolean(p.stripe_charge_id) &&
                     p.amount_cents > 0;
                   return (
