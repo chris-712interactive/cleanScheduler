@@ -1749,6 +1749,66 @@ export type Database = {
         };
         Relationships: [];
       };
+      tenant_hiring_shadows: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          application_id: string;
+          slot_id: string;
+          visit_id: string | null;
+          accompanied_by_user_id: string | null;
+          meeting_text: string;
+          customer_site: boolean;
+          background_check_attested_at: string | null;
+          background_check_attested_by: string | null;
+          agreed_duration_minutes: number | null;
+          agreed_pay_cents: number | null;
+          outcome: string;
+          outcome_recorded_at: string | null;
+          outcome_recorded_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          application_id: string;
+          slot_id: string;
+          visit_id?: string | null;
+          accompanied_by_user_id?: string | null;
+          meeting_text?: string;
+          customer_site?: boolean;
+          background_check_attested_at?: string | null;
+          background_check_attested_by?: string | null;
+          agreed_duration_minutes?: number | null;
+          agreed_pay_cents?: number | null;
+          outcome?: string;
+          outcome_recorded_at?: string | null;
+          outcome_recorded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          application_id?: string;
+          slot_id?: string;
+          visit_id?: string | null;
+          accompanied_by_user_id?: string | null;
+          meeting_text?: string;
+          customer_site?: boolean;
+          background_check_attested_at?: string | null;
+          background_check_attested_by?: string | null;
+          agreed_duration_minutes?: number | null;
+          agreed_pay_cents?: number | null;
+          outcome?: string;
+          outcome_recorded_at?: string | null;
+          outcome_recorded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       tenant_hiring_submit_attempts: {
         Row: {
           id: string;
