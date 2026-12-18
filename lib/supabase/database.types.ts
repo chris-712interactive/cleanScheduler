@@ -500,6 +500,56 @@ export type Database = {
           },
         ];
       };
+      support_push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          audience: string;
+          tenant_id: string | null;
+          endpoint: string;
+          p256dh: string;
+          auth_key: string;
+          expiration_time: string | null;
+          user_agent: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          audience: string;
+          tenant_id?: string | null;
+          endpoint: string;
+          p256dh: string;
+          auth_key: string;
+          expiration_time?: string | null;
+          user_agent?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          audience?: string;
+          tenant_id?: string | null;
+          endpoint?: string;
+          p256dh?: string;
+          auth_key?: string;
+          expiration_time?: string | null;
+          user_agent?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'support_push_subscriptions_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       platform_outreach_campaigns: {
         Row: {
           id: string;

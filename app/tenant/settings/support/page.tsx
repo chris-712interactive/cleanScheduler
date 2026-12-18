@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Stack } from '@/components/layout/Stack';
 import { getPortalContext } from '@/lib/portal';
@@ -10,6 +11,7 @@ import {
   loadTenantPlatformSupportTickets,
 } from '@/lib/tenant/loadTenantPlatformSupportTickets';
 import { canManagePlatformSupportTickets } from '@/lib/tenant/platformSupportAccess';
+import { isTenantOfficePushRole } from '@/lib/messaging/supportPushAccess';
 import type { PlatformSupportInboxFilter } from '@/lib/admin/platformSupportLabels';
 import { loadSupportAccessSnapshot } from '@/lib/auth/loadSupportAccess';
 import { SupportAccessSection } from './SupportAccessSection';
@@ -99,6 +101,9 @@ export default async function TenantSupportSettingsPage({ searchParams }: PagePr
           snapshot={supportAccess}
           notice={notice}
         />
+        {isTenantOfficePushRole(membership.role) ? (
+          <SupportPushToggle description="Hear about replies from Clean Scheduler when this tab is closed." />
+        ) : null}
         <TenantPlatformSupportPanel
           tenantSlug={tenantSlug ?? ''}
           tickets={tickets}
