@@ -21,7 +21,10 @@ import type {
   CampaignStatus,
   CampaignTemplateKey,
 } from '@/lib/campaigns/types';
+import { DEFAULT_TENANT_TIMEZONE, formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
+import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
 import { getCustomerPortalOriginForTenant } from '@/lib/portal/customerPortalOrigin';
+import { CancelScheduledCampaignButton } from '../CancelScheduledCampaignButton';
 import { CampaignEmailPreview } from '../CampaignEmailPreview';
 import { CampaignForm } from '../CampaignForm';
 import { SendCampaignButton } from '../SendCampaignButton';
@@ -31,7 +34,7 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sent?: string; saved?: string }>;
+  searchParams: Promise<{ sent?: string; saved?: string; scheduled?: string; cancelled?: string }>;
 }
 
 export default async function CampaignDetailPage({ params, searchParams }: PageProps) {
@@ -65,7 +68,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         .limit(50),
       admin
         .from('tenants')
-        .select('name, brand_color, logo_url, address_line1, city, state, postal_code')
+        .select('name, brand_color, logo_url, address_line1, city, state, postal_code, timezone')
         .eq('id', membership.tenantId)
         .maybeSingle(),
       getCustomerPortalOriginForTenant(admin, membership.tenantId),
@@ -77,6 +80,9 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
 
   const delivered = campaign.delivered_count || campaign.sent_count || 0;
   const isDraft = campaign.status === 'draft';
+  const isScheduled = campaign.status === 'scheduled';
+  const canEdit = isDraft || isScheduled;
+  const timeZone = tenant?.timezone?.trim() || DEFAULT_TENANT_TIMEZONE;
   const previewBranding = campaignPreviewBrandingFromTenant(
     tenant ?? {
       name: membership.tenantSlug,
@@ -91,7 +97,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
     { showPlatformMark: !isFeatureEnabled(tier, 'whiteLabelCustomerPortal') },
   );
 
-  const fullAudienceCounts = isDraft
+  const fullAudienceCounts = canEdit
     ? (Object.fromEntries(
         await Promise.all(
           (
@@ -122,8 +128,16 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         backHref="/campaigns"
         backLabel="Campaigns"
         actions={
-          canManage && isDraft ? (
-            <SendCampaignButton tenantSlug={membership.tenantSlug} campaignId={campaign.id} />
+          canManage && (isDraft || isScheduled) ? (
+            <>
+              {isScheduled ? (
+                <CancelScheduledCampaignButton
+                  tenantSlug={membership.tenantSlug}
+                  campaignId={campaign.id}
+                />
+              ) : null}
+              <SendCampaignButton tenantSlug={membership.tenantSlug} campaignId={campaign.id} />
+            </>
           ) : undefined
         }
       />
@@ -138,10 +152,16 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
               }
             : null,
           sp?.saved === '1' ? { title: 'Draft saved.', variant: 'success' } : null,
+          sp?.scheduled === '1'
+            ? { title: 'Campaign scheduled. It sends at the time you chose.', variant: 'success' }
+            : null,
+          sp?.cancelled === '1'
+            ? { title: 'Schedule canceled. This campaign is a draft again.', variant: 'success' }
+            : null,
         ]}
       />
 
-      {!isDraft ? (
+      {!canEdit ? (
         <div className={styles.detailGrid}>
           <div className={styles.metricCard}>
             <p className={styles.metricLabel}>Sent</p>
@@ -191,12 +211,27 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
             <dt className={styles.detailKey}>Audience</dt>
             <dd className={styles.detailValue}>
               {CAMPAIGN_AUDIENCE_PRESET_LABEL[campaign.audience_preset as CampaignAudiencePreset]}
-              {isDraft
+              {canEdit
                 ? ` (${fullAudienceCounts[campaign.audience_preset as CampaignAudiencePreset]} recipients)`
                 : null}
             </dd>
           </div>
-          {!isDraft ? (
+          {isScheduled && campaign.scheduled_at ? (
+            <div className={styles.detailRow}>
+              <dt className={styles.detailKey}>Sends</dt>
+              <dd className={styles.detailValue}>
+                {formatDateTimeInTimeZone(campaign.scheduled_at, timeZone, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+              </dd>
+            </div>
+          ) : null}
+          {!canEdit ? (
             <div className={styles.detailRow}>
               <dt className={styles.detailKey}>Recipients</dt>
               <dd className={styles.detailValue}>{campaign.recipient_count}</dd>
@@ -205,12 +240,18 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         </dl>
       </section>
 
-      {isDraft && canManage ? (
+      {canEdit && canManage ? (
         <CampaignForm
           tenantSlug={membership.tenantSlug}
           audienceCounts={fullAudienceCounts}
           previewBranding={previewBranding}
           campaignId={campaign.id}
+          timeZone={timeZone}
+          scheduledLocal={
+            campaign.scheduled_at
+              ? isoToLocalDatetimeLocalValue(campaign.scheduled_at, timeZone)
+              : ''
+          }
           initialValues={{
             name: campaign.name,
             subject: campaign.subject,
@@ -230,7 +271,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         />
       )}
 
-      {!isDraft ? (
+      {!canEdit ? (
         <section className={styles.detailCard}>
           <h2 className={styles.detailCardTitle}>Recipients</h2>
           {(recipients ?? []).length === 0 ? (

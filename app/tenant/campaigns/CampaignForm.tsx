@@ -10,6 +10,7 @@ import type { CampaignPreviewBranding } from '@/lib/email/campaignEmailBody';
 import {
   createAndSendCampaignAction,
   saveCampaignDraftAction,
+  scheduleCampaignAction,
   updateCampaignDraftAction,
   type CampaignActionState,
 } from './campaignActions';
@@ -40,6 +41,8 @@ export function CampaignForm({
   readOnly = false,
   campaignId,
   initialValues,
+  timeZone,
+  scheduledLocal = '',
 }: {
   tenantSlug: string;
   audienceCounts: Record<CampaignAudiencePreset, number>;
@@ -47,15 +50,23 @@ export function CampaignForm({
   readOnly?: boolean;
   campaignId?: string;
   initialValues?: CampaignFormInitial;
+  timeZone: string;
+  scheduledLocal?: string;
 }) {
   const [sendState, sendAction, sendPending] = useActionState(createAndSendCampaignAction, initial);
   const [draftState, draftAction, draftPending] = useActionState(
     campaignId ? updateCampaignDraftAction : saveCampaignDraftAction,
     initial,
   );
+  const [scheduleState, scheduleAction, schedulePending] = useActionState(
+    scheduleCampaignAction,
+    initial,
+  );
+  const busy = sendPending || draftPending || schedulePending;
   useFeedbackToast([
     { error: sendState.error, pending: sendPending },
     { error: draftState.error, pending: draftPending },
+    { error: scheduleState.error, pending: schedulePending },
   ]);
 
   const startingTemplate = getCampaignTemplateDefinition(initialValues?.templateKey ?? 'promo');
@@ -210,24 +221,50 @@ export function CampaignForm({
             </div>
 
             {!readOnly ? (
-              <div className={styles.formActions}>
-                <button
-                  type="submit"
-                  className={styles.secondaryButton}
-                  formAction={draftAction}
-                  disabled={draftPending || sendPending}
-                >
-                  {draftPending ? 'Saving…' : campaignId ? 'Save changes' : 'Save draft'}
-                </button>
-                <button
-                  type="submit"
-                  className={styles.primaryButton}
-                  formAction={sendAction}
-                  disabled={sendPending || draftPending}
-                >
-                  {sendPending ? 'Sending…' : 'Send now'}
-                </button>
-              </div>
+              <>
+                <div className={styles.composeSetupField}>
+                  <label className={styles.label} htmlFor="campaign_scheduled_at">
+                    Schedule send
+                  </label>
+                  <input
+                    id="campaign_scheduled_at"
+                    name="scheduled_at"
+                    className={styles.input}
+                    type="datetime-local"
+                    defaultValue={scheduledLocal}
+                    disabled={busy}
+                  />
+                  <p className={styles.fieldHint}>
+                    Workspace time ({timeZone}). Leave blank to send now or save a draft.
+                  </p>
+                </div>
+                <div className={styles.formActions}>
+                  <button
+                    type="submit"
+                    className={styles.secondaryButton}
+                    formAction={draftAction}
+                    disabled={busy}
+                  >
+                    {draftPending ? 'Saving…' : campaignId ? 'Save changes' : 'Save draft'}
+                  </button>
+                  <button
+                    type="submit"
+                    className={styles.secondaryButton}
+                    formAction={scheduleAction}
+                    disabled={busy}
+                  >
+                    {schedulePending ? 'Scheduling…' : 'Schedule'}
+                  </button>
+                  <button
+                    type="submit"
+                    className={styles.primaryButton}
+                    formAction={sendAction}
+                    disabled={busy}
+                  >
+                    {sendPending ? 'Sending…' : 'Send now'}
+                  </button>
+                </div>
+              </>
             ) : null}
           </form>
         </>
