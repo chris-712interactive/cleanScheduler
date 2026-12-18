@@ -24,6 +24,11 @@ function connection(overrides: Partial<ConnectionRow> = {}): ConnectionRow {
     income_item_name: 'Cleaning services',
     company_name: 'Co',
     service_items: [],
+    tax_codes: [],
+    taxable_tax_code_id: null,
+    taxable_tax_code_name: null,
+    nontaxable_tax_code_id: null,
+    nontaxable_tax_code_name: null,
     connected_by_user_id: null,
     disconnected_at: null,
     refresh_failed_at: null,
@@ -192,7 +197,15 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-function syncAdmin(links: LinkRow[]) {
+function syncAdmin(
+  links: LinkRow[],
+  extras?: {
+    invoice?: Record<string, unknown>;
+    quote?: Record<string, unknown> | null;
+    lines?: Array<Record<string, unknown>>;
+    connection?: Partial<ConnectionRow>;
+  },
+) {
   const linkUpdates: Array<Record<string, unknown>> = [];
   const logs: Array<Record<string, unknown>> = [];
   const invoice = {
@@ -201,6 +214,8 @@ function syncAdmin(links: LinkRow[]) {
     status: 'open',
     amount_cents: 1250,
     title: 'Weekly clean',
+    quote_id: null as string | null,
+    ...extras?.invoice,
   };
   const customer = { id: CUSTOMER_ID, customer_identity_id: IDENTITY_ID };
   const identity = {
@@ -294,11 +309,16 @@ function syncAdmin(links: LinkRow[]) {
       }
       if (table === 'tenant_quickbooks_connections') {
         return {
-          data: connection({ access_token_expires_at: '2099-01-01T00:00:00.000Z' }),
+          data: connection({
+            access_token_expires_at: '2099-01-01T00:00:00.000Z',
+            ...extras?.connection,
+          }),
           error: null,
         };
       }
       if (table === 'tenant_invoices') return { data: invoice, error: null };
+      if (table === 'tenant_quotes') return { data: extras?.quote ?? null, error: null };
+      if (table === 'tenant_quote_line_items') return { data: extras?.lines ?? [], error: null };
       if (table === 'customers') return { data: customer, error: null };
       if (table === 'customer_identities') return { data: identity, error: null };
       if (table === 'tenant_customer_profiles') return { data: null, error: null };
@@ -463,5 +483,65 @@ describe('QuickBooks customer dependency', () => {
       ]),
     );
     expect(linkUpdates.some((update) => update.id === CUSTOMER_LINK_ID)).toBe(false);
+  });
+
+  it('syncs a taxed quote invoice with the saved QuickBooks tax code', async () => {
+    readyEnv();
+    const posts: unknown[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/query')) return jsonResponse(200, { QueryResponse: {} });
+      if (init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)));
+        if (url.includes('/customer')) {
+          return jsonResponse(200, { Customer: { Id: '42', SyncToken: '0' } });
+        }
+        return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 108 } });
+      }
+      if (url.includes('/customer')) {
+        return jsonResponse(200, { Customer: { Id: '42', SyncToken: '0' } });
+      }
+      return jsonResponse(200, { Invoice: { Id: '77', SyncToken: '0', TotalAmt: 108 } });
+    });
+    const { admin } = syncAdmin(
+      [
+        linkRow({
+          id: INVOICE_LINK_ID,
+          local_type: 'invoice',
+          local_id: INVOICE_ID,
+          local_total_cents: 10800,
+        }),
+        linkRow({ id: CUSTOMER_LINK_ID, local_type: 'customer', local_id: CUSTOMER_ID }),
+      ],
+      {
+        invoice: { amount_cents: 10800, quote_id: '66666666-6666-4666-8666-666666666666' },
+        quote: {
+          tax_mode: 'exclusive',
+          tax_rate_bps: 800,
+          quote_discount_kind: 'none',
+          quote_discount_value: 0,
+        },
+        lines: [{ amount_cents: 10000, line_discount_kind: 'none', line_discount_value: 0 }],
+        connection: {
+          taxable_tax_code_id: 'TAX',
+          taxable_tax_code_name: 'Taxable',
+          tax_codes: [
+            { id: 'TAX', name: 'Taxable', taxable: true },
+            { id: 'NON', name: 'Non-taxable', taxable: false },
+          ],
+        },
+      },
+    );
+    const result = await syncQuickBooksTenant(admin, 'tenant-a', {
+      linkId: INVOICE_LINK_ID,
+      now: NOW,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ processed: 2, failed: 0, mismatched: 0 });
+    const invoice = posts.find(
+      (body) => typeof body === 'object' && body != null && 'TxnTaxDetail' in (body as object),
+    ) as { TxnTaxDetail: { TotalTax: number }; Line: Array<{ Amount: number }> };
+    expect(invoice.Line[0]?.Amount).toBe(100);
+    expect(invoice.TxnTaxDetail.TotalTax).toBe(8);
   });
 });

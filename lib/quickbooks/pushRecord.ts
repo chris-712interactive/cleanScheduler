@@ -7,6 +7,7 @@ import {
   type QuickBooksPushResult,
 } from '@/lib/quickbooks/policy';
 import type { QuickBooksEnvironment } from '@/lib/quickbooks/config';
+import { planQuickBooksInvoiceTax, type QuickBooksTaxMapping } from '@/lib/quickbooks/taxCodes';
 
 export type QuickBooksSnapshot = {
   tenantId: string;
@@ -17,6 +18,8 @@ export type QuickBooksSnapshot = {
   syncToken: string | null;
   qboType: 'Customer' | 'Invoice' | 'Payment' | 'RefundReceipt';
   localTotalCents: number | null;
+  /** Sales tax included in localTotalCents. Zero keeps the full amount on one line. */
+  taxCents?: number;
   invoiceStatus: 'draft' | 'open' | 'paid' | 'void' | null;
   bounced: boolean;
   displayName: string;
@@ -92,7 +95,12 @@ function targetType(snapshot: QuickBooksSnapshot): QuickBooksSnapshot['qboType']
   return snapshot.qboType === 'RefundReceipt' ? 'RefundReceipt' : 'Payment';
 }
 
-function salesLine(amount: number, itemId: string, itemName: string) {
+function salesLine(
+  amount: number,
+  itemId: string,
+  itemName: string,
+  taxCodeId: string | null = null,
+) {
   return {
     Amount: amount,
     DetailType: 'SalesItemLineDetail',
@@ -101,6 +109,7 @@ function salesLine(amount: number, itemId: string, itemName: string) {
       ItemRef: { value: itemId, name: itemName || 'Cleaning services' },
       Qty: 1,
       UnitPrice: amount,
+      ...(taxCodeId ? { TaxCodeRef: { value: taxCodeId } } : {}),
     },
   };
 }
@@ -118,6 +127,8 @@ export async function pushQuickBooksRecord(input: {
   accessToken: string;
   incomeItemId: string | null;
   incomeItemName: string | null;
+  /** Null keeps the pre-tax-code invoice body: one line for the full total. */
+  taxMapping?: QuickBooksTaxMapping | null;
   snapshot: QuickBooksSnapshot;
   fetchImpl?: FetchLike;
 }): Promise<QuickBooksPushResult> {
@@ -230,6 +241,27 @@ export async function pushQuickBooksRecord(input: {
   const itemId = input.incomeItemId ?? '';
   const itemName = input.incomeItemName?.trim() || 'Cleaning services';
   const displayName = quickBooksDisplayName(snapshot.displayName, snapshot.externalKey);
+  const invoiceTax =
+    input.taxMapping && snapshot.localType === 'invoice' && snapshot.invoiceStatus !== 'void'
+      ? planQuickBooksInvoiceTax({
+          totalCents: expectedCents(snapshot) ?? 0,
+          taxCents: snapshot.taxCents ?? 0,
+          mapping: input.taxMapping,
+        })
+      : null;
+  if (invoiceTax && !invoiceTax.ok) {
+    return result({
+      outcome: 'failed',
+      status: 'failed',
+      qboId: snapshot.qboId,
+      syncToken: snapshot.syncToken,
+      qboType,
+      qboTotalCents: null,
+      error: invoiceTax.error,
+      action: 'skip',
+    });
+  }
+  const invoicePlan = invoiceTax && invoiceTax.ok ? invoiceTax.plan : null;
 
   function createBody(): unknown {
     if (qboType === 'Customer') {
@@ -242,12 +274,25 @@ export async function pushQuickBooksRecord(input: {
       };
     }
     if (qboType === 'Invoice') {
+      const lineAmount = invoicePlan ? centsToAmount(invoicePlan.lineCents) : amount;
+      const taxCodeId = invoicePlan?.taxCodeId ?? null;
       return {
         DocNumber: snapshot.externalKey,
         CustomerRef: { value: snapshot.customerQboId },
-        PrivateNote:
-          'cleanScheduler invoice. Tax codes are not mapped; this line is the invoice total.',
-        Line: [salesLine(amount, itemId, itemName)],
+        PrivateNote: invoicePlan?.totalTaxCents
+          ? 'cleanScheduler invoice. Sales tax uses the QuickBooks tax code chosen in Settings.'
+          : invoicePlan
+            ? 'cleanScheduler invoice.'
+            : 'cleanScheduler invoice. Tax codes are not mapped; this line is the invoice total.',
+        ...(invoicePlan?.totalTaxCents && taxCodeId
+          ? {
+              TxnTaxDetail: {
+                TotalTax: centsToAmount(invoicePlan.totalTaxCents),
+                TxnTaxCodeRef: { value: taxCodeId },
+              },
+            }
+          : {}),
+        Line: [salesLine(lineAmount, itemId, itemName, taxCodeId)],
       };
     }
     if (qboType === 'RefundReceipt') {

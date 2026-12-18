@@ -7655,6 +7655,11 @@ export type Database = {
           income_item_name: string | null;
           company_name: string | null;
           service_items: Json;
+          tax_codes: Json;
+          taxable_tax_code_id: string | null;
+          taxable_tax_code_name: string | null;
+          nontaxable_tax_code_id: string | null;
+          nontaxable_tax_code_name: string | null;
           connected_by_user_id: string | null;
           disconnected_at: string | null;
           refresh_failed_at: string | null;
@@ -7674,6 +7679,11 @@ export type Database = {
           income_item_name?: string | null;
           company_name?: string | null;
           service_items?: Json;
+          tax_codes?: Json;
+          taxable_tax_code_id?: string | null;
+          taxable_tax_code_name?: string | null;
+          nontaxable_tax_code_id?: string | null;
+          nontaxable_tax_code_name?: string | null;
           connected_by_user_id?: string | null;
           disconnected_at?: string | null;
           refresh_failed_at?: string | null;
@@ -7693,6 +7703,11 @@ export type Database = {
           income_item_name?: string | null;
           company_name?: string | null;
           service_items?: Json;
+          tax_codes?: Json;
+          taxable_tax_code_id?: string | null;
+          taxable_tax_code_name?: string | null;
+          nontaxable_tax_code_id?: string | null;
+          nontaxable_tax_code_name?: string | null;
           connected_by_user_id?: string | null;
           disconnected_at?: string | null;
           refresh_failed_at?: string | null;
