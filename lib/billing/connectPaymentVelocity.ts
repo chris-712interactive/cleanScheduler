@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/supabase/database.types';
+import { isFraudPhase2SchemaMissing } from '@/lib/admin/fraudSchema';
 import { emailDeliveryFields, platformEmailBrand } from '@/lib/email/emailBrand';
 import { isResendConfigured, sendTransactionalEmail } from '@/lib/email/resend';
 import { emailFactsHtml, wrapTransactionalEmailHtml } from '@/lib/email/transactionalEmailLayout';
@@ -28,6 +29,37 @@ export const CONNECT_VELOCITY_TENANT_LIMIT_MESSAGE =
 export const CONNECT_VELOCITY_CUSTOMER_LIMIT_MESSAGE =
   'Card payments for this customer are temporarily limited (max 2 card charges or checkout attempts per 24 hours) while your account is new. Try again later.';
 
+/** High-risk workspaces stay on these tighter caps after the new-account window. */
+export const CONNECT_VELOCITY_HIGH_RISK_MAX_TENANT_PER_WINDOW = 1;
+export const CONNECT_VELOCITY_HIGH_RISK_MAX_CUSTOMER_PER_WINDOW = 1;
+
+export const CONNECT_VELOCITY_HIGH_RISK_TENANT_LIMIT_MESSAGE =
+  'Card payments are temporarily limited on this account (max 1 successful card charge or checkout attempt per 24 hours). Contact support if you need help.';
+
+export const CONNECT_VELOCITY_HIGH_RISK_CUSTOMER_LIMIT_MESSAGE =
+  'Card payments for this customer are temporarily limited (max 1 card charge or checkout attempt per 24 hours). Contact support if you need help.';
+
+export const CONNECT_VELOCITY_UNAVAILABLE_MESSAGE =
+  'Card payments are temporarily unavailable. Try again later.';
+
+export type ConnectVelocityLimits = {
+  tenantMax: number;
+  customerMax: number;
+};
+
+export function connectVelocityLimits(highRisk: boolean): ConnectVelocityLimits {
+  if (highRisk) {
+    return {
+      tenantMax: CONNECT_VELOCITY_HIGH_RISK_MAX_TENANT_PER_WINDOW,
+      customerMax: CONNECT_VELOCITY_HIGH_RISK_MAX_CUSTOMER_PER_WINDOW,
+    };
+  }
+  return {
+    tenantMax: CONNECT_VELOCITY_MAX_TENANT_PER_WINDOW,
+    customerMax: CONNECT_VELOCITY_MAX_CUSTOMER_PER_WINDOW,
+  };
+}
+
 export type ConnectVelocityGateOk = { ok: true };
 export type ConnectVelocityGateBlocked = {
   ok: false;
@@ -49,27 +81,48 @@ export function isWithinNewTenantVelocityWindow(
   return now.getTime() - startMs < CONNECT_VELOCITY_NEW_TENANT_DAYS * 24 * 60 * 60 * 1000;
 }
 
-export function evaluateConnectVelocityCounts(counts: {
-  tenantPayments: number;
-  tenantCheckoutStarts: number;
-  customerPayments: number;
-  customerCheckoutStarts: number;
-}): ConnectVelocityGateResult {
+export function evaluateConnectVelocityCounts(
+  counts: {
+    tenantPayments: number;
+    tenantCheckoutStarts: number;
+    customerPayments: number;
+    customerCheckoutStarts: number;
+  },
+  options?: { highRisk?: boolean },
+): ConnectVelocityGateResult {
+  const highRisk = options?.highRisk === true;
+  const limits = connectVelocityLimits(highRisk);
+  const tenantMessage = highRisk
+    ? CONNECT_VELOCITY_HIGH_RISK_TENANT_LIMIT_MESSAGE
+    : CONNECT_VELOCITY_TENANT_LIMIT_MESSAGE;
+  const customerMessage = highRisk
+    ? CONNECT_VELOCITY_HIGH_RISK_CUSTOMER_LIMIT_MESSAGE
+    : CONNECT_VELOCITY_CUSTOMER_LIMIT_MESSAGE;
+
   if (
-    counts.tenantPayments >= CONNECT_VELOCITY_MAX_TENANT_PER_WINDOW ||
-    counts.tenantCheckoutStarts >= CONNECT_VELOCITY_MAX_TENANT_PER_WINDOW
+    counts.tenantPayments >= limits.tenantMax ||
+    counts.tenantCheckoutStarts >= limits.tenantMax
   ) {
-    return { ok: false, reason: 'tenant', message: CONNECT_VELOCITY_TENANT_LIMIT_MESSAGE };
+    return { ok: false, reason: 'tenant', message: tenantMessage };
   }
 
   if (
-    counts.customerPayments >= CONNECT_VELOCITY_MAX_CUSTOMER_PER_WINDOW ||
-    counts.customerCheckoutStarts >= CONNECT_VELOCITY_MAX_CUSTOMER_PER_WINDOW
+    counts.customerPayments >= limits.customerMax ||
+    counts.customerCheckoutStarts >= limits.customerMax
   ) {
-    return { ok: false, reason: 'customer', message: CONNECT_VELOCITY_CUSTOMER_LIMIT_MESSAGE };
+    return { ok: false, reason: 'customer', message: customerMessage };
   }
 
   return { ok: true };
+}
+
+export function interpretFraudHighRiskLookup(
+  error: { message?: string; code?: string | null } | null,
+  fraudHighRiskAt: string | null | undefined,
+): { highRisk: boolean; failClosed: boolean } {
+  if (!error) return { highRisk: Boolean(fraudHighRiskAt), failClosed: false };
+  if (isFraudPhase2SchemaMissing(error)) return { highRisk: false, failClosed: false };
+  return { highRisk: false, failClosed: true };
 }
 
 function windowStartIso(now: Date): string {
@@ -208,8 +261,29 @@ export async function assertConnectPaymentVelocityAllowed(
     .eq('tenant_id', options.tenantId)
     .maybeSingle();
 
+  const { data: riskRow, error: riskError } = await admin
+    .from('tenants')
+    .select('fraud_high_risk_at')
+    .eq('id', options.tenantId)
+    .maybeSingle();
+  const risk = interpretFraudHighRiskLookup(riskError, riskRow?.fraud_high_risk_at);
+  if (risk.failClosed) {
+    await admin.from('audit_log_entries').insert({
+      actor_user_id: options.actorUserId ?? null,
+      action: CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION,
+      target_tenant_id: options.tenantId,
+      payload: {
+        reason: 'high_risk_lookup_failed',
+        kind: options.kind,
+      } as Json,
+    });
+    return { ok: false, reason: 'tenant', message: CONNECT_VELOCITY_UNAVAILABLE_MESSAGE };
+  }
+
+  const highRisk = risk.highRisk;
   // Trial Connect is blocked elsewhere; still apply if somehow active without activated_at.
-  if (!isWithinNewTenantVelocityWindow(billing?.activated_at, now)) {
+  // A high-risk flag keeps the tighter caps after the 14-day window.
+  if (!highRisk && !isWithinNewTenantVelocityWindow(billing?.activated_at, now)) {
     return { ok: true };
   }
 
@@ -235,7 +309,7 @@ export async function assertConnectPaymentVelocityAllowed(
     customerCheckoutStarts,
   };
 
-  const decision = evaluateConnectVelocityCounts(counts);
+  const decision = evaluateConnectVelocityCounts(counts, { highRisk });
   if (!decision.ok) {
     const { data: tenant } = await admin
       .from('tenants')
@@ -249,6 +323,7 @@ export async function assertConnectPaymentVelocityAllowed(
       target_tenant_id: options.tenantId,
       payload: {
         reason: decision.reason,
+        high_risk: highRisk,
         kind: options.kind,
         customer_id: customerId,
         counts,

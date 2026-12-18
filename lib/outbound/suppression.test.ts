@@ -101,6 +101,14 @@ describe('outbound suppression', () => {
     await expect(stripe!.refunds.create({ charge: 'ch_secret' })).rejects.toThrow(/suppressed/);
     await expect(stripe!.accounts.create({ type: 'express' })).rejects.toThrow(/suppressed/);
     await expect(
+      stripe!.accounts.update('acct_123', {
+        settings: { payouts: { schedule: { interval: 'manual' } } },
+      }),
+    ).rejects.toThrow(/suppressed/);
+    await expect(stripe!.accounts.reject('acct_123', { reason: 'fraud' })).rejects.toThrow(
+      /suppressed/,
+    );
+    await expect(
       stripe!.subscriptions.update('sub_123', { cancel_at_period_end: true }),
     ).rejects.toThrow(/suppressed/);
     await expect(stripe!.checkout.sessions.create({ mode: 'payment' })).rejects.toThrow(

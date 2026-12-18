@@ -507,6 +507,7 @@ Configure two Stripe event destinations (see Connect section below): platform in
 (`active` / `past_due` — **not** free trial) and (2) `tenants.stripe_connect_status = complete`.
 **New-account velocity** — for 14 days after `activated_at`, Connect Checkout is capped at
 3 tenant-wide card charges/checkout starts per 24h and 2 per customer (`lib/billing/connectPaymentVelocity.ts`).
+A high-risk flag (`0161`) keeps a tighter cap of 1 and 1 after that window.
 Manual **card** entry on invoices is blocked (`recordInvoicePaymentAction`); use **Pay online**
 only after Connect completes. The same gate applies to **subscription Checkout** (tenant customer
 detail) and **customer portal invoice pay** (`createCustomerInvoicePayCheckoutSessionAction`).

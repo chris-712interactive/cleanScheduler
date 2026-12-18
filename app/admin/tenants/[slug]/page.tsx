@@ -41,6 +41,7 @@ import { AdminTenantRiskPanel } from '../AdminTenantRiskPanel';
 import { CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION } from '@/lib/billing/connectPaymentVelocity';
 import { trialExtensionBlockReason } from '@/lib/billing/extendTenantTrial';
 import { isSignupEmailBlocked } from '@/lib/admin/platformSignupEmailBlocks';
+import { loadTenantFraudPhase2State, refreshTenantFraudSignals } from '@/lib/admin/fraudPhase2';
 import styles from '../tenants.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -155,6 +156,11 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
   const ownerEmail =
     typeof onboarding?.owner_email === 'string' ? onboarding.owner_email.trim() : '';
   const ownerEmailBlocked = ownerEmail ? await isSignupEmailBlocked(admin, ownerEmail) : false;
+  let phase2 = await loadTenantFraudPhase2State(admin, tenant.id);
+  if (phase2.ready) {
+    await refreshTenantFraudSignals(admin, tenant.id);
+    phase2 = await loadTenantFraudPhase2State(admin, tenant.id);
+  }
   const purgeStatus = getTenantPurgeStatus(billing);
   const canAdminPurge = isCanceledForAdminPurge(billing);
   const emailBlockFlash = firstParam(sp.emailBlock);
@@ -168,7 +174,23 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
           ? 'Connect charges frozen.'
           : riskFlash === 'connect_unfrozen'
             ? 'Connect charges unfrozen.'
-            : 'Risk controls updated.';
+            : riskFlash === 'high_risk'
+              ? 'High-risk flag set. Connect velocity is tighter.'
+              : riskFlash === 'high_risk_cleared'
+                ? 'High-risk flag cleared. Standard velocity applies again.'
+                : riskFlash === 'playbook_applied'
+                  ? 'Incident playbook applied.'
+                  : riskFlash === 'playbook_partial'
+                    ? 'Incident playbook finished with a safe-fail on at least one step. Local controls that succeeded stay on.'
+                    : riskFlash === 'playbook_failed'
+                      ? 'Incident playbook did not apply. Review the audit log.'
+                      : riskFlash === 'connect_restricted'
+                        ? 'Express payouts restricted and Connect charges frozen.'
+                        : riskFlash === 'connect_rejected'
+                          ? 'Express account rejected and Connect charges frozen.'
+                          : riskFlash === 'connect_enforcement_safe_fail'
+                            ? 'Connect charges frozen. Stripe was suppressed, unconfigured, or did not accept the enforcement.'
+                            : 'Risk controls updated.';
   const emailBlockMessage = !emailBlockFlash
     ? null
     : emailBlockFlash === 'blocked'
@@ -289,6 +311,13 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
               payoutsEnabled={connectAcct?.payouts_enabled ?? null}
               recentDisputeCount={recentDisputeCount ?? 0}
               recentVelocityBlockCount={recentVelocityBlockCount ?? 0}
+              phase2Ready={phase2.ready}
+              fraudHighRiskAt={phase2.fraudHighRiskAt}
+              fraudHighRiskReason={phase2.fraudHighRiskReason}
+              connectEnforcementStatus={phase2.connectEnforcementStatus}
+              connectEnforcementAt={phase2.connectEnforcementAt}
+              connectEnforcementError={phase2.connectEnforcementError}
+              openSignalScore={phase2.openSignalScore}
             />
           </Card>
 
