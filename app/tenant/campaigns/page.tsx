@@ -108,12 +108,13 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
     0,
   );
   const activeCount = rows.filter(
-    (row) => row.status === 'sending' || row.status === 'draft',
+    (row) => row.status === 'sending' || row.status === 'draft' || row.status === 'scheduled',
   ).length;
 
   const tabLinks = [
     { key: 'all' as const, label: 'All' },
     { key: 'draft' as const, label: 'Draft' },
+    { key: 'scheduled' as const, label: 'Scheduled' },
     { key: 'sending' as const, label: 'Sending' },
     { key: 'sent' as const, label: 'Sent' },
     { key: 'failed' as const, label: 'Failed' },
@@ -217,7 +218,7 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
                   <th scope="col">Status</th>
                   <th scope="col">Open</th>
                   <th scope="col">Click</th>
-                  <th scope="col">Sent</th>
+                  <th scope="col">Date</th>
                 </tr>
               </thead>
               <tbody>
@@ -234,7 +235,7 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
                       clicked_count: row.clicked_count,
                       delivered_count: row.delivered_count,
                       sent_count: row.sent_count,
-                      sent_at: row.sent_at,
+                      sent_at: row.status === 'scheduled' ? row.scheduled_at : row.sent_at,
                     }}
                   />
                 ))}

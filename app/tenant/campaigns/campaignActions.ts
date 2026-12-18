@@ -12,7 +12,9 @@ import {
   resolveTenantCampaignTier,
 } from '@/lib/campaigns/campaignLimits';
 import { sendEmailCampaignNow } from '@/lib/campaigns/sendCampaignBatch';
+import { resolveCampaignScheduleIso } from '@/lib/campaigns/campaignSchedule';
 import { htmlToPlainCampaignText } from '@/lib/campaigns/campaignMergeTags';
+import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import type { CampaignAudiencePreset, CampaignTemplateKey } from '@/lib/campaigns/types';
 import { sanitizeCampaignHtml } from '@/lib/email/sanitizeCampaignHtml';
 
@@ -127,8 +129,8 @@ async function updateCampaignDraftFields(
   if (loadError || !existing) {
     return { error: loadError?.message ?? 'Campaign not found.' };
   }
-  if (existing.status !== 'draft') {
-    return { error: 'Only draft campaigns can be edited.' };
+  if (existing.status !== 'draft' && existing.status !== 'scheduled') {
+    return { error: 'Only draft or scheduled campaigns can be edited.' };
   }
 
   const { error } = await admin
@@ -145,7 +147,7 @@ async function updateCampaignDraftFields(
     .eq('id', campaignId)
     .eq('tenant_id', tenantId);
 
-  if (error) return { error: error.message };
+  if (error) return { error: error.message || 'Could not update campaign.' };
   return { ok: true as const };
 }
 
@@ -284,6 +286,135 @@ export async function updateCampaignDraftAction(
   } catch (err) {
     if (err instanceof Error && err.message === 'NEXT_REDIRECT') throw err;
     return { error: err instanceof Error ? err.message : 'Could not save draft.' };
+  }
+}
+
+async function loadTenantTimezone(
+  admin: Awaited<ReturnType<typeof createAdminClient>>,
+  tenantId: string,
+): Promise<string> {
+  const { data } = await admin.from('tenants').select('timezone').eq('id', tenantId).maybeSingle();
+  return data?.timezone?.trim() || DEFAULT_TENANT_TIMEZONE;
+}
+
+async function persistSchedulableCampaign(
+  admin: Awaited<ReturnType<typeof createAdminClient>>,
+  tenantId: string,
+  actorUserId: string,
+  campaignId: string,
+  fields: ParsedCampaignForm,
+): Promise<{ id: string } | { error: string }> {
+  if (campaignId) {
+    const updateResult = await updateCampaignDraftFields(admin, tenantId, campaignId, fields);
+    if ('error' in updateResult) {
+      return { error: updateResult.error ?? 'Could not save campaign.' };
+    }
+    return { id: campaignId };
+  }
+
+  await assertCanCreateCampaignDraft(admin, tenantId);
+  const { data: campaign, error } = await insertCampaignDraft(admin, tenantId, actorUserId, fields);
+  if (error || !campaign) return { error: error?.message ?? 'Could not create campaign.' };
+  return { id: campaign.id };
+}
+
+export async function scheduleCampaignAction(
+  _prev: CampaignActionState,
+  formData: FormData,
+): Promise<CampaignActionState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const campaignId = String(formData.get('campaign_id') ?? '').trim();
+  if (!slug) return { error: 'Workspace is required.' };
+
+  const parsed = parseCampaignForm(formData);
+  if ('error' in parsed) return { error: parsed.error };
+
+  try {
+    const { membership, admin } = await requireCampaignManager(slug);
+    const auth = await getAuthContext();
+    const actorUserId = auth?.user.id;
+    if (!actorUserId) return { error: 'Not signed in.' };
+
+    const timeZone = await loadTenantTimezone(admin, membership.tenantId);
+    const schedule = resolveCampaignScheduleIso(
+      String(formData.get('scheduled_at') ?? ''),
+      timeZone,
+    );
+    if (!schedule.ok) return { error: schedule.error };
+
+    const saved = await persistSchedulableCampaign(
+      admin,
+      membership.tenantId,
+      actorUserId,
+      campaignId,
+      parsed,
+    );
+    if ('error' in saved) return { error: saved.error };
+
+    const { data: marked, error } = await admin
+      .from('tenant_email_campaigns')
+      .update({
+        status: 'scheduled',
+        scheduled_at: schedule.iso,
+        error_message: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', saved.id)
+      .eq('tenant_id', membership.tenantId)
+      .in('status', ['draft', 'scheduled'])
+      .select('id');
+
+    if (error) return { error: error.message };
+    if (!marked || marked.length === 0) {
+      return { error: 'Only a draft or scheduled campaign can be scheduled.' };
+    }
+
+    revalidatePath('/tenant/campaigns');
+    revalidatePath(`/tenant/campaigns/${saved.id}`);
+    redirect(`/campaigns/${saved.id}?scheduled=1`);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'NEXT_REDIRECT') throw err;
+    return { error: err instanceof Error ? err.message : 'Could not schedule campaign.' };
+  }
+}
+
+export async function cancelScheduledCampaignAction(
+  _prev: CampaignActionState,
+  formData: FormData,
+): Promise<CampaignActionState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const campaignId = String(formData.get('campaign_id') ?? '').trim();
+  if (!slug || !campaignId) return { error: 'Missing campaign.' };
+
+  try {
+    const { membership, admin } = await requireCampaignManager(slug);
+    const { data: marked, error } = await admin
+      .from('tenant_email_campaigns')
+      .update({
+        status: 'draft',
+        scheduled_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', campaignId)
+      .eq('tenant_id', membership.tenantId)
+      .eq('status', 'scheduled')
+      .select('id');
+
+    if (error) return { error: error.message };
+    if (!marked || marked.length === 0) {
+      return { error: 'Only a scheduled campaign can be moved back to draft.' };
+    }
+
+    revalidatePath('/tenant/campaigns');
+    revalidatePath(`/tenant/campaigns/${campaignId}`);
+    redirect(`/campaigns/${campaignId}?cancelled=1`);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'NEXT_REDIRECT') throw err;
+    return { error: err instanceof Error ? err.message : 'Could not cancel the scheduled send.' };
   }
 }
 

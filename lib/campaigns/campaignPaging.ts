@@ -1,6 +1,6 @@
 export const CAMPAIGN_PAGE_SIZE = 8;
 
-export type CampaignStatusFilter = 'all' | 'draft' | 'sending' | 'sent' | 'failed';
+export type CampaignStatusFilter = 'all' | 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
 
 export function parseCampaignPage(raw: string | undefined): number {
   const n = Number.parseInt(String(raw ?? ''), 10);
@@ -8,7 +8,15 @@ export function parseCampaignPage(raw: string | undefined): number {
 }
 
 export function parseCampaignStatusFilter(raw: string | undefined): CampaignStatusFilter {
-  if (raw === 'draft' || raw === 'sending' || raw === 'sent' || raw === 'failed') return raw;
+  if (
+    raw === 'draft' ||
+    raw === 'scheduled' ||
+    raw === 'sending' ||
+    raw === 'sent' ||
+    raw === 'failed'
+  ) {
+    return raw;
+  }
   return 'all';
 }
 
