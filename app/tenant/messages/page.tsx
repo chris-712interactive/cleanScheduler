@@ -4,6 +4,8 @@ import { getAuthContext } from '@/lib/auth/session';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
+import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
+import { isTenantOfficePushRole } from '@/lib/messaging/supportPushAccess';
 import { Button } from '@/components/ui/Button';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
@@ -133,6 +135,10 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
           </Button>
         ) : null}
       </header>
+
+      {isTenantOfficePushRole(membership.role) ? (
+        <SupportPushToggle description="Hear about new customer messages when this tab is closed." />
+      ) : null}
 
       <FeedbackToasts messages={[error ? { title: error, variant: 'danger' } : null]} />
 

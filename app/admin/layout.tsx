@@ -1,3 +1,4 @@
+import { SupportPushNavigateListener } from '@/components/messaging/SupportPushNavigateListener';
 import { PortalShell } from '@/components/portal/PortalShell';
 import { PRODUCT_NAME } from '@/lib/legal/site';
 import { getNonProdPortalBanner } from '@/lib/portal/nonProdBanner';
@@ -53,6 +54,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       tenantBadge={<span>{isSales ? 'Sales' : 'Founder Admin'}</span>}
       environmentBanner={nonProdBanner}
     >
+      {isPlatformAdminRole(role) ? <SupportPushNavigateListener /> : null}
       {children}
     </PortalShell>
   );

@@ -2,7 +2,7 @@
 
 Phase 1 suspend, Connect charge freeze, signup blocks, and the fraud inbox stay as they are. Phase 2 adds a high-risk flag, scored signals, and a one-click incident playbook.
 
-Migration `0161_platform_fraud_phase_2.sql` is not applied from an agent. `0156` and `0157` belong to saved cards and hiring shadow records. This file does not use `0159` or `0160`. `platform_fraud_signals` and `platform_fraud_playbook_runs` force RLS. `platform_fraud_staff_can_read()` pins `search_path` to `public` and is true only for `is_platform_admin()`. Tenant membership does not grant a read. Authenticated has `SELECT` only. Writes use the service role after the page checks a platform admin.
+Migration `0161_platform_fraud_phase_2.sql` is not applied from an agent. `0158` is support consent. `0159` is closed-tab support push. This file does not use `0160`. `platform_fraud_signals` and `platform_fraud_playbook_runs` force RLS. `platform_fraud_staff_can_read()` pins `search_path` to `public` and is true only for `is_platform_admin()`. Tenant membership does not grant a read. Authenticated has `SELECT` only. Writes use the service role after the page checks a platform admin.
 
 ## Signals
 
