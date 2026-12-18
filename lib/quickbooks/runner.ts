@@ -12,6 +12,13 @@ import {
   runQuickBooksBatch,
   type QuickBooksBatchRecord,
 } from '@/lib/quickbooks/runBatch';
+import {
+  connectionHasQuickBooksTaxColumns,
+  invoiceSalesTaxCents,
+  quickBooksTaxMappingFromConnection,
+  parseQuickBooksTaxCodes,
+  type QuickBooksTaxCode,
+} from '@/lib/quickbooks/taxCodes';
 
 type Admin = SupabaseClient<Database>;
 type FetchLike = typeof fetch;
@@ -21,7 +28,13 @@ export function isQuickBooksSchemaMissing(
 ): boolean {
   if (!error) return false;
   const text = error.message?.toLowerCase() ?? '';
-  return error.code === '42P01' || error.code === 'PGRST205' || text.includes('tenant_quickbooks');
+  if (error.code === '42P01' || error.code === 'PGRST205' || text.includes('tenant_quickbooks')) {
+    return true;
+  }
+  return (
+    (error.code === '42703' || error.code === 'PGRST204') &&
+    (text.includes('quickbooks') || text.includes('tax_code'))
+  );
 }
 
 type ConnectionRow = Database['public']['Tables']['tenant_quickbooks_connections']['Row'];
@@ -34,6 +47,12 @@ export type QuickBooksConnectionView = {
   incomeItemName: string | null;
   companyName: string | null;
   serviceItems: { id: string; name: string }[];
+  taxCodes: QuickBooksTaxCode[];
+  taxableTaxCodeId: string | null;
+  taxableTaxCodeName: string | null;
+  nontaxableTaxCodeId: string | null;
+  nontaxableTaxCodeName: string | null;
+  taxCodesAvailable: boolean;
   disconnectedAt: string | null;
   refreshFailedAt: string | null;
   connected: boolean;
@@ -51,6 +70,9 @@ export function parseServiceItems(value: unknown): { id: string; name: string }[
 const PUBLIC_CONNECTION_COLUMNS =
   'realm_id, environment, income_item_id, income_item_name, company_name, service_items, disconnected_at, refresh_failed_at';
 
+const TAX_CODE_COLUMNS =
+  'tax_codes, taxable_tax_code_id, taxable_tax_code_name, nontaxable_tax_code_id, nontaxable_tax_code_name';
+
 export async function loadQuickBooksConnection(
   admin: Admin,
   tenantId: string,
@@ -63,6 +85,16 @@ export async function loadQuickBooksConnection(
   if (isQuickBooksSchemaMissing(error)) return { view: null, missing: true };
   if (error) throw new Error('QuickBooks connection could not be loaded.');
   if (!data) return { view: null, missing: false };
+  const tax = await admin
+    .from('tenant_quickbooks_connections')
+    .select(TAX_CODE_COLUMNS)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  const taxCodesAvailable = !tax.error;
+  if (tax.error && !isQuickBooksSchemaMissing(tax.error)) {
+    throw new Error('QuickBooks connection could not be loaded.');
+  }
+  const taxRow = tax.data;
   return {
     view: {
       realmId: data.realm_id,
@@ -71,12 +103,43 @@ export async function loadQuickBooksConnection(
       incomeItemName: data.income_item_name,
       companyName: data.company_name,
       serviceItems: parseServiceItems(data.service_items),
+      taxCodes: taxCodesAvailable ? parseQuickBooksTaxCodes(taxRow?.tax_codes) : [],
+      taxableTaxCodeId: taxRow?.taxable_tax_code_id ?? null,
+      taxableTaxCodeName: taxRow?.taxable_tax_code_name ?? null,
+      nontaxableTaxCodeId: taxRow?.nontaxable_tax_code_id ?? null,
+      nontaxableTaxCodeName: taxRow?.nontaxable_tax_code_name ?? null,
+      taxCodesAvailable,
       disconnectedAt: data.disconnected_at,
       refreshFailedAt: data.refresh_failed_at,
       connected: data.disconnected_at == null,
     },
     missing: false,
   };
+}
+
+async function salesTaxCentsForInvoice(
+  admin: Admin,
+  tenantId: string,
+  invoice: { quote_id: string | null; amount_cents: number },
+): Promise<number> {
+  if (!invoice.quote_id) return 0;
+  const { data: quote } = await admin
+    .from('tenant_quotes')
+    .select('tax_mode, tax_rate_bps, quote_discount_kind, quote_discount_value')
+    .eq('tenant_id', tenantId)
+    .eq('id', invoice.quote_id)
+    .maybeSingle();
+  if (!quote) return 0;
+  const { data: lines } = await admin
+    .from('tenant_quote_line_items')
+    .select('amount_cents, line_discount_kind, line_discount_value')
+    .eq('tenant_id', tenantId)
+    .eq('quote_id', invoice.quote_id);
+  return invoiceSalesTaxCents({
+    invoiceAmountCents: invoice.amount_cents,
+    quote,
+    lines: lines ?? [],
+  });
 }
 
 async function qboIdFor(
@@ -149,7 +212,7 @@ async function recordFromLink(admin: Admin, link: LinkRow): Promise<QuickBooksBa
   if (link.local_type === 'invoice') {
     const { data: invoice } = await admin
       .from('tenant_invoices')
-      .select('id, customer_id, status, amount_cents, title')
+      .select('id, customer_id, status, amount_cents, title, quote_id')
       .eq('tenant_id', link.tenant_id)
       .eq('id', link.local_id)
       .maybeSingle();
@@ -164,6 +227,10 @@ async function recordFromLink(admin: Admin, link: LinkRow): Promise<QuickBooksBa
       syncToken: link.sync_token,
       qboType: 'Invoice',
       localTotalCents: invoice.status === 'void' ? 0 : invoice.amount_cents,
+      taxCents:
+        invoice.status === 'void'
+          ? 0
+          : await salesTaxCentsForInvoice(admin, link.tenant_id, invoice),
       invoiceStatus: invoice.status,
       bounced: false,
       displayName: invoice.title || 'Invoice',
@@ -488,6 +555,9 @@ export async function syncQuickBooksTenant(
     accessToken,
     incomeItemId: row.income_item_id,
     incomeItemName: row.income_item_name,
+    taxMapping: connectionHasQuickBooksTaxColumns(row)
+      ? quickBooksTaxMappingFromConnection(row)
+      : null,
     records,
     now,
     fetchImpl: options?.fetchImpl,
