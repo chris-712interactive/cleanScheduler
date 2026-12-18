@@ -10,7 +10,8 @@ export type TenantPaymentEventAction =
   | 'payment.cleared'
   | 'payment.bounced'
   | 'bank.matched'
-  | 'bank.imported';
+  | 'bank.imported'
+  | 'payment.overpaid';
 
 export async function recordTenantPaymentEvent(
   admin: Admin,

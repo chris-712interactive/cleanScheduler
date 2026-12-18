@@ -9,25 +9,102 @@ import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import { customerPortalUrlFromRequest } from '@/lib/portal/customerPortalOrigin';
 import { createConnectCustomerBillingPortalSession } from '@/lib/billing/connectCustomerBillingPortal';
+import {
+  authorizeSavedCardActor,
+  type SavedCardActor,
+} from '@/lib/billing/savedPaymentMethodAccess';
+import {
+  completeCardSetupIntent,
+  createCardSetupIntent,
+  removeSavedCard,
+  savedPaymentMethodDb,
+  setDefaultSavedCard,
+} from '@/lib/billing/savedPaymentMethods';
+
+function redirectError(message: string): never {
+  redirect(`/payment-methods?error=${encodeURIComponent(message)}`);
+}
+
+async function customerActor(): Promise<SavedCardActor> {
+  const auth = await requirePortalAccess('customer', '/payment-methods');
+  const ctx = await getCustomerPortalContext(auth.user.id);
+  return {
+    kind: 'customer',
+    links: (ctx?.links ?? []).map((link) => ({
+      tenantId: link.tenantId,
+      customerId: link.customerId,
+    })),
+  };
+}
+
+function stripeDeps() {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  return { stripe, db: savedPaymentMethodDb(createAdminClient()) };
+}
+
+export async function beginCustomerCardSetup(
+  tenantId: string,
+  customerId: string,
+): Promise<
+  { ok: true; clientSecret: string; stripeAccountId: string } | { ok: false; error: string }
+> {
+  const access = authorizeSavedCardActor(await customerActor(), { tenantId, customerId }, 'manage');
+  if (!access.ok) return { ok: false, error: access.error };
+  const deps = stripeDeps();
+  if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  return createCardSetupIntent(deps, tenantId, customerId);
+}
+
+export async function completeCustomerCardSetup(
+  tenantId: string,
+  customerId: string,
+  setupIntentId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const access = authorizeSavedCardActor(await customerActor(), { tenantId, customerId }, 'manage');
+  if (!access.ok) return { ok: false, error: access.error };
+  const deps = stripeDeps();
+  if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  const saved = await completeCardSetupIntent(deps, { tenantId, customerId, setupIntentId });
+  if (!saved.ok) return saved;
+  return { ok: true };
+}
+
+export async function setDefaultCustomerCardAction(formData: FormData): Promise<void> {
+  const tenantId = String(formData.get('tenant_id') ?? '').trim();
+  const customerId = String(formData.get('customer_id') ?? '').trim();
+  const cardId = String(formData.get('card_id') ?? '').trim();
+  const access = authorizeSavedCardActor(await customerActor(), { tenantId, customerId }, 'manage');
+  if (!access.ok) redirectError(access.error);
+  const deps = stripeDeps();
+  if (!deps) redirectError('Stripe is not configured.');
+  const result = await setDefaultSavedCard(deps, { tenantId, customerId, cardId });
+  if (!result.ok) redirectError(result.error);
+  redirect('/payment-methods?card=default');
+}
+
+export async function removeCustomerCardAction(formData: FormData): Promise<void> {
+  const tenantId = String(formData.get('tenant_id') ?? '').trim();
+  const customerId = String(formData.get('customer_id') ?? '').trim();
+  const cardId = String(formData.get('card_id') ?? '').trim();
+  const access = authorizeSavedCardActor(await customerActor(), { tenantId, customerId }, 'manage');
+  if (!access.ok) redirectError(access.error);
+  const deps = stripeDeps();
+  if (!deps) redirectError('Stripe is not configured.');
+  const result = await removeSavedCard(deps, { tenantId, customerId, cardId });
+  if (!result.ok) redirectError(result.error);
+  redirect('/payment-methods?card=removed');
+}
 
 export async function openCustomerPaymentMethodsPortalAction(formData: FormData): Promise<void> {
   const tenantId = String(formData.get('tenant_id') ?? '').trim();
   const customerId = String(formData.get('customer_id') ?? '').trim();
-  const auth = await requirePortalAccess('customer', '/payment-methods');
-  const ctx = await getCustomerPortalContext(auth.user.id);
-  if (!ctx?.customerIds.includes(customerId)) {
-    redirect('/access-denied?reason=forbidden');
-  }
-  const allowed = ctx.links.some((l) => l.tenantId === tenantId && l.customerId === customerId);
-  if (!allowed) {
-    redirect('/access-denied?reason=forbidden');
-  }
+  const access = authorizeSavedCardActor(await customerActor(), { tenantId, customerId }, 'manage');
+  if (!access.ok) redirect('/access-denied?reason=forbidden');
 
   const admin = createAdminClient();
   const gate = await requireConnectForOnlinePayments(admin, tenantId);
-  if (!gate.ok) {
-    redirect(`/payment-methods?error=${encodeURIComponent(gate.message)}`);
-  }
+  if (!gate.ok) redirectError(gate.message);
 
   const [{ data: link }, { data: conn }] = await Promise.all([
     admin
@@ -44,19 +121,15 @@ export async function openCustomerPaymentMethodsPortalAction(formData: FormData)
   ]);
 
   if (!link?.stripe_customer_id || !conn?.stripe_account_id) {
-    redirect(
-      `/payment-methods?error=${encodeURIComponent('Saved payment methods are not available for this provider yet. Pay an invoice or start a subscription first.')}`,
+    redirectError(
+      'Saved payment methods are not available for this provider yet. Pay an invoice or start a subscription first.',
     );
   }
 
-  if (isOutboundSuppressed()) {
-    redirect(`/payment-methods?error=${encodeURIComponent(OUTBOUND_SUPPRESSED_MESSAGE)}`);
-  }
+  if (isOutboundSuppressed()) redirectError(OUTBOUND_SUPPRESSED_MESSAGE);
 
   const stripe = getStripe();
-  if (!stripe) {
-    redirect(`/payment-methods?error=${encodeURIComponent('Stripe is not configured.')}`);
-  }
+  if (!stripe) redirectError('Stripe is not configured.');
 
   const returnUrl = await customerPortalUrlFromRequest('/payment-methods');
   const url = await createConnectCustomerBillingPortalSession({
@@ -65,8 +138,6 @@ export async function openCustomerPaymentMethodsPortalAction(formData: FormData)
     stripeCustomerId: link.stripe_customer_id,
     returnUrl,
   });
-  if (!url) {
-    redirect(`/payment-methods?error=${encodeURIComponent('Could not open billing portal.')}`);
-  }
+  if (!url) redirectError('Could not open billing portal.');
   redirect(url);
 }
