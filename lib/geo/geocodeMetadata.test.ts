@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveGeocodedPoint } from './censusGeocode';
 import {
   addressGeocodeColumnsFromResult,
   errorMissesAnyColumn,
@@ -7,7 +8,7 @@ import {
   omitColumns,
   selectWithoutColumns,
 } from './geocodeMetadata';
-import { normalizeGeocodeMetadata } from './propertyGeocodePatch';
+import { normalizeGeocodeMetadata, propertyGeocodePatchFromResult } from './propertyGeocodePatch';
 import { geocodeNotice, geocodePinBadge, geocodePinCue } from './geocodeStatus';
 
 describe('geocode pin quality', () => {
@@ -60,6 +61,34 @@ describe('geocode pin quality', () => {
         addressParts: ['10 Main St'],
       }).badge,
     ).toBe('Approximate pin');
+  });
+});
+
+describe('reused pre-0160 miss', () => {
+  it('stays failed with no coordinates when the address text is unchanged', async () => {
+    const result = await resolveGeocodedPoint(
+      { line1: '10 Main St', city: 'Sylva', state: 'NC', postalCode: '28779' },
+      {
+        line1: '10 Main St',
+        city: 'Sylva',
+        state: 'NC',
+        postalCode: '28779',
+        latitude: null,
+        longitude: null,
+        geocodeStatus: null,
+        reason: 'no_match',
+      },
+    );
+    expect(result.point).toBeNull();
+    expect(result.status).toBe('failed');
+    expect(result.reason).toBe('no_match');
+    expect(result.reused).toBe(true);
+    expect(propertyGeocodePatchFromResult(result, '2026-12-18T00:00:00.000Z')).toMatchObject({
+      latitude: null,
+      longitude: null,
+      geocode_status: 'failed',
+      geocode_reason: 'no_match',
+    });
   });
 });
 

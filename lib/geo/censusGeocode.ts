@@ -254,13 +254,8 @@ export async function resolveGeocodedPoint(
 ): Promise<GeocodeResult> {
   if (previous && addressGeocodeIsCurrent(next, previous, nowMs)) {
     const hasPoint = previous.latitude != null && previous.longitude != null;
-    const status = hasPoint
-      ? 'ok'
-      : previous.reason === 'lookup_failed'
-        ? 'pending'
-        : previous.geocodeStatus === 'failed'
-          ? 'failed'
-          : 'ok';
+    // ok is only a stored point. A pre-0160 miss has a reason and a null status.
+    const status = hasPoint ? 'ok' : previous.reason === 'lookup_failed' ? 'pending' : 'failed';
     return {
       point: hasPoint
         ? { lat: previous.latitude as number, lng: previous.longitude as number }
