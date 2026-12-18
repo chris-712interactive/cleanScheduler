@@ -1,7 +1,8 @@
 -- Apply by hand. Do not run this against a hosted Supabase project from CI or an agent.
 -- Service locations already store geocode status, source, accuracy, and timestamp (0129).
 -- This file gives the business address, cleaner home addresses, and named route places
--- the same metadata. Prefixes 0157–0159 are unused; this file stays 0160.
+-- the same metadata. Prefixes 0158–0159 are unused; this file stays 0160.
+-- 0157_hiring_shadow_records.sql is the paid-shadow record and is not this file.
 -- Existing rows keep null metadata and still use latitude and longitude.
 -- No new table, policy, or grant. Row policies already cover these columns.
 

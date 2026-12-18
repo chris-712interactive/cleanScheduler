@@ -4,12 +4,19 @@ import { useActionState, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import {
+  SHADOW_OUTCOME_LABEL,
+  SHADOW_OUTCOMES,
+  centsToPayInput,
+  meetingTextLooksLikeStreetAddress,
+} from '@/lib/hiring/shadowRecord';
+import {
   addSlotAction,
   applicationAction,
   closeOpeningAction,
   createOpeningAction,
   emailApplyLinkAction,
   saveOpeningAction,
+  saveShadowRecordAction,
   type HiringActionState,
 } from './actions';
 import styles from './hiring.module.scss';
@@ -378,6 +385,162 @@ export function ApplicationButtons({
         {status === 'showed' && canHire ? button('hire', 'Hire', 'primary') : null}
       </div>
       {status !== 'withdrawn' ? button('delete', 'Delete data', 'danger') : null}
+    </form>
+  );
+}
+
+export function ShadowRecordForm({
+  openingId,
+  applicationId,
+  slots,
+  visits,
+  members,
+  shadow,
+}: {
+  openingId: string;
+  applicationId: string;
+  slots: { id: string; label: string }[];
+  visits: { id: string; label: string }[];
+  members: { userId: string; label: string }[];
+  shadow: {
+    slotId: string;
+    visitId: string | null;
+    accompaniedByUserId: string | null;
+    meetingText: string;
+    customerSite: boolean;
+    attested: boolean;
+    durationMinutes: number | null;
+    payCents: number | null;
+    outcome: string;
+  } | null;
+}) {
+  const { formAction, pending } = useHiringForm(saveShadowRecordAction);
+  const [meetingText, setMeetingText] = useState(shadow?.meetingText ?? '');
+  const streetWarning = meetingTextLooksLikeStreetAddress(meetingText);
+  if (slots.length === 0) {
+    return <p className={styles.note}>Publish a paid-shadow time before recording a shadow.</p>;
+  }
+  return (
+    <form action={formAction} className={styles.shadow}>
+      <input type="hidden" name="opening_id" value={openingId} />
+      <input type="hidden" name="application_id" value={applicationId} />
+      <p className={styles.note}>
+        Your company pays this time, carries the insurance, and does not send someone into a home
+        alone before your own screening says it is okay. Clean Scheduler keeps the record. It is not
+        the employer. Shadow pay is not added to payroll.
+      </p>
+      <div className={styles.shadowGrid}>
+        <label className={styles.field}>
+          <span>Paid-shadow time</span>
+          <select
+            name="slot_id"
+            className={styles.select}
+            defaultValue={shadow?.slotId ?? slots[0]?.id ?? ''}
+            required
+          >
+            {slots.map((slot) => (
+              <option key={slot.id} value={slot.id}>
+                {slot.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Visit</span>
+          <select name="visit_id" className={styles.select} defaultValue={shadow?.visitId ?? ''}>
+            <option value="">No visit</option>
+            {visits.map((visit) => (
+              <option key={visit.id} value={visit.id}>
+                {visit.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Accompanied by</span>
+          <select
+            name="accompanied_by_user_id"
+            className={styles.select}
+            defaultValue={shadow?.accompaniedByUserId ?? ''}
+            required
+          >
+            <option value="">Choose a team member</option>
+            {members.map((member) => (
+              <option key={member.userId} value={member.userId}>
+                {member.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Outcome</span>
+          <select
+            name="outcome"
+            className={styles.select}
+            defaultValue={shadow?.outcome ?? 'pending'}
+          >
+            {SHADOW_OUTCOMES.map((outcome) => (
+              <option key={outcome} value={outcome}>
+                {SHADOW_OUTCOME_LABEL[outcome]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>Agreed minutes</span>
+          <input
+            name="agreed_duration_minutes"
+            type="number"
+            min={15}
+            max={480}
+            className={styles.input}
+            defaultValue={shadow?.durationMinutes ?? ''}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>Agreed pay (dollars)</span>
+          <input
+            name="agreed_pay"
+            inputMode="decimal"
+            className={styles.input}
+            defaultValue={centsToPayInput(shadow?.payCents ?? null)}
+            placeholder="36.00"
+          />
+        </label>
+      </div>
+      <label className={styles.field}>
+        <span>Meeting point</span>
+        <input
+          name="meeting_text"
+          className={styles.input}
+          value={meetingText}
+          onChange={(event) => setMeetingText(event.target.value)}
+          placeholder="Shop, or where you will meet them"
+        />
+        <span className={styles.note}>
+          Type this yourself. The customer address is not copied here.
+        </span>
+        {streetWarning ? (
+          <span className={styles.note}>
+            This looks like a street address. It will be shown to the applicant after they confirm.
+          </span>
+        ) : null}
+      </label>
+      <div className={styles.checks}>
+        <Check
+          name="background_check_started"
+          label="Background check started"
+          defaultChecked={shadow?.attested ?? false}
+        />
+        <Check
+          name="customer_site"
+          label="This shadow is at a customer site"
+          defaultChecked={shadow?.customerSite ?? false}
+        />
+      </div>
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? 'Saving…' : 'Save shadow'}
+      </Button>
     </form>
   );
 }
