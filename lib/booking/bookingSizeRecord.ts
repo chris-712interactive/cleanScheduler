@@ -10,6 +10,8 @@ import {
   type HomeSize,
 } from '@/lib/booking/bookingSafeguards';
 import type { InstantPricingMethod } from '@/lib/booking/priceInstantOffer';
+import { prepareProofOrBookingPhoto } from '@/lib/images/prepareUploadedImage';
+import { PROOF_PHOTO_MAX_BYTES } from '@/lib/visits/proofPhotoLimits';
 import type { Database } from '@/lib/supabase/database.types';
 
 type Admin = SupabaseClient<Database>;
@@ -111,23 +113,41 @@ export async function stampBookingHomeSize(
     .eq('tenant_id', input.tenantId);
 }
 
-function extensionForMime(type: string): string {
-  if (type === 'image/png') return 'png';
-  if (type === 'image/webp') return 'webp';
-  return 'jpg';
+export async function saveInstantBookingPhotos(
+  admin: Admin,
+  input: { tenantId: string; bookingId: string; files: File[] },
+): Promise<{ error?: string }> {
+  try {
+    return await saveInstantBookingPhotoFiles(admin, input);
+  } catch {
+    return { error: 'Could not save the home photos.' };
+  }
 }
 
-export async function saveInstantBookingPhotos(
+async function saveInstantBookingPhotoFiles(
   admin: Admin,
   input: { tenantId: string; bookingId: string; files: File[] },
 ): Promise<{ error?: string }> {
   for (const file of input.files) {
     if (file.size <= 0) continue;
-    const storagePath = `booking/${input.tenantId}/${input.bookingId}/${randomUUID()}.${extensionForMime(file.type)}`;
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const uploaded = await admin.storage.from(PHOTO_BUCKET).upload(storagePath, buffer, {
-      contentType: file.type,
+    if (file.size > PROOF_PHOTO_MAX_BYTES) {
+      return { error: 'Each photo must be 5MB or smaller.' };
+    }
+    let prepared: Awaited<ReturnType<typeof prepareProofOrBookingPhoto>>;
+    try {
+      prepared = await prepareProofOrBookingPhoto(
+        Buffer.from(await file.arrayBuffer()),
+        PROOF_PHOTO_MAX_BYTES,
+      );
+    } catch {
+      return { error: 'Could not read this image. Use a JPG, PNG, or WebP photo.' };
+    }
+    if (!prepared.ok) return { error: prepared.error };
+    const storagePath = `booking/${input.tenantId}/${input.bookingId}/${randomUUID()}.${prepared.extension}`;
+    const uploaded = await admin.storage.from(PHOTO_BUCKET).upload(storagePath, prepared.buffer, {
+      contentType: prepared.contentType,
       upsert: false,
+      cacheControl: '31536000',
     });
     if (uploaded.error) return { error: 'Could not save the home photos.' };
     const { data: pub } = admin.storage.from(PHOTO_BUCKET).getPublicUrl(storagePath);

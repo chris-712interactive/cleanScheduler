@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
@@ -11,6 +12,7 @@ import { toggleVisitChecklistItem } from '@/lib/visits/visitChecklistState';
 import type { VisitChecklistItem } from '@/lib/visits/visitChecklist';
 import { getAuthContext } from '@/lib/auth/session';
 import { saveVisitProofPhotosFromForm } from '@/lib/visits/visitProofPhotos';
+import { uploadFailureMessage } from '@/lib/images/imageFiles';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
 import type { TenantRole } from '@/lib/auth/types';
 
@@ -60,6 +62,17 @@ export async function toggleVisitChecklistItemAction(
 export async function uploadChecklistProofPhotoAction(
   formData: FormData,
 ): Promise<{ error?: string; saved?: number }> {
+  try {
+    return await uploadChecklistProofPhoto(formData);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: uploadFailureMessage(error) };
+  }
+}
+
+async function uploadChecklistProofPhoto(
+  formData: FormData,
+): Promise<{ error?: string; saved?: number }> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
     .toLowerCase();
@@ -76,6 +89,7 @@ export async function uploadChecklistProofPhotoAction(
     await assertTenantFeatureEnabled(admin, membership.tenantId, 'visitChecklists');
     await assertTenantFeatureEnabled(admin, membership.tenantId, 'proofOfServicePhotos');
   } catch (error) {
+    unstable_rethrow(error);
     return {
       error: featureGateErrorMessage(error) ?? 'Proof photos are not available on this plan.',
     };

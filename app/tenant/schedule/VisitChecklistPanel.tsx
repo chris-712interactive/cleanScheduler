@@ -62,13 +62,19 @@ function ChecklistItemPhotos({
             body.set('proof_photo_phase', phase);
             body.append('proof_photos', photo.file);
             setPending(true);
-            void uploadChecklistProofPhotoAction(body).then((result) => {
-              setPending(false);
-              if (result.error) {
+            void uploadChecklistProofPhotoAction(body)
+              .then((result) => {
+                setPending(false);
+                if (result.error) {
+                  uploaded.current.delete(photo.id);
+                  setError(result.error);
+                }
+              })
+              .catch(() => {
+                setPending(false);
                 uploaded.current.delete(photo.id);
-                setError(result.error);
-              }
-            });
+                setError('Could not upload this photo. Try a smaller JPG, PNG, or WebP.');
+              });
           }
         }}
       />

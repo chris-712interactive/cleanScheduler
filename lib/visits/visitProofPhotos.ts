@@ -1,17 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
+import { prepareProofOrBookingPhoto } from '@/lib/images/prepareUploadedImage';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
-import {
-  PROOF_PHOTO_ACCEPT,
-  PROOF_PHOTO_MAX_BYTES,
-  PROOF_PHOTO_MAX_COUNT,
-} from '@/lib/visits/proofPhotoLimits';
+import { PROOF_PHOTO_MAX_BYTES, PROOF_PHOTO_MAX_COUNT } from '@/lib/visits/proofPhotoLimits';
 
 const BUCKET = 'visit_proof_photos';
 const MAX_PHOTOS = PROOF_PHOTO_MAX_COUNT;
 const MAX_BYTES = PROOF_PHOTO_MAX_BYTES;
-const ALLOWED_TYPES = new Set(PROOF_PHOTO_ACCEPT.split(','));
 
 type Admin = SupabaseClient<Database>;
 
@@ -19,12 +15,6 @@ export interface VisitProofPhotoRow {
   id: string;
   public_url: string;
   created_at: string;
-}
-
-function extensionForMime(type: string): string {
-  if (type === 'image/png') return 'png';
-  if (type === 'image/webp') return 'webp';
-  return 'jpg';
 }
 
 export async function saveVisitProofPhotosFromForm(
@@ -47,21 +37,27 @@ export async function saveVisitProofPhotosFromForm(
 
   let saved = 0;
   for (const file of files) {
-    if (!ALLOWED_TYPES.has(file.type)) {
-      return { saved, error: 'Photos must be JPG, PNG, or WebP.' };
-    }
     if (file.size > MAX_BYTES) {
       return { saved, error: 'Each photo must be 5MB or smaller.' };
     }
 
-    const extension = extensionForMime(file.type);
-    const storagePath = `${input.tenantId}/${input.visitId}/${randomUUID()}.${extension}`;
-    const buffer = Buffer.from(await file.arrayBuffer());
+    let prepared: Awaited<ReturnType<typeof prepareProofOrBookingPhoto>>;
+    try {
+      prepared = await prepareProofOrBookingPhoto(Buffer.from(await file.arrayBuffer()), MAX_BYTES);
+    } catch {
+      return { saved, error: 'Could not read this image. Use a JPG, PNG, or WebP photo.' };
+    }
+    if (!prepared.ok) return { saved, error: prepared.error };
 
-    const { error: uploadError } = await admin.storage.from(BUCKET).upload(storagePath, buffer, {
-      contentType: file.type,
-      upsert: false,
-    });
+    const storagePath = `${input.tenantId}/${input.visitId}/${randomUUID()}.${prepared.extension}`;
+
+    const { error: uploadError } = await admin.storage
+      .from(BUCKET)
+      .upload(storagePath, prepared.buffer, {
+        contentType: prepared.contentType,
+        upsert: false,
+        cacheControl: '31536000',
+      });
     if (uploadError) {
       return { saved, error: uploadError.message };
     }

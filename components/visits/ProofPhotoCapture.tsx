@@ -5,13 +5,19 @@ import { Camera, ImagePlus, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { compressImageFileForUpload } from '@/lib/images/clientImageCompress';
-import { PROOF_PHOTO_ACCEPT, PROOF_PHOTO_MAX_COUNT } from '@/lib/visits/proofPhotoLimits';
+import { IMAGE_BATCH_MAX_BYTES, imageBatchError } from '@/lib/images/imageFiles';
+import {
+  PROOF_PHOTO_ACCEPT,
+  PROOF_PHOTO_MAX_BYTES,
+  PROOF_PHOTO_MAX_COUNT,
+} from '@/lib/visits/proofPhotoLimits';
 import styles from './ProofPhotoCapture.module.scss';
 
 export interface ProofPhotoCaptureItem {
   id: string;
   file: File;
-  previewUrl: string;
+  /** Null when the original is too large to decode safely in the browser. */
+  previewUrl: string | null;
 }
 
 interface ProofPhotoCaptureProps {
@@ -22,11 +28,11 @@ interface ProofPhotoCaptureProps {
   maxCount?: number;
 }
 
-function createItem(file: File): ProofPhotoCaptureItem {
+function createItem(file: File, preview: boolean): ProofPhotoCaptureItem {
   return {
     id: crypto.randomUUID(),
     file,
-    previewUrl: URL.createObjectURL(file),
+    previewUrl: preview ? URL.createObjectURL(file) : null,
   };
 }
 
@@ -55,24 +61,36 @@ export function ProofPhotoCapture({
       setError(null);
       setProcessing(true);
 
-      const slots = maxCount - photos.length;
-      const incoming = Array.from(fileList).slice(0, slots);
-      const next: ProofPhotoCaptureItem[] = [...photos];
+      try {
+        const slots = maxCount - photos.length;
+        const incoming = Array.from(fileList).slice(0, slots);
+        const next: ProofPhotoCaptureItem[] = [...photos];
 
-      for (const raw of incoming) {
-        const compressed = await compressImageFileForUpload(raw);
-        if ('error' in compressed) {
-          setError(compressed.error);
-          continue;
+        for (const raw of incoming) {
+          const compressed = await compressImageFileForUpload(raw);
+          if ('error' in compressed) {
+            setError(compressed.error);
+            continue;
+          }
+          const batchError = imageBatchError(
+            [...next.map((photo) => photo.file), compressed.file],
+            { maxEachBytes: PROOF_PHOTO_MAX_BYTES, maxTotalBytes: IMAGE_BATCH_MAX_BYTES },
+          );
+          if (batchError) {
+            setError(batchError);
+            continue;
+          }
+          next.push(createItem(compressed.file, compressed.preview));
         }
-        next.push(createItem(compressed));
+
+        onPhotosChange(next.slice(0, maxCount));
+      } catch {
+        setError('Could not read this photo. Try a different image.');
+      } finally {
+        setProcessing(false);
+        if (cameraRef.current) cameraRef.current.value = '';
+        if (libraryRef.current) libraryRef.current.value = '';
       }
-
-      onPhotosChange(next.slice(0, maxCount));
-      setProcessing(false);
-
-      if (cameraRef.current) cameraRef.current.value = '';
-      if (libraryRef.current) libraryRef.current.value = '';
     },
     [atLimit, disabled, maxCount, onPhotosChange, photos],
   );
@@ -80,7 +98,7 @@ export function ProofPhotoCapture({
   function removePhoto(id: string) {
     if (disabled) return;
     const target = photos.find((photo) => photo.id === id);
-    if (target) URL.revokeObjectURL(target.previewUrl);
+    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
     onPhotosChange(photos.filter((photo) => photo.id !== id));
     setError(null);
   }
@@ -148,17 +166,22 @@ export function ProofPhotoCapture({
       <p className={styles.meta}>
         {photos.length}/{maxCount} photos · optional
       </p>
+      {error ? <p className={styles.error}>{error}</p> : null}
 
       {photos.length > 0 ? (
         <ul className={styles.previewGrid}>
           {photos.map((photo, index) => (
             <li key={photo.id} className={styles.previewItem}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.previewUrl}
-                alt={`Proof photo ${index + 1}`}
-                className={styles.previewImage}
-              />
+              {photo.previewUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={photo.previewUrl}
+                  alt={`Proof photo ${index + 1}`}
+                  className={styles.previewImage}
+                />
+              ) : (
+                <div className={styles.previewFallback}>Photo attached</div>
+              )}
               <button
                 type="button"
                 className={styles.removeBtn}
@@ -181,6 +204,6 @@ export function ProofPhotoCapture({
 /** Revoke preview URLs when clearing the capture list (e.g. modal close). */
 export function revokeProofPhotoPreviews(photos: ProofPhotoCaptureItem[]): void {
   for (const photo of photos) {
-    URL.revokeObjectURL(photo.previewUrl);
+    if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
   }
 }
