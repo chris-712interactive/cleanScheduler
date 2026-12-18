@@ -33,6 +33,7 @@ export const DAY_MAP_VISIT_SELECT = `
       latitude,
       longitude,
       geocode_reason,
+      geocode_accuracy,
       scheduling_override
     )
   ),
@@ -47,6 +48,7 @@ export const DAY_MAP_VISIT_SELECT = `
     latitude,
     longitude,
     geocode_reason,
+    geocode_accuracy,
     scheduling_override
   ),
   tenant_scheduled_visit_assignees (

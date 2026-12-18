@@ -146,6 +146,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
         latitude,
         longitude,
         geocode_reason,
+        geocode_accuracy,
         consultation_requested_at
       )
     `,
@@ -198,6 +199,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
         latitude,
         longitude,
         geocode_reason,
+        geocode_accuracy,
         consultation_requested_at
       )
     `,

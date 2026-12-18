@@ -297,6 +297,7 @@ export default async function DayMapPage({ searchParams }: PageProps) {
                     <a href={pin.href}>{pin.customerName}</a>
                     <p>{pin.timeLabel}</p>
                     <p>{pin.assigneeLabel === 'Unassigned' ? 'Unassigned' : pin.assigneeLabel}</p>
+                    {pin.qualityLabel ? <p className={styles.quality}>{pin.qualityLabel}</p> : null}
                     {pin.status === 'completed' ? <p>Completed</p> : null}
                   </li>
                 ))}

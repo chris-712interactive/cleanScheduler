@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
-import { missingGeocodeMessage } from '@/lib/geo/geocodeStatus';
+import { geocodeNotice } from '@/lib/geo/geocodeStatus';
 import { crewPropertyKindHelp } from '@/lib/tenant/serviceSegment';
 import { DAILY_JOB_CAP_ERROR } from '@/lib/schedule/dailyJobCap';
 import { formatTagList } from '@/lib/schedule/optimizer/preferences';
@@ -135,6 +135,7 @@ export function EmployeeSchedulingProfileForm({
     reason: string | null;
     latitude: number | null;
     longitude: number | null;
+    accuracy?: string | null;
   } | null;
   allowedPropertyKinds?: string[];
 }) {
@@ -152,10 +153,11 @@ export function EmployeeSchedulingProfileForm({
   const saved = profileSnapshot(profile);
   const full = scope === 'full';
   const jobLabel = full ? 'jobs' : 'visits';
-  const homeGeocodeMessage = missingGeocodeMessage({
+  const homeGeocodeNotice = geocodeNotice({
     reason: homeGeocode?.reason,
     latitude: homeGeocode?.latitude,
     longitude: homeGeocode?.longitude,
+    accuracy: homeGeocode?.accuracy,
     addressParts: [
       profile.homeAddressLine1,
       profile.homeCity,
@@ -757,8 +759,8 @@ export function EmployeeSchedulingProfileForm({
           <summary className={styles.sectionSummary}>
             <span className={styles.sectionTitle}>
               Home
-              {homeGeocodeMessage ? (
-                <span className={styles.geocodeBadge}>Missing map point</span>
+              {homeGeocodeNotice.badge ? (
+                <span className={styles.geocodeBadge}>{homeGeocodeNotice.badge}</span>
               ) : null}
             </span>
             <span className={styles.sectionHint}>{homeSummary(line1, city, region)}</span>
@@ -767,7 +769,9 @@ export function EmployeeSchedulingProfileForm({
             <p className={styles.note}>
               Used as a starting point for straight-line drive time. Leave it blank to skip that.
             </p>
-            {homeGeocodeMessage ? <p className={styles.geocodeNote}>{homeGeocodeMessage}</p> : null}
+            {homeGeocodeNotice.note ? (
+              <p className={styles.geocodeNote}>{homeGeocodeNotice.note}</p>
+            ) : null}
             <div className={styles.grid}>
               <label className={styles.field}>
                 Home address

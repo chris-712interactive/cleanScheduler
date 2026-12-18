@@ -27,6 +27,7 @@ function place(id: string, label: string): RouteStartPlace {
     id,
     label,
     located: true,
+    qualityLabel: null,
     addressLine: `1 ${label} Street, Asheville, NC, 28801`,
     addressLine1: `1 ${label} Street`,
     city: 'Asheville',

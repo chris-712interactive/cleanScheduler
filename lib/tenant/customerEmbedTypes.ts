@@ -38,6 +38,7 @@ type PropertyPick = Pick<
   | 'latitude'
   | 'longitude'
   | 'geocode_reason'
+  | 'geocode_accuracy'
   | 'consultation_requested_at'
 >;
 
