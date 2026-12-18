@@ -63,7 +63,7 @@ Use this file as the handoff snapshot for new AI sessions. Detailed specs live u
 - Gated by Pro+ `kanbanCustomization` entitlement
 
 **Doc:** `docs/product/quote-pipeline-stages.md`  
-**Note:** `on_enter_status` exists in DB but is not exposed in settings UI yet.
+**Note:** `on_enter_status` is set from `/settings/quotes-pipeline` for custom stages. See `docs/product/quote-pipeline-stages.md`.
 
 ### B3 — Custom roles + permissions (`0075`)
 

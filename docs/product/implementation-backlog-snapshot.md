@@ -31,7 +31,7 @@
 - Playwright smoke in CI; Sentry release + sourcemaps
 - Campaign **scheduled sends** cron
 - Plaid prod keys + bank reports when link active ← **current focus**
-- Quote pipeline `on_enter_status` exposed in settings UI
+- Quote pipeline `on_enter_status` settings UI — shipped; see `docs/product/feature-roadmap.md`
 
 ## Latency plan (separate track)
 
