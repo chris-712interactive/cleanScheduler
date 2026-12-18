@@ -1,4 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server';
+import { supportConsentGrantIsLive } from '@/lib/auth/supportConsent';
+import { insertMasqueradeSessionAction } from '@/lib/audit/recordMasqueradeAction';
 import {
   handoffFromRow,
   redeemMasqueradeHandoff,
@@ -39,10 +41,24 @@ export async function redeemStoredMasqueradeHandoff(input: {
       findSession: async (sessionId) => {
         const { data, error } = await admin
           .from('masquerade_sessions')
-          .select('id, admin_user_id, target_tenant_id, started_at, ended_at')
+          .select('id, admin_user_id, target_tenant_id, started_at, ended_at, consent_grant_id')
           .eq('id', sessionId)
           .maybeSingle();
-        if (error || !data) return null;
+        if (error || !data?.consent_grant_id) return null;
+        const { data: grant, error: grantError } = await admin
+          .from('tenant_support_access_grants')
+          .select('id, tenant_id, expires_at, revoked_at')
+          .eq('id', data.consent_grant_id)
+          .maybeSingle();
+        if (
+          grantError ||
+          !supportConsentGrantIsLive(grant, {
+            tenantId: data.target_tenant_id,
+            nowMs: input.nowMs ?? Date.now(),
+          })
+        ) {
+          return null;
+        }
         return supportSessionFromRow(data);
       },
       loadUser: async (userId) => {
@@ -79,9 +95,17 @@ export async function redeemStoredMasqueradeHandoff(input: {
           actor_user_id: event.actorUserId,
           action: 'masquerade.handoff',
           target_tenant_id: event.targetTenantId,
+          masquerade_session_id: event.masqueradeSessionId,
           payload: { masquerade_session_id: event.masqueradeSessionId },
         });
         if (error) throw new Error('masquerade handoff audit failed');
+        await insertMasqueradeSessionAction(admin, {
+          tenantId: event.targetTenantId,
+          sessionId: event.masqueradeSessionId,
+          actorUserId: event.actorUserId,
+          action: 'session.handoff',
+          detail: 'Support opened this workspace.',
+        });
       },
     },
   );
