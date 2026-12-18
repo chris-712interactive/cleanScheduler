@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/portal/PageHeader';
 import { Stack } from '@/components/layout/Stack';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import {
   loadTenantPlatformSupportTicketDetail,
@@ -11,6 +11,8 @@ import {
 } from '@/lib/tenant/loadTenantPlatformSupportTickets';
 import { canManagePlatformSupportTickets } from '@/lib/tenant/platformSupportAccess';
 import type { PlatformSupportInboxFilter } from '@/lib/admin/platformSupportLabels';
+import { loadSupportAccessSnapshot } from '@/lib/auth/loadSupportAccess';
+import { SupportAccessSection } from './SupportAccessSection';
 import { TenantPlatformSupportPanel } from './TenantPlatformSupportPanel';
 
 export const dynamic = 'force-dynamic';
@@ -42,9 +44,23 @@ function errorMessage(code: string | undefined): string | null {
     case 'send':
     case 'create':
       return 'Something went wrong. Try again.';
+    case 'duration':
+      return 'Choose 1 hour, 4 hours, or 24 hours.';
+    case 'active':
+      return 'Support access is already allowed. End it before allowing a new window.';
+    case 'grant':
+      return 'Support access could not be saved. Try again.';
+    case 'unavailable':
+      return 'Support access controls are not available until the database update is applied.';
     default:
       return null;
   }
+}
+
+function accessNotice(code: string | undefined): string | null {
+  if (code === 'granted') return 'Support may enter until the allowance ends.';
+  if (code === 'revoked') return 'Support access ended. Open sessions were closed.';
+  return null;
 }
 
 export default async function TenantSupportSettingsPage({ searchParams }: PageProps) {
@@ -59,7 +75,10 @@ export default async function TenantSupportSettingsPage({ searchParams }: PagePr
   const ticketIdRaw = firstParam(sp.ticket)?.trim() ?? null;
   const selectedTicketId = ticketIdRaw && UUID_RE.test(ticketIdRaw) ? ticketIdRaw : null;
   const error = errorMessage(firstParam(sp.error));
+  const notice = accessNotice(firstParam(sp.access));
 
+  const admin = createAdminClient();
+  const supportAccess = await loadSupportAccessSnapshot(admin, membership.tenantId);
   const supabase = createTenantPortalDbClient();
   const tickets = await loadTenantPlatformSupportTickets(supabase, membership.tenantId, filter);
   const ticketDetail = selectedTicketId
@@ -70,11 +89,16 @@ export default async function TenantSupportSettingsPage({ searchParams }: PagePr
     <>
       <PageHeader
         title="Contact support"
-        description="Open a ticket with Clean Scheduler about billing, technical issues, or your workspace."
+        description="Allow a time-limited support visit, review what support did, or open a ticket."
         backHref="/settings"
         backLabel="Settings"
       />
       <Stack gap={4}>
+        <SupportAccessSection
+          tenantSlug={tenantSlug ?? ''}
+          snapshot={supportAccess}
+          notice={notice}
+        />
         <TenantPlatformSupportPanel
           tenantSlug={tenantSlug ?? ''}
           tickets={tickets}

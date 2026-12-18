@@ -194,7 +194,7 @@ const HUB_GROUPS: HubGroup[] = [
       {
         href: '/settings/support',
         label: 'Contact support',
-        description: 'Open tickets with Clean Scheduler about billing or technical issues.',
+        description: 'Allow support to enter, review that activity, or open a ticket.',
         icon: LifeBuoy,
       },
     ],
