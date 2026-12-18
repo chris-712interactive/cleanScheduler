@@ -95,6 +95,8 @@ DECLARE
   quote_a uuid;
   quote_b uuid;
   session_id uuid;
+  grant_a uuid;
+  grant_b uuid;
   slug_a text;
   slug_b text;
   customer_count integer;
@@ -276,9 +278,23 @@ BEGIN
 
   EXECUTE 'RESET ROLE';
 
-  INSERT INTO public.masquerade_sessions (admin_user_id, target_tenant_id, started_at)
-  VALUES (staff_id, tenant_a, now())
-  RETURNING id INTO session_id;
+  INSERT INTO public.tenant_support_access_grants (
+    tenant_id, granted_by_user_id, duration_minutes, granted_at, expires_at
+  ) VALUES (
+    tenant_a, member_id, 240, now(), now() + interval '4 hours'
+  ) RETURNING id INTO grant_a;
+
+  INSERT INTO public.tenant_support_access_grants (
+    tenant_id, granted_by_user_id, duration_minutes, granted_at, expires_at
+  ) VALUES (
+    tenant_b, member_id, 240, now(), now() + interval '4 hours'
+  ) RETURNING id INTO grant_b;
+
+  INSERT INTO public.masquerade_sessions (
+    admin_user_id, target_tenant_id, started_at, consent_grant_id
+  ) VALUES (
+    staff_id, tenant_a, now(), grant_a
+  ) RETURNING id INTO session_id;
 
   EXECUTE 'SET LOCAL ROLE authenticated';
   SELECT count(*) INTO customer_count FROM public.customers WHERE id = customer_a;
@@ -395,8 +411,11 @@ BEGIN
   WHERE admin_user_id = staff_id
     AND ended_at IS NULL;
 
-  INSERT INTO public.masquerade_sessions (admin_user_id, target_tenant_id, started_at)
-  VALUES (staff_id, tenant_b, now());
+  INSERT INTO public.masquerade_sessions (
+    admin_user_id, target_tenant_id, started_at, consent_grant_id
+  ) VALUES (
+    staff_id, tenant_b, now(), grant_b
+  );
 
   EXECUTE 'SET LOCAL ROLE authenticated';
   SELECT count(*) INTO customer_count FROM public.customers WHERE id = customer_a;

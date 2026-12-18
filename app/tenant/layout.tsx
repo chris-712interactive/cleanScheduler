@@ -23,13 +23,14 @@ import {
   isFieldEmployeeRole,
 } from '@/lib/tenant/fieldEmployeeAccess';
 import { expireStaleMasqueradeIfNeeded } from '@/lib/admin/expireStaleMasquerade';
+import { recordMasqueradePageView } from '@/lib/audit/recordMasqueradeAction';
 import { RouteContentShell } from '@/components/portal/RouteContentShell';
 import { WebVitalsReporter } from '@/components/performance/WebVitalsReporter';
 import { debugPerfStart } from '@/lib/performance/debugPerf';
 import { headers } from 'next/headers';
 import nextDynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { PortalNavSkeleton } from '@/components/portal/portalNav/PortalNavSkeleton';
 import { TenantNavList } from '@/components/portal/portalNav/TenantNavList';
 import { TenantDeferredSessionNotices } from '@/components/portal/portalNav/TenantDeferredSessionNotices';
@@ -72,6 +73,13 @@ export default async function TenantLayout({ children }: { children: React.React
     const masquerading =
       Boolean(auth?.claims.masqueradeTargetTenantId) &&
       (auth?.claims.appRole === 'super_admin' || auth?.claims.appRole === 'admin');
+    if (masquerading && auth) {
+      await recordMasqueradePageView(createAdminClient(), {
+        actorUserId: auth.user.id,
+        tenantId: membership.tenantId,
+        path: browserPath,
+      });
+    }
 
     const billingSnapshot = await getTenantBillingSnapshot(membership.tenantId);
     const { subscriptionAccess } = billingSnapshot;

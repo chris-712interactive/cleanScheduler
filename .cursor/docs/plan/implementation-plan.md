@@ -111,8 +111,8 @@ todos:
     content: "Shipped MVP: `/campaigns` list/create/detail/send, audience presets, Resend batch + webhook metrics, opt-in/suppressions (**0033**). **Still missing:** scheduled sends (V1.1 cron)."
     status: in_progress
   - id: phase3MasqueradePolish
-    content: "Phase 3: full masquerade UX with tenant-side consent flow, per-action audit UI, and revocation."
-    status: pending
+    content: "Shipped: owner/admin consent (1, 4, or 24 hours) before support entry, per-action audit on /settings/support and admin /audit, and one-click revoke that ends open sessions. Migration 0158. Apply by hand."
+    status: completed
   - id: phase3Pwa
     content: "Phase 3: PWA polish for employees in the field, offline-tolerant schedule view."
     status: pending

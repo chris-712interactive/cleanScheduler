@@ -38,7 +38,14 @@ vi.mock('@/lib/supabase/server', () => ({
           return {
             eq() {
               return {
-                is: async () => ({ error: closeError }),
+                is() {
+                  return {
+                    select: async () => ({
+                      error: closeError,
+                      data: closeError ? null : [{ id: 'session-1', target_tenant_id: 'tenant-1' }],
+                    }),
+                  };
+                },
               };
             },
           };
