@@ -25,6 +25,15 @@ import {
   seriesCreateIdempotencyId,
 } from '@/lib/schedule/recentRecurringSeries';
 import { replaceFutureRecurringSeriesCrew } from '@/lib/schedule/replaceRecurringSeriesCrew';
+import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
+import {
+  assignSavedCrewToSeries,
+  clearSavedCrewOnSeries,
+  isMissingSeriesSavedCrewColumn,
+  loadActiveSavedCrewUserIds,
+  parseSeriesSavedCrewField,
+} from '@/lib/schedule/seriesSavedCrew';
 import { activeSeriesSlotConflict } from '@/lib/schedule/seriesSlotGuard';
 
 const KEEP_PATTERN = '__keep__';
@@ -98,9 +107,10 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
   const durationRaw = String(formData.get('visit_duration_minutes') ?? '120').trim();
   const quoteRaw = String(formData.get('quote_id') ?? '').trim();
   const jobPriceDollars = String(formData.get('job_price_dollars') ?? '').trim();
+  const crewChoice = parseSeriesSavedCrewField(formData.get('saved_crew_id'));
 
   const rruleDefinition = rruleForRecurringPreset(preset);
-  if (!slug || !customerId || !rruleDefinition || !startsRaw) {
+  if (!slug || !customerId || !rruleDefinition || !startsRaw || crewChoice.action === 'invalid') {
     redirect(seriesPath('error=missing_fields'));
   }
 
@@ -208,6 +218,23 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
   });
   if (overlap) redirect(seriesPath(`error=${encodeURIComponent(overlap)}`));
 
+  let savedCrewId: string | null = null;
+  let savedCrewNames: string[] = [];
+  if (crewChoice.action === 'assign') {
+    if (!canManageScheduledVisit(membership.role)) {
+      redirect(seriesPath('error=Only%20owners%20and%20admins%20can%20assign%20a%20saved%20crew.'));
+    }
+    const gate = await readSavedCrewsGate(admin, membership.tenantId);
+    if (!gate.enabled) redirect(seriesPath(`error=${encodeURIComponent(gate.message)}`));
+    const loaded = await loadActiveSavedCrewUserIds(admin, membership.tenantId, crewChoice.crewId);
+    if (!loaded.ok) redirect(seriesPath(`error=${encodeURIComponent(loaded.error)}`));
+    if (loaded.userIds.length === 0) {
+      redirect(seriesPath('error=This%20crew%20has%20no%20active%20members.'));
+    }
+    savedCrewId = crewChoice.crewId;
+    savedCrewNames = await displayNames(admin, loaded.userIds);
+  }
+
   const { data: created, error } = await admin
     .from('recurring_appointment_rules')
     .insert({
@@ -229,6 +256,7 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
       visit_duration_minutes: visitDuration,
       horizon_days: horizonDays,
       is_active: true,
+      ...(savedCrewId ? { saved_crew_id: savedCrewId } : {}),
     })
     .select('id, title, rrule_definition, anchor_starts_at')
     .single();
@@ -237,9 +265,11 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
     redirect(seriesPath('created=1'));
   }
   if (error || !created) {
-    redirect(
-      seriesPath(`error=${encodeURIComponent(error?.message ?? 'Could not save the series.')}`),
-    );
+    const message =
+      savedCrewId && isMissingSeriesSavedCrewColumn(error)
+        ? 'Saved crews on a repeating series are not ready in this workspace yet. They appear after the database update.'
+        : (error?.message ?? 'Could not save the series.');
+    redirect(seriesPath(`error=${encodeURIComponent(message)}`));
   }
 
   await notifyCustomerRecurringSeries(admin, {
@@ -247,7 +277,7 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
     customerId,
     ruleId: created.id,
     action: 'created',
-    snapshot: snapshot(created, []),
+    snapshot: snapshot(created, savedCrewNames),
   });
 
   revalidatePath('/schedule');
@@ -261,8 +291,14 @@ export async function updateRecurringVisitRuleAction(formData: FormData): Promis
   const preset = String(formData.get('preset') ?? '').trim();
   const startsRaw = String(formData.get('starts_at') ?? '').trim();
   const cleanerRaw = String(formData.get('cleaner_user_id') ?? '').trim();
-  if (!slug || !ruleId || !preset || !startsRaw) {
+  const crewChoice = parseSeriesSavedCrewField(formData.get('saved_crew_id'));
+  if (!slug || !ruleId || !preset || !startsRaw || crewChoice.action === 'invalid') {
     redirect(seriesPath('error=missing_fields'));
+  }
+  if (crewChoice.action !== 'unchanged' && cleanerRaw) {
+    redirect(
+      seriesPath('error=Choose%20a%20saved%20crew%20or%20one%20cleaner%20for%20upcoming%20visits.'),
+    );
   }
 
   const membership = await requireTenantPortalAccess(slug, '/schedule/recurring');
@@ -320,7 +356,49 @@ export async function updateRecurringVisitRuleAction(formData: FormData): Promis
   let crewUnstored = false;
   let beforeVisits: Awaited<ReturnType<typeof loadCleanerScheduleVisitSnapshots>> | null = null;
 
-  if (cleanerRaw) {
+  if (crewChoice.action !== 'unchanged') {
+    if (!canManageScheduledVisit(membership.role)) {
+      redirect(seriesPath('error=Only%20owners%20and%20admins%20can%20assign%20a%20saved%20crew.'));
+    }
+    if (crewChoice.action === 'assign') {
+      const gate = await readSavedCrewsGate(admin, membership.tenantId);
+      if (!gate.enabled) redirect(seriesPath(`error=${encodeURIComponent(gate.message)}`));
+    }
+    const { data: upcoming } = await admin
+      .from('tenant_scheduled_visits')
+      .select('id')
+      .eq('tenant_id', membership.tenantId)
+      .eq('recurring_rule_id', ruleId)
+      .eq('status', 'scheduled')
+      .is('checked_in_at', null)
+      .gte('starts_at', new Date().toISOString());
+    crewVisitIds = (upcoming ?? []).map((visit) => visit.id);
+    beforeVisits = await loadCleanerScheduleVisitSnapshots(
+      admin,
+      membership.tenantId,
+      crewVisitIds,
+    );
+    const written =
+      crewChoice.action === 'assign'
+        ? await assignSavedCrewToSeries(admin, {
+            tenantId: membership.tenantId,
+            ruleId,
+            crewId: crewChoice.crewId,
+          })
+        : await clearSavedCrewOnSeries(admin, {
+            tenantId: membership.tenantId,
+            ruleId,
+          });
+    if (!written.ok) {
+      redirect(seriesPath(`error=${encodeURIComponent(written.error)}`));
+    }
+    crewVisitIds = written.visitIds;
+    crewUnstored = false;
+    if (written.changed || crewChoice.action === 'clear') {
+      afterCleaners =
+        crewChoice.action === 'assign' ? await displayNames(admin, written.assigneeUserIds) : [];
+    }
+  } else if (cleanerRaw) {
     const { data: upcoming } = await admin
       .from('tenant_scheduled_visits')
       .select('id')
@@ -347,6 +425,15 @@ export async function updateRecurringVisitRuleAction(formData: FormData): Promis
     crewUnstored = !replaced.stored;
     if (replaced.changed) {
       afterCleaners = await displayNames(admin, [cleanerRaw]);
+    }
+    const clearedCrew = await admin
+      .from('recurring_appointment_rules')
+      .update({ saved_crew_id: null })
+      .eq('id', ruleId)
+      .eq('tenant_id', membership.tenantId)
+      .eq('is_active', true);
+    if (clearedCrew.error && !isMissingSeriesSavedCrewColumn(clearedCrew.error)) {
+      redirect(seriesPath(`error=${encodeURIComponent(clearedCrew.error.message)}`));
     }
   }
 

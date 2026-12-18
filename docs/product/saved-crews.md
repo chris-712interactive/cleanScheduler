@@ -6,6 +6,6 @@ The visit stores the people, not a link back to the crew. Renaming the crew, cha
 
 The schedule’s Saved crew filter shows visits that include any current member of that crew. It sits with the existing crew-member filter on day, week, and month.
 
-Starter, the free trial, and a paused subscription do not include saved crews. The paused subscription uses the same lock as dispatch.
+Owners and admins can also save that crew on a repeating series. On Recurring visits, choose a saved crew when you add or edit a rule. On a visit that already belongs to a series, check **Use this crew for the whole repeating series**. Upcoming visits that are still scheduled and not checked in get the crew’s current members. Visits the nightly schedule adds later get the members on the crew at that time. Completed visits and checked-in visits stay as they are. Choose **No saved crew** on the series to clear it. Changing the crew name or color does not rewrite those visits. Changing who is on the crew shows up the next time you save that crew on the series, and on visits generated after the change.
 
-Assigning a saved crew to a repeating series, so every future visit gets that crew, is not part of this screen. The control updates the one visit.
+Starter, the free trial, and a paused subscription do not include saved crews. The paused subscription uses the same lock as dispatch. While the lock is on, newly generated visits do not copy the series crew.

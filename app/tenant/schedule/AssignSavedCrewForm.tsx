@@ -62,7 +62,6 @@ export function AssignSavedCrewForm({
     <form action={formAction} className={styles.assignCrewForm}>
       <input type="hidden" name="tenant_slug" value={tenantSlug} />
       <input type="hidden" name="visit_id" value={visitId} />
-      {seriesVisit ? <input type="hidden" name="edit_scope" value="occurrence" /> : null}
       {confirmUnavailable ? <input type="hidden" name="confirm_unavailable" value="true" /> : null}
 
       <label className={styles.scheduleFilterField} htmlFor={`assign-crew-${visitId}`}>
@@ -91,9 +90,15 @@ export function AssignSavedCrewForm({
 
       <p className={styles.assignCrewHint}>
         {seriesVisit
-          ? 'This copies the crew onto this visit only. The repeating series is unchanged, and you can still edit who is assigned.'
+          ? 'This copies the crew onto this visit. Check the box to save that crew on the repeating series so upcoming visits and newly generated visits use its current members. Completed visits stay as they are.'
           : 'This copies the crew’s current members onto this visit. You can still change who is assigned afterward.'}
       </p>
+      {seriesVisit ? (
+        <label className={styles.assignCrewSeries}>
+          <input type="checkbox" name="edit_scope" value="future" />
+          Use this crew for the whole repeating series
+        </label>
+      ) : null}
 
       {state.needsOverlapConfirm && !confirmUnavailable && conflicts.length === 0 ? (
         <div className={styles.confirmBox} role="status">
