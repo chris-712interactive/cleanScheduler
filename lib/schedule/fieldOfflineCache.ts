@@ -13,6 +13,16 @@ export const FIELD_OFFLINE_META_STORE = 'meta';
 export const FIELD_OFFLINE_ACTIVE_KEY = 'active';
 export const FIELD_OFFLINE_CACHE_PREFIX = 'cs-field-';
 export const FIELD_OFFLINE_SHELL_CACHE = 'cs-field-shell-v1';
+export const FIELD_OFFLINE_SHELL_ASSETS = [
+  '/field-offline.html',
+  '/field-offline.css',
+  '/field-offline.js',
+] as const;
+
+/** Tenant-host access denied still has a slug. The marketing apex does not. */
+export function accessDeniedClearsFieldOffline(tenantSlug: string | null | undefined): boolean {
+  return Boolean(tenantSlug?.trim());
+}
 export const FIELD_OFFLINE_STALE_MS = 12 * 60 * 60 * 1000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

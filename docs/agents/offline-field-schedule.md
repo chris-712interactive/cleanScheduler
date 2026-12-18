@@ -18,7 +18,7 @@ The browser copy is IndexedDB `cs-field-schedule`, key `` `${tenantId}:${userId}
 
 It does not cache HTML, API responses, auth routes, or cookies. The shell reads IndexedDB. Personalized schedule HTML is never stored in Cache Storage. The shell cache name starts with `cs-field-` and is deleted on sign-out.
 
-`SignOutButton` clears IndexedDB, those caches, and unregisters the worker before the server sign-out. A non-field session on the tenant host does the same clear so a shared browser does not keep the cleaner’s copy. `user_metadata` is not read. Cookie domain is unchanged.
+`SignOutButton` clears IndexedDB, those caches, and unregisters a leftover field worker before the server sign-out. It does not unregister the shared support worker. The next online `register('/support-push-sw.js')` refills `cs-field-shell-v1`, because `install` does not run again when that script is unchanged. An inactive membership lands on `/access-denied` before the tenant layout, so that page clears the same IndexedDB copy on load and signs out through `SignOutButton`. A non-field session on the tenant host does the same clear so a shared browser does not keep the cleaner’s copy. `user_metadata` is not read. Cookie domain is unchanged.
 
 ## Install
 

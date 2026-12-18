@@ -8,9 +8,12 @@ import styles from './SignOutButton.module.scss';
 
 export function SignOutButton({
   variant = 'menu',
+  buttonClassName,
 }: {
   /** `menu` for dropdown rows; `settings` for settings page card actions. */
   variant?: 'menu' | 'settings';
+  /** Replaces the built-in button class when this control sits on another page. */
+  buttonClassName?: string;
 }) {
   const [pending, setPending] = useState(false);
 
@@ -31,7 +34,11 @@ export function SignOutButton({
   if (variant === 'settings') {
     return (
       <form action={signOut} className={styles.settingsForm} onSubmit={handleSubmit}>
-        <button type="submit" className={styles.settingsButton} disabled={pending}>
+        <button
+          type="submit"
+          className={buttonClassName ?? styles.settingsButton}
+          disabled={pending}
+        >
           <LogOut size={16} aria-hidden />
           {pending ? 'Signing out…' : 'Sign out'}
         </button>
@@ -41,7 +48,7 @@ export function SignOutButton({
 
   return (
     <form action={signOut} className={styles.menuForm} onSubmit={handleSubmit}>
-      <button type="submit" className={styles.menuItem} disabled={pending}>
+      <button type="submit" className={buttonClassName ?? styles.menuItem} disabled={pending}>
         <LogOut size={16} aria-hidden />
         {pending ? 'Signing out…' : 'Sign out'}
       </button>

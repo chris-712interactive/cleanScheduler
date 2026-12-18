@@ -2,6 +2,9 @@ import {
   FIELD_OFFLINE_ACTIVE_KEY,
   FIELD_OFFLINE_CACHE_PREFIX,
   FIELD_OFFLINE_DB_NAME,
+  FIELD_OFFLINE_SHELL_ASSETS,
+  FIELD_OFFLINE_SHELL_CACHE,
+  accessDeniedClearsFieldOffline,
   FIELD_OFFLINE_META_STORE,
   FIELD_OFFLINE_SNAPSHOT_STORE,
   clearFieldOfflineCaches,
@@ -185,10 +188,56 @@ export async function clearBrowserFieldOfflineSession(deps?: {
   }
 }
 
-export async function registerFieldScheduleServiceWorker(): Promise<void> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  // Same script as support push. Registering a different worker at "/" would replace it.
-  await navigator.serviceWorker.register('/support-push-sw.js', { scope: '/' });
+type FieldOfflineShellCache = {
+  addAll: (urls: readonly string[]) => Promise<void>;
+};
+
+/**
+ * `install` does not run again when the support-push script is unchanged.
+ * Sign-out deletes this cache, so the next online registration has to refill it.
+ */
+export async function ensureFieldOfflineShellCached(input: {
+  openCache: (name: string) => Promise<FieldOfflineShellCache>;
+}): Promise<void> {
+  const cache = await input.openCache(FIELD_OFFLINE_SHELL_CACHE);
+  await cache.addAll(FIELD_OFFLINE_SHELL_ASSETS);
+}
+
+export async function clearFieldOfflineAfterAccessDenied(
+  tenantSlug: string | null | undefined,
+  clear: () => Promise<void> = () => clearBrowserFieldOfflineSession(),
+): Promise<boolean> {
+  if (!accessDeniedClearsFieldOffline(tenantSlug)) return false;
+  await clear();
+  return true;
+}
+
+export async function registerFieldScheduleServiceWorker(deps?: {
+  register?: (scriptUrl: string, options: { scope: string }) => Promise<unknown>;
+  online?: boolean;
+  openCache?: (name: string) => Promise<FieldOfflineShellCache>;
+}): Promise<void> {
+  const register =
+    deps?.register ??
+    (async (scriptUrl: string, options: { scope: string }) => {
+      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+      // Same script as support push. Registering a different worker at "/" would replace it.
+      await navigator.serviceWorker.register(scriptUrl, options);
+    });
+  await register('/support-push-sw.js', { scope: '/' });
+  const online = deps?.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine);
+  if (!online) return;
+  await ensureFieldOfflineShellCached({
+    openCache:
+      deps?.openCache ??
+      (async (name: string) => {
+        if (typeof caches === 'undefined') {
+          return { async addAll() {} };
+        }
+        const cache = await caches.open(name);
+        return { addAll: (urls) => cache.addAll([...urls]) };
+      }),
+  });
 }
 
 export const fieldOfflineCachePrefix = FIELD_OFFLINE_CACHE_PREFIX;
