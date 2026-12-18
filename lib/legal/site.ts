@@ -6,7 +6,7 @@ export const PRODUCT_NAME = 'Clean Scheduler';
 export const LEGAL_LAST_UPDATED = 'July 30, 2026';
 
 /** Privacy policy and terms, after the connected AI apps sections. */
-export const PRIVACY_TERMS_LAST_UPDATED = 'December 7, 2026';
+export const PRIVACY_TERMS_LAST_UPDATED = 'December 18, 2026';
 
 /** Primary channel for privacy and legal requests (also reachable via /contact). */
 export const LEGAL_CONTACT_EMAIL = 'legal@712int.com';

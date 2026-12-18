@@ -9,6 +9,7 @@ import { mcpConnectionBlockReason } from '@/lib/mcp/access';
 import { authorizeSignInPath, mcpResourceUrl } from '@/lib/mcp/host';
 import { authorizeAgainstClient, parseAuthorizeParams } from '@/lib/mcp/oauthLogic';
 import { redirectDestinationLabel } from '@/lib/mcp/redirectUri';
+import { scopeIncludesWrite } from '@/lib/mcp/scopes';
 import { findClientById, mcpTableMissing } from '@/lib/mcp/store';
 import { NOINDEX_PAGE_METADATA } from '@/lib/marketing/marketingPageMetadata';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -113,6 +114,7 @@ export default async function McpAuthorizePage({
   }
   workspaces.sort((a, b) => a.name.localeCompare(b.name));
   const redirectLabel = requestError ? null : redirectDestinationLabel(parsed.redirectUri);
+  const writeRequested = scopeIncludesWrite(parsed.scope);
 
   const hidden = (
     <>
@@ -132,7 +134,11 @@ export default async function McpAuthorizePage({
       <Container size="sm">
         <Card
           title="Connect an AI app"
-          description={`${clientName} is asking to read one Clean Scheduler workspace. It can see the same visits, clients, quotes, and invoices you can see. It cannot change anything.`}
+          description={
+            writeRequested
+              ? `${clientName} is asking to read one workspace and, if you turn it on, to create and update visits, clients, quotes, and notes. It still cannot charge a card, send an invoice, or delete the workspace.`
+              : `${clientName} is asking to read one Clean Scheduler workspace. It can see the same visits, clients, quotes, and invoices you can see. It cannot change anything.`
+          }
         >
           {ERRORS[errorCode] ? (
             <p className={styles.error} role="alert">
@@ -176,7 +182,19 @@ export default async function McpAuthorizePage({
                   </label>
                 ))}
               </fieldset>
-              <Button type="submit">Allow read access</Button>
+              {writeRequested ? (
+                <label className={styles.choice}>
+                  <input type="checkbox" name="allow_write" value="yes" />
+                  <span>
+                    <span className={styles.choiceTitle}>Allow changes</span>
+                    <span className={styles.choiceLead}>
+                      Create and update visits, clients, quotes, and notes. Leave this off for read
+                      access only.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+              <Button type="submit">{writeRequested ? 'Allow access' : 'Allow read access'}</Button>
             </form>
           )}
           {!requestError && !blocked ? (

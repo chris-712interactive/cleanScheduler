@@ -176,6 +176,7 @@ async function exchangeCode(
     userId: consumed.userId,
     tenantId: consumed.tenantId,
     resource,
+    scope: consumed.scope,
   });
 }
 
@@ -246,6 +247,6 @@ export function tokenJson(issued: IssuedTokens): Record<string, string | number>
     token_type: 'Bearer',
     expires_in: issued.expiresIn,
     refresh_token: issued.refreshToken,
-    scope: 'mcp:read',
+    scope: issued.scope,
   };
 }

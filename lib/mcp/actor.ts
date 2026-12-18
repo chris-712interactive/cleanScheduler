@@ -3,6 +3,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import { extractClaims, type TenantRole } from '@/lib/auth/types';
 import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { actorFromMembership, mcpConnectionBlockReason, type McpActor } from '@/lib/mcp/access';
+import { storedGrantScope } from '@/lib/mcp/scopes';
 import { accessTokenDecision } from '@/lib/mcp/oauthLogic';
 import { findAccessToken, touchGrant } from '@/lib/mcp/store';
 
@@ -67,11 +68,15 @@ export async function resolveMcpActor(
     role: membership.role,
     roleId: membership.role_id,
   });
+  const scope = storedGrantScope(token.scope);
+  if (!scope) return { ok: false, status: 401 };
   const actor = actorFromMembership({
     userId: token.userId,
     membershipTenantId: membership.tenant_id,
     role: membership.role,
     permissions,
+    scope,
+    grantId: token.grantId,
   });
   void touchGrant(admin, token.grantId).catch(() => undefined);
   return { ok: true, actor, grantId: token.grantId };

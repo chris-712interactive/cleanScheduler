@@ -10,7 +10,7 @@ export const metadata = buildHelpPageMetadata({
   path: '/help/developers',
   title: 'Connect an AI app',
   description:
-    'Add the read-only Clean Scheduler connector, what it can read, role limits, and how to revoke it.',
+    'Add the Clean Scheduler connector, what it can read or change, role limits, and how to revoke it.',
 });
 
 export default function DeveloperHelpPage() {
@@ -19,7 +19,7 @@ export default function DeveloperHelpPage() {
       <Container size="md">
         <PageHeader
           title="Connect an AI app"
-          description="A read-only connection from Cursor, Grok Bot, or another AI app to one workspace."
+          description="A connection from Cursor, Grok Bot, or another AI app to one workspace. Read is the default."
           backHref="/help"
           backLabel="Help Center"
           breadcrumbs={[{ label: 'Help', href: '/help' }, { label: 'Developers' }]}
@@ -38,10 +38,11 @@ export default function DeveloperHelpPage() {
 
           <h2>What it can read</h2>
           <p>
-            The connection is read-only. It can read visits, clients, quotes, and invoices in the
-            one workspace chosen on the consent screen. It cannot create or change records, send
-            email or text messages, or take payment. Entry codes, payment methods, and card or bank
-            details are not included. A record that belongs to another workspace is not returned.
+            The connection can read visits, clients, quotes, and invoices in the one workspace
+            chosen on the consent screen. Changes stay off unless you check Allow changes. That
+            choice can create and update visits, clients, quotes, and notes. It cannot send email or
+            text messages, or take payment. Entry codes, payment methods, and card or bank details
+            are not included. A record that belongs to another workspace is not returned.
           </p>
           <p>The tools are:</p>
           <ul>
@@ -91,8 +92,10 @@ export default function DeveloperHelpPage() {
             </li>
           </ol>
           <p>
-            The app connects with an authorization code and PKCE. The only access granted is read
-            access (<code>mcp:read</code>).
+            The app connects with an authorization code and PKCE. Read access is{' '}
+            <code>mcp:read</code>. Write access is <code>mcp:write</code> and stays off unless you
+            check <strong>Allow changes</strong>. A read-only connection that calls a write tool is
+            rejected.
           </p>
 
           <h2>How to revoke</h2>

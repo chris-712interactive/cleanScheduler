@@ -199,8 +199,10 @@ export default function PrivacyPolicyPage() {
               authorize a third-party AI app to read one workspace through OAuth. The app can read
               the visits, clients, quotes, and invoices that member is allowed to see. A field
               employee connection includes only visits assigned to that person, and it does not
-              include amounts. The connection cannot create or change records, send messages, or
-              take payment. Entry codes, payment methods, and card or bank details are not included.
+              include amounts. Write access is a separate choice. When it is on, the app can create
+              and update visits, clients, quotes, and notes that member is allowed to change. The
+              connection cannot send messages, charge a card, or delete the workspace. Entry codes,
+              payment methods, and card or bank details are not included.
             </p>
             <p>
               The third party&apos;s own terms and privacy policy apply to what that app does with

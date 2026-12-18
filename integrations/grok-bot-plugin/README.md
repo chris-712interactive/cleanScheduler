@@ -1,6 +1,6 @@
 # Clean Scheduler MCP plugin
 
-This folder packages Clean Scheduler's hosted read-only MCP connector for Cursor and Grok Bot. It is not a separate service. The app is the connector at `https://cleanscheduler.com/api/mcp`.
+This folder packages Clean Scheduler's hosted MCP connector for Cursor and Grok Bot. It is not a separate service. The app is the connector at `https://cleanscheduler.com/api/mcp`. This package asks for read access.
 
 ## MCP server
 
@@ -21,7 +21,7 @@ Cursor and Grok Bot handle OAuth during installation. Sign in with a workspace a
 
 `list_upcoming_visits`, `get_visit`, `search_clients`, `get_client`, `list_quotes`, and `list_invoices`.
 
-The connection is read-only. It does not create or change records, send email or text messages, or take payment. Entry codes, payment methods, and card or bank details are not included.
+This package does not request `mcp:write`. It does not create or change records, send email or text messages, or take payment. Entry codes, payment methods, and card or bank details are not included. Write tools exist only when a member opts in on the consent screen.
 
 An employee only sees visits assigned to them, without dollar amounts. Other members see a tool only when their role includes the matching view permission (schedule, customers, quotes, or billing).
 

@@ -1,6 +1,7 @@
 import { publicEnv } from '@/lib/env';
 import { apexOrigin, isApexHostHeader, mcpResourceUrl } from '@/lib/mcp/host';
 import { MCP_SCOPE } from '@/lib/mcp/constants';
+import { MCP_SCOPE_TOKENS, MCP_WRITE_SCOPE } from '@/lib/mcp/scopes';
 import { consumeRateLimit, clientAddress } from '@/lib/mcp/rateLimit';
 import { createAdminClient } from '@/lib/supabase/server';
 import { mcpTableMissing } from '@/lib/mcp/store';
@@ -74,6 +75,22 @@ export function wwwAuthenticate(error: 'invalid_token' | 'invalid_request'): str
   return `Bearer realm="clean-scheduler", error="${error}", resource_metadata="${metadata}", scope="${MCP_SCOPE}"`;
 }
 
+export function insufficientScopeResponse(resourceMetadata: string): Response {
+  return Response.json(
+    {
+      error: 'insufficient_scope',
+      error_description: 'This connection has mcp:read only. Write tools need mcp:write.',
+    },
+    {
+      status: 403,
+      headers: {
+        ...noStore,
+        'www-authenticate': `Bearer realm="clean-scheduler", error="insufficient_scope", resource_metadata="${resourceMetadata}", scope="${MCP_WRITE_SCOPE}"`,
+      },
+    },
+  );
+}
+
 export function unauthorized(
   error: 'invalid_token' | 'invalid_request' = 'invalid_token',
 ): Response {
@@ -88,7 +105,7 @@ export function protectedResourceMetadata() {
   return {
     resource: mcpResourceUrl(origin),
     authorization_servers: [origin],
-    scopes_supported: [MCP_SCOPE],
+    scopes_supported: [...MCP_SCOPE_TOKENS],
     bearer_methods_supported: ['header'],
     resource_name: 'Clean Scheduler',
   };
@@ -111,7 +128,7 @@ export function authorizationServerMetadata() {
       'client_secret_post',
       'client_secret_basic',
     ],
-    scopes_supported: [MCP_SCOPE],
+    scopes_supported: [...MCP_SCOPE_TOKENS],
   };
 }
 

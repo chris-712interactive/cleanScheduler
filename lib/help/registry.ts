@@ -49,7 +49,7 @@ export const HELP_HUB_CATEGORIES: HelpCategory[] = [
     slug: 'developers',
     path: '/help/developers',
     title: 'For Developers',
-    description: 'How to connect a read-only AI app to a workspace.',
+    description: 'How to connect an AI app to a workspace.',
     audience: 'developers',
     sectionTitle: 'AI apps',
     cards: [],

@@ -123,10 +123,52 @@ BEGIN
     'none'
   ) RETURNING id INTO client_row;
 
+  IF to_regclass('public.mcp_write_requests') IS NULL THEN
+    RAISE EXCEPTION 'mcp_write_requests is missing';
+  END IF;
+
+  SELECT c.relrowsecurity AND c.relforcerowsecurity INTO forced
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relname = 'mcp_write_requests';
+  IF NOT forced THEN
+    RAISE EXCEPTION 'mcp_write_requests must enable and force row level security';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.mcp_write_requests', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.mcp_write_requests', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.mcp_write_requests', 'INSERT') THEN
+    RAISE EXCEPTION 'mcp_write_requests is visible to anon or authenticated';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'mcp_oauth_scope_allowed'
+      AND p.prosecdef = false
+      AND p.proconfig IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM unnest(p.proconfig) AS cfg(value) WHERE cfg.value LIKE 'search_path=%'
+      )
+  ) THEN
+    RAISE EXCEPTION 'mcp_oauth_scope_allowed must pin search_path and stay invoker rights';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.mcp_oauth_grants (client_row_id, user_id, tenant_id, scope, resource)
+    VALUES (client_row, owner_a, tenant_a, 'mcp:write', 'https://example.test/api/mcp');
+    RAISE EXCEPTION 'mcp:write alone was accepted';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+
   INSERT INTO public.mcp_oauth_grants (client_row_id, user_id, tenant_id, scope, resource)
   VALUES
     (client_row, owner_a, tenant_a, 'mcp:read', 'https://example.test/api/mcp'),
-    (client_row, owner_b, tenant_b, 'mcp:read', 'https://example.test/api/mcp');
+    (client_row, owner_b, tenant_b, 'mcp:read mcp:write', 'https://example.test/api/mcp');
 
   INSERT INTO public.mcp_oauth_tokens (grant_id, access_token_hash, access_expires_at)
   SELECT id, 'hash-' || id::text, now() + interval '1 hour'
@@ -154,6 +196,14 @@ BEGIN
   BEGIN
     PERFORM 1 FROM public.mcp_oauth_tokens;
     RAISE EXCEPTION 'authenticated read mcp tokens';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    PERFORM 1 FROM public.mcp_write_requests;
+    RAISE EXCEPTION 'authenticated read mcp write audit';
   EXCEPTION
     WHEN insufficient_privilege THEN
       NULL;
