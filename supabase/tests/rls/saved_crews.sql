@@ -76,6 +76,7 @@ DECLARE
   own_count integer;
   cross_count integer;
   updated_count integer;
+  grant_id uuid;
 BEGIN
   IF to_regclass('public.tenant_crews') IS NULL OR to_regclass('public.tenant_crew_members') IS NULL THEN
     RAISE EXCEPTION 'saved crew tables are missing';
@@ -502,8 +503,16 @@ BEGIN
   END;
 
   RESET ROLE;
-  INSERT INTO public.masquerade_sessions (admin_user_id, target_tenant_id, started_at)
-  VALUES (staff_id, tenant_a, now());
+  INSERT INTO public.tenant_support_access_grants (
+    tenant_id, granted_by_user_id, duration_minutes, granted_at, expires_at
+  ) VALUES (
+    tenant_a, owner_id, 240, now(), now() + interval '4 hours'
+  ) RETURNING id INTO grant_id;
+  INSERT INTO public.masquerade_sessions (
+    admin_user_id, target_tenant_id, started_at, consent_grant_id
+  ) VALUES (
+    staff_id, tenant_a, now(), grant_id
+  );
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM set_config('request.jwt.claim.sub', staff_id::text, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);

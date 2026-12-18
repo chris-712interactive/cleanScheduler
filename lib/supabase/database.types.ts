@@ -50,6 +50,7 @@ export type Database = {
           actor_user_id: string | null;
           action: string;
           target_tenant_id: string | null;
+          masquerade_session_id: string | null;
           payload: Json | null;
           created_at: string;
         };
@@ -58,6 +59,7 @@ export type Database = {
           actor_user_id?: string | null;
           action: string;
           target_tenant_id?: string | null;
+          masquerade_session_id?: string | null;
           payload?: Json | null;
           created_at?: string;
         };
@@ -66,6 +68,7 @@ export type Database = {
           actor_user_id?: string | null;
           action?: string;
           target_tenant_id?: string | null;
+          masquerade_session_id?: string | null;
           payload?: Json | null;
           created_at?: string;
         };
@@ -1297,11 +1300,75 @@ export type Database = {
           },
         ];
       };
+      masquerade_session_actions: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          masquerade_session_id: string | null;
+          actor_user_id: string | null;
+          action: string;
+          detail: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          masquerade_session_id?: string | null;
+          actor_user_id?: string | null;
+          action: string;
+          detail?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          masquerade_session_id?: string | null;
+          actor_user_id?: string | null;
+          action?: string;
+          detail?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      tenant_support_access_grants: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          granted_by_user_id: string;
+          duration_minutes: number;
+          granted_at: string;
+          expires_at: string;
+          revoked_at: string | null;
+          revoked_by_user_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          granted_by_user_id: string;
+          duration_minutes: number;
+          granted_at?: string;
+          expires_at: string;
+          revoked_at?: string | null;
+          revoked_by_user_id?: string | null;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          granted_by_user_id?: string;
+          duration_minutes?: number;
+          granted_at?: string;
+          expires_at?: string;
+          revoked_at?: string | null;
+          revoked_by_user_id?: string | null;
+        };
+        Relationships: [];
+      };
       masquerade_sessions: {
         Row: {
           id: string;
           admin_user_id: string;
           target_tenant_id: string;
+          consent_grant_id: string | null;
           started_at: string;
           ended_at: string | null;
         };
@@ -1309,6 +1376,7 @@ export type Database = {
           id?: string;
           admin_user_id: string;
           target_tenant_id: string;
+          consent_grant_id?: string | null;
           started_at?: string;
           ended_at?: string | null;
         };
@@ -1316,6 +1384,7 @@ export type Database = {
           id?: string;
           admin_user_id?: string;
           target_tenant_id?: string;
+          consent_grant_id?: string | null;
           started_at?: string;
           ended_at?: string | null;
         };
@@ -8225,6 +8294,14 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      grant_tenant_support_access: {
+        Args: { p_tenant: string; p_actor: string; p_minutes: number };
+        Returns: string;
+      };
+      revoke_tenant_support_access: {
+        Args: { p_tenant: string; p_actor: string };
+        Returns: Json;
+      };
       enqueue_quickbooks_backfill: {
         Args: { p_tenant: string };
         Returns: number;

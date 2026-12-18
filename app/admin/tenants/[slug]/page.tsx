@@ -28,6 +28,7 @@ import {
   isCanceledForAdminPurge,
 } from '@/lib/billing/tenantPurge';
 import { startMasqueradeAction } from '@/lib/admin/masqueradeActions';
+import { supportConsentGrantIsLive, supportSchemaMissing } from '@/lib/auth/supportConsent';
 import { loadPlatformSupportInbox } from '@/lib/admin/loadPlatformSupportInbox';
 import {
   PLATFORM_SUPPORT_CATEGORY_LABEL,
@@ -66,6 +67,7 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
   const sp = await searchParams;
   const slug = rawSlug.trim().toLowerCase();
   const riskFlash = firstParam(sp.risk);
+  const entryError = firstParam(sp.error);
   const trialFlash = firstParam(sp.trial);
   const planFlash = firstParam(sp.plan);
 
@@ -217,6 +219,21 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
         .join(', ')
     : '—';
 
+  const { data: consentGrant, error: consentError } = await admin
+    .from('tenant_support_access_grants')
+    .select('id, tenant_id, expires_at, revoked_at')
+    .eq('tenant_id', tenant.id)
+    .is('revoked_at', null)
+    .order('granted_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const consentUnavailable = Boolean(consentError && supportSchemaMissing(consentError));
+  const consentLive =
+    !consentError &&
+    supportConsentGrantIsLive(consentGrant, { tenantId: tenant.id, nowMs: Date.now() });
+  const consentUntil =
+    consentLive && consentGrant ? new Date(consentGrant.expires_at).toLocaleString() : null;
+
   return (
     <>
       <PageHeader
@@ -256,6 +273,25 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                     variant: 'success',
                   }
                 : null,
+              entryError === 'consent_required'
+                ? {
+                    title:
+                      'This workspace has not allowed support to enter. An owner or admin can allow it from Contact support.',
+                    variant: 'danger',
+                  }
+                : null,
+              entryError === 'consent_unavailable'
+                ? {
+                    title: 'Support entry is closed until consent records are available.',
+                    variant: 'danger',
+                  }
+                : null,
+              entryError === 'masquerade_session' || entryError === 'masquerade_handoff'
+                ? {
+                    title: 'Support mode could not be started. Try again.',
+                    variant: 'danger',
+                  }
+                : null,
             ]}
           />
 
@@ -287,16 +323,21 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
 
           <Card title="Support masquerade">
             <p className={styles.empty}>
-              Opens the tenant portal in your browser with masquerade metadata set on your account.
-              Use only with tenant consent; actions are written to the audit log.
+              {consentUnavailable
+                ? 'Support entry is closed until consent records are available.'
+                : consentLive
+                  ? `This workspace allowed support until ${consentUntil}. Actions during the session are on the audit log.`
+                  : 'An owner or admin must allow support from Contact support before you can enter. The allowance is 1 hour, 4 hours, or 24 hours.'}
             </p>
-            <form action={startMasqueradeAction} className={styles.backWrap}>
-              <input type="hidden" name="tenant_slug" value={tenant.slug} />
-              <input type="hidden" name="tenant_id" value={tenant.id} />
-              <Button type="submit" variant="secondary">
-                Enter tenant portal as support
-              </Button>
-            </form>
+            {consentLive ? (
+              <form action={startMasqueradeAction} className={styles.backWrap}>
+                <input type="hidden" name="tenant_slug" value={tenant.slug} />
+                <input type="hidden" name="tenant_id" value={tenant.id} />
+                <Button type="submit" variant="secondary">
+                  Enter tenant portal as support
+                </Button>
+              </form>
+            ) : null}
           </Card>
 
           <Card title="Platform support tickets">
