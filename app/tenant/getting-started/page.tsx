@@ -57,7 +57,7 @@ export default async function GettingStartedPage() {
       <Stack gap={6}>
         <Card
           title="Setup checklist"
-          description="Finish these basics so quotes, scheduling, and billing flow smoothly. Progress is saved for this workspace."
+          description="Finish these basics so quotes, scheduling, and billing flow smoothly. You can skip any step for now and come back later. Progress is saved for this workspace."
         >
           <OwnerOnboardingChecklistView
             tenantSlug={membership.tenantSlug}

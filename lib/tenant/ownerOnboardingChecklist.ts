@@ -90,6 +90,8 @@ export function buildOwnerOnboardingChecklist(
   },
 ): OwnerOnboardingChecklist {
   const skips = new Set(input.profileState.checklist_optional_skips);
+  const skippedOrComplete = (id: string, complete: boolean) => complete || skips.has(id);
+  const skippedFlag = (id: string, complete: boolean) => skips.has(id) && !complete;
   const plaidAllowed = isFeatureEnabled(input.entitlementPlan, 'plaidReconciliation');
   /** Stripe Connect is locked on free trial (fraud control) — same paid gate as SMS/API. */
   const connectAllowed = input.entitlementPlan !== 'trial';
@@ -100,14 +102,16 @@ export function buildOwnerOnboardingChecklist(
       title: 'Complete business profile',
       detail: 'Company name, timezone, contact info, and address',
       href: '/settings/business',
-      complete: counts.businessComplete,
+      complete: skippedOrComplete('business', counts.businessComplete),
+      skipped: skippedFlag('business', counts.businessComplete),
     },
     {
       id: 'customer',
       title: 'Add a customer',
       detail: 'Add someone you can quote and schedule for, or import a Jobber client list',
       href: '/customers/new',
-      complete: counts.hasCustomers,
+      complete: skippedOrComplete('customer', counts.hasCustomers),
+      skipped: skippedFlag('customer', counts.hasCustomers),
     },
     ...(counts.requireConsultationBeforeQuote
       ? [
@@ -116,7 +120,8 @@ export function buildOwnerOnboardingChecklist(
             title: 'Schedule your first consultation',
             detail: 'Book a consultation before you create a quote',
             href: '/schedule/new?purpose=consultation',
-            complete: counts.hasConsultations,
+            complete: skippedOrComplete('consultation', counts.hasConsultations),
+            skipped: skippedFlag('consultation', counts.hasConsultations),
           },
         ]
       : []),
@@ -127,14 +132,16 @@ export function buildOwnerOnboardingChecklist(
         ? 'Price the job after the consultation'
         : 'Price a job for a customer before scheduling or invoicing',
       href: '/quotes/new',
-      complete: counts.hasQuotes,
+      complete: skippedOrComplete('quote', counts.hasQuotes),
+      skipped: skippedFlag('quote', counts.hasQuotes),
     },
     {
       id: 'visit',
       title: 'Schedule a visit',
       detail: 'Put accepted work on the calendar',
       href: '/schedule/new',
-      complete: counts.hasVisits,
+      complete: skippedOrComplete('visit', counts.hasVisits),
+      skipped: skippedFlag('visit', counts.hasVisits),
     },
     {
       id: 'connect',
@@ -143,51 +150,54 @@ export function buildOwnerOnboardingChecklist(
         ? 'Connect Stripe to accept cards and subscriptions'
         : 'Available after you subscribe — card payments are locked during the free trial',
       href: connectAllowed ? '/billing/payment-setup' : '/billing',
-      complete: counts.connectComplete,
+      complete: skippedOrComplete('connect', counts.connectComplete),
       optional: !connectAllowed,
       locked: !connectAllowed,
       lockedReason: connectAllowed ? undefined : 'Subscribe to unlock card payments',
+      skipped: skippedFlag('connect', counts.connectComplete),
     },
     {
       id: 'invoice',
       title: 'Send a customer invoice',
       detail: 'Bill for completed work',
       href: '/billing/invoices/new',
-      complete: counts.hasInvoices,
+      complete: skippedOrComplete('invoice', counts.hasInvoices),
+      skipped: skippedFlag('invoice', counts.hasInvoices),
     },
     {
       id: 'team',
       title: 'Invite a teammate',
       detail: 'Give office staff or crew access to this workspace',
       href: '/employees/new',
-      complete: counts.hasTeam,
+      complete: skippedOrComplete('team', counts.hasTeam),
+      skipped: skippedFlag('team', counts.hasTeam),
     },
     {
       id: 'customer_updates',
       title: 'Turn on customer update emails',
       detail: 'Optional — visit reminders, on-my-way, and review requests',
       href: '/settings/operations',
-      complete: counts.customerUpdatesComplete || skips.has('customer_updates'),
+      complete: skippedOrComplete('customer_updates', counts.customerUpdatesComplete),
       optional: true,
-      skipped: skips.has('customer_updates') && !counts.customerUpdatesComplete,
+      skipped: skippedFlag('customer_updates', counts.customerUpdatesComplete),
     },
     {
       id: 'review_link',
       title: 'Add your Google review link',
       detail: 'Optional — used when asking happy customers for reviews',
       href: '/settings/business',
-      complete: counts.reviewLinkComplete || skips.has('review_link'),
+      complete: skippedOrComplete('review_link', counts.reviewLinkComplete),
       optional: true,
-      skipped: skips.has('review_link') && !counts.reviewLinkComplete,
+      skipped: skippedFlag('review_link', counts.reviewLinkComplete),
     },
     {
       id: 'compensation',
       title: 'Set compensation rules',
       detail: 'Optional — feeds payroll and tips reports',
       href: '/settings/compensation',
-      complete: counts.hasCompensation || skips.has('compensation'),
+      complete: skippedOrComplete('compensation', counts.hasCompensation),
       optional: true,
-      skipped: skips.has('compensation') && !counts.hasCompensation,
+      skipped: skippedFlag('compensation', counts.hasCompensation),
     },
     {
       id: 'bank',
@@ -196,11 +206,11 @@ export function buildOwnerOnboardingChecklist(
         ? 'Optional — match Zelle and ACH deposits to invoices'
         : 'Available on Business after you subscribe',
       href: plaidAllowed ? '/billing/bank-connection' : '/billing',
-      complete: counts.hasBank || skips.has('bank'),
+      complete: skippedOrComplete('bank', counts.hasBank),
       optional: true,
       locked: !plaidAllowed,
       lockedReason: plaidAllowed ? undefined : 'Subscribe to unlock bank reconciliation',
-      skipped: skips.has('bank') && !counts.hasBank,
+      skipped: skippedFlag('bank', counts.hasBank),
     },
   ];
 
