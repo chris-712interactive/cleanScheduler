@@ -3,6 +3,8 @@ import type { Database } from '@/lib/supabase/database.types';
 import { loadInvoicePropertyLabels } from '@/lib/billing/invoiceProperty';
 import { customerLabelFromIdentity } from '@/lib/reports/customerLabel';
 import { renderInvoicePdf } from '@/lib/billing/renderInvoicePdf';
+import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 
 type Admin = SupabaseClient<Database>;
 
@@ -10,10 +12,7 @@ export async function buildInvoicePdfBuffer(
   admin: Admin,
   params: { tenantId: string; invoiceId: string },
 ): Promise<{ buffer: Buffer; filename: string } | null> {
-  const { data: inv } = await admin
-    .from('tenant_invoices')
-    .select(
-      `
+  const invoiceSelect = `
       id,
       title,
       status,
@@ -21,6 +20,7 @@ export async function buildInvoicePdfBuffer(
       amount_paid_cents,
       due_date,
       notes,
+      line_items,
       created_at,
       property_id,
       customers (
@@ -30,11 +30,24 @@ export async function buildInvoicePdfBuffer(
           full_name
         )
       )
-    `,
-    )
+    `;
+  const firstRead = await admin
+    .from('tenant_invoices')
+    .select(invoiceSelect)
     .eq('tenant_id', params.tenantId)
     .eq('id', params.invoiceId)
     .maybeSingle();
+  const fallbackRead =
+    firstRead.error && isMissingColumnError(firstRead.error, 'line_items')
+      ? await admin
+          .from('tenant_invoices')
+          .select(invoiceSelect.replace('line_items,', ''))
+          .eq('tenant_id', params.tenantId)
+          .eq('id', params.invoiceId)
+          .maybeSingle()
+      : firstRead;
+  const inv = fallbackRead.data as
+    (NonNullable<typeof firstRead.data> & { line_items?: unknown }) | null;
 
   if (!inv) return null;
 
@@ -62,6 +75,7 @@ export async function buildInvoicePdfBuffer(
     amountPaidCents: inv.amount_paid_cents,
     dueDate: inv.due_date,
     notes: inv.notes,
+    lineItems: parseInvoiceLineItems('line_items' in inv ? inv.line_items : null),
     createdAt: inv.created_at,
     payments: (payments ?? []).map((p) => ({
       amountCents: p.amount_cents,

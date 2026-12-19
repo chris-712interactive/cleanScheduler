@@ -2119,6 +2119,7 @@ export type Database = {
           applied_promo_code: string | null;
           promo_discount_cents: number;
           wallet_credit_applied_cents: number;
+          line_items: Json | null;
         };
         Insert: {
           id?: string;
@@ -2135,6 +2136,7 @@ export type Database = {
           amount_paid_cents?: number;
           due_date?: string | null;
           notes?: string | null;
+          line_items?: Json | null;
           created_at?: string;
           updated_at?: string;
           source?: Database['public']['Enums']['tenant_invoice_source'];
@@ -2181,6 +2183,7 @@ export type Database = {
           applied_promo_code?: string | null;
           promo_discount_cents?: number;
           wallet_credit_applied_cents?: number;
+          line_items?: Json | null;
         };
         Relationships: [
           {
@@ -5074,6 +5077,8 @@ export type Database = {
           coverage_cancel_party: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id: string | null;
           schedule_risk: string | null;
+          completion_applied_extras: Json | null;
+          completion_payment_reference: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -5117,6 +5122,8 @@ export type Database = {
           coverage_cancel_party?: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id?: string | null;
           schedule_risk?: string | null;
+          completion_applied_extras?: Json | null;
+          completion_payment_reference?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5160,6 +5167,8 @@ export type Database = {
           coverage_cancel_party?: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id?: string | null;
           schedule_risk?: string | null;
+          completion_applied_extras?: Json | null;
+          completion_payment_reference?: string | null;
           created_at?: string;
           updated_at?: string;
         };

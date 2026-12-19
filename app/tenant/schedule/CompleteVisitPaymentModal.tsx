@@ -15,7 +15,11 @@ import {
   isElectronicPreferredBilling,
   isInPersonPreferredBilling,
 } from '@/lib/tenant/customerBillingPreference';
-import type { TenantPaymentMethod } from '@/lib/tenant/operationalSettings';
+import {
+  CUSTOMER_PAYMENT_METHOD_LABEL,
+  CUSTOMER_PAYMENT_METHOD_VALUES,
+  type TenantPaymentMethod,
+} from '@/lib/tenant/operationalSettings';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { useServerActionVisitPatch } from '@/lib/hooks/useServerActionVisitPatch';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
@@ -29,28 +33,44 @@ import {
   endPortalInteraction,
   startPortalInteraction,
 } from '@/lib/performance/portalInteractionPerf';
+import {
+  billedCentsAfterExtraSelection,
+  type QuoteLineForExtras,
+  type QuotePricingForExtras,
+  type VisitExtraService,
+} from '@/lib/visits/visitExtraServices';
+import {
+  completionPaymentReferenceField,
+  parseCompletionPaymentAmountCents,
+  parseCompletionPaymentReference,
+} from '@/lib/visits/visitCompletionPayment';
 import styles from './completeVisitModal.module.scss';
 
 const initial: VisitFieldActionState = {};
 
 type CollectedChoice = 'yes' | 'no';
-type OnSiteMethod = 'cash' | 'check';
 
-type StepId = 'collected' | 'payment-method' | 'check-details' | 'send-invoice';
+type StepId =
+  'extra-services' | 'collected' | 'payment-method' | 'payment-details' | 'send-invoice';
 
 const STEP_LABELS: Record<StepId, string> = {
+  'extra-services': 'Extra services',
   collected: 'Payment collected?',
   'payment-method': 'Payment type',
-  'check-details': 'Check details',
+  'payment-details': 'Payment details',
   'send-invoice': 'Send invoice',
 };
 
-function stepSequence(collected: CollectedChoice | null, method: OnSiteMethod | null): StepId[] {
-  if (!collected) return ['collected'];
-  if (collected === 'no') return ['collected', 'send-invoice'];
-  if (!method) return ['collected', 'payment-method'];
-  if (method === 'cash') return ['collected', 'payment-method'];
-  return ['collected', 'payment-method', 'check-details'];
+function stepSequence(
+  hasExtras: boolean,
+  collected: CollectedChoice | null,
+  method: TenantPaymentMethod | null,
+): StepId[] {
+  const start: StepId[] = hasExtras ? ['extra-services'] : [];
+  if (!collected) return [...start, 'collected'];
+  if (collected === 'no') return [...start, 'collected', 'send-invoice'];
+  if (!method) return [...start, 'collected', 'payment-method'];
+  return [...start, 'collected', 'payment-method', 'payment-details'];
 }
 
 export function CompleteVisitPaymentModal({
@@ -66,6 +86,10 @@ export function CompleteVisitPaymentModal({
   isConsultation = false,
   initialNotes = '',
   coverageKind = null,
+  extraServices = [],
+  extrasIncludedInPrice = false,
+  quotePricing = null,
+  quoteLines = [],
   onVisitPatch,
 }: {
   tenantSlug: string;
@@ -80,14 +104,21 @@ export function CompleteVisitPaymentModal({
   isConsultation?: boolean;
   initialNotes?: string;
   coverageKind?: 'covered' | 'waiting' | 'makeup' | 'extra' | null;
+  extraServices?: VisitExtraService[];
+  extrasIncludedInPrice?: boolean;
+  quotePricing?: QuotePricingForExtras | null;
+  quoteLines?: QuoteLineForExtras[];
   onVisitPatch?: (patch: VisitDetailPatch) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [collected, setCollected] = useState<CollectedChoice | null>(null);
-  const [onSiteMethod, setOnSiteMethod] = useState<OnSiteMethod | null>(null);
-  const [checkNumber, setCheckNumber] = useState('');
-  const [checkAmountDollars, setCheckAmountDollars] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<TenantPaymentMethod | null>(null);
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentAmountDollars, setPaymentAmountDollars] = useState('');
+  const [selectedExtraIds, setSelectedExtraIds] = useState<string[]>(() =>
+    extraServices.map((extra) => extra.id),
+  );
   const [stepError, setStepError] = useState<string | null>(null);
   const [proofPhotos, setProofPhotos] = useState<ProofPhotoCaptureItem[]>([]);
   const [tipDollars, setTipDollars] = useState('');
@@ -98,36 +129,71 @@ export function CompleteVisitPaymentModal({
   useFeedbackToast([{ error: state.error, pending }, { error: stepError }]);
   useServerActionVisitPatch(state.success, state.visitPatch, onVisitPatch);
 
-  const defaultAmountDollars =
-    defaultAmountCents != null && defaultAmountCents > 0
-      ? formatCentsAsDollars(defaultAmountCents)
+  const billedAmountCents = useMemo(() => {
+    if (defaultAmountCents == null || defaultAmountCents <= 0) return defaultAmountCents;
+    const billed = billedCentsAfterExtraSelection({
+      jobPriceCents: defaultAmountCents,
+      extraServices,
+      selectedIds: selectedExtraIds,
+      extrasIncluded: extrasIncludedInPrice,
+      quote: quotePricing,
+      lines: quoteLines,
+    });
+    return 'error' in billed ? defaultAmountCents : billed.billedCents;
+  }, [
+    defaultAmountCents,
+    extraServices,
+    extrasIncludedInPrice,
+    quoteLines,
+    quotePricing,
+    selectedExtraIds,
+  ]);
+
+  const billedAmountDollars =
+    billedAmountCents != null && billedAmountCents > 0
+      ? formatCentsAsDollars(billedAmountCents)
       : '';
   const preferredLabel = formatCustomerPreferredBilling(preferredPaymentMethod);
   const electronicHint = isElectronicPreferredBilling(preferredPaymentMethod);
   const inPersonHint = isInPersonPreferredBilling(preferredPaymentMethod);
+  const hasExtras = extraServices.length > 0;
+  const referenceField = paymentMethod
+    ? completionPaymentReferenceField(paymentMethod)
+    : completionPaymentReferenceField('other');
 
-  const steps = useMemo(() => stepSequence(collected, onSiteMethod), [collected, onSiteMethod]);
-  const currentStep = steps[stepIndex] ?? 'collected';
+  const steps = useMemo(
+    () => stepSequence(hasExtras, collected, paymentMethod),
+    [hasExtras, collected, paymentMethod],
+  );
+  const currentStep = steps[stepIndex] ?? (hasExtras ? 'extra-services' : 'collected');
   const isLastStep = stepIndex === steps.length - 1;
   const totalSteps = steps.length;
 
   const resetFlow = useCallback(() => {
     setStepIndex(0);
     setCollected(null);
-    setOnSiteMethod(null);
-    setCheckNumber('');
-    setCheckAmountDollars(defaultAmountDollars);
+    setPaymentMethod(null);
+    setPaymentReference('');
+    setPaymentAmountDollars(billedAmountDollars);
+    setSelectedExtraIds(extraServices.map((extra) => extra.id));
     setStepError(null);
     setProofPhotos((current) => {
       revokeProofPhotoPreviews(current);
       return [];
     });
-  }, [defaultAmountDollars]);
+  }, [billedAmountDollars, extraServices]);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
     if (!next) resetFlow();
-    else setCheckAmountDollars(defaultAmountDollars);
+    else {
+      setSelectedExtraIds(extraServices.map((extra) => extra.id));
+      setPaymentAmountDollars(
+        defaultAmountCents != null && defaultAmountCents > 0
+          ? formatCentsAsDollars(defaultAmountCents)
+          : '',
+      );
+    }
   }
 
   useEffect(() => {
@@ -149,6 +215,7 @@ export function CompleteVisitPaymentModal({
   }, [state.success, state.error, state.redirectTo, pending, resetFlow, router]);
 
   function validateCurrentStep(): string | null {
+    if (currentStep === 'extra-services') return null;
     if (currentStep === 'collected') {
       if (!collected) return 'Select whether payment was collected.';
       if (collected === 'no' && !customerHasEmail) {
@@ -157,11 +224,17 @@ export function CompleteVisitPaymentModal({
       return null;
     }
     if (currentStep === 'payment-method') {
-      if (!onSiteMethod) return 'Select cash or check.';
+      if (!paymentMethod) return 'Select how the customer paid.';
       return null;
     }
-    if (currentStep === 'check-details') {
-      if (!checkNumber.trim()) return 'Enter the check number.';
+    if (currentStep === 'payment-details' && paymentMethod) {
+      const amount = parseCompletionPaymentAmountCents(
+        paymentAmountDollars,
+        billedAmountCents ?? 0,
+      );
+      if ('error' in amount) return amount.error;
+      const reference = parseCompletionPaymentReference(paymentReference, paymentMethod);
+      if ('error' in reference) return reference.error;
       return null;
     }
     return null;
@@ -174,6 +247,9 @@ export function CompleteVisitPaymentModal({
       return;
     }
     setStepError(null);
+    if (currentStep === 'extra-services') {
+      setPaymentAmountDollars(billedAmountDollars);
+    }
     if (isLastStep) return;
     setStepIndex((i) => Math.min(i + 1, steps.length - 1));
   }
@@ -194,8 +270,17 @@ export function CompleteVisitPaymentModal({
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isLastStep) {
+      goNext();
+      return;
+    }
+    void handleSubmit(event);
+  }
+
+  async function handleSubmit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     const err = validateCurrentStep();
     if (err) {
       setStepError(err);
@@ -207,10 +292,17 @@ export function CompleteVisitPaymentModal({
     formData.set('tenant_slug', tenantSlug);
     formData.set('visit_id', visitId);
     formData.set('payment_collected', collected ?? '');
-    formData.set('collected_method', onSiteMethod ?? '');
-    formData.set('check_number', checkNumber);
-    formData.set('amount_dollars', defaultAmountDollars);
+    formData.set('collected_method', paymentMethod ?? '');
+    formData.set('check_number', paymentMethod === 'check' ? paymentReference : '');
+    formData.set('payment_reference', paymentReference);
+    formData.set('amount_dollars', paymentAmountDollars || billedAmountDollars);
     formData.set('tip_dollars', tipDollars);
+    if (hasExtras) {
+      formData.set('extra_services_present', '1');
+      for (const extraId of selectedExtraIds) {
+        formData.append('applied_extra_service_id', extraId);
+      }
+    }
 
     if (canAttachProofPhotos) {
       for (const photo of proofPhotos) {
@@ -228,6 +320,13 @@ export function CompleteVisitPaymentModal({
     const formData = new FormData(event.currentTarget);
     await attachGpsIfNeeded(formData);
     formAction(formData);
+  }
+
+  function toggleExtra(extraId: string) {
+    setSelectedExtraIds((current) =>
+      current.includes(extraId) ? current.filter((id) => id !== extraId) : [...current, extraId],
+    );
+    setStepError(null);
   }
 
   return (
@@ -353,14 +452,14 @@ export function CompleteVisitPaymentModal({
                 />
               ) : null}
 
-              {defaultAmountDollars ? (
+              {billedAmountDollars ? (
                 <p className={styles.preferenceHint}>
-                  Job amount: <strong>${defaultAmountDollars}</strong>
+                  Job amount: <strong>${billedAmountDollars}</strong>
                   {isFieldEmployee ? ' — set by your office.' : null}
                 </p>
               ) : null}
 
-              {preferredPaymentMethod && stepIndex === 0 ? (
+              {preferredPaymentMethod && currentStep === 'collected' ? (
                 <p className={styles.preferenceHint}>
                   Customer billing preference: <strong>{preferredLabel}</strong>
                   {electronicHint ? ' — expect to invoice online after service.' : null}
@@ -368,7 +467,40 @@ export function CompleteVisitPaymentModal({
                 </p>
               ) : null}
 
-              <form action={formAction} className={styles.form} onSubmit={handleSubmit}>
+              <form action={formAction} className={styles.form} onSubmit={handleFormSubmit}>
+                {currentStep === 'extra-services' ? (
+                  <fieldset className={styles.fieldset}>
+                    <legend className={styles.legend}>
+                      Which extra services did you complete?
+                    </legend>
+                    <p className={styles.fieldHint}>
+                      Extra services start checked. Uncheck any that were not done on this visit.
+                    </p>
+                    <ul className={styles.extraList}>
+                      {extraServices.map((extra) => {
+                        const checked = selectedExtraIds.includes(extra.id);
+                        return (
+                          <li key={extra.id}>
+                            <label className={styles.extraItem}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleExtra(extra.id)}
+                              />
+                              <span>
+                                {extra.label}
+                                <span className={styles.extraAmount}>
+                                  ${formatCentsAsDollars(extra.amountCents)}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </fieldset>
+                ) : null}
+
                 {currentStep === 'collected' ? (
                   <fieldset className={styles.fieldset}>
                     <legend className={styles.legend}>
@@ -380,7 +512,7 @@ export function CompleteVisitPaymentModal({
                         className={collected === 'yes' ? styles.choiceActive : styles.choice}
                         onClick={() => {
                           setCollected('yes');
-                          setOnSiteMethod(null);
+                          setPaymentMethod(null);
                           setStepError(null);
                         }}
                       >
@@ -391,7 +523,7 @@ export function CompleteVisitPaymentModal({
                         className={collected === 'no' ? styles.choiceActive : styles.choice}
                         onClick={() => {
                           setCollected('no');
-                          setOnSiteMethod(null);
+                          setPaymentMethod(null);
                           setStepError(null);
                         }}
                       >
@@ -405,73 +537,58 @@ export function CompleteVisitPaymentModal({
                   <fieldset className={styles.fieldset}>
                     <legend className={styles.legend}>How did the customer pay?</legend>
                     <p className={styles.fieldHint}>
-                      Job amount: <strong>${defaultAmountDollars}</strong>
+                      Choose the method used on this visit, even if it is not the customer’s usual
+                      preference.
                     </p>
-                    <div className={styles.choiceRow}>
-                      <button
-                        type="button"
-                        className={onSiteMethod === 'cash' ? styles.choiceActive : styles.choice}
-                        onClick={() => {
-                          setOnSiteMethod('cash');
-                          setStepError(null);
-                        }}
-                      >
-                        Cash
-                      </button>
-                      <button
-                        type="button"
-                        className={onSiteMethod === 'check' ? styles.choiceActive : styles.choice}
-                        onClick={() => {
-                          setOnSiteMethod('check');
-                          setCheckAmountDollars(defaultAmountDollars);
-                          setStepError(null);
-                        }}
-                      >
-                        Check
-                      </button>
+                    <div className={styles.choiceGrid}>
+                      {CUSTOMER_PAYMENT_METHOD_VALUES.map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          className={paymentMethod === method ? styles.choiceActive : styles.choice}
+                          onClick={() => {
+                            setPaymentMethod(method);
+                            setPaymentAmountDollars(billedAmountDollars);
+                            setPaymentReference('');
+                            setStepError(null);
+                          }}
+                        >
+                          {CUSTOMER_PAYMENT_METHOD_LABEL[method]}
+                        </button>
+                      ))}
                     </div>
                   </fieldset>
                 ) : null}
 
-                {currentStep === 'check-details' ? (
+                {currentStep === 'payment-details' && paymentMethod ? (
                   <div className={styles.stepFields}>
-                    <p className={styles.fieldHint}>
-                      Job amount: <strong>${defaultAmountDollars}</strong> — confirm the amount on
-                      the check matches.
-                    </p>
                     <div className={styles.field}>
-                      <label className={styles.label} htmlFor="check_number_input">
-                        Check number
+                      <label className={styles.label} htmlFor="payment_amount_dollars">
+                        Amount (USD)
                       </label>
                       <input
-                        id="check_number_input"
+                        id="payment_amount_dollars"
                         className={styles.input}
-                        value={checkNumber}
-                        onChange={(e) => setCheckNumber(e.target.value)}
+                        inputMode="decimal"
+                        value={paymentAmountDollars}
+                        onChange={(event) => setPaymentAmountDollars(event.target.value)}
                         autoComplete="off"
-                        placeholder="1234"
-                        autoFocus
                       />
                     </div>
                     <div className={styles.field}>
-                      <label className={styles.label} htmlFor="check_amount_dollars">
-                        Check amount (USD)
+                      <label className={styles.label} htmlFor="payment_reference_input">
+                        {referenceField.label}
+                        {referenceField.required ? '' : ' (optional)'}
                       </label>
                       <input
-                        id="check_amount_dollars"
-                        type="number"
+                        id="payment_reference_input"
                         className={styles.input}
-                        min="0"
-                        step="0.01"
-                        value={checkAmountDollars}
-                        readOnly
-                        tabIndex={-1}
-                        aria-readonly="true"
+                        value={paymentReference}
+                        onChange={(event) => setPaymentReference(event.target.value)}
+                        autoComplete="off"
+                        placeholder={referenceField.placeholder}
+                        autoFocus
                       />
-                      <p className={styles.fieldHint}>
-                        Amount comes from the job price set by your office — not entered at
-                        close-out.
-                      </p>
                     </div>
                   </div>
                 ) : null}
@@ -493,7 +610,7 @@ export function CompleteVisitPaymentModal({
                 {currentStep === 'send-invoice' ? (
                   <div className={styles.reviewBlock}>
                     <p className={styles.reviewLine}>
-                      Amount to invoice: <strong>${defaultAmountDollars}</strong>
+                      Amount to invoice: <strong>${billedAmountDollars}</strong>
                     </p>
                     <p className={styles.invoiceHint}>
                       An invoice will be emailed immediately so the customer can pay online via
@@ -521,10 +638,13 @@ export function CompleteVisitPaymentModal({
                   )}
                   {isLastStep ? (
                     <Button
-                      type="submit"
+                      type="button"
                       variant="primary"
                       disabled={pending || locating}
-                      onClick={() => setStepError(null)}
+                      onClick={() => {
+                        setStepError(null);
+                        void handleSubmit();
+                      }}
                     >
                       {pending || locating
                         ? locating

@@ -22,6 +22,11 @@ import {
 import { FIELD_OFFLINE_MUTATION_MESSAGE } from '@/lib/schedule/fieldOfflineStatus';
 import { useOnlineStatus } from '@/lib/schedule/useOnlineStatus';
 import { CompleteVisitPaymentModal } from './CompleteVisitPaymentModal';
+import type {
+  QuoteLineForExtras,
+  QuotePricingForExtras,
+  VisitExtraService,
+} from '@/lib/visits/visitExtraServices';
 import styles from './visitDetail.module.scss';
 
 const initial: VisitFieldActionState = {};
@@ -43,6 +48,10 @@ export function VisitFieldWorkPanel({
   isConsultation = false,
   initialNotes = '',
   coverageKind = null,
+  extraServices = [],
+  extrasIncludedInPrice = false,
+  quotePricing = null,
+  quoteLines = [],
   onVisitPatch,
   compact = false,
   onOurWayEnabled = false,
@@ -64,6 +73,10 @@ export function VisitFieldWorkPanel({
   isConsultation?: boolean;
   initialNotes?: string;
   coverageKind?: 'covered' | 'waiting' | 'makeup' | 'extra' | null;
+  extraServices?: VisitExtraService[];
+  extrasIncludedInPrice?: boolean;
+  quotePricing?: QuotePricingForExtras | null;
+  quoteLines?: QuoteLineForExtras[];
   onVisitPatch?: (patch: VisitDetailPatch) => void;
   compact?: boolean;
   /** Workspace has on-our-way email turned on. */
@@ -201,6 +214,10 @@ export function VisitFieldWorkPanel({
         isConsultation={isConsultation}
         initialNotes={initialNotes}
         coverageKind={coverageKind}
+        extraServices={extraServices}
+        extrasIncludedInPrice={extrasIncludedInPrice}
+        quotePricing={quotePricing}
+        quoteLines={quoteLines}
         onVisitPatch={onVisitPatch}
       />
     ) : null;
