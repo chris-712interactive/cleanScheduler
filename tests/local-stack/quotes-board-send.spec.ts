@@ -21,7 +21,13 @@ async function continueWizard(page: Page) {
 }
 
 function customerName(stamp: string) {
-  return `Quote${stamp} Board`;
+  return new RegExp(`Quote${stamp}`);
+}
+
+function consultationBlocked(page: Page) {
+  return page
+    .locator('#main')
+    .getByText('This customer needs a completed consultation before you can send a quote.');
 }
 
 async function fillNewQuoteWizard(page: Page, title: string, stamp: string) {
@@ -79,9 +85,7 @@ test('saving or sending a quote returns to the quotes board', async ({ page }) =
 
   await fillNewQuoteWizard(page, `Sent board ${stamp}`, `${stamp}s`);
   await page.getByRole('button', { name: 'Send to customer' }).click();
-  await expect(
-    page.getByText('This customer needs a completed consultation before you can send a quote.'),
-  ).toBeVisible();
+  await expect(consultationBlocked(page)).toBeVisible();
   await expect(page).toHaveURL(/\/quotes\/new/);
 
   await setConsultationRequired(false);
@@ -132,9 +136,7 @@ test('draft quotes can be sent and pending quotes can be resent', async ({ page 
   await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Resend quote', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Send to customer', exact: true }).click();
-  await expect(
-    page.getByText('This customer needs a completed consultation before you can send a quote.'),
-  ).toBeVisible();
+  await expect(consultationBlocked(page)).toBeVisible();
   await expect(page).toHaveURL(quoteDetailUrl);
 
   await setConsultationRequired(false);
@@ -149,7 +151,9 @@ test('draft quotes can be sent and pending quotes can be resent', async ({ page 
     );
     await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
     await page.getByRole('button', { name: 'Resend quote', exact: true }).click();
-    await expect(page.getByText('Quote resent to the customer.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Quote resent to the customer.').first()).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
   } finally {
     await setConsultationRequired(true);
