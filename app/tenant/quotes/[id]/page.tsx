@@ -30,6 +30,11 @@ import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import { CustomerConsultationBanner } from '@/app/tenant/customers/CustomerConsultationBanner';
 import { resolveCustomerConsultationStatus } from '@/lib/tenant/customerConsultation';
 import { QuoteEditForm } from '../QuoteEditForm';
+import { QuoteDeliveryActions } from '../QuoteDeliveryActions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { QuoteAmendmentForm } from '../QuoteAmendmentForm';
 import { QuoteAutoScheduleBanner } from '../QuoteAutoScheduleBanner';
 import { QuotePipelineLiveSync } from '../QuotePipelineLiveSync';
@@ -193,6 +198,8 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
   }
 
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManageQuotes = hasPermission(permissions, 'quotes.manage');
   const quotePropertyKind = (row.job_type as CustomerPropertyKind | null) ?? null;
   const [jobTypeCatalog, ops, serviceSegment] = await Promise.all([
     loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
@@ -402,6 +409,16 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
         description={`${QUOTE_STATUS_LABEL[row.status]} · ${formatQuoteMoney(row.amount_cents, row.currency)} · Version ${row.version_number}`}
         actions={
           <div className={styles.quoteHeaderActions}>
+            {canManageQuotes ? (
+              <QuoteDeliveryActions
+                tenantSlug={membership.tenantSlug}
+                quoteId={row.id}
+                status={row.status}
+                isLocked={row.is_locked}
+                supersededByQuoteId={row.superseded_by_quote_id}
+                returnToBoardOnSuccess
+              />
+            ) : null}
             {showWorkflowActions ? (
               <>
                 <Button

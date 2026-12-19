@@ -104,10 +104,10 @@ export const QUOTE_FOLLOW_UP_WARNING =
   'The quote was saved, but some location or crew details could not be stored. Open the quote and save those details again.';
 
 export const QUOTE_NOTIFY_WARNING =
-  'The quote was saved and marked sent, but the customer could not be notified. This page does not send it again.';
+  'The quote was saved and marked sent, but the customer could not be notified. Open the quote and use Resend quote to try again.';
 
 export const QUOTE_IN_FLIGHT_WARNING =
-  'Some of this quote is still being saved. Go back to the quote form and save again to finish it. Refreshing this page does not retry the save.';
+  'Some of this quote is still being saved. Open the quote, or return to the quote form and save again to finish it. Refreshing this page does not retry the save.';
 
 const QUOTE_SAVE_NOTICES: Record<string, string> = {
   [LOCATION_FACT_NOTICE]: LOCATION_FACT_SYNC_WARNING,
