@@ -60,6 +60,12 @@ import { parseStoredConsultationIntake } from '@/lib/visits/consultationIntake';
 import { loadConsultationRequiredFields } from '@/lib/tenant/customerConsultation';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import { sanitizeScheduleReturn } from '@/lib/schedule/scheduleViewMemory';
+import {
+  extrasIncludedInJobPrice,
+  loadVisitQuoteExtraServices,
+  parseStoredAppliedExtras,
+} from '@/lib/visits/visitExtraServices';
+import { resolveExpectedAmountCentsSync } from '@/lib/billing/resolveVisitExpectedAmount';
 import styles from '../visitDetail.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -129,6 +135,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
       completion_collected_amount_cents,
       completion_invoice_id,
       quote_id,
+      quote_line_item_id,
       expected_amount_cents,
       visit_purpose,
       consultation_intake,
@@ -195,6 +202,40 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   const preferredPaymentMethod =
     row.customers?.tenant_customer_profiles?.preferred_payment_method ?? null;
   const quoteAmountRaw = row.tenant_quotes?.amount_cents;
+  const loadedExtras = await loadVisitQuoteExtraServices(coverageAdmin, {
+    tenantId: membership.tenantId,
+    quoteId: row.quote_id,
+    quoteLineItemId: row.quote_line_item_id,
+  });
+  const jobPriceCents = resolveExpectedAmountCentsSync({
+    expectedAmountCents: row.expected_amount_cents,
+    quoteAmountCents: quoteAmountRaw ?? null,
+  });
+  const extrasIncludedInPrice =
+    jobPriceCents != null &&
+    extrasIncludedInJobPrice({
+      jobPriceCents,
+      extraServices: loadedExtras.extraServices,
+      quoteAmountCents: loadedExtras.quote?.amount_cents ?? quoteAmountRaw ?? null,
+      primaryLineAmountCents: loadedExtras.primaryLineAmountCents,
+    });
+  const completionExtrasRead = await coverageAdmin
+    .from('tenant_scheduled_visits')
+    .select('completion_applied_extras, completion_payment_reference')
+    .eq('id', visitId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  const storedAppliedExtras =
+    completionExtrasRead.error &&
+    (isMissingColumnError(completionExtrasRead.error, 'completion_applied_extras') ||
+      isMissingColumnError(completionExtrasRead.error, 'completion_payment_reference'))
+      ? []
+      : parseStoredAppliedExtras(completionExtrasRead.data?.completion_applied_extras);
+  const completionPaymentReference =
+    completionExtrasRead.error &&
+    isMissingColumnError(completionExtrasRead.error, 'completion_payment_reference')
+      ? row.completion_check_number
+      : (completionExtrasRead.data?.completion_payment_reference ?? row.completion_check_number);
   const prop = row.tenant_customer_properties;
   const mapsAddress = prop ? formatPropertyAddressLine(prop) : '';
   const siteLine = prop ? formatVisitSiteLine(prop.label, mapsAddress) : '';
@@ -521,6 +562,12 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           completionCollectedMethod: row.completion_collected_method,
           completionCollectedAmountCents: row.completion_collected_amount_cents,
           completionCheckNumber: row.completion_check_number,
+          completionPaymentReference,
+          completionAppliedExtras: storedAppliedExtras,
+          extraServices: loadedExtras.extraServices,
+          extrasIncludedInPrice,
+          quotePricing: loadedExtras.quote,
+          quoteLines: loadedExtras.lines,
           completionInvoiceId: row.completion_invoice_id,
           coverageKind: coveragePreview,
           coveragePartyRequired,

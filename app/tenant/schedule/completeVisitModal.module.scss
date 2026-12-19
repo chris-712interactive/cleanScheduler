@@ -181,6 +181,34 @@
   gap: var(--space-2);
 }
 
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.extraList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extraItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.extraAmount {
+  display: block;
+  color: var(--color-text-muted);
+}
+
 .choice {
   flex: 1;
   padding: var(--space-2) var(--space-3);

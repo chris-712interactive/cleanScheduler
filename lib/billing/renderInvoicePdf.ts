@@ -12,6 +12,7 @@ export interface InvoicePdfInput {
   dueDate: string | null;
   notes: string | null;
   createdAt: string;
+  lineItems?: Array<{ label: string; amountCents: number }>;
   payments: Array<{
     amountCents: number;
     method: string;
@@ -56,6 +57,16 @@ export async function renderInvoicePdf(input: InvoicePdfInput): Promise<Buffer> 
     doc.text(`Created: ${formatDate(input.createdAt)}`);
     doc.text(`Due: ${formatDate(input.dueDate)}`);
     doc.moveDown(0.75);
+    if (input.lineItems && input.lineItems.length > 0) {
+      doc.moveDown(0.5);
+      doc.fontSize(12).text('Services', { underline: true });
+      doc.moveDown(0.35);
+      doc.fontSize(11);
+      for (const item of input.lineItems) {
+        doc.text(`${item.label}: ${formatUsdFromCents(item.amountCents)}`);
+      }
+      doc.moveDown(0.5);
+    }
     doc.text(`Total: ${formatUsdFromCents(input.amountCents)}`);
     doc.text(`Paid: ${formatUsdFromCents(input.amountPaidCents)}`);
     doc.text(`Balance: ${formatUsdFromCents(balance)}`);

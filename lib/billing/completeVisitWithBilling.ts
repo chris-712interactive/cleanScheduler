@@ -13,16 +13,28 @@ import { recordTenantPaymentEvent } from '@/lib/audit/recordTenantPaymentEvent';
 import { inferInvoicePropertyId } from '@/lib/billing/invoiceProperty';
 import { claimVisitCoverage } from '@/lib/billing/applySubscriptionCoverage';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
+import type { InvoiceCompletionLineItem } from '@/lib/visits/visitExtraServices';
+import {
+  completionPaymentNotes,
+  parseCompletionPaymentAmountCents,
+  parseCompletionPaymentMethod,
+  parseCompletionPaymentReference,
+  type CompletionPaymentMethod,
+} from '@/lib/visits/visitCompletionPayment';
 
 type AdminClient = SupabaseClient<Database>;
 type PaymentMethod = Database['public']['Enums']['tenant_payment_method'];
 
 export interface CompleteVisitBillingInput {
   paymentCollected: boolean;
-  collectedMethod?: 'cash' | 'check';
+  collectedMethod?: CompletionPaymentMethod;
   checkNumber?: string;
+  paymentReference?: string;
   amountDollars: string;
   addonCents?: number | null;
+  billedAmountCents?: number | null;
+  lineItems?: InvoiceCompletionLineItem[];
 }
 
 export type VisitCompletionBillingResult = {
@@ -30,6 +42,7 @@ export type VisitCompletionBillingResult = {
   addonInvoiceId: string | null;
   emailed: boolean;
   amountCents: number | null;
+  collectedAmountCents: number | null;
   coverageStatus: 'covered' | 'waiting' | 'makeup' | null;
   coverageGrantId: string | null;
   coverageMakeupId: string | null;
@@ -60,8 +73,10 @@ async function createVisitInvoice(
     tenantId: string;
     customerId: string;
     visitId: string;
+    quoteId: string | null;
     title: string;
     amountCents: number;
+    lineItems?: InvoiceCompletionLineItem[];
   },
 ): Promise<{ invoiceId: string } | { error: string }> {
   const propertyId = await inferInvoicePropertyId(admin, {
@@ -70,25 +85,33 @@ async function createVisitInvoice(
     visitId: params.visitId,
   });
 
-  const { data, error } = await admin
-    .from('tenant_invoices')
-    .insert({
-      tenant_id: params.tenantId,
-      customer_id: params.customerId,
-      visit_id: params.visitId,
-      property_id: propertyId,
-      title: params.title,
-      status: 'open',
-      amount_cents: params.amountCents,
-      amount_paid_cents: 0,
-    })
-    .select('id')
-    .single();
+  const insert = {
+    tenant_id: params.tenantId,
+    customer_id: params.customerId,
+    visit_id: params.visitId,
+    quote_id: params.quoteId,
+    property_id: propertyId,
+    title: params.title,
+    status: 'open' as const,
+    amount_cents: params.amountCents,
+    amount_paid_cents: 0,
+    line_items: params.lineItems ?? null,
+  };
 
-  if (error || !data) {
-    return { error: error?.message ?? 'Could not create invoice.' };
+  const first = await admin.from('tenant_invoices').insert(insert).select('id').single();
+  if (!first.error && first.data) {
+    return { invoiceId: first.data.id };
   }
-  return { invoiceId: data.id };
+  if (first.error && isMissingColumnError(first.error, 'line_items')) {
+    const { line_items: _lineItems, ...withoutLines } = insert;
+    void _lineItems;
+    const retry = await admin.from('tenant_invoices').insert(withoutLines).select('id').single();
+    if (retry.error || !retry.data) {
+      return { error: retry.error?.message ?? 'Could not create invoice.' };
+    }
+    return { invoiceId: retry.data.id };
+  }
+  return { error: first.error?.message ?? 'Could not create invoice.' };
 }
 
 export async function applyVisitCompletionBilling(
@@ -122,6 +145,7 @@ export async function applyVisitCompletionBilling(
         tenantId: params.tenantId,
         customerId: params.customerId,
         visitId: params.visitId,
+        quoteId: params.quoteId,
         title: `${params.visitTitle.trim() || 'Service visit'} — extra work`,
         amountCents: addonCents,
       });
@@ -136,6 +160,7 @@ export async function applyVisitCompletionBilling(
         addonInvoiceId: created.invoiceId,
         emailed: true,
         amountCents: addonCents,
+        collectedAmountCents: null,
         coverageStatus: claimed.coverageStatus,
         coverageGrantId: claimed.coverageGrantId,
         coverageMakeupId: claimed.coverageMakeupId,
@@ -146,6 +171,7 @@ export async function applyVisitCompletionBilling(
       addonInvoiceId: null,
       emailed: false,
       amountCents: null,
+      collectedAmountCents: null,
       coverageStatus: claimed.coverageStatus,
       coverageGrantId: claimed.coverageGrantId,
       coverageMakeupId: claimed.coverageMakeupId,
@@ -153,6 +179,7 @@ export async function applyVisitCompletionBilling(
   }
 
   const expectedAmountCents =
+    params.billing.billedAmountCents ??
     claimed.amountCents ??
     (await resolveVisitExpectedAmountCents(admin, {
       tenantId: params.tenantId,
@@ -181,31 +208,36 @@ export async function applyVisitCompletionBilling(
   const invoiceTitle = params.visitTitle.trim() || 'Service visit';
 
   if (params.billing.paymentCollected) {
-    const method = params.billing.collectedMethod;
-    if (method !== 'cash' && method !== 'check') {
-      return { error: 'Select cash or check for on-site payment.' };
+    const method = params.billing.collectedMethod
+      ? parseCompletionPaymentMethod(params.billing.collectedMethod)
+      : null;
+    if (!method) {
+      return { error: 'Select how the customer paid.' };
     }
-    if (method === 'check') {
-      const checkNumber = params.billing.checkNumber?.trim() ?? '';
-      if (!checkNumber) {
-        return { error: 'Check number is required.' };
-      }
-    }
+    const referenceRaw =
+      params.billing.paymentReference?.trim() || params.billing.checkNumber?.trim() || '';
+    const parsedReference = parseCompletionPaymentReference(referenceRaw, method);
+    if ('error' in parsedReference) return parsedReference;
+
+    const amountRaw = params.billing.amountDollars.trim();
+    const parsedAmount = amountRaw
+      ? parseCompletionPaymentAmountCents(amountRaw, amountCents)
+      : { cents: amountCents };
+    if ('error' in parsedAmount) return parsedAmount;
 
     const created = await createVisitInvoice(admin, {
       tenantId: params.tenantId,
       customerId: params.customerId,
       visitId: params.visitId,
+      quoteId: params.quoteId,
       title: invoiceTitle,
       amountCents,
+      lineItems: params.billing.lineItems,
     });
     if ('error' in created) return created;
 
-    const checkNumber = params.billing.checkNumber?.trim() ?? '';
-    const notes =
-      method === 'check'
-        ? `Check #${checkNumber} (collected at job completion)`
-        : 'Collected at job completion';
+    const reference = parsedReference.reference;
+    const notes = completionPaymentNotes(method, reference);
 
     const now = new Date().toISOString();
     const { data: paymentRow, error: payErr } = await admin
@@ -213,10 +245,11 @@ export async function applyVisitCompletionBilling(
       .insert({
         tenant_id: params.tenantId,
         invoice_id: created.invoiceId,
-        amount_cents: amountCents,
+        amount_cents: parsedAmount.cents,
         method: method as PaymentMethod,
         notes,
-        check_number: method === 'check' ? checkNumber : null,
+        check_number: method === 'check' ? reference : null,
+        zelle_confirmation: method === 'zelle' ? reference : null,
         received_at: now,
         received_by_user_id: params.actorUserId ?? null,
       })
@@ -246,6 +279,7 @@ export async function applyVisitCompletionBilling(
       addonInvoiceId: null,
       emailed: false,
       amountCents,
+      collectedAmountCents: parsedAmount.cents,
       coverageStatus: null,
       coverageGrantId: null,
       coverageMakeupId: null,
@@ -256,8 +290,10 @@ export async function applyVisitCompletionBilling(
     tenantId: params.tenantId,
     customerId: params.customerId,
     visitId: params.visitId,
+    quoteId: params.quoteId,
     title: invoiceTitle,
     amountCents,
+    lineItems: params.billing.lineItems,
   });
   if ('error' in created) return created;
 
@@ -276,6 +312,7 @@ export async function applyVisitCompletionBilling(
     addonInvoiceId: null,
     emailed: true,
     amountCents,
+    collectedAmountCents: null,
     coverageStatus: null,
     coverageGrantId: null,
     coverageMakeupId: null,
