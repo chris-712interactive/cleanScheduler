@@ -29,6 +29,7 @@ import {
   markQuoteCreateIdempotencySubmitted,
   quoteCreateWarningKeepsIdempotencyKey,
   readQuoteCreateHistoryVisitId,
+  createBrowserUuid,
   resolveQuoteCreateIdempotencyKey,
   withQuoteCreateHistoryVisit,
 } from '@/lib/tenant/quoteCreateIdempotency';
@@ -114,7 +115,7 @@ export function QuoteCreateWizard({
   useEffect(() => {
     const key = resolveQuoteCreateIdempotencyKey({
       storage: window.sessionStorage,
-      createId: () => crypto.randomUUID(),
+      createId: () => createBrowserUuid(),
       historyVisitId: readQuoteCreateHistoryVisitId(window.history.state),
     });
     if (readQuoteCreateHistoryVisitId(window.history.state) !== key) {

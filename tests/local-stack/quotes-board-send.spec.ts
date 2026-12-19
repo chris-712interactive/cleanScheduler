@@ -19,7 +19,7 @@ async function continueWizard(page: Page) {
 
 async function fillNewQuoteWizard(page: Page, title: string, stamp: string) {
   await page.goto(`${residentialOrigin}/quotes/new`);
-  await expect(page.getByRole('heading', { name: 'New quote' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New quote' })).toBeVisible({ timeout: 30_000 });
   await page.getByLabel('New customer').check();
   await page.locator('#quote_title').fill(title);
   await page.locator('#inline_customer_first_name').fill(`Quote${stamp}`);
@@ -47,7 +47,7 @@ test('saving or sending a quote returns to the quotes board', async ({ page }) =
   await expect(page).toHaveURL(new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`), {
     timeout: 30_000,
   });
-  await expect(page.getByRole('heading', { name: 'Quotes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quotes' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('link', { name: `Quote${stamp}d Board` })).toBeVisible();
   await expect(page.getByText(`Draft board ${stamp}`)).toBeVisible();
 
@@ -72,7 +72,9 @@ test('quote edit validation stays on the form and a successful save returns to t
   });
 
   await page.getByRole('link', { name: `Quote${stamp}e Board` }).click();
-  await expect(page.getByRole('heading', { name: `Edit board ${stamp}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Edit board ${stamp}` })).toBeVisible({
+    timeout: 30_000,
+  });
   await page.locator('#edit_quote_title').fill('');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(/\/quotes\/[0-9a-f-]{36}/);

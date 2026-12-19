@@ -6,6 +6,8 @@ Group A quote-office fixes. No migration.
 
 A successful create (draft or send) leaves the wizard for `/quotes`. A successful edit save does the same. Validation and save errors stay on the form. Create warnings still travel as `?notice=` codes and render on the quotes board through `quoteSaveNotice`.
 
+The wizard mints its idempotency key with `createBrowserUuid` in `lib/tenant/quoteCreateIdempotency.ts`. Local tenant hosts are `http://<slug>.lvh.me`, where `crypto.randomUUID` is missing, and calling it crashed `/quotes/new`.
+
 ## Send a draft
 
 Draft quotes show **Send to customer** on the quote page and on the board card. The action is `sendDraftTenantQuote` in `app/tenant/quotes/actions.ts`. It requires `quotes.manage`, only accepts `draft`, then uses `moveTenantQuoteStatus(..., 'sent')` so the consultation gate, status write, email, SMS, and webhook stay on the existing send path. Success returns to `/quotes` from the quote page. The board refreshes in place. A notify failure stays visible and does not pretend the send finished.
