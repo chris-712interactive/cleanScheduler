@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -56,6 +56,13 @@ export function ReferralProgramPanel({
   );
   const [refereePromotionId, setRefereePromotionId] = useState(program.referee_promotion_id ?? '');
   const [createdPromotions, setCreatedPromotions] = useState<PromotionListEntry[]>([]);
+  const referrerPromotionIdRef = useRef(referrerPromotionId);
+  const refereePromotionIdRef = useRef(refereePromotionId);
+
+  useEffect(() => {
+    referrerPromotionIdRef.current = referrerPromotionId;
+    refereePromotionIdRef.current = refereePromotionId;
+  }, [referrerPromotionId, refereePromotionId]);
 
   const mergedPromotions = useMemo(
     () => mergeReferralRewardPromotions(promotions, createdPromotions),
@@ -93,9 +100,27 @@ export function ReferralProgramPanel({
   }, [tenantSlug]);
 
   useEffect(() => {
+    if (program.referrer_promotion_id) {
+      setReferrerPromotionId(program.referrer_promotion_id);
+    }
+    if (program.referee_promotion_id) {
+      setRefereePromotionId(program.referee_promotion_id);
+    }
+  }, [program.referrer_promotion_id, program.referee_promotion_id]);
+
+  useEffect(() => {
     if (!state.success) return;
-    clearPendingReferralRewardSelection(tenantSlug);
-  }, [state.success, tenantSlug]);
+    const nextReferrer = program.referrer_promotion_id || referrerPromotionIdRef.current;
+    const nextReferee = program.referee_promotion_id || refereePromotionIdRef.current;
+    if (nextReferrer) setReferrerPromotionId(nextReferrer);
+    if (nextReferee) setRefereePromotionId(nextReferee);
+    if (
+      (!program.referrer_promotion_id || program.referrer_promotion_id === nextReferrer) &&
+      (!program.referee_promotion_id || program.referee_promotion_id === nextReferee)
+    ) {
+      clearPendingReferralRewardSelection(tenantSlug);
+    }
+  }, [state.success, tenantSlug, program.referrer_promotion_id, program.referee_promotion_id]);
 
   const handleCreated = useCallback(
     (promotion: PromotionListEntry) => {
@@ -143,7 +168,11 @@ export function ReferralProgramPanel({
       />
 
       <section className={styles.section}>
-        <form action={formAction} className={styles.stack}>
+        <form
+          action={formAction}
+          className={styles.stack}
+          onReset={(event) => event.preventDefault()}
+        >
           <input type="hidden" name="tenant_slug" value={tenantSlug} />
 
           <div className={`${styles.checkboxRow} ${styles.formGridFull}`}>
@@ -202,8 +231,10 @@ export function ReferralProgramPanel({
                   value={referrerPromotionId}
                   disabled={!canEdit}
                   onChange={(e) => {
-                    setReferrerPromotionId(e.target.value);
-                    persistPendingSelection(e.target.value, refereePromotionId);
+                    const nextValue = e.target.value;
+                    if (!nextValue && referrerPromotionId) return;
+                    setReferrerPromotionId(nextValue);
+                    persistPendingSelection(nextValue, refereePromotionId);
                   }}
                 >
                   <option value="">— Select —</option>
@@ -228,8 +259,10 @@ export function ReferralProgramPanel({
                   value={refereePromotionId}
                   disabled={!canEdit}
                   onChange={(e) => {
-                    setRefereePromotionId(e.target.value);
-                    persistPendingSelection(referrerPromotionId, e.target.value);
+                    const nextValue = e.target.value;
+                    if (!nextValue && refereePromotionId) return;
+                    setRefereePromotionId(nextValue);
+                    persistPendingSelection(referrerPromotionId, nextValue);
                   }}
                 >
                   <option value="">— Select —</option>
