@@ -11,6 +11,11 @@ import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { loadTenantOperationalSettings } from '@/lib/tenant/loadTenantOperationalSettings';
 import { loadTenantQuotePipelineStages } from '@/lib/tenant/quotePipelineStages';
+import { quoteSaveNotice } from '@/lib/tenant/quoteStructuredFields';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import type { QuoteListEmbedRow } from '@/lib/tenant/quoteEmbedTypes';
 import nextDynamic from 'next/dynamic';
 import { PortalRouteLoading } from '@/components/portal/PortalRouteLoading';
@@ -48,6 +53,7 @@ export default async function TenantQuotesPage({
 }) {
   const sp = await searchParams;
   const view = parseView(firstParam(sp.view));
+  const notice = quoteSaveNotice(firstParam(sp.notice));
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug ?? '', '/quotes');
 
@@ -112,6 +118,8 @@ export default async function TenantQuotesPage({
   const activeQuotes = quotes.filter((q) => !archivedQuoteIdSet.has(q.id));
 
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManageQuotes = hasPermission(permissions, 'quotes.manage');
   const ops = await loadTenantOperationalSettings(admin, membership.tenantId);
   const pipelineStages = await loadTenantQuotePipelineStages(admin, membership.tenantId);
   const needsSchedulingQuoteIds =
@@ -148,6 +156,11 @@ export default async function TenantQuotesPage({
       />
 
       <Stack gap={6}>
+        {notice ? (
+          <p className={styles.error} role="status">
+            {notice}
+          </p>
+        ) : null}
         <QuotePipelineLiveSync tenantId={membership.tenantId} />
         <nav className={styles.viewTabs} aria-label="Quote views">
           <Link
@@ -230,6 +243,7 @@ export default async function TenantQuotesPage({
               quotes={activeQuotes}
               stages={pipelineStages}
               needsSchedulingQuoteIds={needsSchedulingQuoteIds}
+              canManageQuotes={canManageQuotes}
             />
           </>
         )}

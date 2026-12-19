@@ -17,6 +17,7 @@ import {
   quoteCreateIdempotencyKeyForVisit,
   quoteCreateWarningKeepsIdempotencyKey,
   readFollowUpRecord,
+  createBrowserUuid,
   quoteChannelProviderKey,
   readFollowUps,
   resetQuoteCreateVisitMemory,
@@ -243,6 +244,22 @@ describe('quote create idempotency', () => {
       visitInput(storage, { createId: () => '66666666-6666-4666-8666-666666666666' }),
     );
     expect(key).toBe('66666666-6666-4666-8666-666666666666');
+  });
+
+  it('mints a server-accepted uuid when randomUUID is missing', () => {
+    const original = globalThis.crypto;
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: {
+        getRandomValues: (bytes: Uint8Array) => original.getRandomValues(bytes),
+      },
+    });
+    try {
+      const key = createBrowserUuid();
+      expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', { configurable: true, value: original });
+    }
   });
 
   it('lets the first submit through and blocks the next one', () => {

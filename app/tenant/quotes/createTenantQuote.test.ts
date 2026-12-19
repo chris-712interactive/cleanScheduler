@@ -677,7 +677,7 @@ describe('createTenantQuote follow-up failures', () => {
     expect(first.success).toBe(true);
     expect(first.quoteId).toBe(QUOTE_ID);
     expect(first.warning).toBe('quote-notify');
-    expect(quoteSaveNotice(first.warning)).toContain('does not send it again');
+    expect(quoteSaveNotice(first.warning)).toContain('Resend quote');
     expect(harness.sendEmail).toHaveBeenCalledTimes(1);
     expect(harness.sendSms).toHaveBeenCalledTimes(1);
 

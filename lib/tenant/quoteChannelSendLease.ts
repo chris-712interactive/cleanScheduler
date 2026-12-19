@@ -74,6 +74,8 @@ export async function claimQuoteChannelSend(input: {
   ownerToken: string;
   quoteId: string;
   nowMs: number;
+  /** Override the create-time provider key. Resend uses a new key so the provider delivers again. */
+  providerKey?: string;
 }): Promise<QuoteChannelClaim> {
   const leaseExpiresAt = new Date(input.nowMs + CHANNEL_SEND_LEASE_MS).toISOString();
   const { data, error } = await input.admin.rpc('claim_quote_channel_send', {
@@ -81,7 +83,7 @@ export async function claimQuoteChannelSend(input: {
     p_idempotency_key: input.idempotencyKey,
     p_channel: input.channel,
     p_owner_token: input.ownerToken,
-    p_provider_key: quoteChannelProviderKey(input.channel, input.quoteId),
+    p_provider_key: input.providerKey ?? quoteChannelProviderKey(input.channel, input.quoteId),
     p_lease_expires_at: leaseExpiresAt,
   });
   if (error) {
