@@ -145,7 +145,7 @@ test('draft quotes can be sent and pending quotes can be resent', async ({ page 
     await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
 
     await openQuoteFromBoard(page, `${stamp}p`);
-    await expect(page.getByText(/Sent/)).toBeVisible();
+    await expect(page.getByText(/Sent · \$120\.00 · Version 1/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toHaveCount(
       0,
     );
