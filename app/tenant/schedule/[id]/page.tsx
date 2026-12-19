@@ -25,6 +25,9 @@ import { getVisitRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
 import { VisitDetailCard } from '../VisitDetailCard';
 import { VisitQualityLogForm } from '../VisitQualityLogForm';
+import { VisitQualityEventList } from '@/components/visits/VisitQualityEventList';
+import { loadCustomerQualityEvents } from '@/lib/visits/loadVisitQualityEvents';
+import { qualityEventsForVisitView } from '@/lib/visits/visitQualityEvents';
 import { ArrivalSizePanel } from '../ArrivalSizePanel';
 import { createAdminClient } from '@/lib/supabase/server';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
@@ -369,6 +372,16 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
         await loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
       );
 
+  const canLogQuality = canManageTeamInvitesAndRoles(actorRole);
+  const canReadQuality = canLogQuality || isFieldEmployee;
+  const qualityLoad = canReadQuality
+    ? await loadCustomerQualityEvents(admin, membership.tenantId, row.customer_id)
+    : { events: [], status: 'ok' as const };
+  const visitComplaints = qualityEventsForVisitView(qualityLoad.events, {
+    visitId,
+    propertyId: row.property_id,
+  });
+
   const offlineSnapshot = await offlineSnapshotPromise;
 
   return (
@@ -422,7 +435,18 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
         </p>
       ) : null}
 
-      {canManageTeamInvitesAndRoles(actorRole) ? (
+      {canReadQuality ? (
+        <section className={styles.qualityRead} aria-label="Complaints">
+          <h2 className={styles.visitPageSubtitle}>Complaints and re-cleans</h2>
+          <VisitQualityEventList
+            events={visitComplaints}
+            status={qualityLoad.status}
+            empty="No complaints for this visit or this service location."
+          />
+        </section>
+      ) : null}
+
+      {canLogQuality ? (
         <VisitQualityLogForm
           tenantSlug={membership.tenantSlug}
           visitId={visitId}

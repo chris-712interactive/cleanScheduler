@@ -5,19 +5,41 @@ import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/server';
+import {
+  QUALITY_LOG_ERRORS,
+  QUALITY_LOG_SAVED,
+  qualityLogSaveError,
+  type QualityEventKind,
+} from '@/lib/visits/visitQualityEvents';
 
-export async function logVisitQualityEventAction(formData: FormData): Promise<void> {
+export type QualityLogState =
+  { status: 'idle' } | { status: 'saved'; message: string } | { status: 'error'; message: string };
+
+function kindFromForm(formData: FormData): QualityEventKind | null {
+  const kind = String(formData.get('kind') ?? '').trim();
+  if (kind === 'complaint' || kind === 'reclean') return kind;
+  return null;
+}
+
+export async function logVisitQualityEventAction(
+  _previous: QualityLogState,
+  formData: FormData,
+): Promise<QualityLogState> {
   const slug = String(formData.get('tenant_slug') ?? '')
     .trim()
     .toLowerCase();
   const visitId = String(formData.get('visit_id') ?? '').trim();
-  const kind = String(formData.get('kind') ?? '').trim();
+  const kind = kindFromForm(formData);
   const note = String(formData.get('note') ?? '').trim();
   const cleanerRaw = String(formData.get('cleaner_user_id') ?? '').trim();
-  if (!slug || !visitId || (kind !== 'complaint' && kind !== 'reclean')) return;
+  if (!slug || !visitId || !kind) {
+    return { status: 'error', message: QUALITY_LOG_ERRORS.invalid };
+  }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  if (!hasMinimumTenantRole(membership.role, 'admin')) return;
+  if (!hasMinimumTenantRole(membership.role, 'admin')) {
+    return { status: 'error', message: QUALITY_LOG_ERRORS.forbidden };
+  }
 
   const admin = createAdminClient();
   const { data: visit } = await admin
@@ -26,7 +48,9 @@ export async function logVisitQualityEventAction(formData: FormData): Promise<vo
     .eq('id', visitId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
-  if (!visit) return;
+  if (!visit) {
+    return { status: 'error', message: QUALITY_LOG_ERRORS.missingVisit };
+  }
 
   let cleanerUserId: string | null = null;
   if (cleanerRaw) {
@@ -51,8 +75,27 @@ export async function logVisitQualityEventAction(formData: FormData): Promise<vo
   });
   if (error) {
     console.error('[quality] log failed:', error.message);
-    return;
+    return { status: 'error', message: qualityLogSaveError(kind, error) };
   }
+
   revalidatePath(`/schedule/${visitId}`);
+  revalidatePath(`/customers/${visit.customer_id}`);
   revalidatePath('/reports/quality');
+  return { status: 'saved', message: QUALITY_LOG_SAVED[kind] };
+}
+
+export async function logComplaintAction(
+  previous: QualityLogState,
+  formData: FormData,
+): Promise<QualityLogState> {
+  formData.set('kind', 'complaint');
+  return logVisitQualityEventAction(previous, formData);
+}
+
+export async function logRecleanAction(
+  previous: QualityLogState,
+  formData: FormData,
+): Promise<QualityLogState> {
+  formData.set('kind', 'reclean');
+  return logVisitQualityEventAction(previous, formData);
 }

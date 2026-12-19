@@ -41,6 +41,9 @@ import { loadJobTypeCatalog } from '@/lib/tenant/jobTypeCatalog';
 import { PROPERTY_KIND_LABEL } from '@/lib/tenant/propertyKindLabels';
 import { loadCustomerChecklistOverrides } from '@/lib/visits/checklistOverrides';
 import { ChecklistOverrideSection } from '../ChecklistOverrideSection';
+import { VisitQualityEventList } from '@/components/visits/VisitQualityEventList';
+import { loadCustomerQualityEvents } from '@/lib/visits/loadVisitQualityEvents';
+import { qualityEventsByProperty } from '@/lib/visits/visitQualityEvents';
 import styles from '../customers.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -80,6 +83,11 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
   const canManageBilling = hasPermission(billingPermissions, 'billing.manage');
   const checklistsEnabled = isFeatureEnabled(tier, 'visitChecklists');
   const canEditChecklist = canManageTeamInvitesAndRoles(membership.role);
+  const canReadComplaints = canManageTeamInvitesAndRoles(membership.role);
+  const qualityLoad = canReadComplaints
+    ? await loadCustomerQualityEvents(admin, membership.tenantId, id)
+    : { events: [], status: 'ok' as const };
+  const complaintsByPropertyId = qualityEventsByProperty(qualityLoad.events);
   const walletBalanceCents = promotionsEnabled
     ? await getCustomerWalletBalanceCents(admin, membership.tenantId, id)
     : 0;
@@ -403,6 +411,21 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
             </div>
           </Card>
 
+          {canReadComplaints ? (
+            <Card
+              title="Complaints"
+              aria-label="Complaints"
+              description="Complaints and re-cleans logged from this customer's visits."
+            >
+              <VisitQualityEventList
+                events={qualityLoad.events}
+                status={qualityLoad.status}
+                empty="No complaints for this customer."
+                linkVisits
+              />
+            </Card>
+          ) : null}
+
           <Card
             title="Scheduling preferences"
             description="Defaults for every location. A single location can replace them from its own details."
@@ -457,6 +480,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
               customerChecklist={checklistOverrides?.customer ?? null}
               propertyChecklists={checklistOverrides?.byPropertyId ?? {}}
               checklistServices={checklistServices}
+              complaintsByPropertyId={complaintsByPropertyId}
             />
           </Card>
         </div>

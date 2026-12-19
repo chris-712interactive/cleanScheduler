@@ -1,5 +1,29 @@
-import { logVisitQualityEventAction } from './qualityEventActions';
+'use client';
+
+import { useActionState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { logComplaintAction, logRecleanAction, type QualityLogState } from './qualityEventActions';
 import styles from './schedule.module.scss';
+
+const initial: QualityLogState = { status: 'idle' };
+
+function Feedback({ state }: { state: QualityLogState }) {
+  if (state.status === 'saved') {
+    return (
+      <p className={styles.qualitySaved} role="status">
+        {state.message}
+      </p>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <p className={styles.qualityError} role="alert">
+        {state.message}
+      </p>
+    );
+  }
+  return null;
+}
 
 export function VisitQualityLogForm({
   tenantSlug,
@@ -10,15 +34,38 @@ export function VisitQualityLogForm({
   visitId: string;
   cleaners: { id: string; label: string }[];
 }) {
+  const router = useRouter();
+  const [complaintState, complaintAction, complaintPending] = useActionState(
+    logComplaintAction,
+    initial,
+  );
+  const [recleanState, recleanAction, recleanPending] = useActionState(logRecleanAction, initial);
+  const pending = complaintPending || recleanPending;
+  const refreshAfterSave = useRef(false);
+
+  useEffect(() => {
+    if (pending) {
+      refreshAfterSave.current = true;
+      return;
+    }
+    if (!refreshAfterSave.current) return;
+    refreshAfterSave.current = false;
+    if (complaintState.status === 'saved' || recleanState.status === 'saved') {
+      router.refresh();
+    }
+  }, [pending, complaintState.status, recleanState.status, router]);
+
   return (
-    <form action={logVisitQualityEventAction} className={styles.form} aria-label="Log quality">
+    <form action={complaintAction} className={styles.qualityLog} aria-label="Log quality">
       <input type="hidden" name="tenant_slug" value={tenantSlug} />
       <input type="hidden" name="visit_id" value={visitId} />
       <h2 className={styles.visitScheduleSectionTitle}>Quality</h2>
       <p className={styles.rowMeta}>
-        Log a complaint or a re-clean against this visit. It shows on Quality and profit for owners
-        and admins.
+        Log a complaint or a re-clean against this visit. It shows on this visit, on the customer,
+        and on the service location. Cleaning staff can read it on the visits they work.
       </p>
+      <Feedback state={complaintState} />
+      <Feedback state={recleanState} />
       <label className={styles.label}>
         Note
         <input name="note" className={styles.input} type="text" maxLength={2000} />
@@ -38,12 +85,23 @@ export function VisitQualityLogForm({
           ))}
         </select>
       </label>
-      <div className={styles.rowActions}>
-        <button type="submit" name="kind" value="complaint" className={styles.dangerBtn}>
-          Log complaint
+      <div className={styles.qualityActions}>
+        <button
+          type="submit"
+          className={styles.qualitySubmit}
+          disabled={pending}
+          aria-busy={complaintPending}
+        >
+          {complaintPending ? 'Saving…' : 'Log complaint'}
         </button>
-        <button type="submit" name="kind" value="reclean" className={styles.dangerBtn}>
-          Log re-clean
+        <button
+          type="submit"
+          formAction={recleanAction}
+          className={styles.qualitySubmit}
+          disabled={pending}
+          aria-busy={recleanPending}
+        >
+          {recleanPending ? 'Saving…' : 'Log re-clean'}
         </button>
       </div>
     </form>
