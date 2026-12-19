@@ -4,7 +4,7 @@ Group F office fixes. No migration.
 
 ## Referral reward templates
 
-`/settings/referrals` can create a promotion in place. `createReferralRewardTemplateAction` reuses `parsePromotionForm` and `insertTenantPromotion`, then checks owner/admin role plus `customerReferralProgram` and `customerPromotions`. The insert is tenant-scoped. After a successful create the page refreshes and `selectCreatedReferralRewardTemplate` selects the new id on empty visible reward dropdowns. Duplicate codes and parse errors stay on the form.
+`/settings/referrals` can create a promotion in place. `createReferralRewardTemplateAction` reuses `parsePromotionForm` and `insertTenantPromotion`, then checks owner/admin role plus `customerReferralProgram` and `customerPromotions`. The insert is tenant-scoped. After a successful create the page refreshes and `selectCreatedReferralRewardTemplate` selects the new id on empty visible reward dropdowns. The selected id and the new option are kept in session storage so a post-create refresh cannot reset the dropdown before **Save referral program**. Duplicate codes and parse errors stay on the form.
 
 `createTenantPromotionAction` uses the same insert helper. Do not apply hosted SQL from this change.
 

@@ -5,6 +5,7 @@ import { useActionState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
+import type { PromotionListEntry } from '@/lib/promotions/promotionTypes';
 import {
   createReferralRewardTemplateAction,
   type ReferralRewardTemplateActionState,
@@ -20,7 +21,7 @@ export function CreateReferralRewardTemplateForm({
 }: {
   tenantSlug: string;
   canEdit: boolean;
-  onCreated: (promotionId: string) => void;
+  onCreated: (promotion: PromotionListEntry) => void;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -39,15 +40,15 @@ export function CreateReferralRewardTemplateForm({
   });
 
   useEffect(() => {
-    if (!state.success || !state.promotionId) return;
+    if (!state.success || !state.promotionId || !state.promotion) return;
     if (handledPromotionId.current === state.promotionId) return;
     handledPromotionId.current = state.promotionId;
-    onCreated(state.promotionId);
+    onCreated(state.promotion);
     formRef.current?.reset();
     setPromotionType('account_credit');
     setUsageType('single_use_per_customer');
     router.refresh();
-  }, [state.success, state.promotionId, onCreated, router]);
+  }, [state.success, state.promotionId, state.promotion, onCreated, router]);
 
   if (!canEdit) return null;
 

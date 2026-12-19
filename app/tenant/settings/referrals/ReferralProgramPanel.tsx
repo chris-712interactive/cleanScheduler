@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,12 @@ import {
 } from '@/lib/referrals/referralTypes';
 import type { ReferralProgramSnapshot } from '@/lib/referrals/loadTenantReferralProgram';
 import { selectCreatedReferralRewardTemplate } from '@/lib/referrals/selectCreatedReferralReward';
+import {
+  clearPendingReferralRewardSelection,
+  mergeReferralRewardPromotions,
+  readPendingReferralRewardSelection,
+  writePendingReferralRewardSelection,
+} from '@/lib/referrals/pendingReferralRewardSelection';
 import { updateTenantReferralProgramAction, type ReferralProgramActionState } from './actions';
 import { CreateReferralRewardTemplateForm } from './CreateReferralRewardTemplateForm';
 import styles from './referrals-settings.module.scss';
@@ -49,21 +55,69 @@ export function ReferralProgramPanel({
     program.referrer_promotion_id ?? '',
   );
   const [refereePromotionId, setRefereePromotionId] = useState(program.referee_promotion_id ?? '');
+  const [createdPromotions, setCreatedPromotions] = useState<PromotionListEntry[]>([]);
 
-  const activePromotions = promotions.filter((p) => p.is_active);
+  const mergedPromotions = useMemo(
+    () => mergeReferralRewardPromotions(promotions, createdPromotions),
+    [promotions, createdPromotions],
+  );
+  const activePromotions = mergedPromotions.filter((p) => p.is_active);
+
+  const persistPendingSelection = useCallback(
+    (
+      nextReferrerId: string,
+      nextRefereeId: string,
+      nextCreated: PromotionListEntry[] = createdPromotions,
+    ) => {
+      writePendingReferralRewardSelection(tenantSlug, {
+        referrerPromotionId: nextReferrerId,
+        refereePromotionId: nextRefereeId,
+        promotions: nextCreated,
+      });
+    },
+    [tenantSlug, createdPromotions],
+  );
+
+  useLayoutEffect(() => {
+    const pendingSelection = readPendingReferralRewardSelection(tenantSlug);
+    if (!pendingSelection) return;
+    setCreatedPromotions((current) =>
+      mergeReferralRewardPromotions(current, pendingSelection.promotions),
+    );
+    if (pendingSelection.referrerPromotionId) {
+      setReferrerPromotionId(pendingSelection.referrerPromotionId);
+    }
+    if (pendingSelection.refereePromotionId) {
+      setRefereePromotionId(pendingSelection.refereePromotionId);
+    }
+  }, [tenantSlug]);
+
+  useEffect(() => {
+    if (!state.success) return;
+    clearPendingReferralRewardSelection(tenantSlug);
+  }, [state.success, tenantSlug]);
 
   const handleCreated = useCallback(
-    (promotionId: string) => {
+    (promotion: PromotionListEntry) => {
+      const nextCreated = mergeReferralRewardPromotions(createdPromotions, [promotion]);
       const next = selectCreatedReferralRewardTemplate({
-        createdId: promotionId,
+        createdId: promotion.id,
         rewardSideMode,
         referrerPromotionId,
         refereePromotionId,
       });
+      setCreatedPromotions(nextCreated);
       setReferrerPromotionId(next.referrerPromotionId);
       setRefereePromotionId(next.refereePromotionId);
+      persistPendingSelection(next.referrerPromotionId, next.refereePromotionId, nextCreated);
     },
-    [rewardSideMode, referrerPromotionId, refereePromotionId],
+    [
+      createdPromotions,
+      rewardSideMode,
+      referrerPromotionId,
+      refereePromotionId,
+      persistPendingSelection,
+    ],
   );
 
   return (
@@ -147,7 +201,10 @@ export function ReferralProgramPanel({
                   className={styles.select}
                   value={referrerPromotionId}
                   disabled={!canEdit}
-                  onChange={(e) => setReferrerPromotionId(e.target.value)}
+                  onChange={(e) => {
+                    setReferrerPromotionId(e.target.value);
+                    persistPendingSelection(e.target.value, refereePromotionId);
+                  }}
                 >
                   <option value="">— Select —</option>
                   {activePromotions.map((p) => (
@@ -170,7 +227,10 @@ export function ReferralProgramPanel({
                   className={styles.select}
                   value={refereePromotionId}
                   disabled={!canEdit}
-                  onChange={(e) => setRefereePromotionId(e.target.value)}
+                  onChange={(e) => {
+                    setRefereePromotionId(e.target.value);
+                    persistPendingSelection(referrerPromotionId, e.target.value);
+                  }}
                 >
                   <option value="">— Select —</option>
                   {activePromotions.map((p) => (
@@ -218,6 +278,11 @@ export function ReferralProgramPanel({
           {state.error ? (
             <p className={styles.bannerError} role="alert">
               {state.error}
+            </p>
+          ) : null}
+          {state.success ? (
+            <p className={styles.bannerSuccess} role="status">
+              Referral program saved.
             </p>
           ) : null}
 

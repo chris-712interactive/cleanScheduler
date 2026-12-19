@@ -53,8 +53,10 @@ test('office creates and selects a referral reward template on the setup page', 
 
   await page.getByLabel('Enable customer referral program').check();
   await expect(page.getByRole('button', { name: 'Save referral program' })).toBeEnabled();
+  await expect(referrerSelect.locator('option:checked')).toContainText(name);
   await page.getByRole('button', { name: 'Save referral program' }).click();
   await expect(page.locator('#main').getByText('Referral program saved.')).toBeVisible();
+  await expect(referrerSelect.locator('option:checked')).toContainText(name);
 
   await page.reload();
   await expect(page.getByLabel('Referrer reward template').locator('option:checked')).toContainText(
