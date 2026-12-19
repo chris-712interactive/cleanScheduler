@@ -31,7 +31,9 @@ test('office creates and selects a referral reward template on the setup page', 
 
   await page.goto(`${residentialOrigin}/settings/referrals`);
   await expect(page.getByRole('heading', { level: 1, name: 'Referral program' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Create a reward template' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Create a reward template', exact: true }),
+  ).toBeVisible();
 
   const stamp = Date.now().toString(36).toUpperCase();
   const name = `QA referral credit ${stamp}`;
@@ -42,7 +44,9 @@ test('office creates and selects a referral reward template on the setup page', 
   await page.locator('#referral_reward_dollar_value').fill('25.00');
   await page.getByRole('button', { name: 'Create reward template' }).click();
 
-  await expect(page.getByText('Reward template created and selected.')).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Reward template created and selected.' }),
+  ).toBeVisible();
   const referrerSelect = page.getByLabel('Referrer reward template');
   await expect(referrerSelect).toContainText(name);
   await expect(referrerSelect.locator('option:checked')).toContainText(name);
@@ -50,7 +54,7 @@ test('office creates and selects a referral reward template on the setup page', 
   await page.getByLabel('Enable customer referral program').check();
   await expect(page.getByRole('button', { name: 'Save referral program' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save referral program' }).click();
-  await expect(page.getByText('Referral program saved.')).toBeVisible();
+  await expect(page.getByText('Referral program saved.').first()).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel('Referrer reward template').locator('option:checked')).toContainText(
@@ -61,7 +65,9 @@ test('office creates and selects a referral reward template on the setup page', 
   await page.locator('#referral_reward_code').fill(code);
   await page.locator('#referral_reward_dollar_value').fill('10.00');
   await page.getByRole('button', { name: 'Create reward template' }).click();
-  await expect(page.getByRole('alert')).toContainText(
-    'That promo code already exists in this workspace.',
-  );
+  await expect(
+    page
+      .getByRole('alert')
+      .filter({ hasText: 'That promo code already exists in this workspace.' }),
+  ).toBeVisible();
 });
