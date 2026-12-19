@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
 import accounts from '../../scripts/local-stack/qa-accounts.json';
 
 const password = accounts.password;
@@ -49,6 +50,23 @@ async function openQuoteFromBoard(page: Page, stamp: string) {
   await expect(page).toHaveURL(quoteDetailUrl, { timeout: 30_000 });
 }
 
+function localAdmin() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+    process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+}
+
+async function setConsultationRequired(required: boolean) {
+  const admin = localAdmin();
+  const { error } = await admin
+    .from('tenant_operational_settings')
+    .update({ require_consultation_before_quote: required })
+    .eq('tenant_id', accounts.residential.tenantId);
+  if (error) throw new Error(error.message);
+}
+
 test('saving or sending a quote returns to the quotes board', async ({ page }) => {
   const stamp = Date.now().toString().slice(-7);
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
@@ -61,8 +79,19 @@ test('saving or sending a quote returns to the quotes board', async ({ page }) =
 
   await fillNewQuoteWizard(page, `Sent board ${stamp}`, `${stamp}s`);
   await page.getByRole('button', { name: 'Send to customer' }).click();
-  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
-  await expect(page.getByRole('link', { name: customerName(`${stamp}s`) })).toBeVisible();
+  await expect(
+    page.getByText('This customer needs a completed consultation before you can send a quote.'),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/quotes\/new/);
+
+  await setConsultationRequired(false);
+  try {
+    await page.getByRole('button', { name: 'Send to customer' }).click();
+    await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+    await expect(page.getByRole('link', { name: customerName(`${stamp}s`) })).toBeVisible();
+  } finally {
+    await setConsultationRequired(true);
+  }
 });
 
 test('quote edit validation stays on the form and a successful save returns to the board', async ({
@@ -103,15 +132,28 @@ test('draft quotes can be sent and pending quotes can be resent', async ({ page 
   await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Resend quote', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Send to customer', exact: true }).click();
-  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+  await expect(
+    page.getByText('This customer needs a completed consultation before you can send a quote.'),
+  ).toBeVisible();
+  await expect(page).toHaveURL(quoteDetailUrl);
 
-  await openQuoteFromBoard(page, `${stamp}p`);
-  await expect(page.getByText(/Sent/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toHaveCount(0);
-  await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Resend quote', exact: true }).click();
-  await expect(page.getByText('Quote resent to the customer.')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
+  await setConsultationRequired(false);
+  try {
+    await page.getByRole('button', { name: 'Send to customer', exact: true }).click();
+    await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+
+    await openQuoteFromBoard(page, `${stamp}p`);
+    await expect(page.getByText(/Sent/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Resend quote', exact: true }).click();
+    await expect(page.getByText('Quote resent to the customer.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
+  } finally {
+    await setConsultationRequired(true);
+  }
 });
 
 test('a field cleaner cannot open quote send actions', async ({ page }) => {
