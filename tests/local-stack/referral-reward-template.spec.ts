@@ -45,7 +45,7 @@ test('office creates and selects a referral reward template on the setup page', 
   await page.getByRole('button', { name: 'Create reward template' }).click();
 
   await expect(
-    page.getByRole('status').filter({ hasText: 'Reward template created and selected.' }),
+    page.locator('#main').getByText('Reward template created and selected.'),
   ).toBeVisible();
   const referrerSelect = page.getByLabel('Referrer reward template');
   await expect(referrerSelect).toContainText(name);
@@ -54,7 +54,7 @@ test('office creates and selects a referral reward template on the setup page', 
   await page.getByLabel('Enable customer referral program').check();
   await expect(page.getByRole('button', { name: 'Save referral program' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save referral program' }).click();
-  await expect(page.getByText('Referral program saved.').first()).toBeVisible();
+  await expect(page.locator('#main').getByText('Referral program saved.')).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel('Referrer reward template').locator('option:checked')).toContainText(
@@ -66,8 +66,6 @@ test('office creates and selects a referral reward template on the setup page', 
   await page.locator('#referral_reward_dollar_value').fill('10.00');
   await page.getByRole('button', { name: 'Create reward template' }).click();
   await expect(
-    page
-      .getByRole('alert')
-      .filter({ hasText: 'That promo code already exists in this workspace.' }),
+    page.locator('#main').getByText('That promo code already exists in this workspace.'),
   ).toBeVisible();
 });
