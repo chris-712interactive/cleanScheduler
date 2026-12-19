@@ -257,8 +257,8 @@ export function CompleteVisitPaymentModal({
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSubmit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     const err = validateCurrentStep();
     if (err) {
       setStepError(err);
@@ -616,10 +616,13 @@ export function CompleteVisitPaymentModal({
                   )}
                   {isLastStep ? (
                     <Button
-                      type="submit"
+                      type="button"
                       variant="primary"
                       disabled={pending || locating}
-                      onClick={() => setStepError(null)}
+                      onClick={() => {
+                        setStepError(null);
+                        void handleSubmit();
+                      }}
                     >
                       {pending || locating
                         ? locating

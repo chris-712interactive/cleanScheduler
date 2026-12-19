@@ -178,10 +178,11 @@ test('a field employee can drop an extra service and record a non-preferred paym
     await page.getByRole('button', { name: 'Zelle' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await expect(page.getByLabel('Amount (USD)')).toBeVisible();
     await page.getByLabel('Amount (USD)').fill('165.00');
     await page.getByLabel('Zelle confirmation (optional)').fill('ZL-QA-4411');
     await page.getByRole('button', { name: 'Mark complete' }).click();
-    await expect(page.getByText(/On-site payment recorded|Job marked complete/)).toBeVisible({
+    await expect(page.getByText('Payment: zelle · $165.00 · ZL-QA-4411')).toBeVisible({
       timeout: 30_000,
     });
 
