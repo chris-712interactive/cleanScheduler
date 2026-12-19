@@ -2,6 +2,7 @@
 
 import { useActionState, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { submitServerActionForm } from '@/lib/forms/submitServerActionForm';
 import { useServerActionQuoteSnapshot } from '@/lib/hooks/useServerActionQuoteSnapshot';
@@ -69,6 +70,7 @@ export function QuoteEditForm({
   defaultSqft?: number | null;
   serviceSegment?: TenantServiceSegment;
 }) {
+  const router = useRouter();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [rowsRevision, setRowsRevision] = useState(0);
   const [state, formAction, pending] = useActionState(updateTenantQuote, initial);
@@ -78,6 +80,12 @@ export function QuoteEditForm({
     successMessage: 'Saved.',
     pending,
   });
+
+  useEffect(() => {
+    if (!state.success || state.error) return;
+    router.push('/quotes');
+    router.refresh();
+  }, [state.success, state.error, router]);
 
   useEffect(() => {
     setSnapshot(initialSnapshot);

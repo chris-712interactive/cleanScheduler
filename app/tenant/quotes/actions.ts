@@ -99,6 +99,12 @@ import {
   permissionDeniedMessage,
   resolveMembershipPermissions,
 } from '@/lib/tenant/resolveMembershipPermissions';
+import { notifyQuoteSent, QUOTE_NOTIFY_FAILED_MESSAGE } from '@/lib/tenant/quoteNotifySent';
+import { resendQuoteDelivery } from '@/lib/tenant/quoteResendDelivery';
+import {
+  quoteResendDeniedMessage,
+  quoteSendDraftDeniedMessage,
+} from '@/lib/tenant/quoteSendEligibility';
 
 export interface QuoteFormState {
   error?: string;
@@ -116,7 +122,7 @@ export interface QuoteFormState {
 }
 
 export type MoveQuoteStatusResult =
-  { ok: true } | { ok: false; error: string; schedulePath?: string };
+  { ok: true; notifyFailed?: boolean } | { ok: false; error: string; schedulePath?: string };
 
 const QUOTE_STATUSES = new Set<Database['public']['Enums']['quote_status']>([
   'draft',
@@ -213,6 +219,7 @@ export async function moveTenantQuoteStatus(
     return { ok: false, error: upd.error };
   }
 
+  let notifyFailed = false;
   if (nextStatus === 'sent' && existing.status !== 'sent') {
     const { data: qrow } = await admin
       .from('tenant_quotes')
@@ -220,25 +227,13 @@ export async function moveTenantQuoteStatus(
       .eq('id', quoteId)
       .maybeSingle();
     if (qrow?.customer_id) {
-      await sendQuoteNotificationEmail(admin, 'quote_sent', {
+      const notified = await notifyQuoteSent(admin, {
         tenantId: membership.tenantId,
         quoteId,
         quoteTitle: (qrow.title as string) ?? 'Quote',
         customerId: qrow.customer_id as string,
       });
-      await sendQuoteNotificationSms(admin, 'quote_sent', {
-        tenantId: membership.tenantId,
-        quoteId,
-        quoteTitle: (qrow.title as string) ?? 'Quote',
-        customerId: qrow.customer_id as string,
-      });
-      await emitQuoteWebhookEvent(admin, 'quote.sent', {
-        tenantId: membership.tenantId,
-        quoteId,
-        quoteTitle: (qrow.title as string) ?? 'Quote',
-        customerId: qrow.customer_id as string,
-        status: 'sent',
-      });
+      notifyFailed = !notified.ok;
     }
   }
 
@@ -248,6 +243,128 @@ export async function moveTenantQuoteStatus(
     const customerId = existing.customer_id as string | undefined;
     if (customerId) invalidateCustomerQuoteBadge(customerId);
   }
+  return notifyFailed ? { ok: true, notifyFailed: true } : { ok: true };
+}
+
+export async function sendDraftTenantQuote(
+  tenantSlug: string,
+  quoteId: string,
+): Promise<MoveQuoteStatusResult> {
+  const slug = tenantSlug.trim().toLowerCase();
+  if (!slug || !quoteId) {
+    return { ok: false, error: 'Missing workspace or quote.' };
+  }
+
+  const membership = await requireTenantPortalAccess(slug, `/quotes/${quoteId}`);
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return {
+      ok: false,
+      error: permissionDeniedMessage(error) ?? 'You cannot send this quote.',
+    };
+  }
+
+  const { data: existing, error: fetchError } = await admin
+    .from('tenant_quotes')
+    .select('id, status, is_locked, customer_id, property_id, title, superseded_by_quote_id')
+    .eq('id', quoteId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+
+  if (fetchError || !existing) {
+    return { ok: false, error: 'Quote not found in this workspace.' };
+  }
+
+  const denied = quoteSendDraftDeniedMessage({
+    status: existing.status,
+    isLocked: Boolean(existing.is_locked),
+    supersededByQuoteId: existing.superseded_by_quote_id,
+  });
+  if (denied) return { ok: false, error: denied };
+
+  if (!existing.customer_id) {
+    return { ok: false, error: 'A customer is required before sending this quote.' };
+  }
+
+  const moved = await moveTenantQuoteStatus(slug, quoteId, 'sent');
+  if (!moved.ok) return moved;
+  if (moved.notifyFailed) {
+    return { ok: false, error: QUOTE_NOTIFY_FAILED_MESSAGE };
+  }
+  return { ok: true };
+}
+
+export async function resendTenantQuote(
+  tenantSlug: string,
+  quoteId: string,
+): Promise<MoveQuoteStatusResult> {
+  const slug = tenantSlug.trim().toLowerCase();
+  if (!slug || !quoteId) {
+    return { ok: false, error: 'Missing workspace or quote.' };
+  }
+
+  const membership = await requireTenantPortalAccess(slug, `/quotes/${quoteId}`);
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return {
+      ok: false,
+      error: permissionDeniedMessage(error) ?? 'You cannot resend this quote.',
+    };
+  }
+
+  const { data: existing, error: fetchError } = await admin
+    .from('tenant_quotes')
+    .select('id, status, is_locked, customer_id, title, version_number, superseded_by_quote_id')
+    .eq('id', quoteId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+
+  if (fetchError || !existing) {
+    return { ok: false, error: 'Quote not found in this workspace.' };
+  }
+
+  const denied = quoteResendDeniedMessage({
+    status: existing.status,
+    isLocked: Boolean(existing.is_locked),
+    supersededByQuoteId: existing.superseded_by_quote_id,
+  });
+  if (denied) return { ok: false, error: denied };
+
+  if (!existing.customer_id) {
+    return { ok: false, error: 'A customer is required before resending this quote.' };
+  }
+
+  const versionBefore = existing.version_number;
+  const delivered = await resendQuoteDelivery(admin, {
+    tenantId: membership.tenantId,
+    quoteId,
+    quoteTitle: (existing.title as string) ?? 'Quote',
+    customerId: existing.customer_id as string,
+  });
+  if (!delivered.ok) return delivered;
+
+  const { data: after } = await admin
+    .from('tenant_quotes')
+    .select('version_number, status')
+    .eq('id', quoteId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (after && after.version_number !== versionBefore) {
+    return {
+      ok: false,
+      error: 'The quote was resent, but the version number changed unexpectedly.',
+    };
+  }
+
+  revalidatePath('/tenant/quotes', 'page');
+  revalidatePath(`/tenant/quotes/${quoteId}`, 'page');
+  invalidateCustomerQuoteBadge(existing.customer_id as string);
   return { ok: true };
 }
 

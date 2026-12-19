@@ -137,7 +137,7 @@ export function QuoteCreateWizard({
     if (navigatedToQuoteRef.current) return;
     navigatedToQuoteRef.current = true;
     const notice = state.warning ? `?notice=${encodeURIComponent(state.warning)}` : '';
-    router.replace(`/quotes/${state.quoteId}${notice}`);
+    router.replace(`/quotes${notice}`);
   }, [state.quoteId, state.warning, router]);
 
   const [step, setStep] = useState<StepId>('who');
@@ -615,8 +615,8 @@ export function QuoteCreateWizard({
   const savedNotice = quoteSaveNotice(state.warning);
   const savedQuoteMessage = state.quoteId
     ? savedNotice
-      ? `${savedNotice} Opening the saved quote.`
-      : 'Quote saved. Opening it…'
+      ? `${savedNotice} Returning to the quotes board.`
+      : 'Quote saved. Returning to the quotes board…'
     : null;
 
   return (
