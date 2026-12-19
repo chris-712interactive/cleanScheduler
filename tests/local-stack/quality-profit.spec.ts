@@ -5,6 +5,8 @@ import accounts from '../../scripts/local-stack/qa-accounts.json';
 const password = accounts.password;
 const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
 const visitId = accounts.residential.visitId;
+const westVisitId = '11111111-1111-4111-8111-111111111405';
+const customerId = accounts.residential.customers.riley.id;
 const tenantId = accounts.residential.tenantId;
 
 function localAdmin() {
@@ -23,8 +25,8 @@ test('owner logs a complaint and sees it on quality and profit', async ({ page }
   await admin
     .from('tenant_visit_quality_events')
     .delete()
-    .eq('visit_id', visitId)
-    .eq('tenant_id', tenantId);
+    .eq('tenant_id', tenantId)
+    .in('visit_id', [visitId, westVisitId]);
 
   await page.goto(`${residentialOrigin}/sign-in`);
   await expect(page.getByRole('heading', { name: /sign in to clean scheduler/i })).toBeVisible();
@@ -38,6 +40,10 @@ test('owner logs a complaint and sees it on quality and profit', async ({ page }
   await expect(form).toBeVisible();
   await form.getByLabel('Note').fill('Missed the baseboards');
   await form.getByRole('button', { name: 'Log complaint' }).click();
+  await expect(form.getByRole('status')).toHaveText('Complaint saved.', { timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Complaints', exact: true })).toContainText(
+    'Missed the baseboards',
+  );
   await expect
     .poll(
       async () => {
@@ -65,4 +71,47 @@ test('owner logs a complaint and sees it on quality and profit', async ({ page }
   await page.goto(`${residentialOrigin}/reports/quality?from=2026-02-31&to=2026-03-01`);
   await expect(page.getByRole('alert').filter({ hasText: 'real calendar date' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Quality summary' })).toHaveCount(0);
+
+  const { error: westInsertError } = await admin.from('tenant_visit_quality_events').insert({
+    tenant_id: tenantId,
+    visit_id: westVisitId,
+    customer_id: customerId,
+    kind: 'complaint',
+    note: 'West gate code',
+  });
+  if (westInsertError) throw new Error(westInsertError.message);
+
+  await page.goto(`${residentialOrigin}/customers/${customerId}`);
+  const complaints = page.getByRole('region', { name: 'Complaints', exact: true });
+  await expect(complaints).toContainText('Missed the baseboards');
+  await expect(complaints).toContainText('West gate code');
+  const home = page.locator('details', { hasText: 'Riley home' });
+  await expect(home).toContainText('1 complaint');
+  await expect(home).toContainText('Missed the baseboards');
+  const west = page.locator('details', { hasText: 'Riley west' });
+  await expect(west).toContainText('1 complaint');
+  await expect(west).toContainText('West gate code');
+  await expect(home).not.toContainText('West gate code');
+
+  await page.context().clearCookies();
+  await page.goto(`${residentialOrigin}/sign-in`);
+  await page.getByLabel('Email').fill(accounts.residential.cleaner.email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
+
+  await page.goto(`${residentialOrigin}/schedule/${visitId}`);
+  await expect(page.getByRole('button', { name: 'Log complaint' })).toHaveCount(0);
+  const fieldComplaints = page.getByRole('region', { name: 'Complaints', exact: true });
+  await expect(fieldComplaints).toContainText('Missed the baseboards');
+  await expect(fieldComplaints).not.toContainText('West gate code');
+
+  await page.goto(`${residentialOrigin}/schedule/${westVisitId}`);
+  await expect(page.getByRole('region', { name: 'Complaints', exact: true })).toContainText(
+    'West gate code',
+  );
+  await expect(page.getByRole('region', { name: 'Complaints', exact: true })).not.toContainText(
+    'Missed the baseboards',
+  );
+  await expect(page.getByRole('button', { name: 'Log complaint' })).toHaveCount(0);
 });

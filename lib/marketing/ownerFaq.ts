@@ -35,7 +35,7 @@ export const OWNER_FAQ: MarketingFaqItem[] = [
   {
     question: 'Can I see quality next to revenue?',
     answer:
-      'Quality and profit is for owners and admins only. Pick a date range to see revenue, quote close rate, complaints, re-cleans, and refunds by client and by cleaner. Quote close rate is quotes accepted divided by non-draft quotes. Log a complaint or a re-clean from the visit.',
+      'Quality and profit is for owners and admins only. Pick a date range to see revenue, quote close rate, complaints, re-cleans, and refunds by client and by cleaner. Quote close rate is quotes accepted divided by non-draft quotes. Log a complaint or a re-clean from the visit. It also shows on the customer and the service location. Cleaning staff can read the complaints for the visits they work.',
   },
   {
     question: 'Are features sold as add-ons?',
