@@ -72,8 +72,9 @@ describe('tenant site theme', () => {
     const { resolveTenantSiteAccentColor, resolveTenantSiteThemeStyle } =
       await import('@/lib/tenantSite/siteTheme');
 
-    expect(resolveTenantSiteAccentColor('brand', '#ff0000')).toBe('#ff0000');
+    expect(resolveTenantSiteAccentColor('brand', '#ff0000')).toBe('#FF0000');
     expect(resolveTenantSiteAccentColor('ocean', '#ff0000')).toBe('#0284c7');
+    expect(resolveTenantSiteAccentColor('custom', '#ff0000', '#12abef')).toBe('#12ABEF');
     expect(resolveTenantSiteThemeStyle('modern', 'forest', '#123456')).toMatchObject({
       '--tenant-brand': '#059669',
     });

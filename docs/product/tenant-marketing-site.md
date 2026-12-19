@@ -4,7 +4,7 @@ Business and Pro workspaces can publish a **structured CMS marketing site** with
 
 ## Settings
 
-**Website** (`/settings/website`) — page list, publish toggle, **appearance** (layout template + color scheme), site defaults, leads inbox.
+**Website** (`/settings/website`) — page list, publish toggle, **appearance** (layout template + color scheme, including a custom accent color), site defaults, leads inbox.
 
 **Website domain** (`/settings/website/domain`, Pro paid) — switch custom domain between `portal_only` and `unified` (`/` = marketing, `/portal` = customer portal).
 
@@ -40,13 +40,13 @@ Structured data is `HouseCleaner` (name, NAP, hours, service area, and an offer 
 
 The first time a workspace opens Website settings, the CMS seeds five draft pages: home, services, about, FAQ, and contact. Copy uses the business name and city when those are already saved, and contact email, phone, and service area are copied from business settings. Pages stay drafts until someone publishes them.
 
-The public renderer is a light, service-business layout (sticky header, service cards, quote form, FAQ, and a dark close) regardless of the visitor’s app theme. Appearance settings still switch Classic, Modern, and Editorial plus the color scheme.
+The public renderer is a light, service-business layout (sticky header, service cards, quote form, FAQ, and a dark close) regardless of the visitor’s app theme. Appearance settings still switch Classic, Modern, and Editorial plus the color scheme. Brand uses the workspace brand color. Ocean, Forest, Slate, Sunset, and Plum are presets. Custom uses the hex chosen with the color picker on Website appearance.
 
 ## Schema
 
 Migration `0076_tenant_marketing_site.sql`:
 
-- `tenant_marketing_site_settings` — includes `site_template` and `color_scheme` (migration `0077`)
+- `tenant_marketing_site_settings` — includes `site_template` and `color_scheme` (migration `0077`) and `custom_accent_color` (migration `0164`)
 - `tenant_marketing_pages`
 - `tenant_marketing_leads`
 - `tenant_customer_portal_domains.site_mode`
@@ -57,5 +57,6 @@ Migration `0076_tenant_marketing_site.sql`:
 - Host-aware robots and sitemap: `app/robots.ts`, `app/sitemap.ts`, `lib/tenantSite/hostSeo.ts`
 - CMS: `app/tenant/settings/website/*`
 - Rendering: `components/tenantSite/*`
+- Colors: `lib/tenantSite/siteTheme.ts`, `docs/agents/tenant-site-colors.md`
 - Loaders: `lib/tenantSite/loadTenantSiteData.ts`
 - Proxy: `proxy.ts` (`PortalKind = site`, unified domain routing)

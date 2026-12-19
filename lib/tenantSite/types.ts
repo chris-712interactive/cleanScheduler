@@ -43,6 +43,7 @@ export type TenantSiteSettings = {
   serviceAreaSummary: string | null;
   siteTemplate: TenantSiteTemplate;
   colorScheme: TenantSiteColorScheme;
+  customAccentColor: string | null;
 };
 
 export type TenantSiteBranding = {
