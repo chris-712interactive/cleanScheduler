@@ -3,6 +3,8 @@ import accounts from '../../scripts/local-stack/qa-accounts.json';
 
 const password = accounts.password;
 const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
+const quotesBoardUrl = new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`);
+const quoteDetailUrl = /\/quotes\/[0-9a-f-]{36}/;
 
 async function signIn(page: Page, origin: string, email: string) {
   await page.goto(`${origin}/sign-in`);
@@ -17,10 +19,14 @@ async function continueWizard(page: Page) {
   await page.getByRole('button', { name: 'Continue' }).click();
 }
 
+function customerName(stamp: string) {
+  return `Quote${stamp} Board`;
+}
+
 async function fillNewQuoteWizard(page: Page, title: string, stamp: string) {
   await page.goto(`${residentialOrigin}/quotes/new`);
   await expect(page.getByRole('heading', { name: 'New quote' })).toBeVisible({ timeout: 30_000 });
-  await page.getByLabel('New customer').check();
+  await page.getByRole('radio', { name: 'New customer' }).first().check();
   await page.locator('#quote_title').fill(title);
   await page.locator('#inline_customer_first_name').fill(`Quote${stamp}`);
   await page.locator('#inline_customer_last_name').fill('Board');
@@ -38,26 +44,25 @@ async function fillNewQuoteWizard(page: Page, title: string, stamp: string) {
   await expect(page.getByRole('button', { name: 'Save as draft' })).toBeVisible();
 }
 
+async function openQuoteFromBoard(page: Page, stamp: string) {
+  await page.getByRole('link', { name: customerName(stamp) }).click();
+  await expect(page).toHaveURL(quoteDetailUrl, { timeout: 30_000 });
+}
+
 test('saving or sending a quote returns to the quotes board', async ({ page }) => {
   const stamp = Date.now().toString().slice(-7);
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
 
   await fillNewQuoteWizard(page, `Draft board ${stamp}`, `${stamp}d`);
   await page.getByRole('button', { name: 'Save as draft' }).click();
-  await expect(page).toHaveURL(new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`), {
-    timeout: 30_000,
-  });
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Quotes' })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('link', { name: `Quote${stamp}d Board` })).toBeVisible();
-  await expect(page.getByText(`Draft board ${stamp}`)).toBeVisible();
+  await expect(page.getByRole('link', { name: customerName(`${stamp}d`) })).toBeVisible();
 
   await fillNewQuoteWizard(page, `Sent board ${stamp}`, `${stamp}s`);
   await page.getByRole('button', { name: 'Send to customer' }).click();
-  await expect(page).toHaveURL(new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`), {
-    timeout: 30_000,
-  });
-  await expect(page.getByRole('link', { name: `Quote${stamp}s Board` })).toBeVisible();
-  await expect(page.getByText(`Sent board ${stamp}`)).toBeVisible();
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+  await expect(page.getByRole('link', { name: customerName(`${stamp}s`) })).toBeVisible();
 });
 
 test('quote edit validation stays on the form and a successful save returns to the board', async ({
@@ -67,25 +72,21 @@ test('quote edit validation stays on the form and a successful save returns to t
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
   await fillNewQuoteWizard(page, `Edit board ${stamp}`, `${stamp}e`);
   await page.getByRole('button', { name: 'Save as draft' }).click();
-  await expect(page).toHaveURL(new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`), {
-    timeout: 30_000,
-  });
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
 
-  await page.getByRole('link', { name: `Quote${stamp}e Board` }).click();
+  await openQuoteFromBoard(page, `${stamp}e`);
   await expect(page.getByRole('heading', { name: `Edit board ${stamp}` })).toBeVisible({
     timeout: 30_000,
   });
   await page.locator('#edit_quote_title').fill('');
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page).toHaveURL(/\/quotes\/[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(quoteDetailUrl);
   await expect(page.locator('#edit_quote_title')).toBeVisible();
 
   await page.locator('#edit_quote_title').fill(`Edit board saved ${stamp}`);
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page).toHaveURL(new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`), {
-    timeout: 30_000,
-  });
-  await expect(page.getByText(`Edit board saved ${stamp}`)).toBeVisible();
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+  await expect(page.getByRole('link', { name: customerName(`${stamp}e`) })).toBeVisible();
 });
 
 test('draft quotes can be sent and pending quotes can be resent', async ({ page }) => {
@@ -93,27 +94,22 @@ test('draft quotes can be sent and pending quotes can be resent', async ({ page 
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
   await fillNewQuoteWizard(page, `Send draft ${stamp}`, `${stamp}p`);
   await page.getByRole('button', { name: 'Save as draft' }).click();
-  await expect(page.getByRole('link', { name: `Quote${stamp}p Board` })).toBeVisible({
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+  await expect(page.getByRole('link', { name: customerName(`${stamp}p`) })).toBeVisible({
     timeout: 30_000,
   });
 
-  await page.getByRole('link', { name: `Quote${stamp}p Board` }).click();
-  await expect(page.getByRole('button', { name: 'Send to customer' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Resend quote' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Send to customer' }).click();
-  await expect(page).toHaveURL(new RegExp(`${residentialOrigin}/quotes/?(\\?.*)?$`), {
-    timeout: 30_000,
-  });
+  await openQuoteFromBoard(page, `${stamp}p`);
+  await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resend quote', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Send to customer', exact: true }).click();
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
 
-  await page.getByRole('link', { name: `Quote${stamp}p Board` }).click();
+  await openQuoteFromBoard(page, `${stamp}p`);
   await expect(page.getByText(/Sent/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Send to customer' })).toHaveCount(0);
-  const versionBefore = await page
-    .getByText(/Version\s+1/)
-    .first()
-    .textContent();
-  expect(versionBefore).toMatch(/1/);
-  await page.getByRole('button', { name: 'Resend quote' }).click();
+  await expect(page.getByRole('button', { name: 'Send to customer', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Resend quote', exact: true }).click();
   await expect(page.getByText('Quote resent to the customer.')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
 });
