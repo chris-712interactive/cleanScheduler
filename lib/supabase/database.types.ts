@@ -6637,6 +6637,7 @@ export type Database = {
           social_links: Json;
           site_template: Database['public']['Enums']['tenant_marketing_site_template'];
           color_scheme: Database['public']['Enums']['tenant_marketing_site_color_scheme'];
+          custom_accent_color: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -6652,6 +6653,7 @@ export type Database = {
           social_links?: Json;
           site_template?: Database['public']['Enums']['tenant_marketing_site_template'];
           color_scheme?: Database['public']['Enums']['tenant_marketing_site_color_scheme'];
+          custom_accent_color?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -6667,6 +6669,7 @@ export type Database = {
           social_links?: Json;
           site_template?: Database['public']['Enums']['tenant_marketing_site_template'];
           color_scheme?: Database['public']['Enums']['tenant_marketing_site_color_scheme'];
+          custom_accent_color?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -8616,7 +8619,7 @@ export type Database = {
       tenant_marketing_page_type:
         'home' | 'services' | 'about' | 'contact' | 'faq' | 'service_area' | 'custom';
       tenant_marketing_site_color_scheme:
-        'brand' | 'ocean' | 'forest' | 'slate' | 'sunset' | 'plum';
+        'brand' | 'ocean' | 'forest' | 'slate' | 'sunset' | 'plum' | 'custom';
       tenant_marketing_site_template: 'classic' | 'modern' | 'editorial';
       tenant_public_domain_site_mode: 'portal_only' | 'unified';
       tenant_stripe_connect_status: 'not_started' | 'pending' | 'complete' | 'restricted';

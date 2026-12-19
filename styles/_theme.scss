@@ -98,6 +98,11 @@
   @include semantic-light-theme;
   background: var(--color-bg);
   color: var(--color-text);
+
+  // The light-theme mixin resets brand colors. Honor the page accent when
+  // --tenant-brand is set so a saved scheme is not painted over.
+  --color-brand-primary: var(--tenant-brand, #{c.$brand-primary-light});
+  --color-brand-primary-hover: var(--tenant-brand-hover, #{c.$brand-text-light});
 }
 
 // -----------------------------------------------------------------------------

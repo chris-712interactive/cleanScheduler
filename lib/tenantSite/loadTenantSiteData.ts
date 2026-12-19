@@ -11,6 +11,7 @@ import type {
 } from '@/lib/tenantSite/types';
 import { mapTenantSiteProfile } from '@/lib/tenantSite/businessProfile';
 import { DEFAULT_BRAND_COLOR } from '@/lib/tenant/tenantBusinessSettings';
+import { parseTenantSiteHexColor } from '@/lib/tenantSite/siteTheme';
 import {
   getTenantSiteOriginForRequest,
   resolveTenantSiteOrigin,
@@ -34,6 +35,7 @@ export function mapTenantSiteSettings(row: SettingsRow): TenantSiteSettings {
     serviceAreaSummary: row.service_area_summary,
     siteTemplate: row.site_template,
     colorScheme: row.color_scheme,
+    customAccentColor: parseTenantSiteHexColor(row.custom_accent_color),
   };
 }
 
@@ -89,7 +91,7 @@ async function loadTenantSiteIdentity(
     branding: {
       tenantName: String(tenant.name ?? 'Cleaning company').trim() || 'Cleaning company',
       logoUrl: tenant.logo_url?.trim() || null,
-      brandColor: tenant.brand_color?.trim() || DEFAULT_BRAND_COLOR,
+      brandColor: parseTenantSiteHexColor(tenant.brand_color) || DEFAULT_BRAND_COLOR,
       slug: tenant.slug,
     },
     profile: mapTenantSiteProfile(tenant),

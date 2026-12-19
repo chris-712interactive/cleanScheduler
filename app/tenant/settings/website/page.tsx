@@ -11,6 +11,7 @@ import { canUsePaidSubscriptionFeatures } from '@/lib/billing/tenantSubscription
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { siteUrlForTenant } from '@/lib/portal/tenantSiteOrigin';
 import { DEFAULT_BRAND_COLOR } from '@/lib/tenant/tenantBusinessSettings';
+import { parseTenantSiteHexColor } from '@/lib/tenantSite/siteTheme';
 import { ensureTenantMarketingSiteSeeded } from '@/lib/tenantSite/seedTenantSite';
 import {
   loadTenantSitePagesForAdmin,
@@ -58,7 +59,7 @@ export default async function TenantWebsiteSettingsPage() {
   const billing = loaded?.[1].data ?? null;
   const pages = loaded?.[2] ?? [];
   const previewUrl = loaded?.[3] ?? '';
-  const brandColor = loaded?.[4].data?.brand_color?.trim() || DEFAULT_BRAND_COLOR;
+  const brandColor = parseTenantSiteHexColor(loaded?.[4].data?.brand_color) || DEFAULT_BRAND_COLOR;
 
   const trialPreview =
     plan === 'trial' || !canUsePaidSubscriptionFeatures(billing?.status ?? 'trialing');
@@ -117,6 +118,7 @@ export default async function TenantWebsiteSettingsPage() {
                   tenantSlug={membership.tenantSlug}
                   siteTemplate={settingsRow.site_template}
                   colorScheme={settingsRow.color_scheme}
+                  customAccentColor={settingsRow.custom_accent_color}
                   brandColor={brandColor}
                 />
               </div>
