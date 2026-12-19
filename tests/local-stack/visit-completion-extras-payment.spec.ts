@@ -152,8 +152,8 @@ test('a field employee can drop an extra service and record a non-preferred paym
     await page.context().setGeolocation({ latitude: 35.6, longitude: -82.4 });
     await signIn(page, accounts.residential.cleaner.email);
     await page.goto(`${residentialOrigin}/schedule/${visitId}`);
-    await expect(page.getByRole('button', { name: 'Check in at property' })).toBeVisible();
-    await page.getByRole('button', { name: 'Check in at property' }).click();
+    await expect(page.getByRole('button', { name: 'Check in', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Check in', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Complete job' })).toBeVisible({
       timeout: 30_000,
     });
