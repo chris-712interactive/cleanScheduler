@@ -5,7 +5,9 @@ import { Card } from '@/components/ui/Card';
 import {
   getNextIncompleteRequiredSteps,
   type OwnerOnboardingChecklist,
+  type OwnerOnboardingStep,
 } from '@/lib/tenant/ownerOnboardingChecklist';
+import { skipChecklistStepAction } from '@/app/tenant/ownerOnboardingActions';
 import styles from './dashboard.module.scss';
 
 const STEP_ACTION_LABELS: Record<string, string> = {
@@ -23,9 +25,27 @@ function stepActionLabel(stepId: string, href: string): string {
   return STEP_ACTION_LABELS[stepId] ?? `Go to ${href.replace(/^\//, '')}`;
 }
 
+function SkipStepForm({ tenantSlug, step }: { tenantSlug: string; step: OwnerOnboardingStep }) {
+  return (
+    <form action={skipChecklistStepAction} className={styles.nextStepSkipForm}>
+      <input type="hidden" name="tenant_slug" value={tenantSlug} />
+      <input type="hidden" name="step_id" value={step.id} />
+      <button
+        type="submit"
+        className={styles.nextStepSkipButton}
+        aria-label={`Skip ${step.title} for now`}
+      >
+        Skip for now
+      </button>
+    </form>
+  );
+}
+
 export function OwnerOnboardingDashboardHero({
+  tenantSlug,
   checklist,
 }: {
+  tenantSlug: string;
   checklist: OwnerOnboardingChecklist;
 }) {
   const nextSteps = getNextIncompleteRequiredSteps(checklist, 2);
@@ -69,6 +89,7 @@ export function OwnerOnboardingDashboardHero({
                 {stepActionLabel(primary.id, primary.href)}
               </Button>
             ) : null}
+            <SkipStepForm tenantSlug={tenantSlug} step={primary} />
           </div>
         </div>
 
@@ -86,6 +107,7 @@ export function OwnerOnboardingDashboardHero({
                   {secondary.title}
                 </Link>
               )}
+              <SkipStepForm tenantSlug={tenantSlug} step={secondary} />
             </div>
           </div>
         ) : null}

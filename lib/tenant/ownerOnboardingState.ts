@@ -117,7 +117,7 @@ export async function reopenOwnerChecklist(admin: Admin, tenantId: string): Prom
     .is('checklist_completed_at', null);
 }
 
-export async function skipOptionalChecklistStep(
+export async function skipChecklistStep(
   admin: Admin,
   tenantId: string,
   stepId: string,

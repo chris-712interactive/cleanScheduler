@@ -154,6 +154,8 @@ test('draft quotes can be sent and pending quotes can be resent', async ({ page 
     await expect(page.getByText('Quote resent to the customer.').first()).toBeVisible({
       timeout: 20_000,
     });
+    await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+    await openQuoteFromBoard(page, `${stamp}p`);
     await expect(page.getByText(/Version\s+1/).first()).toBeVisible();
   } finally {
     await setConsultationRequired(true);

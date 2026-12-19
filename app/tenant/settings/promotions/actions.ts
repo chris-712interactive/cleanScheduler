@@ -10,6 +10,7 @@ import {
 } from '@/lib/billing/tenantFeatureGate';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { parsePromotionForm } from '@/lib/promotions/promotionForm';
+import { insertTenantPromotion } from '@/lib/promotions/insertTenantPromotion';
 
 export interface PromotionActionState {
   error?: string;
@@ -44,27 +45,8 @@ export async function createTenantPromotionAction(
     };
   }
 
-  const { error } = await admin.from('tenant_promotions').insert({
-    tenant_id: membership.tenantId,
-    name: parsed.name,
-    code: parsed.code,
-    promotion_type: parsed.promotion_type,
-    promotion_value: parsed.promotion_value,
-    usage_type: parsed.usage_type,
-    max_redemptions: parsed.max_redemptions,
-    max_redemptions_per_customer: parsed.max_redemptions_per_customer,
-    min_purchase_cents: parsed.min_purchase_cents,
-    valid_from: parsed.valid_from,
-    valid_until: parsed.valid_until,
-    is_active: parsed.is_active,
-  });
-
-  if (error) {
-    if (error.message.includes('tenant_promotions_tenant_code_uidx')) {
-      return { error: 'That promo code already exists in this workspace.' };
-    }
-    return { error: error.message };
-  }
+  const inserted = await insertTenantPromotion(admin, membership.tenantId, parsed);
+  if (!inserted.ok) return { error: inserted.error };
 
   revalidatePath('/tenant/settings/promotions', 'page');
   return { success: true };
