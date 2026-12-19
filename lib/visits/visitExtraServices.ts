@@ -44,9 +44,37 @@ export type QuotePricingForExtras = {
 export type InvoiceCompletionLineItem = {
   label: string;
   amountCents: number;
-  kind: 'base' | 'extra';
+  kind: 'base' | 'extra' | 'discount' | 'tax' | 'adjustment';
   quoteLineItemId?: string;
 };
+
+export function invoiceLineItemsTotalCents(items: readonly InvoiceCompletionLineItem[]): number {
+  return items.reduce((sum, item) => sum + item.amountCents, 0);
+}
+
+function keptQuoteLinesForCompletion(
+  lines: readonly QuoteLineForExtras[],
+  extraServices: readonly VisitExtraService[],
+  selectedIds: readonly string[],
+): QuoteLineForExtras[] {
+  const extraIds = new Set(extraServices.map((extra) => extra.id));
+  const selected = new Set(selectedIds);
+  return lines.filter((line) => !extraIds.has(line.id) || selected.has(line.id));
+}
+
+function quoteTotalsForKeptLines(
+  quote: QuotePricingForExtras,
+  keptLines: readonly QuoteLineForExtras[],
+) {
+  return computeQuoteTotals({
+    lines: [...keptLines],
+    header_subtotal_cents: null,
+    tax_mode: quote.tax_mode,
+    tax_rate_bps: quote.tax_rate_bps,
+    quote_discount_kind: quote.quote_discount_kind,
+    quote_discount_value: quote.quote_discount_value,
+  });
+}
 
 export function parseStoredAppliedExtras(value: unknown): VisitExtraService[] {
   if (!Array.isArray(value)) return [];
@@ -199,18 +227,12 @@ export function billedCentsAfterExtraSelection(params: {
 
   const quoteAmount = params.quote?.amount_cents ?? null;
   if (params.quote && quoteAmount != null && params.jobPriceCents === quoteAmount) {
-    const keptLines = params.lines.filter((line) => {
-      const extra = params.extraServices.find((row) => row.id === line.id);
-      return !extra || selected.has(line.id);
-    });
-    const totals = computeQuoteTotals({
-      lines: keptLines,
-      header_subtotal_cents: null,
-      tax_mode: params.quote.tax_mode,
-      tax_rate_bps: params.quote.tax_rate_bps,
-      quote_discount_kind: params.quote.quote_discount_kind,
-      quote_discount_value: params.quote.quote_discount_value,
-    });
+    const keptLines = keptQuoteLinesForCompletion(
+      params.lines,
+      params.extraServices,
+      params.selectedIds,
+    );
+    const totals = quoteTotalsForKeptLines(params.quote, keptLines);
     if (totals.total_cents <= 0) {
       return { error: 'The remaining job amount must be greater than zero.' };
     }
@@ -232,22 +254,40 @@ export function invoiceLineItemsForCompletion(params: {
   appliedExtras: readonly VisitExtraService[];
   extrasIncluded: boolean;
   lines: readonly QuoteLineForExtras[];
+  quote?: QuotePricingForExtras | null;
 }): InvoiceCompletionLineItem[] {
   const extraIds = new Set(params.extraServices.map((extra) => extra.id));
   const appliedIds = new Set(params.appliedExtras.map((extra) => extra.id));
   const items: InvoiceCompletionLineItem[] = [];
 
   if (params.extrasIncluded) {
-    for (const line of [...params.lines].sort(
-      (a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id),
-    )) {
-      if (extraIds.has(line.id) && !appliedIds.has(line.id)) continue;
+    const keptLines = [...params.lines]
+      .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+      .filter((line) => !extraIds.has(line.id) || appliedIds.has(line.id));
+    for (const line of keptLines) {
       items.push({
         label: extraServiceLabel(line),
         amountCents: effectiveLineSubtotalCents(line),
         kind: extraIds.has(line.id) ? 'extra' : 'base',
         quoteLineItemId: line.id,
       });
+    }
+    if (params.quote) {
+      const totals = quoteTotalsForKeptLines(params.quote, keptLines);
+      if (totals.quote_discount_cents > 0) {
+        items.push({
+          label: 'Quote discount',
+          amountCents: -totals.quote_discount_cents,
+          kind: 'discount',
+        });
+      }
+      if (totals.tax_cents > 0) {
+        items.push({
+          label: 'Tax',
+          amountCents: totals.tax_cents,
+          kind: 'tax',
+        });
+      }
     }
   }
 
@@ -257,14 +297,15 @@ export function invoiceLineItemsForCompletion(params: {
       amountCents: params.billedCents,
       kind: 'base',
     });
-    for (const extra of params.appliedExtras) {
-      items.push({
-        label: extra.label,
-        amountCents: extra.amountCents,
-        kind: 'extra',
-        quoteLineItemId: extra.id,
-      });
-    }
+  }
+
+  const lineSum = invoiceLineItemsTotalCents(items);
+  if (lineSum !== params.billedCents) {
+    items.push({
+      label: 'Adjustment',
+      amountCents: params.billedCents - lineSum,
+      kind: 'adjustment',
+    });
   }
 
   return items;

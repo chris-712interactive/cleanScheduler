@@ -13,8 +13,16 @@ export function parseInvoiceLineItems(value: unknown): InvoiceCompletionLineItem
     };
     const label = typeof record.label === 'string' ? record.label.trim() : '';
     const amountCents = Number(record.amountCents);
-    const kind = record.kind === 'extra' ? 'extra' : record.kind === 'base' ? 'base' : null;
-    if (!label || !kind || !Number.isFinite(amountCents) || amountCents < 0) continue;
+    const kind =
+      record.kind === 'extra' ||
+      record.kind === 'base' ||
+      record.kind === 'discount' ||
+      record.kind === 'tax' ||
+      record.kind === 'adjustment'
+        ? record.kind
+        : null;
+    if (!label || !kind || !Number.isFinite(amountCents)) continue;
+    if (kind !== 'discount' && kind !== 'adjustment' && amountCents < 0) continue;
     items.push({
       label,
       amountCents: Math.round(amountCents),

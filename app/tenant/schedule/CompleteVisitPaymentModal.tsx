@@ -35,6 +35,8 @@ import {
 } from '@/lib/performance/portalInteractionPerf';
 import {
   billedCentsAfterExtraSelection,
+  type QuoteLineForExtras,
+  type QuotePricingForExtras,
   type VisitExtraService,
 } from '@/lib/visits/visitExtraServices';
 import {
@@ -86,6 +88,8 @@ export function CompleteVisitPaymentModal({
   coverageKind = null,
   extraServices = [],
   extrasIncludedInPrice = false,
+  quotePricing = null,
+  quoteLines = [],
   onVisitPatch,
 }: {
   tenantSlug: string;
@@ -102,6 +106,8 @@ export function CompleteVisitPaymentModal({
   coverageKind?: 'covered' | 'waiting' | 'makeup' | 'extra' | null;
   extraServices?: VisitExtraService[];
   extrasIncludedInPrice?: boolean;
+  quotePricing?: QuotePricingForExtras | null;
+  quoteLines?: QuoteLineForExtras[];
   onVisitPatch?: (patch: VisitDetailPatch) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -130,11 +136,18 @@ export function CompleteVisitPaymentModal({
       extraServices,
       selectedIds: selectedExtraIds,
       extrasIncluded: extrasIncludedInPrice,
-      quote: null,
-      lines: [],
+      quote: quotePricing,
+      lines: quoteLines,
     });
     return 'error' in billed ? defaultAmountCents : billed.billedCents;
-  }, [defaultAmountCents, extraServices, extrasIncludedInPrice, selectedExtraIds]);
+  }, [
+    defaultAmountCents,
+    extraServices,
+    extrasIncludedInPrice,
+    quoteLines,
+    quotePricing,
+    selectedExtraIds,
+  ]);
 
   const billedAmountDollars =
     billedAmountCents != null && billedAmountCents > 0
@@ -255,6 +268,15 @@ export function CompleteVisitPaymentModal({
     } finally {
       setLocating(false);
     }
+  }
+
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isLastStep) {
+      goNext();
+      return;
+    }
+    void handleSubmit(event);
   }
 
   async function handleSubmit(event?: FormEvent<HTMLFormElement>) {
@@ -445,7 +467,7 @@ export function CompleteVisitPaymentModal({
                 </p>
               ) : null}
 
-              <form action={formAction} className={styles.form} onSubmit={handleSubmit}>
+              <form action={formAction} className={styles.form} onSubmit={handleFormSubmit}>
                 {currentStep === 'extra-services' ? (
                   <fieldset className={styles.fieldset}>
                     <legend className={styles.legend}>

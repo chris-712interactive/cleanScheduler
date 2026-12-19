@@ -566,6 +566,8 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           completionAppliedExtras: storedAppliedExtras,
           extraServices: loadedExtras.extraServices,
           extrasIncludedInPrice,
+          quotePricing: loadedExtras.quote,
+          quoteLines: loadedExtras.lines,
           completionInvoiceId: row.completion_invoice_id,
           coverageKind: coveragePreview,
           coveragePartyRequired,

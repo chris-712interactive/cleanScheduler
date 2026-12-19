@@ -535,6 +535,7 @@ export async function completeVisitWithPaymentAction(
         appliedExtras: billed.appliedExtras,
         extrasIncluded,
         lines: loadedExtras.lines,
+        quote: loadedExtras.quote,
       });
     }
   }

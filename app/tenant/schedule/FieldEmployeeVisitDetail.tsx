@@ -189,6 +189,8 @@ export function FieldEmployeeVisitDetail({
             coverageKind={visit.coverageKind}
             extraServices={visit.extraServices}
             extrasIncludedInPrice={visit.extrasIncludedInPrice}
+            quotePricing={visit.quotePricing}
+            quoteLines={visit.quoteLines}
             initialNotes={visit.notes ?? ''}
             onVisitPatch={onVisitPatch}
             onOurWayEnabled={visit.onOurWayEnabled}
