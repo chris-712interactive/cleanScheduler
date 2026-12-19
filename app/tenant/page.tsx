@@ -304,7 +304,10 @@ export default async function TenantDashboardPage({ searchParams }: PageProps) {
                   tenantSlug={membership.tenantSlug}
                 />
               ) : null}
-              <OwnerOnboardingDashboardHero checklist={onboardingChecklist} />
+              <OwnerOnboardingDashboardHero
+                tenantSlug={membership.tenantSlug}
+                checklist={onboardingChecklist}
+              />
               <TodayQueuePanel queue={todayQueue} compactEmpty />
             </div>
             <div className={styles.sideColumn}>

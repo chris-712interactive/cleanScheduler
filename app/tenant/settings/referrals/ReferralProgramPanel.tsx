@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +12,9 @@ import {
   referralRewardSideModeLabel,
 } from '@/lib/referrals/referralTypes';
 import type { ReferralProgramSnapshot } from '@/lib/referrals/loadTenantReferralProgram';
+import { selectCreatedReferralRewardTemplate } from '@/lib/referrals/selectCreatedReferralReward';
 import { updateTenantReferralProgramAction, type ReferralProgramActionState } from './actions';
+import { CreateReferralRewardTemplateForm } from './CreateReferralRewardTemplateForm';
 import styles from './referrals-settings.module.scss';
 
 const initialState: ReferralProgramActionState = {};
@@ -43,24 +45,48 @@ export function ReferralProgramPanel({
     pending,
   });
   const [rewardSideMode, setRewardSideMode] = useState(program.reward_side_mode);
+  const [referrerPromotionId, setReferrerPromotionId] = useState(
+    program.referrer_promotion_id ?? '',
+  );
+  const [refereePromotionId, setRefereePromotionId] = useState(program.referee_promotion_id ?? '');
 
   const activePromotions = promotions.filter((p) => p.is_active);
+
+  const handleCreated = useCallback(
+    (promotionId: string) => {
+      const next = selectCreatedReferralRewardTemplate({
+        createdId: promotionId,
+        rewardSideMode,
+        referrerPromotionId,
+        refereePromotionId,
+      });
+      setReferrerPromotionId(next.referrerPromotionId);
+      setRefereePromotionId(next.refereePromotionId);
+    },
+    [rewardSideMode, referrerPromotionId, refereePromotionId],
+  );
 
   return (
     <div className={styles.stack}>
       <p className={styles.heroLead}>
         Choose who earns rewards when a referred customer qualifies, and link each side to a
-        promotion template from <Link href="/settings/promotions">Promotions</Link>. Referrals
-        qualify when the new customer pays their first invoice; rewards deposit to wallets
-        automatically (fixed, account credit, or percent of the qualifying invoice). Review
+        promotion template from <Link href="/settings/promotions">Promotions</Link> or create one
+        below. Referrals qualify when the new customer pays their first invoice; rewards deposit to
+        wallets automatically (fixed, account credit, or percent of the qualifying invoice). Review
         attributions in <Link href="/referrals">Referral activity</Link>.
       </p>
 
       {activePromotions.length === 0 ? (
         <p className={styles.hint}>
-          Create at least one active promotion before enabling the referral program.
+          Create at least one active reward template before enabling the referral program.
         </p>
       ) : null}
+
+      <CreateReferralRewardTemplateForm
+        tenantSlug={tenantSlug}
+        canEdit={canEdit}
+        onCreated={handleCreated}
+      />
 
       <section className={styles.section}>
         <form action={formAction} className={styles.stack}>
@@ -119,8 +145,9 @@ export function ReferralProgramPanel({
                   id="referral_referrer_promotion_id"
                   name="referrer_promotion_id"
                   className={styles.select}
-                  defaultValue={program.referrer_promotion_id ?? ''}
+                  value={referrerPromotionId}
                   disabled={!canEdit}
+                  onChange={(e) => setReferrerPromotionId(e.target.value)}
                 >
                   <option value="">— Select —</option>
                   {activePromotions.map((p) => (
@@ -141,8 +168,9 @@ export function ReferralProgramPanel({
                   id="referral_referee_promotion_id"
                   name="referee_promotion_id"
                   className={styles.select}
-                  defaultValue={program.referee_promotion_id ?? ''}
+                  value={refereePromotionId}
                   disabled={!canEdit}
+                  onChange={(e) => setRefereePromotionId(e.target.value)}
                 >
                   <option value="">— Select —</option>
                   {activePromotions.map((p) => (
@@ -186,6 +214,12 @@ export function ReferralProgramPanel({
               />
             </label>
           </div>
+
+          {state.error ? (
+            <p className={styles.bannerError} role="alert">
+              {state.error}
+            </p>
+          ) : null}
 
           {canEdit ? (
             <Button type="submit" disabled={pending || activePromotions.length === 0}>

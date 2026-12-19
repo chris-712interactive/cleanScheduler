@@ -35,7 +35,7 @@ export default async function TenantReferralsSettingsPage() {
     <>
       <PageHeader
         title="Referral program"
-        titleHint="Configure who earns rewards and link promotion templates for referrers and new customers."
+        titleHint="Configure who earns rewards, create a reward template, and link it for referrers and new customers."
         backHref="/settings"
         backLabel="Settings"
       />
