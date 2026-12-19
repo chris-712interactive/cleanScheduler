@@ -71,3 +71,108 @@ describe('getting started consultation step', () => {
     expect(next[0]?.id).toBe('quote');
   });
 });
+
+describe('getting started skippable steps', () => {
+  it('treats a skipped required step as complete and moves to the next required step', () => {
+    const built = buildOwnerOnboardingChecklist(
+      {
+        tenantId: 'tenant-1',
+        connectStatus: null,
+        entitlementPlan: 'business',
+        profileState: { ...profileState, checklist_optional_skips: ['business'] },
+      },
+      {
+        hasQuotes: false,
+        hasCustomers: true,
+        hasVisits: false,
+        requireConsultationBeforeQuote: false,
+        hasConsultations: false,
+        hasInvoices: false,
+        hasTeam: false,
+        hasCompensation: false,
+        hasBank: false,
+        businessComplete: false,
+        connectComplete: false,
+        customerUpdatesComplete: false,
+        reviewLinkComplete: false,
+      },
+    );
+
+    const business = built.steps.find((step) => step.id === 'business');
+    expect(business?.complete).toBe(true);
+    expect(business?.skipped).toBe(true);
+    expect(getNextIncompleteRequiredSteps(built, 1)[0]?.id).toBe('quote');
+  });
+
+  it('still treats a skipped optional step as complete', () => {
+    const built = buildOwnerOnboardingChecklist(
+      {
+        tenantId: 'tenant-1',
+        connectStatus: null,
+        entitlementPlan: 'business',
+        profileState: { ...profileState, checklist_optional_skips: ['compensation'] },
+      },
+      {
+        hasQuotes: true,
+        hasCustomers: true,
+        hasVisits: true,
+        requireConsultationBeforeQuote: false,
+        hasConsultations: false,
+        hasInvoices: true,
+        hasTeam: true,
+        hasCompensation: false,
+        hasBank: false,
+        businessComplete: true,
+        connectComplete: true,
+        customerUpdatesComplete: false,
+        reviewLinkComplete: false,
+      },
+    );
+
+    const compensation = built.steps.find((step) => step.id === 'compensation');
+    expect(compensation?.complete).toBe(true);
+    expect(compensation?.skipped).toBe(true);
+    expect(compensation?.optional).toBe(true);
+  });
+
+  it('marks required setup complete when every remaining required step is skipped', () => {
+    const built = buildOwnerOnboardingChecklist(
+      {
+        tenantId: 'tenant-1',
+        connectStatus: null,
+        entitlementPlan: 'business',
+        profileState: {
+          ...profileState,
+          checklist_optional_skips: [
+            'business',
+            'customer',
+            'quote',
+            'visit',
+            'connect',
+            'invoice',
+            'team',
+          ],
+        },
+      },
+      {
+        hasQuotes: false,
+        hasCustomers: false,
+        hasVisits: false,
+        requireConsultationBeforeQuote: false,
+        hasConsultations: false,
+        hasInvoices: false,
+        hasTeam: false,
+        hasCompensation: false,
+        hasBank: false,
+        businessComplete: false,
+        connectComplete: false,
+        customerUpdatesComplete: false,
+        reviewLinkComplete: false,
+      },
+    );
+
+    expect(built.allRequiredComplete).toBe(true);
+    expect(built.incompleteRequiredCount).toBe(0);
+    expect(built.uiState).toBe('complete');
+  });
+});

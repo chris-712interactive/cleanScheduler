@@ -76,7 +76,7 @@ When all **required** steps are auto-complete → set `checklist_completed_at`, 
 - Progress bar + “X of Y required complete”
 - Same snooze/dismiss controls with copy explaining they can return via sidebar
 - Deep links for each step
-- Optional steps: **Skip** (persisted per step)
+- Every step, including required steps: **Skip for now** (persisted per step). A skipped required step no longer blocks completing setup. The owner can still open the step and finish it later.
 
 This page is linked from:
 
@@ -102,7 +102,7 @@ Keep **`OwnerOnboardingSurveyPanel`** separate for now, but **persist survey dis
 
 ## Checklist steps (proposed)
 
-Steps are defined in code (`OWNER_ONBOARDING_STEPS` constant). Completion is computed on each request from DB counts unless overridden by a manual skip (optional steps only).
+Steps are defined in code (`OWNER_ONBOARDING_STEPS` constant). Completion is computed on each request from DB counts unless overridden by a manual skip. Required and optional steps can both be skipped.
 
 ### Required (trial-friendly)
 
@@ -166,7 +166,7 @@ alter table public.tenant_onboarding_profiles
 | `checklist_dismissed_at`   | Owner dismissed dashboard card (can still open `/getting-started`) |
 | `checklist_snoozed_until`  | Hide dashboard card until this timestamp                           |
 | `checklist_completed_at`   | All required steps done; stop showing nav badge                    |
-| `checklist_optional_skips` | Step IDs user skipped (`compensation`, `portal_invite`, etc.)      |
+| `checklist_optional_skips` | Step IDs the owner skipped (`business`, `compensation`, etc.)      |
 | `survey_dismissed_at`      | Post-signup survey dismissed without submitting                    |
 
 **UI visibility rule (dashboard card):**
@@ -199,17 +199,17 @@ Only if we need analytics (“time to first quote”). Defer unless product want
 
 ## API / server actions
 
-| Action                                  | Who          | Effect                                                |
-| --------------------------------------- | ------------ | ----------------------------------------------------- |
-| `snoozeOwnerChecklist({ days: 7 })`     | owner, admin | `checklist_snoozed_until = now + days`                |
-| `dismissOwnerChecklist()`               | owner, admin | `checklist_dismissed_at = now()`                      |
-| `skipOptionalChecklistStep({ stepId })` | owner, admin | append to `checklist_optional_skips` if step.optional |
-| `reopenOwnerChecklist()`                | owner, admin | clear `checklist_dismissed_at`, clear snooze          |
-| `dismissOwnerSurvey()`                  | owner, admin | `survey_dismissed_at = now()`                         |
+| Action                              | Who          | Effect                                                     |
+| ----------------------------------- | ------------ | ---------------------------------------------------------- |
+| `snoozeOwnerChecklist({ days: 7 })` | owner, admin | `checklist_snoozed_until = now + days`                     |
+| `dismissOwnerChecklist()`           | owner, admin | `checklist_dismissed_at = now()`                           |
+| `skipChecklistStep({ stepId })`     | owner, admin | append any checklist step id to `checklist_optional_skips` |
+| `reopenOwnerChecklist()`            | owner, admin | clear `checklist_dismissed_at`, clear snooze               |
+| `dismissOwnerSurvey()`              | owner, admin | `survey_dismissed_at = now()`                              |
 
 All actions: `requireTenantPortalAccess` + `canManageTeamInvitesAndRoles`.
 
-**No action to manually mark required steps complete** — prevents gaming progress.
+Skipping a required step records that the owner deferred it. Completing the underlying work is still data-driven.
 
 ---
 

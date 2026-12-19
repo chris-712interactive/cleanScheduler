@@ -6,7 +6,7 @@ import type { OwnerOnboardingChecklist } from '@/lib/tenant/ownerOnboardingCheck
 import {
   dismissOwnerChecklistAction,
   reopenOwnerChecklistAction,
-  skipOptionalChecklistStepAction,
+  skipChecklistStepAction,
   snoozeOwnerChecklistAction,
 } from '@/app/tenant/ownerOnboardingActions';
 import styles from './ownerOnboardingChecklist.module.scss';
@@ -32,8 +32,8 @@ export function OwnerOnboardingChecklistView({
     <div className={styles.root} data-variant={variant}>
       {variant === 'page' && uiState === 'dismissed' ? (
         <p className={styles.notice} role="status">
-          You dismissed this checklist from the dashboard. It stays here until you finish the
-          required steps.
+          You dismissed this checklist from the dashboard. It stays here until you finish or skip
+          the remaining required steps.
         </p>
       ) : null}
 
@@ -71,11 +71,15 @@ export function OwnerOnboardingChecklistView({
                   {step.skipped ? <span className={styles.skipped}>Skipped</span> : null}
                 </Link>
               )}
-              {!step.locked && step.optional && !step.complete ? (
-                <form action={skipOptionalChecklistStepAction} className={styles.skipForm}>
+              {!step.complete ? (
+                <form action={skipChecklistStepAction} className={styles.skipForm}>
                   <input type="hidden" name="tenant_slug" value={tenantSlug} />
                   <input type="hidden" name="step_id" value={step.id} />
-                  <button type="submit" className={styles.skipButton}>
+                  <button
+                    type="submit"
+                    className={styles.skipButton}
+                    aria-label={`Skip ${step.title} for now`}
+                  >
                     Skip for now
                   </button>
                 </form>
