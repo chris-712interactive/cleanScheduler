@@ -13,6 +13,7 @@ import { mapTenantSiteSettings } from '@/lib/tenantSite/loadTenantSiteData';
 import { buildTenantSitePublicUrl } from '@/lib/tenantSite/publicPaths';
 import { resolveTenantSiteOrigin } from '@/lib/portal/tenantSiteOrigin';
 import { DEFAULT_BRAND_COLOR } from '@/lib/tenant/tenantBusinessSettings';
+import { parseTenantSiteHexColor } from '@/lib/tenantSite/siteTheme';
 import type { MarketingFaqItem } from '@/lib/marketing/homepageContent';
 import type { SeoPageSection } from '@/lib/marketing/seoContent/types';
 import type { TenantSiteContext } from '@/lib/tenantSite/types';
@@ -80,7 +81,7 @@ export default async function TenantWebsitePageEditorPage({ params }: PageProps)
     branding: {
       tenantName: tenantRow.name,
       logoUrl: tenantRow.logo_url,
-      brandColor: tenantRow.brand_color?.trim() || DEFAULT_BRAND_COLOR,
+      brandColor: parseTenantSiteHexColor(tenantRow.brand_color) || DEFAULT_BRAND_COLOR,
       slug: tenantRow.slug,
     },
     settings: mapTenantSiteSettings(settingsRow),

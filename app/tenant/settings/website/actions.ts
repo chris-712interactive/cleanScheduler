@@ -15,7 +15,11 @@ import {
 } from '@/lib/billing/tenantFeatureGate';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { ensureTenantMarketingSiteSeeded } from '@/lib/tenantSite/seedTenantSite';
-import { isTenantSiteColorScheme, isTenantSiteTemplate } from '@/lib/tenantSite/siteTheme';
+import {
+  isTenantSiteColorScheme,
+  isTenantSiteTemplate,
+  parseTenantSiteHexColor,
+} from '@/lib/tenantSite/siteTheme';
 import { syncSupabaseAuthRedirectForHostname } from '@/lib/portal/customerPortalDomainActivation';
 import type { MarketingFaqItem } from '@/lib/marketing/homepageContent';
 import type { SeoPageSection } from '@/lib/marketing/seoContent/types';
@@ -26,6 +30,12 @@ export type WebsiteActionState = {
   error?: string;
   success?: string;
 };
+
+function revalidateWebsiteSurfaces() {
+  revalidatePath('/tenant/settings/website', 'layout');
+  // Public pages are rewritten to /site. Revalidate the destination route.
+  revalidatePath('/site', 'layout');
+}
 
 type PageRow = Database['public']['Tables']['tenant_marketing_pages']['Row'];
 
@@ -124,7 +134,7 @@ export async function toggleWebsitePublishAction(
       if (pagesError) return { error: pagesError.message };
     }
 
-    revalidatePath('/tenant/settings/website', 'page');
+    revalidateWebsiteSurfaces();
     return { success: publish ? 'Website published.' : 'Website unpublished.' };
   } catch (error) {
     return { error: featureGateErrorMessage(error) ?? 'Could not update publish state.' };
@@ -206,6 +216,7 @@ export async function updateWebsiteAppearanceAction(
     const { membership, admin } = await membershipForAction(formData);
     const siteTemplateRaw = String(formData.get('site_template') ?? 'classic');
     const colorSchemeRaw = String(formData.get('color_scheme') ?? 'brand');
+    const customAccentRaw = String(formData.get('custom_accent_color') ?? '');
 
     if (!isTenantSiteTemplate(siteTemplateRaw)) {
       return { error: 'Choose a valid site template.' };
@@ -214,17 +225,26 @@ export async function updateWebsiteAppearanceAction(
       return { error: 'Choose a valid color scheme.' };
     }
 
+    const customAccentColor = parseTenantSiteHexColor(customAccentRaw);
+    if (colorSchemeRaw === 'custom' && !customAccentColor) {
+      return { error: 'Enter a hex color such as #0D9488.' };
+    }
+    if (customAccentRaw.trim() && !customAccentColor) {
+      return { error: 'Enter a hex color such as #0D9488.' };
+    }
+
     const { error } = await admin
       .from('tenant_marketing_site_settings')
       .update({
         site_template: siteTemplateRaw,
         color_scheme: colorSchemeRaw,
+        custom_accent_color: customAccentColor,
       })
       .eq('tenant_id', membership.tenantId);
 
     if (error) return { error: error.message };
 
-    revalidatePath('/tenant/settings/website', 'page');
+    revalidateWebsiteSurfaces();
     return { success: 'Website appearance updated.' };
   } catch (error) {
     return { error: featureGateErrorMessage(error) ?? 'Could not update appearance.' };

@@ -9,7 +9,8 @@
   background: var(--color-bg);
   color: var(--color-text);
 
-  --color-brand-primary: var(--tenant-brand, var(--color-brand-primary));
+  --color-brand-primary: var(--tenant-brand);
+  --color-brand-primary-hover: var(--tenant-brand-hover);
 }
 
 .skipLink {
