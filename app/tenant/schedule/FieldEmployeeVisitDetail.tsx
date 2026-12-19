@@ -187,6 +187,8 @@ export function FieldEmployeeVisitDetail({
             hasBillableAmount={hasBillableAmount}
             isConsultation={visit.visitPurpose === 'consultation'}
             coverageKind={visit.coverageKind}
+            extraServices={visit.extraServices}
+            extrasIncludedInPrice={visit.extrasIncludedInPrice}
             initialNotes={visit.notes ?? ''}
             onVisitPatch={onVisitPatch}
             onOurWayEnabled={visit.onOurWayEnabled}
@@ -200,6 +202,25 @@ export function FieldEmployeeVisitDetail({
         <p className={styles.fieldVisitMoment}>Arrived at {arrivedAt}</p>
       ) : null}
       {finishedAt ? <p className={styles.fieldVisitMoment}>Finished at {finishedAt}</p> : null}
+      {visit.completionAppliedExtras.length > 0 ? (
+        <section className={styles.fieldVisitNotes} aria-label="Extra services completed">
+          <h2>Extra services</h2>
+          {visit.completionAppliedExtras.map((extra) => (
+            <p key={extra.id} className={styles.fieldVisitNoteText}>
+              {extra.label} · ${formatCentsAsDollars(extra.amountCents)}
+            </p>
+          ))}
+        </section>
+      ) : null}
+      {visit.completionPaymentCollected ? (
+        <p className={styles.fieldVisitMoment}>
+          Payment:{' '}
+          {visit.completionCollectedMethod
+            ? `${visit.completionCollectedMethod} · $${formatCentsAsDollars(visit.completionCollectedAmountCents ?? 0)}`
+            : 'Collected on site'}
+          {visit.completionPaymentReference ? ` · ${visit.completionPaymentReference}` : ''}
+        </p>
+      ) : null}
 
       {visit.accessCodesText ? (
         <section className={styles.fieldVisitCodes} aria-label="Entry codes">
