@@ -52,13 +52,13 @@ test('website appearance saves a preset scheme and a custom accent', async ({ pa
   const publish = page.getByRole('button', { name: 'Publish website' });
   if (await publish.isVisible()) {
     await publish.click();
-    await expect(page.getByText('Website published.')).toBeVisible();
+    await expect(page.getByText('Website published.', { exact: true })).toBeVisible();
   }
 
   const appearance = appearanceCard(page);
   await appearance.getByText('Ocean', { exact: true }).click();
   await appearance.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Website appearance updated.')).toBeVisible();
+  await expect(page.getByText('Website appearance updated.', { exact: true })).toBeVisible();
   expect(await publicSiteAccent(page)).toEqual({ tenant: oceanAccent, brand: oceanAccent });
 
   await page.goto(`${residentialOrigin}/settings/website`);
@@ -66,6 +66,6 @@ test('website appearance saves a preset scheme and a custom accent', async ({ pa
   await appearanceAgain.getByLabel('Custom accent color picker').fill(customAccent.toLowerCase());
   await appearanceAgain.getByLabel('Custom accent color', { exact: true }).fill(customAccent);
   await appearanceAgain.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Website appearance updated.')).toBeVisible();
+  await expect(page.getByText('Website appearance updated.', { exact: true })).toBeVisible();
   expect(await publicSiteAccent(page)).toEqual({ tenant: customAccent, brand: customAccent });
 });
