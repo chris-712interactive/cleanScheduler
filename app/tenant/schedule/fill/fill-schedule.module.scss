@@ -1,3 +1,5 @@
+@use 'mixins/date-input' as date;
+
 .stage {
   position: relative;
   max-width: 48rem;
@@ -70,6 +72,18 @@
     flex-direction: column;
     gap: 0.25rem;
     font-size: 0.9rem;
+  }
+
+  input[type='date'] {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+
+    @include date.readable-date-input;
   }
 }
 

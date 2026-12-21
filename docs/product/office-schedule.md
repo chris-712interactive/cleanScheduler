@@ -6,7 +6,7 @@ The office calendar is `/schedule` on the workspace host.
 
 ## Adding or moving a visit
 
-Choosing a day on **New appointment**, or changing the time on a visit, lists the visits already booked that day. When crew is selected, the list is that crew. Between visits, the office sees the drive time when the routing engine has it, or when two visits share the same saved map point. Otherwise the gap says drive time is unknown. Dragging a visit onto a day shows the same list. The visit does not move until its time is saved.
+Start and end date fields use the workspace text color in light and dark theme, including the native date and date-time controls. Choosing a day on **New appointment**, or changing the time on a visit, lists the visits already booked that day. When crew is selected, the list is that crew. Between visits, the office sees the drive time when the routing engine has it, or when two visits share the same saved map point. Otherwise the gap says drive time is unknown. Dragging a visit onto a day shows the same list. The visit does not move until its time is saved.
 
 ## Hours and revenue
 

@@ -1,5 +1,6 @@
 @use 'mixins/breakpoints' as mq;
 @use 'mixins/a11y' as a11y;
+@use 'mixins/date-input' as date;
 
 .form {
   display: grid;
@@ -24,6 +25,14 @@
   border-radius: var(--radius-md);
   background-color: var(--color-surface);
   color: var(--color-text);
+}
+
+.input[type='date'],
+.input[type='datetime-local'],
+.input[type='time'],
+.input[type='month'],
+.input[type='week'] {
+  @include date.readable-date-input;
 }
 
 .textarea {
