@@ -220,6 +220,30 @@ function hostMatchesDestination(
 }
 
 /**
+ * Keep a customer on the tenant host after sign-in when they were booking there.
+ * The session cookie stays on that host; sending them to my.<apex> would drop it.
+ */
+export function publicBookingReturnPath(nextPath: string): string | null {
+  let pathname = nextPath;
+  let search = '';
+  if (nextPath.startsWith('http://') || nextPath.startsWith('https://')) {
+    try {
+      const url = new URL(nextPath);
+      pathname = url.pathname;
+      search = url.search;
+    } catch {
+      return null;
+    }
+  } else {
+    const queryAt = nextPath.indexOf('?');
+    pathname = queryAt >= 0 ? nextPath.slice(0, queryAt) : nextPath;
+    search = queryAt >= 0 ? nextPath.slice(queryAt) : '';
+  }
+  if (pathname !== '/book' && pathname !== '/request') return null;
+  return `${pathname}${search}`;
+}
+
+/**
  * The MCP consent screen lives on the apex. A workspace member's usual
  * post-login hop would move `/mcp/authorize` onto the tenant host, where the
  * apex session cookie is not sent.
@@ -259,6 +283,15 @@ export function resolvePostLoginDestination(
       url: joinOriginPath(getPublicOrigin(null), mcpReturn),
       kind: 'home',
       ctaLabel: 'Continue',
+    };
+  }
+  const bookingReturn = publicBookingReturnPath(nextPath);
+  const signInHost = classifyPostLoginHost(input.currentOrigin);
+  if (bookingReturn && input.appRole === 'customer' && signInHost.kind === 'tenant') {
+    return {
+      url: joinOriginPath(input.currentOrigin, bookingReturn),
+      kind: 'customer',
+      ctaLabel: 'Continue booking',
     };
   }
   const home = homeForRole(input);

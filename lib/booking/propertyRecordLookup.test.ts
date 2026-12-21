@@ -64,4 +64,25 @@ describe('RentCast monthly cap', () => {
     expect(calls).toContain('reserve_property_record_lookup');
     expect(calls.some((call) => call.startsWith('upsert:'))).toBe(false);
   });
+
+  it('skips the lookup when hybrid instant booking is closed for this caller', async () => {
+    const { admin, calls } = adminWithReserve(1);
+    const fetchImpl = vi.fn();
+    const result = await lookupPublicPropertyRecord({
+      portalKind: 'site',
+      portalSlug: 'alpha',
+      body,
+      clientKey: '203.0.113.10',
+      admin,
+      apiKey: 'test-key',
+      fetchImpl,
+      instantBookingOpen: false,
+    });
+    expect(result).toEqual({
+      status: 200,
+      body: { bedrooms: null, bathrooms: null, sqft: null },
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(calls).not.toContain('reserve_property_record_lookup');
+  });
 });

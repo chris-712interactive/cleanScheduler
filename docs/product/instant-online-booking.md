@@ -6,17 +6,20 @@
 
 ## What it is
 
-`https://{tenant-slug}.{apex}/book` (also `/request`) follows one tenant setting with three modes:
+`https://{tenant-slug}.{apex}/book` (also `/request`) follows one tenant setting with four modes:
 
 | Mode            | Public page                                                                                                                                    | What gets created                                                                                                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Off             | Friendly “Online booking is unavailable right now.” page. Marketing-site buttons and nav items that point at `/book` or `/request` are hidden. | Nothing                                                                                                                                                                                                  |
 | Request only    | The existing quote request form                                                                                                                | A `tenant_marketing_leads` row (`source = quote_request`) and an office email                                                                                                                            |
 | Instant booking | Service, home details, live times, price, then confirm                                                                                         | A customer (matched by email), a residential property, a `tenant_scheduled_visits` row, an assignee, and a `recurring_appointment_rules` row when the customer picks weekly, every two weeks, or monthly |
+| Hybrid          | The quote request form for visitors. A signed-in customer of that company whom the office allowed sees instant booking.                        | Request rows for everyone else. Instant booking records only for an allowed signed-in customer of that tenant.                                                                                           |
 
-Existing workspaces stay on their current behavior. A form that was turned off becomes **Off**. Everyone else stays **Request only**. Instant booking is opt-in.
+Existing workspaces stay on their current behavior. A form that was turned off becomes **Off**. Everyone else stays **Request only**. Instant booking and hybrid are opt-in.
 
 The mode is enforced on the page and on every public submit action. An instant booking posted while the mode is request or off is rejected. A quote request posted while the mode is instant is rejected too, except when instant booking is on and neither a deposit nor a saved card is required. In that case the public page takes a quote request and does not place a visit.
+
+Hybrid keeps the request form for unauthenticated visitors, customers of that company who are not allowed, and customers of another company. Instant preview, confirm, and the property-record lookup reject those callers with the same unavailable message. The page does not look up an email to decide who may instant book. Owners and admins set **Allow this customer to instant book** on the customer record (`tenant_customer_profiles.instant_booking_allowed`, default off). Customers and cleaners cannot change that flag.
 
 ## Tenant setup
 
@@ -24,7 +27,7 @@ Settings → **Online booking**
 
 The page is a section list beside the settings on a wide screen: Mode, then Availability, Payment, Repeats, and Areas when instant booking is selected, then Services once instant booking is saved. On a narrow screen those same links sit in a row above the cards. Each service is its own card. Price fields that do not apply to the selected pricing method stay on the form so a save does not wipe them.
 
-- Mode: Off, Request only, or Instant booking
+- Mode: Off, Request only, Instant booking, or Hybrid
 - Instant policy: lead time, how far ahead customers can book, buffer between jobs, slot step (15/30/60), flat deposit, optional “save a card” when the deposit is $0, travel speed used for the gap between jobs, and which repeat frequencies are offered
 - ZIP codes on service zones. If none are set, every address is in range. If any zone lists ZIP codes, other ZIPs are declined. An offer can be limited to a subset of those zones.
 - Bookable services: name, duration, price (flat, base + per sq ft, or base + beds and baths), optional link to a service plan or service template, and zones. The template menu groups each job type under its property type, because the same name is stored once for a home, an office, a short-term rental, and other.

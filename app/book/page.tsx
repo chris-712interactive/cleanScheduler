@@ -18,8 +18,11 @@ import { completeInstantBookingCheckout } from '@/lib/booking/instantBookingChec
 import {
   PUBLIC_BOOKING_UNAVAILABLE,
   publicBookingModeFromRow,
+  publicBookingModeUsesInstantSettings,
   publicBookingPageOpen,
 } from '@/lib/booking/publicBookingMode';
+import { callerMayUseInstantBooking } from '@/lib/booking/hybridInstantBooking';
+import { getAuthContext } from '@/lib/auth/session';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { formatNextAppointmentWhen } from '@/lib/datetime/formatInTimeZone';
 import { publicEnv } from '@/lib/env';
@@ -74,6 +77,16 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
 
   const mode = publicBookingModeFromRow(ops);
   const businessName = tenant.name?.trim() || tenant.slug;
+  const auth = mode === 'hybrid' ? await getAuthContext() : null;
+  const hybridAccess =
+    mode === 'hybrid'
+      ? await callerMayUseInstantBooking(admin, {
+          mode,
+          tenantId: tenant.id,
+          actor: { userId: auth?.user.id ?? null, appRole: auth?.claims.appRole ?? null },
+        })
+      : { allowed: mode === 'instant', customer: null };
+  const instantSurface = mode === 'instant' || (mode === 'hybrid' && hybridAccess.allowed);
 
   if (!publicBookingPageOpen(mode)) {
     return (
@@ -100,7 +113,7 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
     );
   }
 
-  if (mode === 'instant' && bookingToken) {
+  if ((mode === 'instant' || mode === 'hybrid') && bookingToken) {
     const { data: booking } = await admin
       .from('tenant_instant_bookings')
       .select('id, status, visit_id, title, starts_at, price_cents, stripe_checkout_session_id')
@@ -173,7 +186,7 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
     );
   }
 
-  if (mode === 'instant' && ops) {
+  if (instantSurface && ops) {
     const policy = instantBookingPolicyFromRow(ops);
     if (instantBookingPlacesVisit(policy)) {
       const { data: offerRows } = await admin
@@ -253,10 +266,15 @@ export default async function PublicBookingRequestPage({ searchParams }: PagePro
       <div className={styles.inner}>
         <h1 className={styles.brand}>{businessName}</h1>
         <p className={styles.lead}>
-          {mode === 'instant'
+          {instantSurface
             ? 'Instant booking is off until the office requires a deposit or a saved card. Send a request and they will follow up. This does not book a time on the calendar.'
             : 'Request a quote or cleaning. Tell us about your property and we will follow up — this does not book a time on the calendar automatically.'}
         </p>
+        {mode === 'hybrid' && !auth ? (
+          <p className={styles.lead}>
+            Already a customer? <a href="/sign-in?next=/book">Sign in</a>
+          </p>
+        ) : null}
         <BookingRequestForm
           tenantSlug={tenant.slug}
           services={
@@ -292,7 +310,7 @@ export async function generateMetadata(): Promise<Metadata> {
   if (!publicBookingPageOpen(mode)) {
     return { title: `Online booking unavailable — ${name}` };
   }
-  if (mode === 'instant') {
+  if (publicBookingModeUsesInstantSettings(mode) && mode === 'instant') {
     return {
       title: `Book a cleaning — ${name}`,
       description: `Book a cleaning visit with ${name}.`,
