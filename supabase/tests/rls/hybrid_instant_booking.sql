@@ -90,6 +90,8 @@ DECLARE
   tenant_b uuid;
   identity_a uuid;
   customer_a uuid;
+  customer_insert uuid;
+  identity_insert uuid;
   profile_a uuid;
   mode_a public.public_booking_mode;
   flag boolean;
@@ -119,8 +121,7 @@ BEGIN
     RAISE EXCEPTION 'instant_booking_allowed must default false and be not null';
   END IF;
 
-  IF has_table_privilege('authenticated', 'public.tenant_customer_profiles', 'UPDATE')
-     AND has_column_privilege(
+  IF has_column_privilege(
        'authenticated',
        'public.tenant_customer_profiles',
        'instant_booking_allowed',
@@ -129,8 +130,7 @@ BEGIN
     RAISE EXCEPTION 'authenticated must not update instant_booking_allowed';
   END IF;
 
-  IF has_table_privilege('anon', 'public.tenant_customer_profiles', 'UPDATE')
-     AND has_column_privilege(
+  IF has_column_privilege(
        'anon',
        'public.tenant_customer_profiles',
        'instant_booking_allowed',
@@ -193,6 +193,13 @@ BEGIN
   INSERT INTO public.customer_tenant_links (customer_identity_id, tenant_id, customer_id)
   VALUES (identity_a, tenant_a, customer_a);
 
+  INSERT INTO public.customer_identities (email, full_name)
+  VALUES ('rls-hybrid-insert-' || customer_user || '@example.test', 'Hybrid Insert')
+  RETURNING id INTO identity_insert;
+  INSERT INTO public.customers (tenant_id, customer_identity_id, status)
+  VALUES (tenant_a, identity_insert, 'active')
+  RETURNING id INTO customer_insert;
+
   INSERT INTO public.tenant_customer_profiles (tenant_id, customer_id)
   VALUES (tenant_a, customer_a)
   RETURNING id INTO profile_a;
@@ -214,6 +221,13 @@ BEGIN
     RAISE EXCEPTION 'table owner could not set instant_booking_allowed';
   END IF;
 
+  UPDATE public.tenant_customer_profiles
+  SET instant_booking_allowed = false
+  WHERE id = profile_a;
+
+  -- Supabase-style table grants. The trigger must still reject a cleaner.
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tenant_customer_profiles TO authenticated;
+
   EXECUTE 'SET LOCAL ROLE authenticated';
 
   PERFORM set_config('request.jwt.claim.sub', employee_id::text, true);
@@ -229,7 +243,7 @@ BEGIN
   );
   BEGIN
     UPDATE public.tenant_customer_profiles
-    SET instant_booking_allowed = false
+    SET instant_booking_allowed = true
     WHERE id = profile_a;
     GET DIAGNOSTICS updated = ROW_COUNT;
     IF updated > 0 THEN
@@ -244,6 +258,49 @@ BEGIN
       END IF;
   END;
 
+  BEGIN
+    INSERT INTO public.tenant_customer_profiles (tenant_id, customer_id, instant_booking_allowed)
+    VALUES (tenant_a, customer_insert, true);
+    RAISE EXCEPTION 'cleaner inserted instant_booking_allowed = true';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      IF SQLERRM LIKE '%cleaner inserted%' THEN
+        RAISE;
+      END IF;
+      IF SQLERRM NOT LIKE '%owner or admin%' AND SQLSTATE <> '42501' THEN
+        RAISE;
+      END IF;
+  END;
+
+  BEGIN
+    DELETE FROM public.tenant_customer_profiles WHERE id = profile_a;
+    INSERT INTO public.tenant_customer_profiles (tenant_id, customer_id, instant_booking_allowed)
+    VALUES (tenant_a, customer_a, true);
+    RAISE EXCEPTION 'cleaner reinserted instant_booking_allowed = true';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN OTHERS THEN
+      IF SQLERRM LIKE '%cleaner reinserted%' THEN
+        RAISE;
+      END IF;
+      IF SQLERRM NOT LIKE '%owner or admin%' AND SQLSTATE <> '42501' THEN
+        RAISE;
+      END IF;
+  END;
+
+  SELECT instant_booking_allowed INTO flag
+  FROM public.tenant_customer_profiles
+  WHERE tenant_id = tenant_a
+    AND customer_id IN (customer_a, customer_insert)
+    AND instant_booking_allowed = true
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'cleaner left instant_booking_allowed = true';
+  END IF;
+
   PERFORM set_config('request.jwt.claim.sub', customer_user::text, true);
   PERFORM set_config(
     'request.jwt.claims',
@@ -256,7 +313,7 @@ BEGIN
   );
   BEGIN
     UPDATE public.tenant_customer_profiles
-    SET instant_booking_allowed = false
+    SET instant_booking_allowed = true
     WHERE id = profile_a;
     GET DIAGNOSTICS updated = ROW_COUNT;
     IF updated > 0 THEN
@@ -283,7 +340,7 @@ BEGIN
   );
   BEGIN
     UPDATE public.tenant_customer_profiles
-    SET instant_booking_allowed = false
+    SET instant_booking_allowed = true
     WHERE id = profile_a;
     GET DIAGNOSTICS updated = ROW_COUNT;
     IF updated > 0 THEN

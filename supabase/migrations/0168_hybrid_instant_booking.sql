@@ -21,6 +21,9 @@ set search_path = public
 as $$
 declare
   jwt_role text := coalesce(auth.jwt() ->> 'role', '');
+  -- SET ROLE survives SECURITY DEFINER. current_user does not: it becomes the owner.
+  session_role text := coalesce(nullif(current_setting('role', true), ''), 'none');
+  api_caller boolean;
 begin
   if tg_op = 'UPDATE'
      and new.instant_booking_allowed is not distinct from old.instant_booking_allowed then
@@ -32,14 +35,27 @@ begin
     return new;
   end if;
 
+  api_caller := jwt_role in ('authenticated', 'anon')
+    or session_role in ('authenticated', 'anon');
+
+  -- PostgREST authenticated/anon must pass the office check, including INSERT.
+  if api_caller then
+    if public.is_tenant_office_member(new.tenant_id) then
+      return new;
+    end if;
+    raise exception 'instant booking permission can only be changed by an owner or admin'
+      using errcode = '42501';
+  end if;
+
   -- Service role writes only after a server action has checked owner or admin.
-  -- The table owner is the migration and seed role, not an API caller.
-  if jwt_role = 'service_role'
-     or current_user in ('service_role', 'postgres', 'supabase_admin') then
+  if jwt_role = 'service_role' or session_role = 'service_role' then
     return new;
   end if;
 
-  if public.is_tenant_office_member(new.tenant_id) then
+  -- Direct maintenance sessions. SET ROLE authenticated keeps session_user as
+  -- postgres, so session_user alone is not enough.
+  if session_user in ('postgres', 'supabase_admin')
+     and session_role not in ('authenticated', 'anon') then
     return new;
   end if;
 
