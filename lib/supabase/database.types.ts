@@ -3109,6 +3109,7 @@ export type Database = {
           field_notes: string | null;
           marketing_email_opt_in: boolean;
           review_requests_opt_out: boolean;
+          instant_booking_allowed: boolean;
           sms_transactional_opt_in: boolean;
           sms_transactional_opt_in_at: string | null;
           created_at: string;
@@ -3125,6 +3126,7 @@ export type Database = {
           field_notes?: string | null;
           marketing_email_opt_in?: boolean;
           review_requests_opt_out?: boolean;
+          instant_booking_allowed?: boolean;
           sms_transactional_opt_in?: boolean;
           sms_transactional_opt_in_at?: string | null;
           created_at?: string;
@@ -3141,6 +3143,7 @@ export type Database = {
           field_notes?: string | null;
           marketing_email_opt_in?: boolean;
           review_requests_opt_out?: boolean;
+          instant_booking_allowed?: boolean;
           sms_transactional_opt_in?: boolean;
           sms_transactional_opt_in_at?: string | null;
           created_at?: string;
@@ -8593,7 +8596,7 @@ export type Database = {
       quote_discount_kind: 'none' | 'percent' | 'fixed_cents';
       quote_line_discount_kind: 'none' | 'percent' | 'fixed_cents';
       quote_line_pricing_method: 'flat' | 'hourly' | 'per_sqft';
-      public_booking_mode: 'off' | 'request' | 'instant';
+      public_booking_mode: 'off' | 'request' | 'instant' | 'hybrid';
       instant_booking_pricing_method: 'flat' | 'per_sqft' | 'beds_baths';
       instant_booking_frequency: 'one_time' | 'weekly' | 'biweekly' | 'monthly';
       instant_booking_status:

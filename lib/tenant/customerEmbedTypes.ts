@@ -17,6 +17,7 @@ type ProfilePick = Pick<
   | 'field_notes'
   | 'marketing_email_opt_in'
   | 'review_requests_opt_out'
+  | 'instant_booking_allowed'
 >;
 
 type PropertyPick = Pick<

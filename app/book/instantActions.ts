@@ -53,6 +53,12 @@ import {
   publicBookingModeError,
   publicBookingModeFromRow,
 } from '@/lib/booking/publicBookingMode';
+import {
+  callerMayUseInstantBooking,
+  hybridConfirmEmailMatchesCustomer,
+  hybridInstantBookingDeniedMessage,
+} from '@/lib/booking/hybridInstantBooking';
+import { getAuthContext } from '@/lib/auth/session';
 import { matchBookingZone } from '@/lib/booking/serviceZoneMatch';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import {
@@ -138,11 +144,21 @@ async function authorizedInstantTenant(tenantSlug: string) {
   const modeError = publicBookingModeError(mode, 'instant');
   if (modeError || !ops) return { error: modeError ?? PUBLIC_BOOKING_UNAVAILABLE };
 
+  const auth = await getAuthContext();
+  const access = await callerMayUseInstantBooking(admin, {
+    mode,
+    tenantId: tenant.id,
+    actor: { userId: auth?.user.id ?? null, appRole: auth?.claims.appRole ?? null },
+  });
+  if (!access.allowed) return { error: hybridInstantBookingDeniedMessage() };
+
   return {
     admin,
     tenant,
     policy: instantBookingPolicyFromRow(ops),
     serviceSegment: ops.service_segment,
+    mode,
+    hybridCustomer: access.customer,
   };
 }
 
@@ -359,6 +375,12 @@ export async function confirmInstantBookingAction(
     !frequency
   ) {
     return { error: 'Name, email, and a full service address are required.' };
+  }
+  if (
+    gated.mode === 'hybrid' &&
+    !hybridConfirmEmailMatchesCustomer(email, gated.hybridCustomer?.email ?? null)
+  ) {
+    return { error: hybridInstantBookingDeniedMessage() };
   }
 
   const since = new Date(Date.now() - CONFIRM_WINDOW_MS).toISOString();
