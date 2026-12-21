@@ -105,6 +105,15 @@ import {
   quoteResendDeniedMessage,
   quoteSendDraftDeniedMessage,
 } from '@/lib/tenant/quoteSendEligibility';
+import {
+  pendingQuoteEditCreatesVersion,
+  supersededQuoteEditDenied,
+} from '@/lib/tenant/pendingQuoteRevision';
+import {
+  deleteQuoteRevision,
+  insertPendingQuoteRevision,
+  markQuoteSuperseded,
+} from '@/lib/tenant/revisePendingQuote';
 
 export interface QuoteFormState {
   error?: string;
@@ -160,13 +169,18 @@ export async function moveTenantQuoteStatus(
 
   const { data: existing, error: fetchError } = await admin
     .from('tenant_quotes')
-    .select('id, status, is_locked, customer_id, property_id')
+    .select('id, status, is_locked, customer_id, property_id, superseded_by_quote_id')
     .eq('id', quoteId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
 
   if (fetchError || !existing) {
     return { ok: false, error: 'Quote not found in this workspace.' };
+  }
+
+  const supersededDenied = supersededQuoteEditDenied(existing.superseded_by_quote_id);
+  if (supersededDenied) {
+    return { ok: false, error: supersededDenied };
   }
 
   if (existing.status === 'expired') {
@@ -398,13 +412,18 @@ export async function moveTenantQuoteToStage(
 
   const { data: existing, error: fetchError } = await admin
     .from('tenant_quotes')
-    .select('id, status, is_locked, customer_id, pipeline_stage_id')
+    .select('id, status, is_locked, customer_id, pipeline_stage_id, superseded_by_quote_id')
     .eq('id', quoteId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
 
   if (fetchError || !existing) {
     return { ok: false, error: 'Quote not found in this workspace.' };
+  }
+
+  const supersededDenied = supersededQuoteEditDenied(existing.superseded_by_quote_id);
+  if (supersededDenied) {
+    return { ok: false, error: supersededDenied };
   }
 
   if (existing.pipeline_stage_id === stageId) {
@@ -1998,7 +2017,7 @@ export async function updateTenantQuote(
   const { data: existing, error: fetchError } = await admin
     .from('tenant_quotes')
     .select(
-      'id, is_locked, status, customer_id, title, scope_snapshot, property_snapshot, internal_notes, job_type',
+      'id, is_locked, status, customer_id, title, scope_snapshot, property_snapshot, internal_notes, job_type, quote_group_id, version_number, currency, required_crew_size, superseded_by_quote_id',
     )
     .eq('id', quoteId)
     .eq('tenant_id', membership.tenantId)
@@ -2006,6 +2025,11 @@ export async function updateTenantQuote(
 
   if (fetchError || !existing) {
     return { error: 'Quote not found in this workspace.' };
+  }
+
+  const supersededDenied = supersededQuoteEditDenied(existing.superseded_by_quote_id);
+  if (supersededDenied) {
+    return { error: supersededDenied };
   }
 
   if ((existing.status as string) === 'expired') {
@@ -2138,15 +2162,50 @@ export async function updateTenantQuote(
   const crewSize = parseRequiredCrewSize(formData.get('required_crew_size'));
   if (!crewSize.ok) return { error: crewSize.error };
 
+  const notesToSave = (structured?.customerNotes ?? notes) || null;
+  const scopeSnapshot = structured?.scopeSnapshot ?? existing.scope_snapshot;
+  const propertySnapshot = structured?.propertySnapshot ?? existing.property_snapshot;
+  const internalNotes = structured?.internalNotes ?? existing.internal_notes;
+  const createsVersion = pendingQuoteEditCreatesVersion(priorStatus);
+
+  let savedQuoteId = quoteId;
+  if (createsVersion) {
+    const revised = await insertPendingQuoteRevision(admin, {
+      tenantId: membership.tenantId,
+      priorQuoteId: quoteId,
+      quoteGroupId: existing.quote_group_id,
+      currentVersion: existing.version_number,
+      customerId,
+      propertyId,
+      title,
+      status,
+      amountCents,
+      currency: existing.currency,
+      notes: notesToSave,
+      validUntil,
+      taxMode: pricing.tax_mode,
+      taxRateBps: pricing.tax_rate_bps,
+      quoteDiscountKind,
+      quoteDiscountValue,
+      jobType: nextKind,
+      scopeSnapshot,
+      propertySnapshot,
+      internalNotes,
+      requiredCrewSize: crewSize.size,
+    });
+    if (!revised.ok) return { error: revised.error };
+    savedQuoteId = revised.quoteId;
+  }
+
   const rpc = await admin.rpc('tenant_quote_save_with_line_items', {
-    p_quote_id: quoteId,
+    p_quote_id: savedQuoteId,
     p_tenant_id: membership.tenantId,
     p_title: title,
     p_status: status,
     p_customer_id: customerId,
     p_property_id: propertyId,
     p_amount_cents: amountCents,
-    p_notes: (structured?.customerNotes ?? notes) || null,
+    p_notes: notesToSave,
     p_valid_until: validUntil,
     p_tax_mode: pricing.tax_mode,
     p_tax_rate_bps: pricing.tax_rate_bps,
@@ -2154,16 +2213,25 @@ export async function updateTenantQuote(
     p_quote_discount_value: quoteDiscountValue,
     p_line_items: linePayload,
     p_job_type: nextKind,
-    p_scope_snapshot: structured?.scopeSnapshot ?? existing.scope_snapshot,
-    p_property_snapshot: structured?.propertySnapshot ?? existing.property_snapshot,
-    p_internal_notes: structured?.internalNotes ?? existing.internal_notes,
+    p_scope_snapshot: scopeSnapshot,
+    p_property_snapshot: propertySnapshot,
+    p_internal_notes: internalNotes,
   });
 
   if (rpc.error) {
+    if (createsVersion) {
+      await deleteQuoteRevision(admin, membership.tenantId, savedQuoteId);
+    }
     if (rpc.error.message?.includes('QUOTE_LOCKED')) {
       return {
         error:
           'This quote was accepted and cannot be edited. Use “Create new version” on the quote page to draft a follow-up quote.',
+      };
+    }
+    if (rpc.error.message?.includes('QUOTE_SUPERSEDED')) {
+      return {
+        error:
+          'This quote was replaced by a newer version. Open the latest version from version history.',
       };
     }
     if (rpc.error.message?.includes('QUOTE_EXPIRED_IMMUTABLE')) {
@@ -2181,43 +2249,72 @@ export async function updateTenantQuote(
     propertyId,
     locationKindPlan.kindToWrite,
   );
-  if (!kindSaved.ok) return { error: kindSaved.error };
+  if (!kindSaved.ok) {
+    if (createsVersion) {
+      await deleteQuoteRevision(admin, membership.tenantId, savedQuoteId);
+    }
+    return { error: kindSaved.error };
+  }
 
-  await applyQuoteStatusAndStage(admin, membership.tenantId, quoteId, status);
+  await applyQuoteStatusAndStage(admin, membership.tenantId, savedQuoteId, status);
 
   const crewSaved = await persistQuotedCrewSize(
     admin,
     membership.tenantId,
-    quoteId,
+    savedQuoteId,
     propertyId,
     crewSize.size,
   );
-  if (!crewSaved.ok) return { error: crewSaved.error };
+  if (!crewSaved.ok) {
+    if (createsVersion) {
+      await deleteQuoteRevision(admin, membership.tenantId, savedQuoteId);
+    }
+    return { error: crewSaved.error };
+  }
 
   await saveQuotePromotionSideEffects(admin, {
     tenantId: membership.tenantId,
-    quoteId,
+    quoteId: savedQuoteId,
     customerId,
     promotionFields: priced.promotionFields,
     quoteDiscountCents: priced.totalsBeforeWallet.quote_discount_cents,
   });
 
-  if (priorStatus !== 'sent' && status === 'sent') {
+  if (createsVersion) {
+    const superseded = await markQuoteSuperseded(admin, {
+      tenantId: membership.tenantId,
+      priorQuoteId: quoteId,
+      newQuoteId: savedQuoteId,
+    });
+    if (!superseded.ok) {
+      await deleteQuoteRevision(admin, membership.tenantId, savedQuoteId);
+      return { error: superseded.error };
+    }
+  }
+
+  if (createsVersion && status === 'sent') {
+    await resendQuoteDelivery(admin, {
+      tenantId: membership.tenantId,
+      quoteId: savedQuoteId,
+      quoteTitle: title,
+      customerId,
+    });
+  } else if (priorStatus !== 'sent' && status === 'sent') {
     await sendQuoteNotificationEmail(admin, 'quote_sent', {
       tenantId: membership.tenantId,
-      quoteId,
+      quoteId: savedQuoteId,
       quoteTitle: title,
       customerId,
     });
     await sendQuoteNotificationSms(admin, 'quote_sent', {
       tenantId: membership.tenantId,
-      quoteId,
+      quoteId: savedQuoteId,
       quoteTitle: title,
       customerId,
     });
     await emitQuoteWebhookEvent(admin, 'quote.sent', {
       tenantId: membership.tenantId,
-      quoteId,
+      quoteId: savedQuoteId,
       quoteTitle: title,
       customerId,
       status: 'sent',
@@ -2226,13 +2323,14 @@ export async function updateTenantQuote(
 
   revalidatePath('/tenant/quotes', 'page');
   revalidatePath(`/tenant/quotes/${quoteId}`, 'page');
+  revalidatePath(`/tenant/quotes/${savedQuoteId}`, 'page');
   revalidatePath('/tenant/schedule', 'page');
   revalidatePath(`/tenant/customers/${customerId}`, 'page');
   if (priorStatus === 'sent' || status === 'sent') {
     invalidateCustomerQuoteBadge(customerId);
   }
 
-  const quoteSnapshot = await loadQuoteEditSnapshot(admin, membership.tenantId, quoteId);
+  const quoteSnapshot = await loadQuoteEditSnapshot(admin, membership.tenantId, savedQuoteId);
   if (!quoteSnapshot) {
     return { error: 'Quote saved but could not reload the latest details.' };
   }

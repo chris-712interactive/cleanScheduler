@@ -24,6 +24,7 @@ import { CustomerQuoteReview } from '../CustomerQuoteReview';
 import type { CustomerQuoteLineView } from '../CustomerQuoteLineCards';
 import { breakdownFromStoredSqftBid } from '@/lib/tenant/sqftBid';
 import type { CustomerQuoteVersionRow } from '../CustomerQuoteVersionHistory';
+import { customerCanOpenSupersedingQuote } from '@/lib/tenant/pendingQuoteRevision';
 
 export const dynamic = 'force-dynamic';
 
@@ -306,13 +307,37 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
   const ops = await loadTenantOperationalSettings(admin, row.tenant_id as string);
   const walletCreditAppliedCents = row.wallet_credit_applied_cents ?? 0;
 
+  let newerQuoteHref: string | null = null;
+  if (row.superseded_by_quote_id) {
+    const { data: newer } = await admin
+      .from('tenant_quotes')
+      .select('id, tenant_id, customer_id, status')
+      .eq('id', row.superseded_by_quote_id)
+      .eq('tenant_id', row.tenant_id)
+      .eq('customer_id', customerId)
+      .maybeSingle();
+    if (
+      newer?.id &&
+      customerCanOpenSupersedingQuote({
+        newerQuoteId: newer.id,
+        newerTenantId: newer.tenant_id,
+        newerCustomerId: newer.customer_id,
+        newerStatus: newer.status,
+        expectedTenantId: row.tenant_id,
+        expectedCustomerId: customerId,
+      })
+    ) {
+      newerQuoteHref = `/quotes/${newer.id}`;
+    }
+  }
+
   return (
     <>
       <PageHeader
         title={row.title}
         backHref="/quotes"
         backLabel="All quotes"
-        description={tenantName}
+        description={`${tenantName} · Version ${row.version_number}`}
       />
 
       <CustomerQuoteReview
@@ -334,6 +359,7 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
         totalsInput={totalsInput}
         versions={versionRows}
         supersededByQuoteId={row.superseded_by_quote_id}
+        newerQuoteHref={newerQuoteHref}
         versionReason={row.version_reason}
         versionNumber={row.version_number}
         userEmail={portalAuth.user.email?.trim() || null}

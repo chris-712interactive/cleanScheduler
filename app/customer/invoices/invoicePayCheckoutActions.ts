@@ -19,6 +19,7 @@ import {
   CHECKOUT_ATTEMPT_TTL_MS,
   savedPaymentMethodDb,
 } from '@/lib/billing/savedPaymentMethods';
+import { invoiceQuotePaymentDenied } from '@/lib/customer/supersededQuotePayment';
 
 export async function createCustomerInvoicePayCheckoutSessionAction(
   formData: FormData,
@@ -34,7 +35,7 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
   const { data: inv, error: invErr } = await admin
     .from('tenant_invoices')
     .select(
-      'id, tenant_id, title, currency, status, amount_cents, amount_paid_cents, customer_id, promo_discount_cents, wallet_credit_applied_cents',
+      'id, tenant_id, title, currency, status, amount_cents, amount_paid_cents, customer_id, quote_id, promo_discount_cents, wallet_credit_applied_cents',
     )
     .eq('id', invoiceId)
     .maybeSingle();
@@ -46,6 +47,14 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
     redirect(
       `/invoices/${invoiceId}?error=${encodeURIComponent('You do not have access to this invoice.')}`,
     );
+  }
+
+  const quotePayDenied = await invoiceQuotePaymentDenied(admin, {
+    tenantId: inv.tenant_id,
+    quoteId: inv.quote_id,
+  });
+  if (quotePayDenied) {
+    redirect(`/invoices/${invoiceId}?error=${encodeURIComponent(quotePayDenied)}`);
   }
 
   const gate = await requireConnectForOnlinePayments(admin, inv.tenant_id);
