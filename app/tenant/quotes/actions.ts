@@ -107,6 +107,7 @@ import {
 } from '@/lib/tenant/quoteSendEligibility';
 import {
   pendingQuoteEditCreatesVersion,
+  pendingQuoteRevisionNotifyNotice,
   supersededQuoteEditDenied,
 } from '@/lib/tenant/pendingQuoteRevision';
 import {
@@ -2166,7 +2167,7 @@ export async function updateTenantQuote(
   const scopeSnapshot = structured?.scopeSnapshot ?? existing.scope_snapshot;
   const propertySnapshot = structured?.propertySnapshot ?? existing.property_snapshot;
   const internalNotes = structured?.internalNotes ?? existing.internal_notes;
-  const createsVersion = pendingQuoteEditCreatesVersion(priorStatus);
+  const createsVersion = pendingQuoteEditCreatesVersion(priorStatus, status);
 
   let savedQuoteId = quoteId;
   if (createsVersion) {
@@ -2292,13 +2293,15 @@ export async function updateTenantQuote(
     }
   }
 
+  let revisionNotifyNotice: string | undefined;
   if (createsVersion && status === 'sent') {
-    await resendQuoteDelivery(admin, {
+    const delivered = await resendQuoteDelivery(admin, {
       tenantId: membership.tenantId,
       quoteId: savedQuoteId,
       quoteTitle: title,
       customerId,
     });
+    revisionNotifyNotice = pendingQuoteRevisionNotifyNotice(delivered);
   } else if (priorStatus !== 'sent' && status === 'sent') {
     await sendQuoteNotificationEmail(admin, 'quote_sent', {
       tenantId: membership.tenantId,
@@ -2335,7 +2338,7 @@ export async function updateTenantQuote(
     return { error: 'Quote saved but could not reload the latest details.' };
   }
 
-  return { success: true, quoteSnapshot };
+  return { success: true, quoteSnapshot, warning: revisionNotifyNotice };
 }
 
 export interface AmendmentFormState {

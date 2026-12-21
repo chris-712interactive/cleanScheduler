@@ -2,20 +2,47 @@ import { describe, expect, it } from 'vitest';
 import {
   customerCanOpenSupersedingQuote,
   customerQuoteResponseDenied,
+  customerQuoteVersionsForViewer,
   nextQuoteVersionNumber,
   pendingQuoteEditCreatesVersion,
+  pendingQuoteRevisionNotifyNotice,
+  QUOTE_REVISION_NOTIFY_NOTICE,
   SUPERSEDED_QUOTE_RESPONSE_ERROR,
   supersededQuoteEditDenied,
   supersededQuotePaymentDenied,
 } from './pendingQuoteRevision';
 
 describe('pending quote revision', () => {
-  it('creates a new version only when editing a pending sent quote', () => {
-    expect(pendingQuoteEditCreatesVersion('sent')).toBe(true);
-    expect(pendingQuoteEditCreatesVersion('draft')).toBe(false);
-    expect(pendingQuoteEditCreatesVersion('accepted')).toBe(false);
-    expect(pendingQuoteEditCreatesVersion('declined')).toBe(false);
-    expect(pendingQuoteEditCreatesVersion('expired')).toBe(false);
+  it('creates a new version only when a pending sent quote stays sent', () => {
+    expect(pendingQuoteEditCreatesVersion('sent', 'sent')).toBe(true);
+    expect(pendingQuoteEditCreatesVersion('sent', 'draft')).toBe(false);
+    expect(pendingQuoteEditCreatesVersion('sent', 'declined')).toBe(false);
+    expect(pendingQuoteEditCreatesVersion('sent', 'expired')).toBe(false);
+    expect(pendingQuoteEditCreatesVersion('draft', 'sent')).toBe(false);
+    expect(pendingQuoteEditCreatesVersion('draft', 'draft')).toBe(false);
+    expect(pendingQuoteEditCreatesVersion('accepted', 'sent')).toBe(false);
+  });
+
+  it('surfaces a revision notify warning when resend delivery fails', () => {
+    expect(pendingQuoteRevisionNotifyNotice({ ok: true })).toBeUndefined();
+    expect(
+      pendingQuoteRevisionNotifyNotice({
+        ok: false,
+        error: 'The quote could not be resent. Check the customer email and phone, then try again.',
+      }),
+    ).toBe(QUOTE_REVISION_NOTIFY_NOTICE);
+  });
+
+  it('hides quote-group versions that belong to a different customer', () => {
+    const rows = [
+      { id: 'v1', customer_id: 'c1', title: 'Original' },
+      { id: 'v2', customer_id: 'c2', title: 'Moved to another customer' },
+      { id: 'v3', customer_id: 'c1', title: 'Same customer revision' },
+    ];
+    expect(customerQuoteVersionsForViewer(rows, 'c1').map((row) => row.id)).toEqual(['v1', 'v3']);
+    expect(
+      customerQuoteVersionsForViewer(rows, 'c1').some((row) => row.title.includes('Moved')),
+    ).toBe(false);
   });
 
   it('increments from the highest version in the quote group', () => {

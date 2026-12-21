@@ -10,9 +10,27 @@ export const SUPERSEDED_QUOTE_EDIT_ERROR =
 
 export const PENDING_QUOTE_VERSION_REASON = 'Updated after the quote was sent';
 
-/** Editing a pending (sent) quote writes a new row. Drafts stay on the same version. */
-export function pendingQuoteEditCreatesVersion(status: QuoteStatus | string): boolean {
-  return status === 'sent';
+/**
+ * Version only when an active pending quote stays pending.
+ * Changing Status away from sent updates the same row so the customer is not
+ * left with a superseded link and a draft or declined replacement.
+ */
+export function pendingQuoteEditCreatesVersion(
+  priorStatus: QuoteStatus | string,
+  nextStatus: QuoteStatus | string,
+): boolean {
+  return priorStatus === 'sent' && nextStatus === 'sent';
+}
+
+export const QUOTE_REVISION_NOTIFY_NOTICE = 'quote-revision-notify';
+
+export const QUOTE_REVISION_NOTIFY_WARNING =
+  'The updated quote was saved and replaced the previous version, but the customer could not be notified. Open the new quote and use Resend quote to try again.';
+
+export function pendingQuoteRevisionNotifyNotice(
+  delivered: { ok: true } | { ok: false; error?: string },
+): string | undefined {
+  return delivered.ok ? undefined : QUOTE_REVISION_NOTIFY_NOTICE;
 }
 
 export function nextQuoteVersionNumber(
@@ -66,6 +84,13 @@ export function supersededQuotePaymentDenied(input: {
   if (!quoteIsSuperseded(input.supersededByQuoteId)) return null;
   if (input.quoteStatus === 'accepted') return null;
   return SUPERSEDED_QUOTE_RESPONSE_ERROR;
+}
+
+export function customerQuoteVersionsForViewer<T extends { customer_id?: string | null }>(
+  rows: T[],
+  customerId: string,
+): T[] {
+  return rows.filter((row) => row.customer_id === customerId);
 }
 
 export function customerCanOpenSupersedingQuote(input: {

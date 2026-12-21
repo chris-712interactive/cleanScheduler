@@ -24,7 +24,10 @@ import { CustomerQuoteReview } from '../CustomerQuoteReview';
 import type { CustomerQuoteLineView } from '../CustomerQuoteLineCards';
 import { breakdownFromStoredSqftBid } from '@/lib/tenant/sqftBid';
 import type { CustomerQuoteVersionRow } from '../CustomerQuoteVersionHistory';
-import { customerCanOpenSupersedingQuote } from '@/lib/tenant/pendingQuoteRevision';
+import {
+  customerCanOpenSupersedingQuote,
+  customerQuoteVersionsForViewer,
+} from '@/lib/tenant/pendingQuoteRevision';
 
 export const dynamic = 'force-dynamic';
 
@@ -249,9 +252,10 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
       .maybeSingle(),
     admin
       .from('tenant_quotes')
-      .select('id, version_number, title, status')
+      .select('id, version_number, title, status, customer_id')
       .eq('quote_group_id', row.quote_group_id)
       .eq('tenant_id', row.tenant_id)
+      .eq('customer_id', customerId)
       .neq('status', 'draft')
       .order('version_number', { ascending: true }),
   ]);
@@ -260,7 +264,10 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
   const snapshotLines = acceptanceSnapshot
     ? parseAcceptanceSnapshotLines(acceptanceSnapshot.payload)
     : [];
-  const versionRows = (versionsRes.data ?? []) as CustomerQuoteVersionRow[];
+  const versionRows = customerQuoteVersionsForViewer(
+    (versionsRes.data ?? []) as Array<CustomerQuoteVersionRow & { customer_id: string | null }>,
+    customerId,
+  );
 
   const liveLines = [...(row.tenant_quote_line_items ?? [])].sort(
     (a, b) => a.sort_order - b.sort_order,

@@ -83,9 +83,10 @@ export function QuoteEditForm({
 
   useEffect(() => {
     if (!state.success || state.error) return;
-    router.push('/quotes');
+    const notice = state.warning ? `?notice=${encodeURIComponent(state.warning)}` : '';
+    router.push(`/quotes${notice}`);
     router.refresh();
-  }, [state.success, state.error, router]);
+  }, [state.success, state.error, state.warning, router]);
 
   useEffect(() => {
     setSnapshot(initialSnapshot);
