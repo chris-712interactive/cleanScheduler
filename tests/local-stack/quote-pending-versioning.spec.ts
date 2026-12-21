@@ -105,7 +105,7 @@ test('editing a pending quote creates a new version, resends, and supersedes the
 
     const resent = await admin
       .from('tenant_quote_create_requests')
-      .select('id, quote_id, follow_ups')
+      .select('idempotency_key, quote_id, follow_ups')
       .eq('tenant_id', tenantId)
       .eq('quote_id', nextQuoteId);
     expect(resent.error).toBeNull();
