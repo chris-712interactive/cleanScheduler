@@ -65,7 +65,14 @@ describe('mcp:write scope', () => {
   it('hides write tools unless the token and the role both allow them', () => {
     expect(mcpToolsFor(actor('owner', 'mcp:read'))).not.toContain('create_client');
     expect(mcpToolsFor(actor('owner', 'mcp:read mcp:write'))).toEqual(
-      expect.arrayContaining(['create_client', 'create_visit', 'create_quote', 'update_visit']),
+      expect.arrayContaining([
+        'create_client',
+        'create_visit',
+        'create_quote',
+        'update_visit',
+        'update_website',
+        'update_website_page',
+      ]),
     );
     expect(mcpToolsFor(actor('employee', 'mcp:read mcp:write'))).toEqual([
       'list_upcoming_visits',

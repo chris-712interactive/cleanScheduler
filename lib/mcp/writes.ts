@@ -78,24 +78,38 @@ export async function executeMcpWrite(
     if (tool === 'create_visit') return await createVisit(admin, actor, args);
     if (tool === 'update_visit') return await updateVisit(admin, actor, args);
     if (tool === 'create_quote') return await createQuote(admin, actor, args);
-    return await updateQuote(admin, actor, args);
+    if (tool === 'update_quote') return await updateQuote(admin, actor, args);
+    if (tool === 'update_website') {
+      const { updateWebsite } = await import('@/lib/mcp/websiteWrites');
+      return await updateWebsite(admin, actor, args);
+    }
+    const { updateWebsitePage } = await import('@/lib/mcp/websiteWrites');
+    return await updateWebsitePage(admin, actor, args);
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
     if (
       mcpTableMissing({ message, code }) ||
       message.includes('mcp_write_requests') ||
-      message.includes('0162')
+      message.includes('0162') ||
+      message.includes('0167')
     ) {
-      return { ok: false, error: MIGRATION_ERROR };
+      return {
+        ok: false,
+        error:
+          tool === 'update_website' || tool === 'update_website_page'
+            ? 'Apply migration 0167_mcp_website_write_tools.sql before using website write tools.'
+            : MIGRATION_ERROR,
+      };
     }
     return { ok: false, error: 'The connector could not save that.' };
   }
 }
 
-type Claim = { kind: 'fresh'; id: string } | { kind: 'replay'; body: Record<string, unknown> };
+export type Claim =
+  { kind: 'fresh'; id: string } | { kind: 'replay'; body: Record<string, unknown> };
 
-async function claimWrite(
+export async function claimWrite(
   admin: Db,
   actor: McpActor,
   tool: McpWriteToolName,
@@ -144,7 +158,7 @@ async function claimWrite(
   return { kind: 'replay', body: { ...(row.result as Record<string, unknown>), replayed: true } };
 }
 
-async function finishClaim(
+export async function finishClaim(
   admin: Db,
   actor: McpActor,
   claim: Claim,
@@ -188,7 +202,7 @@ async function finishClaim(
   if (error) throw error;
 }
 
-async function releaseClaim(admin: Db, actor: McpActor, claim: Claim): Promise<void> {
+export async function releaseClaim(admin: Db, actor: McpActor, claim: Claim): Promise<void> {
   if (claim.kind !== 'fresh' || !claim.id) return;
   await writeTables(admin)
     .from('mcp_write_requests')
