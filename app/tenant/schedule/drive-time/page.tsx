@@ -101,11 +101,23 @@ export default async function DriveTimeReportPage({
       <form className={styles.panel} action="/schedule/drive-time" method="get">
         <label className={styles.meta}>
           From
-          <input type="date" name="from" defaultValue={from <= to ? from : to} aria-label="From" />
+          <input
+            className={styles.dateInput}
+            type="date"
+            name="from"
+            defaultValue={from <= to ? from : to}
+            aria-label="From"
+          />
         </label>
         <label className={styles.meta}>
           To
-          <input type="date" name="to" defaultValue={from <= to ? to : from} aria-label="To" />
+          <input
+            className={styles.dateInput}
+            type="date"
+            name="to"
+            defaultValue={from <= to ? to : from}
+            aria-label="To"
+          />
         </label>
         <Button type="submit" variant="secondary">
           Show range

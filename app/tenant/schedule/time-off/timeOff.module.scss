@@ -1,3 +1,5 @@
+@use 'mixins/date-input' as date;
+
 .list {
   margin: 0;
   padding: 0;
@@ -57,6 +59,12 @@
   font: inherit;
   background: var(--color-bg);
   color: var(--color-text);
+}
+
+.input[type='date'],
+.input[type='datetime-local'],
+.input[type='time'] {
+  @include date.readable-date-input;
 }
 
 .submit {
