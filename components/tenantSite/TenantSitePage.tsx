@@ -68,6 +68,7 @@ export function TenantSitePageView({
     site.settings.siteTemplate,
     site.settings.colorScheme,
     site.branding.brandColor,
+    site.settings.customAccentColor,
   );
 
   const trustSection = page.sections.find((section) => (section.bullets?.length ?? 0) >= 3);

@@ -1,6 +1,6 @@
 # Connected AI apps
 
-An owner, admin, field employee, or viewer can connect an AI assistant to one workspace they belong to. The assistant can read the same visits, clients, quotes, and invoices that person can already open. Changes are a separate unchecked choice on the consent screen. When it is on, an owner or admin can create and update visits, clients, quotes, and notes. The assistant still cannot send, charge, or delete the workspace. Field employees do not get write tools.
+An owner, admin, field employee, or viewer can connect an AI assistant to one workspace they belong to. The assistant can read the same visits, clients, quotes, invoices, and website settings that person can already open. Changes are a separate unchecked choice on the consent screen. When it is on, an owner or admin can create and update visits, clients, quotes, notes, and the marketing website. The assistant still cannot send, charge, or delete the workspace. Field employees do not get write tools.
 
 A field employee connection includes only visits assigned to that person, and it does not include invoices. A viewer does not get invoices unless that workspace role includes billing access.
 

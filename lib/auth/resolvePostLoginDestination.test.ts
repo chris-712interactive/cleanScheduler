@@ -96,6 +96,18 @@ describe('resolvePostLoginDestination', () => {
     expect(result.url).toBe('http://acme.lvh.me:3000/schedule');
   });
 
+  it('keeps a customer on the tenant host when they signed in to book', () => {
+    const result = resolvePostLoginDestination({
+      appRole: 'customer',
+      currentTenantId: null,
+      memberships: [],
+      nextPath: '/book',
+      currentOrigin: 'http://acme.lvh.me:3000',
+    });
+    expect(result.kind).toBe('customer');
+    expect(result.url).toBe('http://acme.lvh.me:3000/book');
+  });
+
   it('routes customers without membership to my portal', () => {
     const result = resolvePostLoginDestination({
       appRole: 'customer',

@@ -246,5 +246,18 @@ describe('booking safeguards', () => {
         2,
       ),
     ).toEqual({ ok: true });
+    expect(
+      validateBookingPhotoFiles(
+        [
+          { size: 10, type: 'image/jpg' },
+          { size: 10, type: '' },
+        ],
+        1,
+      ).ok,
+    ).toBe(true);
+    expect(validateBookingPhotoFiles([{ size: 10, type: 'text/plain' }], 1)).toEqual({
+      ok: false,
+      error: 'Photos must be JPG, PNG, or WebP.',
+    });
   });
 });

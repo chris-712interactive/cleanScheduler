@@ -4,7 +4,7 @@ Learned while fixing the quote wizard duplicate that QA saw when entry codes fai
 
 ## Rule
 
-Once `createTenantQuote` has a quote id from that RPC, the action returns `{ success: true, quoteId, warning? }`. It does not return `error` without `quoteId`. The wizard navigates to `/quotes/{quoteId}` and blocks another submit. `warning` is a comma-separated list of notice codes mapped by `quoteSaveNotice` in `lib/tenant/quoteStructuredFields.ts`.
+Once `createTenantQuote` has a quote id from that RPC, the action returns `{ success: true, quoteId, warning? }`. It does not return `error` without `quoteId`. The wizard navigates to `/quotes` and blocks another submit. `warning` is a comma-separated list of notice codes mapped by `quoteSaveNotice` in `lib/tenant/quoteStructuredFields.ts` and shown on the quotes board.
 
 Follow-ups that must stay non-fatal:
 
@@ -25,4 +25,4 @@ Do not read `user_metadata` for this. Do not log or return gate, door, or garage
 
 ## Send
 
-Sending still runs on the first request when the office chose send. Entry codes are office/crew data and are not on the customer quote. Email, SMS, and the webhook each return success or failure, including provider failures that used to be logged without throwing. A failed channel is stored on the idempotency row and can be retried by another submit of the same key. A channel already marked `ok` is not sent again. The quote page states that it does not send the notification again; there is no separate resend button, because `moveTenantQuoteStatus` does nothing when the quote is already sent and a button would need its own eligibility rules.
+Sending still runs on the first request when the office chose send. Entry codes are office/crew data and are not on the customer quote. Email, SMS, and the webhook each return success or failure, including provider failures that used to be logged without throwing. A failed channel is stored on the idempotency row and can be retried by another submit of the same key. A channel already marked `ok` is not sent again. After a quote is `sent`, **Resend quote** calls `resendTenantQuote`. That path claims a new `tenant_quote_channel_sends` lease keyed by a fresh UUID row in `tenant_quote_create_requests`, uses a new provider key so the customer is notified again, and does not change `version_number`. A live `sending` or `unknown` lease on that quote blocks the resend. `moveTenantQuoteStatus` still does nothing when the quote is already sent.

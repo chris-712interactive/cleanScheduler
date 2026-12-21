@@ -14,6 +14,7 @@ import {
   savedPaymentMethodDb,
 } from '@/lib/billing/savedPaymentMethods';
 import { getStripe } from '@/lib/stripe/server';
+import { invoiceQuotePaymentDenied } from '@/lib/customer/supersededQuotePayment';
 
 async function customerInvoiceTarget(
   invoiceId: string,
@@ -27,10 +28,15 @@ async function customerInvoiceTarget(
   const admin = createAdminClient();
   const { data: inv } = await admin
     .from('tenant_invoices')
-    .select('id, tenant_id, customer_id')
+    .select('id, tenant_id, customer_id, quote_id')
     .eq('id', invoiceId)
     .maybeSingle();
   if (!inv) return { ok: false, error: 'Invoice not found.' };
+  const quotePayDenied = await invoiceQuotePaymentDenied(admin, {
+    tenantId: inv.tenant_id,
+    quoteId: inv.quote_id,
+  });
+  if (quotePayDenied) return { ok: false, error: quotePayDenied };
   const access = authorizeSavedCardActor(
     {
       kind: 'customer',

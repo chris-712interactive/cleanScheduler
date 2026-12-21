@@ -22,6 +22,7 @@ import type { QuoteStatus } from '@/lib/tenant/quoteLabels';
 import type { QuotePipelineStage } from '@/lib/tenant/quotePipelineStages';
 import { isAcceptedSystemStage, stageDroppableId } from '@/lib/tenant/quotePipelineStages';
 import { moveTenantQuoteToStage } from './actions';
+import { QuoteDeliveryActions } from './QuoteDeliveryActions';
 import { useQuoteDecisionRealtime } from './useQuoteDecisionRealtime';
 import {
   PORTAL_INTERACTION_FLOWS,
@@ -124,7 +125,7 @@ function BoardQuoteCardFace({
       <div className={styles.boardCardFooter}>
         <span className={styles.boardCardDate}>
           {dateLabel}
-          {quote.version_number > 1 ? ` · v${quote.version_number}` : ''}
+          {` · v${quote.version_number}`}
         </span>
         <QuoteCardStatusFootnote
           status={quote.status as QuoteStatus}
@@ -150,10 +151,14 @@ function DraggableQuoteCard({
   quote,
   pending,
   needsScheduling,
+  tenantSlug,
+  canManageQuotes,
 }: {
   quote: QuoteListEmbedRow;
   pending: boolean;
   needsScheduling?: boolean;
+  tenantSlug: string;
+  canManageQuotes: boolean;
 }) {
   const dragDisabled = quote.is_locked || quote.status === 'expired';
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -176,6 +181,18 @@ function DraggableQuoteCard({
       {...attributes}
     >
       <BoardQuoteCardFace quote={quote} variant="list" needsScheduling={needsScheduling} />
+      {canManageQuotes ? (
+        <div className={styles.boardCardDelivery}>
+          <QuoteDeliveryActions
+            tenantSlug={tenantSlug}
+            quoteId={quote.id}
+            status={quote.status}
+            isLocked={quote.is_locked}
+            supersededByQuoteId={quote.superseded_by_quote_id}
+            size="sm"
+          />
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -185,11 +202,15 @@ function BoardColumn({
   quotes,
   pendingQuoteId,
   needsSchedulingQuoteIds,
+  tenantSlug,
+  canManageQuotes,
 }: {
   stage: QuotePipelineStage;
   quotes: QuoteListEmbedRow[];
   pendingQuoteId: string | null;
   needsSchedulingQuoteIds: Set<string>;
+  tenantSlug: string;
+  canManageQuotes: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: stageDroppableId(stage.id),
@@ -216,6 +237,8 @@ function BoardColumn({
               quote={q}
               pending={pendingQuoteId === q.id}
               needsScheduling={needsSchedulingQuoteIds.has(q.id)}
+              tenantSlug={tenantSlug}
+              canManageQuotes={canManageQuotes}
             />
           ))
         )}
@@ -231,6 +254,8 @@ function MobileColumn({
   pendingQuoteId,
   needsSchedulingQuoteIds,
   stages,
+  tenantSlug,
+  canManageQuotes,
 }: {
   stage: QuotePipelineStage;
   quotes: QuoteListEmbedRow[];
@@ -238,6 +263,8 @@ function MobileColumn({
   pendingQuoteId: string | null;
   needsSchedulingQuoteIds: Set<string>;
   stages: QuotePipelineStage[];
+  tenantSlug: string;
+  canManageQuotes: boolean;
 }) {
   return (
     <section className={styles.boardColumn} aria-label={`${stage.name} quotes`}>
@@ -254,6 +281,8 @@ function MobileColumn({
               pending={pendingQuoteId === q.id}
               needsScheduling={needsSchedulingQuoteIds.has(q.id)}
               stages={stages}
+              tenantSlug={tenantSlug}
+              canManageQuotes={canManageQuotes}
             />
           ))
         )}
@@ -268,12 +297,16 @@ function MobileQuoteCard({
   pending,
   needsScheduling,
   stages,
+  tenantSlug,
+  canManageQuotes,
 }: {
   quote: QuoteListEmbedRow;
   onMobileMove: (quoteId: string, stageId: string) => void;
   pending: boolean;
   needsScheduling?: boolean;
   stages: QuotePipelineStage[];
+  tenantSlug: string;
+  canManageQuotes: boolean;
 }) {
   return (
     <article
@@ -282,6 +315,18 @@ function MobileQuoteCard({
         .join(' ')}
     >
       <BoardQuoteCardFace quote={quote} variant="list" needsScheduling={needsScheduling} />
+      {canManageQuotes ? (
+        <div className={styles.boardCardDelivery}>
+          <QuoteDeliveryActions
+            tenantSlug={tenantSlug}
+            quoteId={quote.id}
+            status={quote.status}
+            isLocked={quote.is_locked}
+            supersededByQuoteId={quote.superseded_by_quote_id}
+            size="sm"
+          />
+        </div>
+      ) : null}
       <div className={styles.boardCardMove}>
         <label className={styles.boardCardMoveLabel} htmlFor={`move_${quote.id}`}>
           Move to
@@ -313,12 +358,14 @@ export function QuotesBoard({
   quotes,
   stages,
   needsSchedulingQuoteIds,
+  canManageQuotes,
 }: {
   tenantId: string;
   tenantSlug: string;
   quotes: QuoteListEmbedRow[];
   stages: QuotePipelineStage[];
   needsSchedulingQuoteIds: Set<string>;
+  canManageQuotes: boolean;
 }) {
   const [localQuotes, setLocalQuotes] = useState(quotes);
   useEffect(() => {
@@ -404,6 +451,12 @@ export function QuotesBoard({
           setBoardError(res.error);
           return;
         }
+        if (res.notifyFailed) {
+          setBoardError(
+            'The quote was marked sent, but the customer could not be notified. Use Resend quote to try again.',
+          );
+          return;
+        }
         setBoardError(null);
       });
     },
@@ -454,6 +507,8 @@ export function QuotesBoard({
         pendingQuoteId={pendingQuoteId}
         needsSchedulingQuoteIds={needsSchedulingQuoteIds}
         stages={stages}
+        tenantSlug={tenantSlug}
+        canManageQuotes={canManageQuotes}
       />
     ) : (
       <BoardColumn
@@ -462,6 +517,8 @@ export function QuotesBoard({
         quotes={grouped[stage.id] ?? []}
         pendingQuoteId={pendingQuoteId}
         needsSchedulingQuoteIds={needsSchedulingQuoteIds}
+        tenantSlug={tenantSlug}
+        canManageQuotes={canManageQuotes}
       />
     ),
   );

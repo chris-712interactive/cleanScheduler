@@ -126,6 +126,28 @@ export type VisitDetailSnapshot = {
   completionCollectedMethod: CollectedMethod | null;
   completionCollectedAmountCents: number | null;
   completionCheckNumber: string | null;
+  completionPaymentReference: string | null;
+  completionAppliedExtras: Array<{ id: string; label: string; amountCents: number }>;
+  extraServices: Array<{ id: string; label: string; amountCents: number }>;
+  extrasIncludedInPrice: boolean;
+  quotePricing: {
+    amount_cents: number | null;
+    tax_mode: 'none' | 'exclusive';
+    tax_rate_bps: number;
+    quote_discount_kind: 'none' | 'percent' | 'fixed_cents';
+    quote_discount_value: number;
+  } | null;
+  quoteLines: Array<{
+    id: string;
+    service_label: string;
+    display_title?: string | null;
+    frequency: 'one_time' | 'weekly' | 'biweekly' | 'monthly' | 'custom';
+    amount_cents: number;
+    line_discount_kind: 'none' | 'percent' | 'fixed_cents';
+    line_discount_value: number;
+    service_template_id: string | null;
+    sort_order: number;
+  }>;
   completionInvoiceId: string | null;
   coverageKind: 'covered' | 'waiting' | 'makeup' | 'extra' | null;
   coveragePartyRequired: boolean;
@@ -338,6 +360,10 @@ export function VisitDetailCard({
                 isConsultation={isConsultation}
                 initialNotes={visit.notes ?? ''}
                 coverageKind={visit.coverageKind}
+                extraServices={visit.extraServices}
+                extrasIncludedInPrice={visit.extrasIncludedInPrice}
+                quotePricing={visit.quotePricing}
+                quoteLines={visit.quoteLines}
                 onVisitPatch={onVisitPatch}
                 onOurWayEnabled={visit.onOurWayEnabled}
                 onOurWayAlreadySent={visit.onOurWayAlreadySent}
@@ -488,7 +514,13 @@ export function VisitDetailCard({
                   <dd className={styles.metaValue}>
                     {visit.completionPaymentCollected
                       ? visit.completionCollectedMethod
-                        ? `${CUSTOMER_PAYMENT_METHOD_LABEL[visit.completionCollectedMethod]} · $${formatCentsAsDollars(visit.completionCollectedAmountCents ?? 0)}${visit.completionCheckNumber ? ` · Check #${visit.completionCheckNumber}` : ''}`
+                        ? `${CUSTOMER_PAYMENT_METHOD_LABEL[visit.completionCollectedMethod]} · $${formatCentsAsDollars(visit.completionCollectedAmountCents ?? 0)}${
+                            visit.completionPaymentReference
+                              ? ` · ${visit.completionPaymentReference}`
+                              : visit.completionCheckNumber
+                                ? ` · Check #${visit.completionCheckNumber}`
+                                : ''
+                          }`
                         : 'Collected on site'
                       : 'Not collected — invoice sent'}
                     {visit.completionInvoiceId && !visit.isFieldEmployee ? (
@@ -499,6 +531,18 @@ export function VisitDetailCard({
                         </Link>
                       </>
                     ) : null}
+                  </dd>
+                </div>
+              ) : null}
+              {visit.completionAppliedExtras.length > 0 ? (
+                <div className={styles.metaRow}>
+                  <dt className={styles.metaLabel}>Extra services</dt>
+                  <dd className={styles.metaValue}>
+                    {visit.completionAppliedExtras
+                      .map(
+                        (extra) => `${extra.label} ($${formatCentsAsDollars(extra.amountCents)})`,
+                      )
+                      .join(', ')}
                   </dd>
                 </div>
               ) : null}

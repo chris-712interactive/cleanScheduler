@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { formatQuoteMoney } from '@/lib/tenant/quoteMoney';
 import { QUOTE_STATUS_LABEL, type QuoteStatus } from '@/lib/tenant/quoteLabels';
@@ -103,6 +104,7 @@ export function CustomerQuoteReview({
   totalsInput,
   versions,
   supersededByQuoteId,
+  newerQuoteHref = null,
   versionReason,
   versionNumber,
   userEmail,
@@ -128,6 +130,7 @@ export function CustomerQuoteReview({
   totalsInput: ComputeQuoteTotalsInput;
   versions: CustomerQuoteVersionRow[];
   supersededByQuoteId: string | null;
+  newerQuoteHref?: string | null;
   versionReason: string | null;
   versionNumber: number;
   userEmail: string | null;
@@ -148,8 +151,14 @@ export function CustomerQuoteReview({
 
   const supersededBanner = supersededByQuoteId ? (
     <p className={styles.bannerWarning} role="status">
-      A newer version of this quote is available. Your provider may have updated pricing or scope —
-      open the latest version from your quotes list.
+      This quote was replaced by a newer version. You cannot accept, decline, or pay this version.{' '}
+      {newerQuoteHref ? (
+        <Link href={newerQuoteHref} className={styles.titleLink}>
+          Open the updated quote
+        </Link>
+      ) : (
+        'Use the updated quote your provider sent you.'
+      )}
     </p>
   ) : null;
 
@@ -166,7 +175,9 @@ export function CustomerQuoteReview({
     <div className={styles.reviewPage}>
       <header className={styles.reviewHeader}>
         <div className={styles.reviewHeaderMain}>
-          <p className={styles.reviewProvider}>{tenantName}</p>
+          <p className={styles.reviewProvider}>
+            {tenantName} · Version {versionNumber}
+          </p>
           {propertyAddress ? <p className={styles.reviewAddress}>{propertyAddress}</p> : null}
         </div>
         <div className={styles.reviewHeaderStatus}>

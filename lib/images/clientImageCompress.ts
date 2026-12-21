@@ -1,3 +1,4 @@
+import { browserImagePlan } from '@/lib/images/imageFiles';
 import { PROOF_PHOTO_MAX_BYTES } from '@/lib/visits/proofPhotoLimits';
 
 const DEFAULT_MAX_EDGE = 1600;
@@ -39,26 +40,45 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
   });
 }
 
+export type PreparedClientPhoto = { file: File; preview: boolean } | { error: string };
+
 /**
  * Resize and compress a photo in the browser so field uploads stay fast on mobile data.
+ * Very large pixel dimensions are not decoded here. Those files are sent through for
+ * the server to shrink, and the caller must not paint them in an <img>.
  */
 export async function compressImageFileForUpload(
   file: File,
   options?: { maxEdge?: number; maxBytes?: number },
-): Promise<File | { error: string }> {
-  if (!file.type.startsWith('image/')) {
-    return { error: 'Photos must be JPG, PNG, or WebP.' };
-  }
-
-  const maxEdge = options?.maxEdge ?? DEFAULT_MAX_EDGE;
+): Promise<PreparedClientPhoto> {
   const maxBytes = options?.maxBytes ?? PROOF_PHOTO_MAX_BYTES;
-
-  let image: HTMLImageElement;
+  let bytes: Uint8Array;
   try {
-    image = await loadImageFromFile(file);
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : 'Could not read this photo.' };
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return { error: 'Could not read this photo.' };
   }
+
+  const plan = browserImagePlan({ bytes, fileSize: file.size, maxBytes });
+  if (plan.action === 'reject') return { error: plan.error };
+  if (plan.action === 'pass-through') return { file, preview: false };
+
+  try {
+    const compressed = await compressDecodedFile(
+      file,
+      options?.maxEdge ?? DEFAULT_MAX_EDGE,
+      maxBytes,
+    );
+    return { file: compressed, preview: true };
+  } catch {
+    // Some JPEGs (CMYK, odd color profiles) never decode in the browser.
+    // The server re-encodes them when the file is still within the size limit.
+    return { file, preview: false };
+  }
+}
+
+async function compressDecodedFile(file: File, maxEdge: number, maxBytes: number): Promise<File> {
+  const image = await loadImageFromFile(file);
 
   const { width, height } = scaleDimensions(image.naturalWidth, image.naturalHeight, maxEdge);
   const canvas = document.createElement('canvas');
@@ -66,7 +86,7 @@ export async function compressImageFileForUpload(
   canvas.height = height;
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) return { error: 'Could not prepare this photo for upload.' };
+  if (!ctx) throw new Error('Could not prepare this photo for upload.');
 
   ctx.drawImage(image, 0, 0, width, height);
 
@@ -76,7 +96,7 @@ export async function compressImageFileForUpload(
 
   for (let attempt = 0; attempt < 12; attempt++) {
     blob = await canvasToJpegBlob(canvas, quality);
-    if (!blob) return { error: 'Could not compress this photo.' };
+    if (!blob) throw new Error('Could not compress this photo.');
     if (blob.size <= maxBytes) break;
 
     if (quality > 0.55) {
@@ -93,7 +113,7 @@ export async function compressImageFileForUpload(
   }
 
   if (!blob || blob.size > maxBytes) {
-    return { error: 'Photo is too large after compression. Try a closer shot or fewer details.' };
+    throw new Error('Photo is too large after compression. Try a closer shot or fewer details.');
   }
 
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'proof';

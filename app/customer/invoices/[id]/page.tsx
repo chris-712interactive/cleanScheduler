@@ -24,6 +24,7 @@ import {
   invoiceCollectibleCents,
   invoicePromotionDefaults,
 } from '@/lib/promotions/applyCustomerInvoicePromotions';
+import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import styles from '../invoices.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,7 @@ type InvoiceDetailRow = {
   amount_paid_cents: number;
   due_date: string | null;
   notes: string | null;
+  line_items?: unknown;
   created_at: string;
   property_id: string | null;
   tenant_id: string;
@@ -87,6 +89,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
       amount_paid_cents,
       due_date,
       notes,
+      line_items,
       created_at,
       property_id,
       tenant_id,
@@ -104,8 +107,41 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
     .in('customer_id', ctx.customerIds)
     .maybeSingle();
 
-  if (error || !inv) notFound();
-  const row = inv as InvoiceDetailRow;
+  let invoiceRow: InvoiceDetailRow | null = inv as InvoiceDetailRow | null;
+  if (error) {
+    const fallback = await admin
+      .from('tenant_invoices')
+      .select(
+        `
+      id,
+      title,
+      status,
+      amount_cents,
+      amount_paid_cents,
+      due_date,
+      notes,
+      created_at,
+      property_id,
+      tenant_id,
+      customer_id,
+      hosted_invoice_url,
+      invoice_pdf_url,
+      source,
+      applied_promo_code,
+      promo_discount_cents,
+      wallet_credit_applied_cents,
+      tenants:tenants!inner ( name, stripe_connect_status )
+    `,
+      )
+      .eq('id', id)
+      .in('customer_id', ctx.customerIds)
+      .maybeSingle();
+    if (fallback.error || !fallback.data) notFound();
+    invoiceRow = fallback.data as InvoiceDetailRow;
+  }
+  if (!invoiceRow) notFound();
+  const row = invoiceRow as InvoiceDetailRow;
+  const lineItems = parseInvoiceLineItems(row.line_items);
 
   const tenants = row.tenants;
   const connectComplete = tenants?.stripe_connect_status === 'complete';
@@ -172,6 +208,15 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
           Invoice total {formatUsdFromCents(row.amount_cents)} · Paid{' '}
           {formatUsdFromCents(row.amount_paid_cents)}
         </p>
+        {lineItems.length > 0 ? (
+          <ul className={styles.balanceBreakdown}>
+            {lineItems.map((item) => (
+              <li key={`${item.kind}-${item.quoteLineItemId ?? item.label}`}>
+                {item.label}: {formatUsdFromCents(item.amountCents)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {promoDiscount > 0 || walletCredit > 0 ? (
           <ul className={styles.balanceBreakdown}>
             {promoDiscount > 0 ? (

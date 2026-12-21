@@ -24,6 +24,10 @@ import { CustomerQuoteReview } from '../CustomerQuoteReview';
 import type { CustomerQuoteLineView } from '../CustomerQuoteLineCards';
 import { breakdownFromStoredSqftBid } from '@/lib/tenant/sqftBid';
 import type { CustomerQuoteVersionRow } from '../CustomerQuoteVersionHistory';
+import {
+  customerCanOpenSupersedingQuote,
+  customerQuoteVersionsForViewer,
+} from '@/lib/tenant/pendingQuoteRevision';
 
 export const dynamic = 'force-dynamic';
 
@@ -248,9 +252,10 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
       .maybeSingle(),
     admin
       .from('tenant_quotes')
-      .select('id, version_number, title, status')
+      .select('id, version_number, title, status, customer_id')
       .eq('quote_group_id', row.quote_group_id)
       .eq('tenant_id', row.tenant_id)
+      .eq('customer_id', customerId)
       .neq('status', 'draft')
       .order('version_number', { ascending: true }),
   ]);
@@ -259,7 +264,10 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
   const snapshotLines = acceptanceSnapshot
     ? parseAcceptanceSnapshotLines(acceptanceSnapshot.payload)
     : [];
-  const versionRows = (versionsRes.data ?? []) as CustomerQuoteVersionRow[];
+  const versionRows = customerQuoteVersionsForViewer(
+    (versionsRes.data ?? []) as Array<CustomerQuoteVersionRow & { customer_id: string | null }>,
+    customerId,
+  );
 
   const liveLines = [...(row.tenant_quote_line_items ?? [])].sort(
     (a, b) => a.sort_order - b.sort_order,
@@ -306,13 +314,37 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
   const ops = await loadTenantOperationalSettings(admin, row.tenant_id as string);
   const walletCreditAppliedCents = row.wallet_credit_applied_cents ?? 0;
 
+  let newerQuoteHref: string | null = null;
+  if (row.superseded_by_quote_id) {
+    const { data: newer } = await admin
+      .from('tenant_quotes')
+      .select('id, tenant_id, customer_id, status')
+      .eq('id', row.superseded_by_quote_id)
+      .eq('tenant_id', row.tenant_id)
+      .eq('customer_id', customerId)
+      .maybeSingle();
+    if (
+      newer?.id &&
+      customerCanOpenSupersedingQuote({
+        newerQuoteId: newer.id,
+        newerTenantId: newer.tenant_id,
+        newerCustomerId: newer.customer_id,
+        newerStatus: newer.status,
+        expectedTenantId: row.tenant_id,
+        expectedCustomerId: customerId,
+      })
+    ) {
+      newerQuoteHref = `/quotes/${newer.id}`;
+    }
+  }
+
   return (
     <>
       <PageHeader
         title={row.title}
         backHref="/quotes"
         backLabel="All quotes"
-        description={tenantName}
+        description={`${tenantName} · Version ${row.version_number}`}
       />
 
       <CustomerQuoteReview
@@ -334,6 +366,7 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
         totalsInput={totalsInput}
         versions={versionRows}
         supersededByQuoteId={row.superseded_by_quote_id}
+        newerQuoteHref={newerQuoteHref}
         versionReason={row.version_reason}
         versionNumber={row.version_number}
         userEmail={portalAuth.user.email?.trim() || null}

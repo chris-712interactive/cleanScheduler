@@ -2119,6 +2119,7 @@ export type Database = {
           applied_promo_code: string | null;
           promo_discount_cents: number;
           wallet_credit_applied_cents: number;
+          line_items: Json | null;
         };
         Insert: {
           id?: string;
@@ -2135,6 +2136,7 @@ export type Database = {
           amount_paid_cents?: number;
           due_date?: string | null;
           notes?: string | null;
+          line_items?: Json | null;
           created_at?: string;
           updated_at?: string;
           source?: Database['public']['Enums']['tenant_invoice_source'];
@@ -2181,6 +2183,7 @@ export type Database = {
           applied_promo_code?: string | null;
           promo_discount_cents?: number;
           wallet_credit_applied_cents?: number;
+          line_items?: Json | null;
         };
         Relationships: [
           {
@@ -3106,6 +3109,7 @@ export type Database = {
           field_notes: string | null;
           marketing_email_opt_in: boolean;
           review_requests_opt_out: boolean;
+          instant_booking_allowed: boolean;
           sms_transactional_opt_in: boolean;
           sms_transactional_opt_in_at: string | null;
           created_at: string;
@@ -3122,6 +3126,7 @@ export type Database = {
           field_notes?: string | null;
           marketing_email_opt_in?: boolean;
           review_requests_opt_out?: boolean;
+          instant_booking_allowed?: boolean;
           sms_transactional_opt_in?: boolean;
           sms_transactional_opt_in_at?: string | null;
           created_at?: string;
@@ -3138,6 +3143,7 @@ export type Database = {
           field_notes?: string | null;
           marketing_email_opt_in?: boolean;
           review_requests_opt_out?: boolean;
+          instant_booking_allowed?: boolean;
           sms_transactional_opt_in?: boolean;
           sms_transactional_opt_in_at?: string | null;
           created_at?: string;
@@ -5074,6 +5080,8 @@ export type Database = {
           coverage_cancel_party: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id: string | null;
           schedule_risk: string | null;
+          completion_applied_extras: Json | null;
+          completion_payment_reference: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -5117,6 +5125,8 @@ export type Database = {
           coverage_cancel_party?: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id?: string | null;
           schedule_risk?: string | null;
+          completion_applied_extras?: Json | null;
+          completion_payment_reference?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5160,6 +5170,8 @@ export type Database = {
           coverage_cancel_party?: Database['public']['Enums']['visit_coverage_cancel_party'] | null;
           coverage_addon_invoice_id?: string | null;
           schedule_risk?: string | null;
+          completion_applied_extras?: Json | null;
+          completion_payment_reference?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -6637,6 +6649,7 @@ export type Database = {
           social_links: Json;
           site_template: Database['public']['Enums']['tenant_marketing_site_template'];
           color_scheme: Database['public']['Enums']['tenant_marketing_site_color_scheme'];
+          custom_accent_color: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -6652,6 +6665,7 @@ export type Database = {
           social_links?: Json;
           site_template?: Database['public']['Enums']['tenant_marketing_site_template'];
           color_scheme?: Database['public']['Enums']['tenant_marketing_site_color_scheme'];
+          custom_accent_color?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -6667,6 +6681,7 @@ export type Database = {
           social_links?: Json;
           site_template?: Database['public']['Enums']['tenant_marketing_site_template'];
           color_scheme?: Database['public']['Enums']['tenant_marketing_site_color_scheme'];
+          custom_accent_color?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -8581,7 +8596,7 @@ export type Database = {
       quote_discount_kind: 'none' | 'percent' | 'fixed_cents';
       quote_line_discount_kind: 'none' | 'percent' | 'fixed_cents';
       quote_line_pricing_method: 'flat' | 'hourly' | 'per_sqft';
-      public_booking_mode: 'off' | 'request' | 'instant';
+      public_booking_mode: 'off' | 'request' | 'instant' | 'hybrid';
       instant_booking_pricing_method: 'flat' | 'per_sqft' | 'beds_baths';
       instant_booking_frequency: 'one_time' | 'weekly' | 'biweekly' | 'monthly';
       instant_booking_status:
@@ -8616,7 +8631,7 @@ export type Database = {
       tenant_marketing_page_type:
         'home' | 'services' | 'about' | 'contact' | 'faq' | 'service_area' | 'custom';
       tenant_marketing_site_color_scheme:
-        'brand' | 'ocean' | 'forest' | 'slate' | 'sunset' | 'plum';
+        'brand' | 'ocean' | 'forest' | 'slate' | 'sunset' | 'plum' | 'custom';
       tenant_marketing_site_template: 'classic' | 'modern' | 'editorial';
       tenant_public_domain_site_mode: 'portal_only' | 'unified';
       tenant_stripe_connect_status: 'not_started' | 'pending' | 'complete' | 'restricted';

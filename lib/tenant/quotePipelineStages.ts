@@ -136,6 +136,17 @@ export async function applyQuoteStatusAndStage(
   if (!stageId) {
     return { error: 'Quote pipeline stage not found for status.' };
   }
+  if (status === 'accepted' || status === 'declined') {
+    const { data: current } = await admin
+      .from('tenant_quotes')
+      .select('superseded_by_quote_id')
+      .eq('id', quoteId)
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    if (current?.superseded_by_quote_id) {
+      return { error: 'QUOTE_SUPERSEDED' };
+    }
+  }
   const patch = { status, pipeline_stage_id: stageId };
   const { error } = await admin
     .from('tenant_quotes')

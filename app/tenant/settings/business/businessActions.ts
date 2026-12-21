@@ -1,6 +1,16 @@
 'use server';
 
+import { unstable_rethrow } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
+import {
+  LOGO_FILE_EXTENSIONS,
+  LOGO_MAX_BYTES,
+  logoObjectPath,
+  siblingObjectPaths,
+  uploadFailureMessage,
+  versionedPublicUrl,
+} from '@/lib/images/imageFiles';
+import { prepareWorkspaceLogo } from '@/lib/images/prepareUploadedImage';
 import {
   resolveGeocodedPoint,
   storedGeocodeSource,
@@ -188,50 +198,52 @@ export async function uploadTenantLogoAction(
     if (!file || typeof file === 'string' || file.size < 1) {
       return { error: 'Choose a logo file to upload.' };
     }
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > LOGO_MAX_BYTES) {
       return { error: 'Logo must be 2MB or smaller.' };
     }
 
-    const allowed = new Set(['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp']);
-    if (!allowed.has(file.type)) {
-      return { error: 'Use PNG, JPG, SVG, or WebP.' };
-    }
-
-    const extension =
-      file.type === 'image/png'
-        ? 'png'
-        : file.type === 'image/jpeg'
-          ? 'jpg'
-          : file.type === 'image/svg+xml'
-            ? 'svg'
-            : 'webp';
+    const prepared = await prepareWorkspaceLogo(Buffer.from(await file.arrayBuffer()));
+    if (!prepared.ok) return { error: prepared.error };
 
     const admin = createAdminClient();
-    const path = `${membership.tenantId}/logo.${extension}`;
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    const { error: uploadError } = await admin.storage.from('tenant_logos').upload(path, buffer, {
-      contentType: file.type,
-      upsert: true,
-    });
+    const path = logoObjectPath(membership.tenantId, prepared.extension);
+    const { error: uploadError } = await admin.storage
+      .from('tenant_logos')
+      .upload(path, prepared.buffer, {
+        contentType: prepared.contentType,
+        upsert: true,
+        cacheControl: '0',
+      });
     if (uploadError) return { error: uploadError.message };
 
     const { data: pub } = admin.storage.from('tenant_logos').getPublicUrl(path);
+    const logoUrl = versionedPublicUrl(pub.publicUrl, Date.now());
     const { error } = await admin
       .from('tenants')
       .update({
-        logo_url: pub.publicUrl,
+        logo_url: logoUrl,
         updated_at: new Date().toISOString(),
       })
       .eq('id', membership.tenantId);
 
     if (error) return { error: error.message };
+
+    const stalePaths = siblingObjectPaths(
+      (extension) => logoObjectPath(membership.tenantId, extension),
+      LOGO_FILE_EXTENSIONS,
+      path,
+    );
+    if (stalePaths.length > 0) {
+      await admin.storage.from('tenant_logos').remove(stalePaths);
+    }
+
     return {
       success: 'Logo uploaded.',
-      businessPatch: { logoUrl: pub.publicUrl },
+      businessPatch: { logoUrl },
     };
   } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Could not upload logo.' };
+    unstable_rethrow(err);
+    return { error: uploadFailureMessage(err) };
   }
 }
 

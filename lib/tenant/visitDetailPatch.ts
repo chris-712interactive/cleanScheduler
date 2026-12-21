@@ -23,6 +23,8 @@ export type VisitDetailPatch = {
   completionCollectedMethod?: CollectedMethod | null;
   completionCollectedAmountCents?: number | null;
   completionCheckNumber?: string | null;
+  completionPaymentReference?: string | null;
+  completionAppliedExtras?: Array<{ id: string; label: string; amountCents: number }> | null;
   completionInvoiceId?: string | null;
 };
 

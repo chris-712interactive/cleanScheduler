@@ -2,6 +2,7 @@
 
 import { useActionState, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { submitServerActionForm } from '@/lib/forms/submitServerActionForm';
 import { useServerActionQuoteSnapshot } from '@/lib/hooks/useServerActionQuoteSnapshot';
@@ -69,6 +70,7 @@ export function QuoteEditForm({
   defaultSqft?: number | null;
   serviceSegment?: TenantServiceSegment;
 }) {
+  const router = useRouter();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [rowsRevision, setRowsRevision] = useState(0);
   const [state, formAction, pending] = useActionState(updateTenantQuote, initial);
@@ -78,6 +80,13 @@ export function QuoteEditForm({
     successMessage: 'Saved.',
     pending,
   });
+
+  useEffect(() => {
+    if (!state.success || state.error) return;
+    const notice = state.warning ? `?notice=${encodeURIComponent(state.warning)}` : '';
+    router.push(`/quotes${notice}`);
+    router.refresh();
+  }, [state.success, state.error, state.warning, router]);
 
   useEffect(() => {
     setSnapshot(initialSnapshot);
@@ -144,9 +153,9 @@ export function QuoteEditForm({
   if (readOnly) {
     return (
       <div className={styles.readOnlyNotice} role="status">
-        This quote can no longer be edited here. Accepted quotes are frozen for the record; expired
-        quotes cannot be reopened. To change terms, use <strong>Create new version</strong> in
-        version history when that applies, or create a new quote for the customer.
+        This quote can no longer be edited here. Accepted quotes are frozen for the record, expired
+        quotes cannot be reopened, and a replaced version stays in history. Open the latest version
+        to change terms, or create a new quote for the customer.
       </div>
     );
   }

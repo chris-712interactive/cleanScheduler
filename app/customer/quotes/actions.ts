@@ -19,6 +19,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import { applyQuoteStatusAndStage } from '@/lib/tenant/quotePipelineStages';
 
 import type { CustomerQuoteResponsePatch } from '@/lib/tenant/customerQuoteResponsePatch';
+import { customerQuoteResponseDenied } from '@/lib/tenant/pendingQuoteRevision';
 
 export type CustomerQuoteResponseState = {
   error?: string;
@@ -57,7 +58,9 @@ export async function respondToCustomerQuote(
   const admin = createAdminClient();
   const { data: quote, error } = await admin
     .from('tenant_quotes')
-    .select('id, tenant_id, customer_id, status, is_locked, title, amount_cents, currency')
+    .select(
+      'id, tenant_id, customer_id, status, is_locked, title, amount_cents, currency, superseded_by_quote_id',
+    )
     .eq('id', quoteId)
     .maybeSingle();
 
@@ -69,12 +72,13 @@ export async function respondToCustomerQuote(
     return { error: 'Quote not found.' };
   }
 
-  if (quote.status !== 'sent') {
-    return { error: 'This quote is not open for a response right now.' };
-  }
-
-  if (quote.is_locked) {
-    return { error: 'This quote is no longer open for changes.' };
+  const denied = customerQuoteResponseDenied({
+    status: quote.status,
+    isLocked: Boolean(quote.is_locked),
+    supersededByQuoteId: quote.superseded_by_quote_id,
+  });
+  if (denied) {
+    return { error: denied };
   }
 
   const h = await headers();
@@ -143,6 +147,12 @@ export async function respondToCustomerQuote(
     const msg = upd.error ?? '';
     if (msg.includes('QUOTE_ACCEPT_REQUIRES_ESIGNATURE')) {
       return { error: 'Signature could not be recorded. Please try again.' };
+    }
+    if (msg.includes('QUOTE_SUPERSEDED')) {
+      return {
+        error:
+          'This quote was replaced by a newer version. Use the updated quote your provider sent you.',
+      };
     }
     return { error: msg };
   }

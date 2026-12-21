@@ -27,6 +27,7 @@ import {
 } from '@/lib/tenant/resolveMembershipPermissions';
 import { isResendConfigured } from '@/lib/email/resend';
 import { getInvoiceRelatedRecords } from '@/lib/tenant/relatedRecords';
+import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import { RelatedRecordsPanel } from '@/app/tenant/RelatedRecordsPanel';
 import styles from '../../billing.module.scss';
 
@@ -116,6 +117,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
   const canChargeSavedCard = hasPermission(permissions, 'billing.manage');
 
   const remaining = inv.amount_cents - inv.amount_paid_cents;
+  const lineItems = parseInvoiceLineItems(inv.line_items);
   const collectible = invoiceCollectibleCents(inv);
   const propertyLabels = await loadInvoicePropertyLabels(db, membership.tenantId, [
     inv.property_id,
@@ -269,6 +271,16 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
               items={[
                 ...(propertyLabel ? [{ key: 'Property', value: propertyLabel }] : []),
                 { key: 'Total', value: formatUsdFromCents(inv.amount_cents) },
+                ...(lineItems.length > 0
+                  ? [
+                      {
+                        key: 'Services',
+                        value: lineItems
+                          .map((item) => `${item.label} (${formatUsdFromCents(item.amountCents)})`)
+                          .join(', '),
+                      },
+                    ]
+                  : []),
                 { key: 'Paid', value: formatUsdFromCents(inv.amount_paid_cents) },
                 { key: 'Balance', value: formatUsdFromCents(Math.max(0, remaining)) },
                 {

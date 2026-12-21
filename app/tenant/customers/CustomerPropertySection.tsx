@@ -36,6 +36,8 @@ import {
 import { PropertySchedulingForm } from './CustomerSchedulingPanel';
 import { ChecklistOverrideSection, type ChecklistPreviewService } from './ChecklistOverrideSection';
 import type { ChecklistOverrideLayer } from '@/lib/visits/checklistOverrides';
+import { VisitQualityEventList } from '@/components/visits/VisitQualityEventList';
+import { qualityEventCountLabel, type QualityEventRecord } from '@/lib/visits/visitQualityEvents';
 import styles from './customers.module.scss';
 
 const initial: PropertyFormState = {};
@@ -170,6 +172,7 @@ export function CustomerPropertySection({
   customerChecklist = null,
   propertyChecklists = {},
   checklistServices = [],
+  complaintsByPropertyId = {},
 }: {
   tenantSlug: string;
   customerId: string;
@@ -188,6 +191,7 @@ export function CustomerPropertySection({
   customerChecklist?: ChecklistOverrideLayer | null;
   propertyChecklists?: Record<string, ChecklistOverrideLayer>;
   checklistServices?: ChecklistPreviewService[];
+  complaintsByPropertyId?: Record<string, QualityEventRecord[]>;
 }) {
   const capabilities = useTenantSegmentCapabilities(serviceSegment);
   const propertyKindOptions = propertyKindSelectOptions(capabilities);
@@ -229,6 +233,8 @@ export function CustomerPropertySection({
               addressParts: [p.address_line1, p.city, p.state, p.postal_code],
             });
             const consultation = propertyConsultations[p.id];
+            const propertyComplaints = complaintsByPropertyId[p.id] ?? [];
+            const complaintSummary = qualityEventCountLabel(propertyComplaints);
             return (
               <LocationCard key={p.id} propertyId={p.id}>
                 <summary className={styles.propertySummary}>
@@ -253,6 +259,9 @@ export function CustomerPropertySection({
                     {formatPropertyAddressLine(p) || 'No address on file'}
                     {schedulingOverrides[p.id] != null ? ' · Custom schedule' : ''}
                   </span>
+                  {complaintSummary ? (
+                    <span className={styles.propertyMeta}>{complaintSummary}</span>
+                  ) : null}
                   {geocode.note ? <span className={styles.geocodeNote}>{geocode.note}</span> : null}
                   {consultation?.phase === 'needs_scheduling' ? (
                     <span className={styles.consultationRequestNote}>
@@ -270,6 +279,17 @@ export function CustomerPropertySection({
                 </summary>
 
                 <div className={styles.propertyBody}>
+                  {propertyComplaints.length > 0 ? (
+                    <section aria-label={`Complaints for ${p.label?.trim() || 'this location'}`}>
+                      <h3 className={styles.sectionTitle}>Complaints</h3>
+                      <VisitQualityEventList
+                        events={propertyComplaints}
+                        status="ok"
+                        empty="No complaints for this location."
+                        linkVisits
+                      />
+                    </section>
+                  ) : null}
                   <EditPropertyForm
                     kindOptions={propertyKindSelectOptions(capabilities, p.property_kind)}
                     tenantSlug={tenantSlug}

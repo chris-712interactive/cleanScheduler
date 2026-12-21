@@ -18,6 +18,21 @@ import { applyVisitCompletionBilling } from '@/lib/billing/completeVisitWithBill
 import { previewVisitCoverage } from '@/lib/billing/applySubscriptionCoverage';
 import { parseCentsFromDollars } from '@/lib/billing/parseMoney';
 import { parseVisitTipCents } from '@/lib/visits/visitTip';
+import {
+  billedCentsAfterExtraSelection,
+  extrasIncludedInJobPrice,
+  invoiceLineItemsForCompletion,
+  loadVisitQuoteExtraServices,
+  parseSelectedExtraServiceIds,
+} from '@/lib/visits/visitExtraServices';
+import {
+  parseCompletionPaymentAmountCents,
+  parseCompletionPaymentMethod,
+  parseCompletionPaymentReference,
+} from '@/lib/visits/visitCompletionPayment';
+import { resolveExpectedAmountCentsSync } from '@/lib/billing/resolveVisitExpectedAmount';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
+import type { Json } from '@/lib/supabase/database.types';
 import { emitVisitWebhookEvent } from '@/lib/integrations/emitVisitWebhook';
 import {
   assertFeatureEnabled,
@@ -57,7 +72,6 @@ import {
 import { loadConsultationRequiredFields } from '@/lib/tenant/customerConsultation';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import { defaultPropertyKindForTenant } from '@/lib/tenant/loadTenantServiceSegment';
-import type { Json } from '@/lib/supabase/database.types';
 
 export interface VisitFieldActionState {
   error?: string;
@@ -92,7 +106,7 @@ async function loadVisitForActor(
   const { data: visit, error } = await admin
     .from('tenant_scheduled_visits')
     .select(
-      'id, status, checked_in_at, checked_in_by_user_id, customer_id, property_id, quote_id, expected_amount_cents, title, visit_purpose, notes, consultation_intake',
+      'id, status, checked_in_at, checked_in_by_user_id, customer_id, property_id, quote_id, quote_line_item_id, expected_amount_cents, title, visit_purpose, notes, consultation_intake',
     )
     .eq('id', visitId)
     .eq('tenant_id', tenantId)
@@ -419,7 +433,14 @@ export async function completeVisitWithPaymentAction(
   const paymentCollectedRaw = String(formData.get('payment_collected') ?? '').trim();
   const collectedMethodRaw = String(formData.get('collected_method') ?? '').trim();
   const checkNumber = String(formData.get('check_number') ?? '').trim();
+  const paymentReferenceRaw = String(
+    formData.get('payment_reference') ?? formData.get('check_number') ?? '',
+  ).trim();
   const amountDollars = String(formData.get('amount_dollars') ?? '').trim();
+  const extrasSubmitted = String(formData.get('extra_services_present') ?? '') === '1';
+  const selectedExtraIds = formData
+    .getAll('applied_extra_service_id')
+    .map((value) => String(value));
   const notesFromForm = sanitizeConsultationNotes(String(formData.get('notes') ?? ''));
   const tip = parseVisitTipCents(String(formData.get('tip_dollars') ?? ''));
   if ('error' in tip) return { error: tip.error };
@@ -441,10 +462,7 @@ export async function completeVisitWithPaymentAction(
   }
 
   const paymentCollected = paymentCollectedRaw === 'yes';
-  const collectedMethod =
-    collectedMethodRaw === 'cash' || collectedMethodRaw === 'check'
-      ? collectedMethodRaw
-      : undefined;
+  const collectedMethod = parseCompletionPaymentMethod(collectedMethodRaw) ?? undefined;
 
   const loaded = await loadVisitForActor(admin, membership.tenantId, visitId);
   if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
@@ -469,10 +487,81 @@ export async function completeVisitWithPaymentAction(
     return { error: 'You cannot complete this visit.' };
   }
 
+  const consultationCompleteEarly = loaded.visit.visit_purpose === 'consultation';
+  let billedAmountCents: number | null = null;
+  let appliedExtras: Json | null = null;
+  let invoiceLineItems: ReturnType<typeof invoiceLineItemsForCompletion> | undefined;
+  let paymentReference: string | null = null;
+
+  if (!consultationCompleteEarly && !includedInPlan) {
+    const loadedExtras = await loadVisitQuoteExtraServices(admin, {
+      tenantId: membership.tenantId,
+      quoteId: loaded.visit.quote_id,
+      quoteLineItemId: loaded.visit.quote_line_item_id,
+    });
+    const parsedExtras = parseSelectedExtraServiceIds(
+      selectedExtraIds,
+      loadedExtras.extraServices,
+      extrasSubmitted,
+    );
+    if ('error' in parsedExtras) return { error: parsedExtras.error };
+
+    const jobPriceCents = resolveExpectedAmountCentsSync({
+      expectedAmountCents: loaded.visit.expected_amount_cents,
+      quoteAmountCents: loadedExtras.quote?.amount_cents ?? null,
+    });
+    if (jobPriceCents != null) {
+      const extrasIncluded = extrasIncludedInJobPrice({
+        jobPriceCents,
+        extraServices: loadedExtras.extraServices,
+        quoteAmountCents: loadedExtras.quote?.amount_cents ?? null,
+        primaryLineAmountCents: loadedExtras.primaryLineAmountCents,
+      });
+      const billed = billedCentsAfterExtraSelection({
+        jobPriceCents,
+        extraServices: loadedExtras.extraServices,
+        selectedIds: parsedExtras.ids,
+        extrasIncluded,
+        quote: loadedExtras.quote,
+        lines: loadedExtras.lines,
+      });
+      if ('error' in billed) return { error: billed.error };
+      billedAmountCents = billed.billedCents;
+      appliedExtras = billed.appliedExtras as unknown as Json;
+      invoiceLineItems = invoiceLineItemsForCompletion({
+        visitTitle: loaded.visit.title,
+        billedCents: billed.billedCents,
+        extraServices: loadedExtras.extraServices,
+        appliedExtras: billed.appliedExtras,
+        extrasIncluded,
+        lines: loadedExtras.lines,
+        quote: loadedExtras.quote,
+      });
+    }
+  }
+
+  if (!consultationCompleteEarly && !includedInPlan && paymentCollected) {
+    if (!collectedMethod) return { error: 'Select how the customer paid.' };
+    const parsedReference = parseCompletionPaymentReference(
+      paymentReferenceRaw || checkNumber,
+      collectedMethod,
+    );
+    if ('error' in parsedReference) return { error: parsedReference.error };
+    paymentReference = parsedReference.reference;
+    if (amountDollars) {
+      const parsedAmount = parseCompletionPaymentAmountCents(
+        amountDollars,
+        billedAmountCents ?? loaded.visit.expected_amount_cents ?? 0,
+      );
+      if ('error' in parsedAmount) return { error: parsedAmount.error };
+    }
+  }
+
   const billing =
     loaded.visit.visit_purpose === 'consultation'
       ? {
           amountCents: null as number | null,
+          collectedAmountCents: null as number | null,
           invoiceId: null as string | null,
           addonInvoiceId: null as string | null,
           emailed: false,
@@ -486,7 +575,7 @@ export async function completeVisitWithPaymentAction(
           visitId,
           customerId: loaded.visit.customer_id,
           quoteId: loaded.visit.quote_id,
-          expectedAmountCents: loaded.visit.expected_amount_cents,
+          expectedAmountCents: billedAmountCents ?? loaded.visit.expected_amount_cents,
           visitTitle: loaded.visit.title,
           actorRole,
           actorUserId: auth.user.id,
@@ -494,8 +583,11 @@ export async function completeVisitWithPaymentAction(
             paymentCollected,
             collectedMethod,
             checkNumber: checkNumber || undefined,
+            paymentReference: paymentReference ?? undefined,
             amountDollars,
             addonCents,
+            billedAmountCents,
+            lineItems: invoiceLineItems,
           },
         });
 
@@ -555,10 +647,15 @@ export async function completeVisitWithPaymentAction(
     completion_collected_method: effectiveCollectedMethod,
     completion_check_number:
       effectivePaymentCollected && effectiveCollectedMethod === 'check'
-        ? checkNumber || null
+        ? paymentReference || checkNumber || null
         : null,
-    completion_collected_amount_cents: effectivePaymentCollected ? billing.amountCents : null,
+    completion_collected_amount_cents: effectivePaymentCollected
+      ? (billing.collectedAmountCents ?? billing.amountCents)
+      : null,
     completion_invoice_id: billing.invoiceId,
+    completion_applied_extras: consultationComplete ? null : appliedExtras,
+    completion_payment_reference: effectivePaymentCollected ? paymentReference : null,
+    ...(billedAmountCents != null ? { expected_amount_cents: billedAmountCents } : {}),
     coverage_status: billing.coverageStatus,
     coverage_grant_id: billing.coverageGrantId,
     coverage_makeup_id: billing.coverageMakeupId,
@@ -573,11 +670,31 @@ export async function completeVisitWithPaymentAction(
       : {}),
   };
 
-  const { error: upErr } = await admin
+  const firstUpdate = await admin
     .from('tenant_scheduled_visits')
     .update(patch)
     .eq('id', visitId)
     .eq('tenant_id', membership.tenantId);
+  let upErr = firstUpdate.error;
+  if (
+    upErr &&
+    (isMissingColumnError(upErr, 'completion_applied_extras') ||
+      isMissingColumnError(upErr, 'completion_payment_reference'))
+  ) {
+    const {
+      completion_applied_extras: _extras,
+      completion_payment_reference: _reference,
+      ...legacyPatch
+    } = patch;
+    void _extras;
+    void _reference;
+    const retry = await admin
+      .from('tenant_scheduled_visits')
+      .update(legacyPatch)
+      .eq('id', visitId)
+      .eq('tenant_id', membership.tenantId);
+    upErr = retry.error;
+  }
   if (upErr) return { error: upErr.message };
 
   if (!consultationComplete && tipCents && tipCents > 0) {
@@ -674,11 +791,18 @@ export async function completeVisitWithPaymentAction(
     completedAt: now,
     completionPaymentCollected: effectivePaymentCollected,
     completionCollectedMethod: effectiveCollectedMethod,
-    completionCollectedAmountCents: effectivePaymentCollected ? billing.amountCents : null,
+    completionCollectedAmountCents: effectivePaymentCollected
+      ? (billing.collectedAmountCents ?? billing.amountCents)
+      : null,
     completionCheckNumber:
       effectivePaymentCollected && effectiveCollectedMethod === 'check'
-        ? checkNumber || null
+        ? paymentReference || checkNumber || null
         : null,
+    completionPaymentReference: effectivePaymentCollected ? paymentReference : null,
+    completionAppliedExtras: consultationComplete
+      ? null
+      : ((appliedExtras as VisitDetailPatch['completionAppliedExtras']) ?? null),
+    expectedAmountCents: billedAmountCents ?? undefined,
     completionInvoiceId: billing.invoiceId,
     ...(locationUpdate
       ? {

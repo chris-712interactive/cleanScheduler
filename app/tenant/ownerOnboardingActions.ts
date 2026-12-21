@@ -6,16 +6,15 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import type { TenantRole } from '@/lib/auth/types';
-import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
 import {
   acknowledgeChecklistCompletion,
   dismissOwnerChecklist,
   dismissOwnerSurvey,
   reopenOwnerChecklist,
-  skipOptionalChecklistStep,
+  skipChecklistStep,
   snoozeOwnerChecklist,
 } from '@/lib/tenant/ownerOnboardingState';
-import { OWNER_ONBOARDING_OPTIONAL_STEP_IDS } from '@/lib/tenant/ownerOnboardingSteps';
+import { OWNER_ONBOARDING_SKIPPABLE_STEP_IDS } from '@/lib/tenant/ownerOnboardingSteps';
 
 function revalidateChecklistPaths(tenantId: string): void {
   revalidatePath('/tenant');
@@ -64,23 +63,17 @@ export async function reopenOwnerChecklistAction(formData: FormData): Promise<vo
   revalidateChecklistPaths(membership.tenantId);
 }
 
-export async function skipOptionalChecklistStepAction(formData: FormData): Promise<void> {
+export async function skipChecklistStepAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '')
     .trim()
     .toLowerCase();
   const stepId = String(formData.get('step_id') ?? '').trim();
-  if (!OWNER_ONBOARDING_OPTIONAL_STEP_IDS.has(stepId)) {
+  if (!OWNER_ONBOARDING_SKIPPABLE_STEP_IDS.has(stepId)) {
     throw new Error('That step cannot be skipped.');
   }
   const membership = await requireChecklistManager(tenantSlug);
   const admin = createAdminClient();
-  if (stepId === 'bank') {
-    const plan = await resolveTenantEntitlementPlan(admin, membership.tenantId);
-    if (!isFeatureEnabled(plan, 'plaidReconciliation')) {
-      throw new Error('Bank connection unlocks after you subscribe to Business.');
-    }
-  }
-  await skipOptionalChecklistStep(admin, membership.tenantId, stepId);
+  await skipChecklistStep(admin, membership.tenantId, stepId);
   revalidateChecklistPaths(membership.tenantId);
 }
 
