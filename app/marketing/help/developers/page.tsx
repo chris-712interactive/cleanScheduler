@@ -38,11 +38,12 @@ export default function DeveloperHelpPage() {
 
           <h2>What it can read</h2>
           <p>
-            The connection can read visits, clients, quotes, and invoices in the one workspace
-            chosen on the consent screen. Changes stay off unless you check Allow changes. That
-            choice can create and update visits, clients, quotes, and notes. It cannot send email or
-            text messages, or take payment. Entry codes, payment methods, and card or bank details
-            are not included. A record that belongs to another workspace is not returned.
+            The connection can read visits, clients, quotes, invoices, and the marketing website in
+            the one workspace chosen on the consent screen. Changes stay off unless you check Allow
+            changes. That choice can create and update visits, clients, quotes, and notes. An owner
+            or admin can also update website settings and pages. It cannot send email or text
+            messages, or take payment. Entry codes, payment methods, and card or bank details are
+            not included. A record that belongs to another workspace is not returned.
           </p>
           <p>The tools are:</p>
           <ul>
@@ -59,6 +60,10 @@ export default function DeveloperHelpPage() {
             <li>
               <strong>Invoices.</strong> A list of invoices, optionally filtered by status. The list
               can include the unpaid balance of open invoices in that workspace.
+            </li>
+            <li>
+              <strong>Website.</strong> Publish state, appearance, site defaults, pages, and public
+              URLs. Owners and admins can update those fields when changes are allowed.
             </li>
           </ul>
 

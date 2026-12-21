@@ -24,6 +24,7 @@ export const MCP_READ_TOOL_NAMES = [
   'get_client',
   'list_quotes',
   'list_invoices',
+  'get_website',
 ] as const;
 
 export const MCP_TOOL_NAMES = [...MCP_READ_TOOL_NAMES, ...MCP_WRITE_TOOL_NAMES] as const;
@@ -101,6 +102,9 @@ export function mcpToolsFor(actor: McpActor): McpToolName[] {
   if (actor.permissions.has('billing.view')) {
     tools.push('list_invoices');
   }
+  if (actor.permissions.has('settings.view')) {
+    tools.push('get_website');
+  }
   if (scopeIncludesWrite(actor.scope) && !isFieldEmployeeRole(actor.role)) {
     if (actor.permissions.has('customers.manage')) {
       tools.push('create_client', 'update_client');
@@ -110,6 +114,9 @@ export function mcpToolsFor(actor: McpActor): McpToolName[] {
     }
     if (actor.permissions.has('quotes.manage')) {
       tools.push('create_quote', 'update_quote');
+    }
+    if (actor.role === 'owner' || actor.role === 'admin') {
+      tools.push('update_website', 'update_website_page');
     }
   }
   return tools;
@@ -324,6 +331,9 @@ export function toolDeniedMessage(tool: McpToolName): string {
     tool === 'get_visit'
   ) {
     return 'You do not have schedule access in this workspace.';
+  }
+  if (tool === 'get_website' || tool === 'update_website' || tool === 'update_website_page') {
+    return 'You do not have website access in this workspace.';
   }
   return 'You do not have access to that in this workspace.';
 }

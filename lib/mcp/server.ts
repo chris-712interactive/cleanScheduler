@@ -24,6 +24,7 @@ import {
 } from '@/lib/mcp/data';
 import { insufficientScopeResponse } from '@/lib/mcp/http';
 import { executeMcpWrite } from '@/lib/mcp/writes';
+import { getWebsite } from '@/lib/mcp/websiteData';
 
 type Db = SupabaseClient<Database>;
 
@@ -169,6 +170,29 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
     });
   }
 
+  if (toolAllowed(actor, 'get_website')) {
+    tools.push({
+      name: 'get_website',
+      readOnly: true,
+      description:
+        'Read this workspace marketing website: publish state, appearance including the custom accent hex, site defaults, pages, sections, and public URLs. A page in another workspace is not found.',
+      inputSchema: objectSchema({
+        page_id: stringProp('Optional page id. Omit to return every page.'),
+      }),
+      call: async (args) => {
+        let pageId: string | null = null;
+        if (typeof args.page_id === 'string' && args.page_id.trim()) {
+          const id = parseRecordId(args.page_id);
+          if (typeof id !== 'string') return failure(id.error);
+          pageId = id;
+        }
+        const website = await getWebsite(admin, actor, pageId);
+        if ('error' in website) return failure(website.error);
+        return text({ website });
+      },
+    });
+  }
+
   if (toolAllowed(actor, 'create_client')) {
     tools.push({
       name: 'create_client',
@@ -308,6 +332,63 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
         ['quote_id'],
       ),
       call: (args) => runWrite(admin, actor, 'update_quote', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'update_website')) {
+    tools.push({
+      name: 'update_website',
+      readOnly: false,
+      description:
+        'Update this workspace website publish state, appearance, or site defaults. Uses the same hex, URL, and text rules as Website settings. Does not change another workspace.',
+      inputSchema: objectSchema({
+        idempotency_key: stringProp('Optional idempotency key.'),
+        is_published: { type: 'boolean', description: 'Publish or unpublish the site.' },
+        site_template: stringProp('classic, modern, or editorial.'),
+        color_scheme: stringProp('brand, ocean, forest, slate, sunset, plum, or custom.'),
+        custom_accent_color: stringProp('Custom accent hex such as #0D9488.'),
+        default_cta_label: stringProp('Primary CTA label.'),
+        default_cta_href: stringProp('Primary CTA path or https, mailto, or tel link.'),
+        contact_email: stringProp('Public contact email.'),
+        contact_phone: stringProp('Public contact phone.'),
+        service_area_summary: stringProp('Service area summary.'),
+      }),
+      call: (args) => runWrite(admin, actor, 'update_website', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'update_website_page')) {
+    tools.push({
+      name: 'update_website_page',
+      readOnly: false,
+      description:
+        'Update one website page in this workspace: copy, sections, FAQ, SEO, slug, or draft/published status. HTML is stripped. Home slug stays fixed.',
+      inputSchema: objectSchema(
+        {
+          page_id: stringProp('Page id.'),
+          idempotency_key: stringProp('Optional idempotency key.'),
+          slug: stringProp('Page slug. Ignored on the home page.'),
+          status: stringProp('draft or published.'),
+          meta_title: stringProp('SEO title.'),
+          meta_description: stringProp('SEO description.'),
+          eyebrow: stringProp('Hero eyebrow.'),
+          headline: stringProp('Hero headline.'),
+          lead: stringProp('Hero lead.'),
+          sections: {
+            type: 'array',
+            description: 'Content sections with title, paragraphs, and bullets.',
+          },
+          faq: { type: 'array', description: 'FAQ items with question and answer.' },
+          cta_title: stringProp('Bottom CTA title.'),
+          cta_lead: stringProp('Bottom CTA lead.'),
+          location_name: stringProp('Service-area location name.'),
+          city: stringProp('Service-area city.'),
+          state: stringProp('Service-area state.'),
+          postal_code: stringProp('Service-area postal code.'),
+        },
+        ['page_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'update_website_page', args),
     });
   }
 
