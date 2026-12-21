@@ -64,6 +64,37 @@ on public.tenant_customer_profiles
 for each row
 execute procedure public.protect_tenant_customer_instant_booking_allowed();
 
+-- Table-level UPDATE still allows every column. When a role already has that
+-- grant, drop it and give UPDATE back on every column except the flag.
+do $$
+declare
+  role_name text;
+  cols text;
+begin
+  select string_agg(quote_ident(column_name), ', ' order by ordinal_position)
+    into cols
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'tenant_customer_profiles'
+    and column_name <> 'instant_booking_allowed';
+
+  foreach role_name in array array['anon', 'authenticated']
+  loop
+    if has_table_privilege(role_name, 'public.tenant_customer_profiles', 'UPDATE') then
+      execute format('revoke update on table public.tenant_customer_profiles from %I', role_name);
+      execute format(
+        'grant update (%s) on table public.tenant_customer_profiles to %I',
+        cols,
+        role_name
+      );
+    else
+      execute format(
+        'revoke update (instant_booking_allowed) on table public.tenant_customer_profiles from %I',
+        role_name
+      );
+    end if;
+  end loop;
+end;
+$$;
+
 revoke update (instant_booking_allowed) on table public.tenant_customer_profiles from public;
-revoke update (instant_booking_allowed) on table public.tenant_customer_profiles from anon;
-revoke update (instant_booking_allowed) on table public.tenant_customer_profiles from authenticated;

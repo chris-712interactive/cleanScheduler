@@ -119,9 +119,24 @@ BEGIN
     RAISE EXCEPTION 'instant_booking_allowed must default false and be not null';
   END IF;
 
-  IF has_column_privilege('authenticated', 'public.tenant_customer_profiles', 'instant_booking_allowed', 'UPDATE')
-     OR has_column_privilege('anon', 'public.tenant_customer_profiles', 'instant_booking_allowed', 'UPDATE') THEN
-    RAISE EXCEPTION 'authenticated and anon must not update instant_booking_allowed';
+  IF has_table_privilege('authenticated', 'public.tenant_customer_profiles', 'UPDATE')
+     AND has_column_privilege(
+       'authenticated',
+       'public.tenant_customer_profiles',
+       'instant_booking_allowed',
+       'UPDATE'
+     ) THEN
+    RAISE EXCEPTION 'authenticated must not update instant_booking_allowed';
+  END IF;
+
+  IF has_table_privilege('anon', 'public.tenant_customer_profiles', 'UPDATE')
+     AND has_column_privilege(
+       'anon',
+       'public.tenant_customer_profiles',
+       'instant_booking_allowed',
+       'UPDATE'
+     ) THEN
+    RAISE EXCEPTION 'anon must not update instant_booking_allowed';
   END IF;
 
   GRANT USAGE ON SCHEMA public TO authenticated;
