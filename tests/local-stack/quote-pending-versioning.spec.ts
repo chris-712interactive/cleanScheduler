@@ -76,6 +76,7 @@ test('editing a pending quote creates a new version, resends, and supersedes the
     await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/Version 1/).first()).toBeVisible();
     await page.locator('#edit_quote_title').fill(`${title} updated`);
+    await page.getByLabel('Job type').selectOption({ index: 1 });
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
     await expect(page.getByText(/v2/).first()).toBeVisible();
