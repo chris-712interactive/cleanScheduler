@@ -1,0 +1,44 @@
+// Native date and datetime-local controls. Safari paints the value in the
+// system blue (#007aff), which is about 4.0:1 on white and fails WCAG AA.
+// Force the theme text color on the control and its inner edit fields.
+
+@mixin readable-date-input {
+  color: var(--color-text);
+  -webkit-text-fill-color: var(--color-text);
+  accent-color: var(--color-brand-primary);
+  color-scheme: inherit;
+
+  &::-webkit-datetime-edit,
+  &::-webkit-datetime-edit-fields-wrapper,
+  &::-webkit-datetime-edit-text,
+  &::-webkit-datetime-edit-month-field,
+  &::-webkit-datetime-edit-day-field,
+  &::-webkit-datetime-edit-year-field,
+  &::-webkit-datetime-edit-hour-field,
+  &::-webkit-datetime-edit-minute-field,
+  &::-webkit-datetime-edit-second-field,
+  &::-webkit-datetime-edit-millisecond-field,
+  &::-webkit-datetime-edit-ampm-field,
+  &::-webkit-date-and-time-value {
+    color: var(--color-text);
+    -webkit-text-fill-color: var(--color-text);
+  }
+
+  &::-webkit-datetime-edit-month-field:focus,
+  &::-webkit-datetime-edit-day-field:focus,
+  &::-webkit-datetime-edit-year-field:focus,
+  &::-webkit-datetime-edit-hour-field:focus,
+  &::-webkit-datetime-edit-minute-field:focus,
+  &::-webkit-datetime-edit-second-field:focus,
+  &::-webkit-datetime-edit-millisecond-field:focus,
+  &::-webkit-datetime-edit-ampm-field:focus {
+    background-color: var(--color-brand-primary);
+    color: var(--color-text-on-brand);
+    -webkit-text-fill-color: var(--color-text-on-brand);
+  }
+
+  &::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 1;
+  }
+}

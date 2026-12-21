@@ -1,4 +1,5 @@
 @use 'mixins/breakpoints' as mq;
+@use 'mixins/date-input' as date;
 
 .backWrap {
   margin: 0 0 var(--space-3);
@@ -497,6 +498,12 @@
     color: var(--color-text);
     font: inherit;
     font-weight: 500;
+  }
+
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='time'] {
+    @include date.readable-date-input;
   }
 
   textarea {
