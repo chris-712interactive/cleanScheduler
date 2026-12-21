@@ -125,7 +125,7 @@ function BoardQuoteCardFace({
       <div className={styles.boardCardFooter}>
         <span className={styles.boardCardDate}>
           {dateLabel}
-          {quote.version_number > 1 ? ` · v${quote.version_number}` : ''}
+          {` · v${quote.version_number}`}
         </span>
         <QuoteCardStatusFootnote
           status={quote.status as QuoteStatus}

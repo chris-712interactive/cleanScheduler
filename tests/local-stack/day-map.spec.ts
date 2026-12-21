@@ -133,7 +133,12 @@ test('office day map day picker and impossible date', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`date=${nextDay}`));
   await expect(dayInput).toHaveValue(nextDay);
   await expect(page.getByRole('heading', { name: 'Day map' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Riley Example' })).toHaveCount(0);
+  // Seed places the weekly Riley visit on the next Monday, never today. When
+  // the workspace day is Sunday, that Monday visit is tomorrow.
+  const nextDayIsSeriesMonday = new Date(`${nextDay}T12:00:00Z`).getUTCDay() === 1;
+  if (!nextDayIsSeriesMonday) {
+    await expect(page.getByRole('link', { name: 'Riley Example' })).toHaveCount(0);
+  }
   await expect(page.getByRole('link', { name: 'Casey Example' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Previous day' }).click();
