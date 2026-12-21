@@ -207,7 +207,12 @@ export function RouteStartsEditor({
             )}
             <label className={styles.meta}>
               Day
-              <input type="date" name="service_date" aria-label={`Day for ${cleaner.name}`} />
+              <input
+                className={styles.dateInput}
+                type="date"
+                name="service_date"
+                aria-label={`Day for ${cleaner.name}`}
+              />
             </label>
             <p className={styles.meta}>
               Saved default start for {cleaner.name}: {cleaner.savedStartLabel}
