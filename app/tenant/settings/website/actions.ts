@@ -15,16 +15,22 @@ import {
 } from '@/lib/billing/tenantFeatureGate';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { ensureTenantMarketingSiteSeeded } from '@/lib/tenantSite/seedTenantSite';
-import {
-  isTenantSiteColorScheme,
-  isTenantSiteTemplate,
-  parseTenantSiteHexColor,
-} from '@/lib/tenantSite/siteTheme';
 import { syncSupabaseAuthRedirectForHostname } from '@/lib/portal/customerPortalDomainActivation';
-import type { MarketingFaqItem } from '@/lib/marketing/homepageContent';
-import type { SeoPageSection } from '@/lib/marketing/seoContent/types';
 import type { Database } from '@/lib/supabase/database.types';
 import type { TenantMarketingPageType } from '@/lib/tenantSite/types';
+import {
+  parseWebsiteAccentHex,
+  parseWebsiteColorScheme,
+  parseWebsiteCtaHref,
+  parseWebsiteEmail,
+  parseWebsitePhone,
+  parseWebsiteSlug,
+  parseWebsiteTemplate,
+  sanitizeWebsiteFaq,
+  sanitizeWebsitePlainText,
+  sanitizeWebsiteSections,
+  websitePlainField,
+} from '@/lib/tenantSite/websiteEditorInput';
 
 export type WebsiteActionState = {
   error?: string;
@@ -39,46 +45,11 @@ function revalidateWebsiteSurfaces() {
 
 type PageRow = Database['public']['Tables']['tenant_marketing_pages']['Row'];
 
-function sanitizeSections(raw: unknown): PageRow['sections'] {
-  if (!Array.isArray(raw)) return [];
-
-  return raw
-    .map((entry) => {
-      const section = entry as SeoPageSection;
-      const title = String(section.title ?? '').trim();
-      const paragraphs = Array.isArray(section.paragraphs)
-        ? section.paragraphs.map((value) => String(value).trim()).filter(Boolean)
-        : [];
-      const bullets = Array.isArray(section.bullets)
-        ? section.bullets.map((value) => String(value).trim()).filter(Boolean)
-        : [];
-
-      return { title, paragraphs, bullets };
-    })
-    .filter(
-      (section) => section.title || section.paragraphs.length > 0 || section.bullets.length > 0,
-    );
-}
-
-function sanitizeFaq(raw: unknown): PageRow['faq'] {
-  if (!Array.isArray(raw)) return [];
-
-  return raw
-    .map((entry) => {
-      const item = entry as MarketingFaqItem;
-      return {
-        question: String(item.question ?? '').trim(),
-        answer: String(item.answer ?? '').trim(),
-      };
-    })
-    .filter((item) => item.question && item.answer);
-}
-
 function parseSections(raw: FormData): PageRow['sections'] {
   const json = String(raw.get('sections_json') ?? '').trim();
   if (!json) return [];
   try {
-    return sanitizeSections(JSON.parse(json));
+    return sanitizeWebsiteSections(JSON.parse(json));
   } catch {
     return [];
   }
@@ -88,7 +59,7 @@ function parseFaq(raw: FormData): PageRow['faq'] {
   const json = String(raw.get('faq_json') ?? '').trim();
   if (!json) return [];
   try {
-    return sanitizeFaq(JSON.parse(json));
+    return sanitizeWebsiteFaq(JSON.parse(json));
   } catch {
     return [];
   }
@@ -187,15 +158,29 @@ export async function updateWebsiteSettingsAction(
   try {
     const { membership, admin } = await membershipForAction(formData);
 
+    const ctaHref = parseWebsiteCtaHref(formData.get('default_cta_href'));
+    if (typeof ctaHref !== 'string') return { error: ctaHref.error };
+    const contactEmail = parseWebsiteEmail(formData.get('contact_email'));
+    if (contactEmail && typeof contactEmail !== 'string') return { error: contactEmail.error };
+    const contactPhone = parseWebsitePhone(formData.get('contact_phone'));
+    if (contactPhone && typeof contactPhone !== 'string') return { error: contactPhone.error };
+    const ctaLabel = websitePlainField(formData.get('default_cta_label'), 'Primary CTA label', 80);
+    if (typeof ctaLabel !== 'string') return { error: ctaLabel.error };
+    const serviceArea = websitePlainField(
+      formData.get('service_area_summary'),
+      'Service area summary',
+      240,
+    );
+    if (typeof serviceArea !== 'string') return { error: serviceArea.error };
+
     const { error } = await admin
       .from('tenant_marketing_site_settings')
       .update({
-        default_cta_label:
-          String(formData.get('default_cta_label') ?? '').trim() || 'Request a quote',
-        default_cta_href: String(formData.get('default_cta_href') ?? '').trim() || '/contact',
-        contact_email: String(formData.get('contact_email') ?? '').trim() || null,
-        contact_phone: String(formData.get('contact_phone') ?? '').trim() || null,
-        service_area_summary: String(formData.get('service_area_summary') ?? '').trim() || null,
+        default_cta_label: ctaLabel || 'Request a quote',
+        default_cta_href: ctaHref,
+        contact_email: contactEmail,
+        contact_phone: contactPhone,
+        service_area_summary: serviceArea || null,
       })
       .eq('tenant_id', membership.tenantId);
 
@@ -214,30 +199,23 @@ export async function updateWebsiteAppearanceAction(
 ): Promise<WebsiteActionState> {
   try {
     const { membership, admin } = await membershipForAction(formData);
-    const siteTemplateRaw = String(formData.get('site_template') ?? 'classic');
-    const colorSchemeRaw = String(formData.get('color_scheme') ?? 'brand');
-    const customAccentRaw = String(formData.get('custom_accent_color') ?? '');
-
-    if (!isTenantSiteTemplate(siteTemplateRaw)) {
-      return { error: 'Choose a valid site template.' };
-    }
-    if (!isTenantSiteColorScheme(colorSchemeRaw)) {
-      return { error: 'Choose a valid color scheme.' };
-    }
-
-    const customAccentColor = parseTenantSiteHexColor(customAccentRaw);
-    if (colorSchemeRaw === 'custom' && !customAccentColor) {
-      return { error: 'Enter a hex color such as #0D9488.' };
-    }
-    if (customAccentRaw.trim() && !customAccentColor) {
-      return { error: 'Enter a hex color such as #0D9488.' };
+    const siteTemplate = parseWebsiteTemplate(formData.get('site_template') ?? 'classic');
+    if (typeof siteTemplate !== 'string') return { error: siteTemplate.error };
+    const colorScheme = parseWebsiteColorScheme(formData.get('color_scheme') ?? 'brand');
+    if (typeof colorScheme !== 'string') return { error: colorScheme.error };
+    const customAccentColor = parseWebsiteAccentHex(
+      formData.get('custom_accent_color'),
+      colorScheme === 'custom',
+    );
+    if (customAccentColor && typeof customAccentColor !== 'string') {
+      return { error: customAccentColor.error };
     }
 
     const { error } = await admin
       .from('tenant_marketing_site_settings')
       .update({
-        site_template: siteTemplateRaw,
-        color_scheme: colorSchemeRaw,
+        site_template: siteTemplate,
+        color_scheme: colorScheme,
         custom_accent_color: customAccentColor,
       })
       .eq('tenant_id', membership.tenantId);
@@ -260,10 +238,6 @@ export async function updateWebsitePageAction(
     const pageId = String(formData.get('page_id') ?? '').trim();
     if (!pageId) return { error: 'Page not found.' };
 
-    const slug = String(formData.get('slug') ?? '')
-      .trim()
-      .toLowerCase();
-
     const { data: existing } = await admin
       .from('tenant_marketing_pages')
       .select('page_type, slug')
@@ -273,23 +247,27 @@ export async function updateWebsitePageAction(
 
     if (!existing) return { error: 'Page not found.' };
 
+    const slug =
+      existing.page_type === 'home' ? existing.slug : parseWebsiteSlug(formData.get('slug'));
+    if (typeof slug !== 'string') return { error: slug.error };
+
     const { error } = await admin
       .from('tenant_marketing_pages')
       .update({
-        slug: existing.page_type === 'home' ? existing.slug : slug,
-        meta_title: String(formData.get('meta_title') ?? '').trim(),
-        meta_description: String(formData.get('meta_description') ?? '').trim(),
-        eyebrow: String(formData.get('eyebrow') ?? '').trim(),
-        headline: String(formData.get('headline') ?? '').trim(),
-        lead: String(formData.get('lead') ?? '').trim(),
+        slug,
+        meta_title: sanitizeWebsitePlainText(formData.get('meta_title'), 120),
+        meta_description: sanitizeWebsitePlainText(formData.get('meta_description'), 320),
+        eyebrow: sanitizeWebsitePlainText(formData.get('eyebrow'), 120),
+        headline: sanitizeWebsitePlainText(formData.get('headline'), 200),
+        lead: sanitizeWebsitePlainText(formData.get('lead'), 2000),
         sections: parseSections(formData),
         faq: parseFaq(formData),
-        cta_title: String(formData.get('cta_title') ?? '').trim() || null,
-        cta_lead: String(formData.get('cta_lead') ?? '').trim() || null,
-        location_name: String(formData.get('location_name') ?? '').trim() || null,
-        city: String(formData.get('city') ?? '').trim() || null,
-        state: String(formData.get('state') ?? '').trim() || null,
-        postal_code: String(formData.get('postal_code') ?? '').trim() || null,
+        cta_title: sanitizeWebsitePlainText(formData.get('cta_title'), 160) || null,
+        cta_lead: sanitizeWebsitePlainText(formData.get('cta_lead'), 400) || null,
+        location_name: sanitizeWebsitePlainText(formData.get('location_name'), 120) || null,
+        city: sanitizeWebsitePlainText(formData.get('city'), 80) || null,
+        state: sanitizeWebsitePlainText(formData.get('state'), 40) || null,
+        postal_code: sanitizeWebsitePlainText(formData.get('postal_code'), 20) || null,
       })
       .eq('id', pageId)
       .eq('tenant_id', membership.tenantId);
@@ -329,10 +307,8 @@ export async function createWebsitePageAction(
       assertLimitNotExceeded(plan, 'maxMarketingSiteServiceAreaPages', serviceAreaCount.count ?? 0);
     }
 
-    const slug = String(formData.get('slug') ?? '')
-      .trim()
-      .toLowerCase();
-    if (!slug) return { error: 'Slug is required.' };
+    const slug = parseWebsiteSlug(formData.get('slug'));
+    if (typeof slug !== 'string') return { error: slug.error };
 
     const { data: maxSort } = await admin
       .from('tenant_marketing_pages')
@@ -350,8 +326,8 @@ export async function createWebsitePageAction(
         page_type: pageType,
         status: 'draft',
         sort_order: (maxSort?.sort_order ?? 0) + 1,
-        meta_title: String(formData.get('meta_title') ?? '').trim() || slug,
-        headline: String(formData.get('headline') ?? '').trim() || slug,
+        meta_title: sanitizeWebsitePlainText(formData.get('meta_title'), 120) || slug,
+        headline: sanitizeWebsitePlainText(formData.get('headline'), 200) || slug,
       })
       .select('id')
       .single();

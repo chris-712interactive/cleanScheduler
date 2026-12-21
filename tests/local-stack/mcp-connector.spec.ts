@@ -263,9 +263,11 @@ test('owner and cleaner OAuth tokens stay inside the QA workspace', async ({ bro
       'get_client',
       'list_quotes',
       'list_invoices',
+      'get_website',
     ]),
   );
   expect(toolNames).not.toContain('create_client');
+  expect(toolNames).not.toContain('update_website');
   const deniedWrite = await rpc(
     ownerToken,
     'tools/call',
@@ -470,6 +472,8 @@ test('mcp:write is opt-in and stays inside the workspace', async ({ browser }) =
       'update_visit',
       'create_quote',
       'update_quote',
+      'update_website',
+      'update_website_page',
     ]),
   );
 
