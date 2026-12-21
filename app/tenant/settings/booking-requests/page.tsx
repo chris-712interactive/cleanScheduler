@@ -9,7 +9,10 @@ import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/en
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { displayedPriceTerms } from '@/lib/booking/bookingSafeguards';
-import { publicBookingModeFromRow } from '@/lib/booking/publicBookingMode';
+import {
+  publicBookingModeFromRow,
+  publicBookingModeUsesInstantSettings,
+} from '@/lib/booking/publicBookingMode';
 import { capabilitiesForSegment } from '@/lib/tenant/serviceSegment';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { publicEnv } from '@/lib/env';
@@ -94,7 +97,7 @@ export default async function TenantBookingRequestsSettingsPage() {
     <>
       <PageHeader
         title="Online booking"
-        titleHint="Choose off, a quote request, or instant booking on your public page."
+        titleHint="Choose off, a quote request, instant booking, or hybrid on your public page."
         backHref="/settings"
         backLabel="Settings"
         actions={
@@ -152,7 +155,7 @@ export default async function TenantBookingRequestsSettingsPage() {
                 postalCodes: coverageByZone.get(zone.id) ?? '',
               }))}
             >
-              {mode === 'instant' ? (
+              {publicBookingModeUsesInstantSettings(mode) ? (
                 <InstantBookingOffers
                   tenantSlug={membership.tenantSlug}
                   readOnly={!canEdit}

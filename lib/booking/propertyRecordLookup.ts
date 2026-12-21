@@ -90,6 +90,8 @@ export async function lookupPublicPropertyRecord(input: {
   apiKey: string | undefined;
   now?: Date;
   fetchImpl?: RentcastFetch;
+  /** When false, skip the lookup. Hybrid mode uses this so a visitor cannot probe instant booking. */
+  instantBookingOpen?: boolean;
 }): Promise<PropertyLookupResult> {
   if (input.portalKind !== 'site' || !input.portalSlug) {
     return { status: 404, body: EMPTY };
@@ -97,6 +99,7 @@ export async function lookupPublicPropertyRecord(input: {
   const parsed = parseBody(input.body);
   if (!parsed) return { status: 400, body: EMPTY };
   if (parsed.tenantSlug !== input.portalSlug) return { status: 404, body: EMPTY };
+  if (input.instantBookingOpen === false) return { status: 200, body: EMPTY };
   const addressKey = normalizePropertyAddressKey(parsed);
   if (!addressKey) return { status: 400, body: EMPTY };
 

@@ -4,12 +4,13 @@ import { useActionState, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { updatePublicBookingRequestSettings, type BookingRequestSettingsState } from './actions';
+import type { PublicBookingMode } from '@/lib/booking/publicBookingMode';
 import styles from './booking-settings.module.scss';
 
 const initial: BookingRequestSettingsState = {};
 
 type ZoneRow = { id: string; name: string; postalCodes: string };
-type BookingMode = 'off' | 'request' | 'instant';
+type BookingMode = PublicBookingMode;
 
 const MODES: { value: BookingMode; title: string; hint: string }[] = [
   {
@@ -26,6 +27,11 @@ const MODES: { value: BookingMode; title: string; hint: string }[] = [
     value: 'instant',
     title: 'Instant booking',
     hint: 'Visitors pick an open time and the visit is created.',
+  },
+  {
+    value: 'hybrid',
+    title: 'Hybrid',
+    hint: 'Visitors send a request. Signed-in customers you allow can instant book.',
   },
 ];
 
@@ -82,7 +88,7 @@ export function BookingRequestSettingsForm({
   const [selectedMode, setSelectedMode] = useState<BookingMode>(mode);
   useFeedbackToast({ error: state.error, success: state.success, pending });
   const disabled = readOnly || pending;
-  const instant = selectedMode === 'instant';
+  const instant = selectedMode === 'instant' || selectedMode === 'hybrid';
 
   return (
     <div className={styles.shell}>
@@ -111,7 +117,7 @@ export function BookingRequestSettingsForm({
             ) : null}
           </>
         ) : null}
-        {mode === 'instant' ? (
+        {mode === 'instant' || mode === 'hybrid' ? (
           <a className={styles.navLink} href="#booking-services">
             Services
           </a>
