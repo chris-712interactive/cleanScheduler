@@ -16,6 +16,7 @@ import {
   CHECKOUT_ATTEMPT_TTL_MS,
   savedPaymentMethodDb,
 } from '@/lib/billing/savedPaymentMethods';
+import { invoiceQuotePaymentDenied } from '@/lib/customer/supersededQuotePayment';
 
 export async function startGuestInvoicePayCheckoutAction(formData: FormData): Promise<void> {
   const token = String(formData.get('token') ?? '').trim();
@@ -40,7 +41,7 @@ export async function startGuestInvoicePayCheckoutAction(formData: FormData): Pr
   const [{ data: inv }, { data: conn }] = await Promise.all([
     admin
       .from('tenant_invoices')
-      .select('id, title, currency, status, amount_cents, amount_paid_cents, customer_id')
+      .select('id, title, currency, status, amount_cents, amount_paid_cents, customer_id, quote_id')
       .eq('id', row.invoice_id)
       .eq('tenant_id', row.tenant_id)
       .maybeSingle(),
@@ -53,6 +54,14 @@ export async function startGuestInvoicePayCheckoutAction(formData: FormData): Pr
 
   if (!inv || inv.status === 'void' || !conn?.stripe_account_id) {
     redirect(`/pay/${encodeURIComponent(token)}`);
+  }
+
+  const quotePayDenied = await invoiceQuotePaymentDenied(admin, {
+    tenantId: row.tenant_id,
+    quoteId: inv.quote_id,
+  });
+  if (quotePayDenied) {
+    redirect(`/pay/${encodeURIComponent(token)}?error=${encodeURIComponent(quotePayDenied)}`);
   }
 
   const velocity = await assertConnectPaymentVelocityAllowed(admin, {

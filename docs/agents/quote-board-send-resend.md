@@ -16,4 +16,4 @@ Draft quotes show **Send to customer** on the quote page and on the board card. 
 
 **Resend quote** shows only for `sent` quotes that are not locked, accepted, declined, expired, or superseded. `resendTenantQuote` checks `quotes.manage` and those status guards, then `resendQuoteDelivery` in `lib/tenant/quoteResendDelivery.ts`. Delivery uses the same email, SMS, webhook, and outbound-suppression helpers as the first send. It inserts a fresh create-request key so `claim_quote_channel_send` can lease the resend without a schema change. Provider keys include the attempt id so Resend and sent.dm do not collapse the resend into the original send. Status and `version_number` stay unchanged.
 
-Do not treat this as quote versioning. Editing an already-sent quote still writes the same row.
+Resend does not create a version. Editing an already-sent quote is a separate path: see `docs/agents/pending-quote-versioning.md`.

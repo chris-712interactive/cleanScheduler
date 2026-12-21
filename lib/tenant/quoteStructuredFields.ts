@@ -92,6 +92,7 @@ export const LOCATION_FACT_NOTICE = 'location-facts';
 export const ENTRY_CODE_NOTICE = 'entry-codes';
 export const QUOTE_FOLLOW_UP_NOTICE = 'quote-follow-up';
 export const QUOTE_NOTIFY_NOTICE = 'quote-notify';
+export const QUOTE_REVISION_NOTIFY_NOTICE = 'quote-revision-notify';
 export const QUOTE_IN_FLIGHT_NOTICE = 'quote-in-flight';
 
 export const LOCATION_FACT_SYNC_WARNING =
@@ -106,6 +107,9 @@ export const QUOTE_FOLLOW_UP_WARNING =
 export const QUOTE_NOTIFY_WARNING =
   'The quote was saved and marked sent, but the customer could not be notified. Open the quote and use Resend quote to try again.';
 
+export const QUOTE_REVISION_NOTIFY_WARNING =
+  'The updated quote was saved and replaced the previous version, but the customer could not be notified. Open the new quote and use Resend quote to try again.';
+
 export const QUOTE_IN_FLIGHT_WARNING =
   'Some of this quote is still being saved. Open the quote, or return to the quote form and save again to finish it. Refreshing this page does not retry the save.';
 
@@ -114,6 +118,7 @@ const QUOTE_SAVE_NOTICES: Record<string, string> = {
   [ENTRY_CODE_NOTICE]: ENTRY_CODE_SAVE_WARNING,
   [QUOTE_FOLLOW_UP_NOTICE]: QUOTE_FOLLOW_UP_WARNING,
   [QUOTE_NOTIFY_NOTICE]: QUOTE_NOTIFY_WARNING,
+  [QUOTE_REVISION_NOTIFY_NOTICE]: QUOTE_REVISION_NOTIFY_WARNING,
   [QUOTE_IN_FLIGHT_NOTICE]: QUOTE_IN_FLIGHT_WARNING,
 };
 

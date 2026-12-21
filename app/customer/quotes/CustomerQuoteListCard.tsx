@@ -47,7 +47,10 @@ export function CustomerQuoteListCard({
         <p className={styles.listCardProvider}>{provider}</p>
         <StatusPill tone={listStatusTone(row.status)}>{listStatusLabel(row.status)}</StatusPill>
       </div>
-      <h2 className={styles.listCardTitle}>{row.title}</h2>
+      <h2 className={styles.listCardTitle}>
+        {row.title}
+        {row.version_number > 1 ? ` · v${row.version_number}` : ''}
+      </h2>
       <div className={styles.listCardFooter}>
         <p className={styles.listCardAmount}>{formatQuoteMoney(row.amount_cents, row.currency)}</p>
         <p className={styles.listCardMeta}>

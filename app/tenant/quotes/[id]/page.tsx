@@ -616,22 +616,30 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
 
         <Card
           title={
-            row.is_locked
-              ? 'Accepted quote'
-              : row.status === 'expired'
-                ? 'Expired quote'
-                : 'Edit quote'
+            row.superseded_by_quote_id
+              ? 'Superseded quote'
+              : row.is_locked
+                ? 'Accepted quote'
+                : row.status === 'expired'
+                  ? 'Expired quote'
+                  : 'Edit quote'
           }
           description={
-            row.is_locked
-              ? 'Accepted quotes are frozen. Create a new version above to propose changes.'
-              : row.status === 'expired'
-                ? 'Expired quotes cannot be edited. Create a new version from version history with a new valid-until date if the job is still open.'
-                : 'Update status, amount, customer, service site, and line items.'
+            row.superseded_by_quote_id
+              ? 'This version was replaced. Open the newer version to edit or resend.'
+              : row.is_locked
+                ? 'Accepted quotes are frozen. Create a new version above to propose changes.'
+                : row.status === 'expired'
+                  ? 'Expired quotes cannot be edited. Create a new version from version history with a new valid-until date if the job is still open.'
+                  : row.status === 'sent'
+                    ? 'Saving changes creates a new version, replaces this customer link, and resends the updated quote.'
+                    : 'Update status, amount, customer, service site, and line items.'
           }
         >
           <QuoteEditForm
-            readOnly={row.is_locked || row.status === 'expired'}
+            readOnly={
+              row.is_locked || row.status === 'expired' || Boolean(row.superseded_by_quote_id)
+            }
             tenantSlug={membership.tenantSlug}
             customerOptions={customerOptions}
             customerPropertyGroups={customerPropertyGroups}
