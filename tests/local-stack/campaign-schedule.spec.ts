@@ -1,0 +1,96 @@
+import { expect, test, type Page } from '@playwright/test';
+import accounts from '../../scripts/local-stack/qa-accounts.json';
+
+const password = accounts.password;
+const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
+const timeZone = accounts.timeZone;
+
+async function keepTrafficLocal(page: Page) {
+  await page.route('**/*', (route) => {
+    const host = new URL(route.request().url()).hostname;
+    const local =
+      host === 'localhost' || host === '127.0.0.1' || host === 'lvh.me' || host.endsWith('.lvh.me');
+    if (local) return route.continue();
+    return route.abort();
+  });
+}
+
+async function signIn(page: Page, email: string) {
+  await page.goto(`${residentialOrigin}/sign-in`);
+  await expect(page.getByRole('heading', { name: /sign in to clean scheduler/i })).toBeVisible();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
+}
+
+function localDatetime(hoursAhead: number) {
+  const at = new Date(Date.now() + hoursAhead * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(at);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    at,
+    value: `${read('year')}-${read('month')}-${read('day')}T${read('hour')}:${read('minute')}`,
+    display: new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(at),
+  };
+}
+
+test('owner drafts, schedules, reschedules, and cancels a campaign without sending', async ({
+  page,
+}) => {
+  await keepTrafficLocal(page);
+  const stamp = Date.now().toString().slice(-7);
+  const name = `QA schedule ${stamp}`;
+  const firstSend = localDatetime(48);
+  const secondSend = localDatetime(72);
+
+  await signIn(page, accounts.residential.owner.email);
+  await page.goto(`${residentialOrigin}/campaigns/new`);
+  await expect(page.getByRole('heading', { name: 'New campaign' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByLabel('Campaign name').fill(name);
+  await page.getByLabel('Subject line').fill(`Spring note ${stamp}`);
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/, { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
+
+  await page.locator('#campaign_scheduled_at').fill(firstSend.value);
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page).toHaveURL(/scheduled=1/, { timeout: 30_000 });
+  await expect(page.locator('#main').getByText('Scheduled', { exact: true })).toBeVisible();
+  const sendsValue = page
+    .locator('dt', { hasText: /^Sends$/ })
+    .locator('xpath=following-sibling::dd[1]');
+  await expect(sendsValue).toHaveText(firstSend.display);
+
+  await page.locator('#campaign_scheduled_at').fill(secondSend.value);
+  await expect(page.locator('#campaign_scheduled_at')).toHaveValue(secondSend.value);
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(sendsValue).toHaveText(secondSend.display, { timeout: 30_000 });
+  await expect(page.locator('#main').getByText('Scheduled', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cancel schedule' }).click();
+  await expect(page).toHaveURL(/cancelled=1/, { timeout: 30_000 });
+  await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel schedule' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Send now' })).toBeVisible();
+});

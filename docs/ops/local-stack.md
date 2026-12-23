@@ -46,6 +46,8 @@ Visits are scheduled for today in `America/New_York`. The residential workspace 
 
 Sign in on the workspace host or on `http://my.lvh.me:3000`. Cookies are not shared across those hosts.
 
+The authenticated suite also covers three office paths on `qa-residential`: customer create through visit completion and the paid invoice (`customer-to-invoice.spec.ts`), campaign draft / schedule / reschedule / cancel without sending (`campaign-schedule.spec.ts`), and hiring desk publish, public apply, and Showed (`hiring-desk.spec.ts`). See `docs/agents/local-stack-office-flows.md`.
+
 ## Geocoder
 
 `scripts/local-stack/geocode-stub.mjs` listens on `127.0.0.1:5499`. The app and the backfill read `CENSUS_GEOCODE_URL` only when it is `http` on loopback. `GEOCODIO_API_KEY` is unset. No Census or Geocodio traffic.
