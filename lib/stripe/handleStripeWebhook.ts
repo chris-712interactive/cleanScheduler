@@ -12,6 +12,8 @@ import {
   handleConnectAccountUpdated,
   handleTenantInvoiceCheckoutCompleted,
   handleSavedCardPaymentIntentSucceeded,
+  handleSavedCardPaymentIntentFailed,
+  handleSavedMethodSetupIntentSucceeded,
   handleTenantCustomerSubscriptionCheckoutCompleted,
   upsertCustomerSubscriptionFromStripe,
 } from '@/lib/stripe/connectWebhookHandlers';
@@ -200,6 +202,25 @@ export async function dispatchStripeWebhookEvent(
       const paymentIntent = event.data.object as Stripe.PaymentIntent;
       if (paymentIntent.metadata?.kind === 'tenant_invoice_saved_card') {
         await handleSavedCardPaymentIntentSucceeded(admin, paymentIntent, {
+          stripe,
+          connectAccountId,
+        });
+      }
+      break;
+    }
+    case 'payment_intent.payment_failed': {
+      if (!connectAccountId) break;
+      const paymentIntent = event.data.object as Stripe.PaymentIntent;
+      if (paymentIntent.metadata?.kind === 'tenant_invoice_saved_card') {
+        await handleSavedCardPaymentIntentFailed(admin, paymentIntent);
+      }
+      break;
+    }
+    case 'setup_intent.succeeded': {
+      if (!connectAccountId) break;
+      const setup = event.data.object as Stripe.SetupIntent;
+      if (setup.metadata?.kind === 'saved_payment_method') {
+        await handleSavedMethodSetupIntentSucceeded(admin, setup, {
           stripe,
           connectAccountId,
         });

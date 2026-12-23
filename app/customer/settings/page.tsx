@@ -66,7 +66,7 @@ export default async function CustomerSettingsPage() {
         </Card>
 
         <Card title="Payment methods" description="Cards saved with your cleaning companies.">
-          <Link href="/payment-methods">Manage cards on file</Link>
+          <Link href="/payment-methods">Manage payment methods on file</Link>
         </Card>
 
         <Card title="Contact" description="From your linked customer identity.">
