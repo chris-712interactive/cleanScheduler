@@ -192,25 +192,96 @@ function toTarget(row: PushSubscriptionCandidate): SupportPushTarget {
   };
 }
 
+async function customerPortalStillEligible(
+  admin: Admin,
+  userId: string,
+  tenantId: string | null,
+): Promise<'yes' | 'no' | 'unknown'> {
+  const { data: identity, error: identityError } = await admin
+    .from('customer_identities')
+    .select('id')
+    .eq('auth_user_id', userId)
+    .maybeSingle();
+  if (identityError) return 'unknown';
+  if (!identity) return 'no';
+  if (!tenantId) return 'yes';
+
+  const { data: link, error: linkError } = await admin
+    .from('customer_tenant_links')
+    .select('id')
+    .eq('customer_identity_id', identity.id)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (linkError) return 'unknown';
+  if (link) return 'yes';
+
+  const { data: customer, error: customerError } = await admin
+    .from('customers')
+    .select('id')
+    .eq('customer_identity_id', identity.id)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (customerError) return 'unknown';
+  return customer ? 'yes' : 'no';
+}
+
 export async function loadSupportPushTargets(
   admin: Admin,
   filter: {
     audience: SupportPushAudience;
     tenantId: string | null;
     excludeUserId: string | null;
+    targetUserId?: string | null;
   },
 ): Promise<{ ok: true; targets: SupportPushTarget[] } | { ok: false; unavailable: boolean }> {
   let query = admin
     .from('support_push_subscriptions')
-    .select('id, endpoint, p256dh, auth_key, user_id')
+    .select('id, endpoint, p256dh, auth_key, user_id, tenant_id')
     .eq('audience', filter.audience);
-  query = filter.tenantId ? query.eq('tenant_id', filter.tenantId) : query.is('tenant_id', null);
+  if (filter.audience === 'customer_portal') {
+    const targetUserId = filter.targetUserId?.trim() ?? '';
+    if (!targetUserId) return { ok: true, targets: [] };
+    query = query.eq('user_id', targetUserId);
+  } else {
+    query = filter.tenantId ? query.eq('tenant_id', filter.tenantId) : query.is('tenant_id', null);
+  }
   if (filter.excludeUserId) query = query.neq('user_id', filter.excludeUserId);
 
   const { data, error } = await query.limit(MAX_TARGETS);
   if (error) return { ok: false, unavailable: isMissingSupportPushTable(error) };
-  const rows = (data ?? []) as PushSubscriptionCandidate[];
+  const rows = (data ?? []) as Array<PushSubscriptionCandidate & { tenant_id: string | null }>;
   if (rows.length === 0) return { ok: true, targets: [] };
+
+  if (filter.audience === 'customer_portal') {
+    const inScope = rows.filter(
+      (row) => row.tenant_id === null || row.tenant_id === filter.tenantId,
+    );
+    const byKey = new Map<string, 'yes' | 'no' | 'unknown'>();
+    await Promise.all(
+      [...new Set(inScope.map((row) => `${row.user_id}:${row.tenant_id ?? ''}`))].map(
+        async (key) => {
+          const [userId, tenantKey] = key.split(':');
+          byKey.set(
+            key,
+            await customerPortalStillEligible(admin, userId ?? '', tenantKey ? tenantKey : null),
+          );
+        },
+      ),
+    );
+    const stale = inScope.filter(
+      (row) => byKey.get(`${row.user_id}:${row.tenant_id ?? ''}`) === 'no',
+    );
+    await deleteSubscriptionIds(
+      admin,
+      stale.map((row) => row.id),
+    );
+    return {
+      ok: true,
+      targets: inScope
+        .filter((row) => byKey.get(`${row.user_id}:${row.tenant_id ?? ''}`) === 'yes')
+        .map(toTarget),
+    };
+  }
 
   if (filter.audience === 'tenant_office') {
     if (!filter.tenantId) {
@@ -311,6 +382,7 @@ export async function dispatchSupportPushAlert(
     body: string;
     path: string;
     tag: string;
+    targetUserId?: string | null;
   },
 ): Promise<SupportPushDelivery> {
   try {
@@ -334,6 +406,7 @@ export async function dispatchSupportPushAlert(
       audience: input.audience,
       tenantId: input.tenantId,
       excludeUserId: input.excludeUserId,
+      targetUserId: input.targetUserId ?? null,
     });
     if (!loaded.ok) return { sent: 0, pruned: 0, skipped: null };
 

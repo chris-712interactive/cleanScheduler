@@ -1,6 +1,7 @@
 -- Support push subscription RLS.
 -- Owners and admins manage their own workspace rows. Platform admins manage
--- their own platform rows. Employees, viewers, other workspaces, and anon do not.
+-- their own platform rows. Customers manage their own customer_portal rows.
+-- Employees, viewers, other workspaces, and anon do not.
 -- The script rolls back.
 --
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls/support_push_subscriptions.sql
@@ -65,6 +66,9 @@ DECLARE
   inactive_id uuid := gen_random_uuid();
   staff_id uuid := gen_random_uuid();
   sales_id uuid := gen_random_uuid();
+  customer_id uuid := gen_random_uuid();
+  stranger_id uuid := gen_random_uuid();
+  identity_id uuid;
   tenant_a uuid;
   tenant_b uuid;
   own_count integer;
@@ -132,6 +136,8 @@ BEGIN
   PERFORM pg_temp.insert_auth_user(inactive_id, 'rls-push-inactive-' || inactive_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(staff_id, 'rls-push-staff-' || staff_id || '@example.test');
   PERFORM pg_temp.insert_auth_user(sales_id, 'rls-push-sales-' || sales_id || '@example.test');
+  PERFORM pg_temp.insert_auth_user(customer_id, 'rls-push-customer-' || customer_id || '@example.test');
+  PERFORM pg_temp.insert_auth_user(stranger_id, 'rls-push-stranger-' || stranger_id || '@example.test');
 
   INSERT INTO public.tenants (slug, name)
   VALUES ('rlspusha' || substr(replace(owner_id::text, '-', ''), 1, 12), 'RLS Push A')
@@ -148,6 +154,14 @@ BEGIN
     (tenant_a, viewer_id, 'viewer', true),
     (tenant_a, inactive_id, 'owner', false),
     (tenant_b, other_id, 'owner', true);
+
+  INSERT INTO public.customer_identities (auth_user_id, email, full_name)
+  VALUES (customer_id, 'rls-push-customer-' || customer_id || '@example.test', 'RLS Push Customer')
+  RETURNING id INTO identity_id;
+  INSERT INTO public.customers (tenant_id, customer_identity_id)
+  VALUES (tenant_a, identity_id);
+  INSERT INTO public.customer_tenant_links (customer_identity_id, tenant_id, customer_id)
+  SELECT identity_id, tenant_a, id FROM public.customers WHERE customer_identity_id = identity_id;
 
   INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
   VALUES
@@ -425,6 +439,65 @@ BEGIN
         RAISE;
       END IF;
   END;
+
+  RESET ROLE;
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claim.sub', customer_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object(
+      'sub', customer_id::text,
+      'role', 'authenticated',
+      'app_metadata', json_build_object('app_role', 'customer')
+    )::text,
+    true
+  );
+  INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+  VALUES (customer_id, 'customer_portal', null, 'https://push.example.test/customer', key_p256, key_auth);
+  INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+  VALUES (customer_id, 'customer_portal', tenant_a, 'https://push.example.test/customer-wl', key_p256, key_auth);
+  BEGIN
+    INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+    VALUES (customer_id, 'customer_portal', tenant_b, 'https://push.example.test/customer-cross', key_p256, key_auth);
+    RAISE EXCEPTION 'customer inserted a subscription for another workspace';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+    VALUES (customer_id, 'tenant_office', tenant_a, 'https://push.example.test/customer-office', key_p256, key_auth);
+    RAISE EXCEPTION 'customer inserted an office subscription';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+  SELECT count(*) INTO own_count FROM public.support_push_subscriptions;
+  IF own_count IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'customer saw % push rows, expected only their own', own_count;
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', stranger_id::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object(
+      'sub', stranger_id::text,
+      'role', 'authenticated',
+      'app_metadata', json_build_object('app_role', 'customer')
+    )::text,
+    true
+  );
+  BEGIN
+    INSERT INTO public.support_push_subscriptions (user_id, audience, tenant_id, endpoint, p256dh, auth_key)
+    VALUES (stranger_id, 'customer_portal', null, 'https://push.example.test/stranger', key_p256, key_auth);
+    RAISE EXCEPTION 'user without a customer identity inserted a portal subscription';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+  SELECT count(*) INTO own_count FROM public.support_push_subscriptions
+  WHERE endpoint = 'https://push.example.test/customer';
+  IF own_count IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'another user read a customer push subscription';
+  END IF;
 END;
 $$;
 
