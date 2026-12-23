@@ -2,13 +2,20 @@
 
 import { useActionState, useCallback, useRef, useState } from 'react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
+import { audienceChoiceValue } from '@/lib/campaigns/campaignAudience';
 import { CAMPAIGN_AUDIENCE_PRESET_LABEL } from '@/lib/campaigns/campaignDisplay';
 import { getCampaignTemplateDefinition } from '@/lib/campaigns/campaignTemplateCatalog';
 import { CAMPAIGN_PREVIEW_MERGE_CONTEXT } from '@/lib/campaigns/campaignMergeTags';
-import type { CampaignAudiencePreset, CampaignTemplateKey } from '@/lib/campaigns/types';
+import { REBOOKING_WINDOW_LABEL, rebookingWindowLabel } from '@/lib/campaigns/rebookingAudience';
+import type {
+  CampaignAudiencePreset,
+  CampaignAudienceSegment,
+  CampaignTemplateKey,
+} from '@/lib/campaigns/types';
 import type { CampaignPreviewBranding } from '@/lib/email/campaignEmailBody';
 import {
   createAndSendCampaignAction,
+  saveCampaignAudienceSegmentAction,
   saveCampaignDraftAction,
   scheduleCampaignAction,
   updateCampaignDraftAction,
@@ -32,11 +39,13 @@ export interface CampaignFormInitial {
   bodyText: string;
   bodyHtml: string;
   audiencePreset: CampaignAudiencePreset;
+  audienceSegmentId?: string | null;
 }
 
 export function CampaignForm({
   tenantSlug,
   audienceCounts,
+  savedSegments = [],
   previewBranding,
   readOnly = false,
   campaignId,
@@ -46,6 +55,7 @@ export function CampaignForm({
 }: {
   tenantSlug: string;
   audienceCounts: Record<CampaignAudiencePreset, number>;
+  savedSegments?: CampaignAudienceSegment[];
   previewBranding: CampaignPreviewBranding;
   readOnly?: boolean;
   campaignId?: string;
@@ -62,11 +72,16 @@ export function CampaignForm({
     scheduleCampaignAction,
     initial,
   );
-  const busy = sendPending || draftPending || schedulePending;
+  const [segmentState, segmentAction, segmentPending] = useActionState(
+    saveCampaignAudienceSegmentAction,
+    initial,
+  );
+  const busy = sendPending || draftPending || schedulePending || segmentPending;
   useFeedbackToast([
     { error: sendState.error, pending: sendPending },
     { error: draftState.error, pending: draftPending },
     { error: scheduleState.error, pending: schedulePending },
+    { error: segmentState.error, success: segmentState.success, pending: segmentPending },
   ]);
 
   const startingTemplate = getCampaignTemplateDefinition(initialValues?.templateKey ?? 'promo');
@@ -88,6 +103,27 @@ export function CampaignForm({
     Boolean(initialValues?.bodyHtml || initialValues?.bodyText),
   );
   const [editorKey, setEditorKey] = useState(0);
+  const [audienceChoice, setAudienceChoice] = useState(
+    audienceChoiceValue({
+      preset: initialValues?.audiencePreset ?? 'all_marketable',
+      segmentId: initialValues?.audienceSegmentId,
+    }),
+  );
+
+  const selectedSegment = savedSegments.find(
+    (segment) => audienceChoice === `segment:${segment.id}`,
+  );
+  const selectedPreset =
+    selectedSegment?.audiencePreset ?? (audienceChoice as CampaignAudiencePreset);
+  const rebookingHint =
+    selectedPreset === 'rebooking'
+      ? selectedSegment
+        ? rebookingWindowLabel({
+            minDays: selectedSegment.rebookingMinDays,
+            maxDays: selectedSegment.rebookingMaxDays,
+          })
+        : REBOOKING_WINDOW_LABEL
+      : null;
 
   const handleTemplateChange = useCallback(
     (key: CampaignTemplateKey) => {
@@ -157,17 +193,63 @@ export function CampaignForm({
                 </label>
                 <select
                   id="campaign_audience"
-                  name="audience_preset"
+                  name="audience_choice"
                   className={styles.select}
-                  defaultValue={initialValues?.audiencePreset ?? 'all_marketable'}
+                  value={audienceChoice}
                   disabled={readOnly}
+                  onChange={(event) => setAudienceChoice(event.target.value)}
                 >
                   {AUDIENCE_PRESETS.map((preset) => (
                     <option key={preset} value={preset}>
-                      {CAMPAIGN_AUDIENCE_PRESET_LABEL[preset]} ({audienceCounts[preset]})
+                      {CAMPAIGN_AUDIENCE_PRESET_LABEL[preset]} ({audienceCounts[preset] ?? 0})
                     </option>
                   ))}
+                  {savedSegments.length > 0 ? (
+                    <optgroup label="Saved audiences">
+                      {savedSegments.map((segment) => (
+                        <option key={segment.id} value={`segment:${segment.id}`}>
+                          {segment.name} — {CAMPAIGN_AUDIENCE_PRESET_LABEL[segment.audiencePreset]}{' '}
+                          ({audienceCounts[segment.audiencePreset] ?? 0})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
                 </select>
+                {rebookingHint ? (
+                  <p className={styles.fieldHint}>
+                    One-time clients whose only service visit was {rebookingHint} ago, with no later
+                    booking.
+                  </p>
+                ) : null}
+                {!readOnly ? (
+                  <div className={styles.saveAudienceRow}>
+                    <label className={styles.label} htmlFor="campaign_segment_name">
+                      Save this audience
+                    </label>
+                    <div className={styles.saveAudienceControls}>
+                      <input
+                        id="campaign_segment_name"
+                        name="segment_name"
+                        className={styles.input}
+                        maxLength={80}
+                        placeholder="Spring rebooking"
+                        disabled={busy}
+                        form="save-audience-segment"
+                      />
+                      <button
+                        type="submit"
+                        className={styles.secondaryButton}
+                        form="save-audience-segment"
+                        disabled={busy}
+                      >
+                        {segmentPending ? 'Saving…' : 'Save audience'}
+                      </button>
+                    </div>
+                    <p className={styles.fieldHint}>
+                      Saved audiences stay available for later campaigns in this workspace.
+                    </p>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -267,6 +349,12 @@ export function CampaignForm({
               </>
             ) : null}
           </form>
+          {!readOnly ? (
+            <form id="save-audience-segment" action={segmentAction}>
+              <input type="hidden" name="tenant_slug" value={tenantSlug} />
+              <input type="hidden" name="audience_choice" value={audienceChoice} />
+            </form>
+          ) : null}
         </>
       }
       preview={
