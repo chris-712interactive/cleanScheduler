@@ -224,7 +224,7 @@ export function CampaignForm({
                 {!readOnly ? (
                   <div className={styles.saveAudienceRow}>
                     <label className={styles.label} htmlFor="campaign_segment_name">
-                      Save this audience
+                      Audience name
                     </label>
                     <div className={styles.saveAudienceControls}>
                       <input
