@@ -81,6 +81,9 @@ function createStore() {
       limit() {
         return api;
       },
+      range() {
+        return api;
+      },
       maybeSingle() {
         return Promise.resolve(run().one);
       },
@@ -152,9 +155,9 @@ function execute(
   if (table === 'customers') {
     const tenantId = filterValue(state.filters, 'tenant_id');
     const variants = filterValue(state.filters, 'customer_identities.phone');
-    const allowed = new Set(Array.isArray(variants) ? variants : []);
+    const allowed = Array.isArray(variants) ? new Set(variants) : null;
     const data = store.customers
-      .filter((row) => row.tenant_id === tenantId && allowed.has(row.phone))
+      .filter((row) => row.tenant_id === tenantId && (allowed == null || allowed.has(row.phone)))
       .map((row) => ({
         id: row.id,
         tenant_id: row.tenant_id,

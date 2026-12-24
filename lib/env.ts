@@ -257,6 +257,12 @@ const serverEnvSchema = z.object({
   SUPABASE_DISALLOW_PROJECT_REF: z.string().optional(),
   /** Optional. 32-byte base64 key for property gate, door, and garage codes. Never stored in the database. */
   PROPERTY_ACCESS_CODE_KEY: z.string().optional(),
+  /**
+   * Optional until phone or note writes. 32-byte base64 key for column encryption
+   * of phone numbers and free-text notes. Never stored in the database.
+   * Missing key fails closed on those writes. Legacy plaintext rows still read.
+   */
+  COLUMN_ENCRYPTION_KEY: z.string().optional(),
   /** Cloudflare Turnstile secret. With the site key, public booking requires a passing check. */
   TURNSTILE_SECRET_KEY: z.string().optional(),
   /**
