@@ -4,4 +4,4 @@ A signed-in customer can save a card or a US bank account for each cleaning comp
 
 An open invoice can be paid with a saved method. A card charge records when Stripe confirms it. A bank debit can stay processing for several days; the invoice stays open until the bank confirms, and a second charge is blocked while that debit is in flight.
 
-Apply `0156_saved_payment_methods.sql` and `0169_saved_ach_payment_methods.sql` by hand before the list is stored. See `docs/agents/saved-payment-methods.md`.
+Apply `0156_saved_payment_methods.sql` and `0171_saved_ach_payment_methods.sql` by hand before the list is stored. See `docs/agents/saved-payment-methods.md`.

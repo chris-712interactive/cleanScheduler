@@ -81,6 +81,7 @@ function memoryDb(seed?: {
   attempts: {
     id: string;
     status: string;
+    stripePaymentIntentId: string | null;
   }[];
 } {
   const cards = [...(seed?.cards ?? [])];
@@ -915,7 +916,14 @@ describe('saved card stripe flows', () => {
         amount_received: 0,
       }),
     );
-    const stripe = { paymentIntents: { create, retrieve: vi.fn() } } as unknown as Stripe;
+    const processingIntent = succeededIntent({
+      id: 'pi_ach',
+      status: 'processing',
+      payment_method: 'pm_bank',
+      amount_received: 0,
+    });
+    const retrieve = vi.fn(async () => processingIntent);
+    const stripe = { paymentIntents: { create, retrieve } } as unknown as Stripe;
     const charged = await chargeInvoiceWithSavedCard(
       { stripe, db },
       {
@@ -949,8 +957,120 @@ describe('saved card stripe flows', () => {
       },
     );
     expect(again).toEqual({ ok: true, processing: true });
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_ach',
+      { expand: ['latest_charge.balance_transaction'] },
+      { stripeAccount: 'acct_a' },
+    );
     expect(db.payments).toHaveLength(0);
+  });
+
+  it('retrieves a stored processing payment intent on a reused attempt and does not create another', async () => {
+    const db = memoryDb({
+      cards: [
+        card({
+          id: 'bank-1',
+          tenantId: TENANT_A,
+          customerId: CUSTOMER_A,
+          stripePaymentMethodId: 'pm_bank',
+          methodType: 'us_bank_account',
+          brand: 'ach',
+          last4: '6789',
+          expMonth: null,
+          expYear: null,
+          bankName: 'Test Bank',
+          accountType: 'checking',
+          isDefault: true,
+        }),
+      ],
+    });
+    const processingIntent = succeededIntent({
+      id: 'pi_ach',
+      status: 'processing',
+      payment_method: 'pm_bank',
+      amount_received: 0,
+    });
+    const create = vi.fn(async () => processingIntent);
+    const retrieve = vi.fn(async () => processingIntent);
+    const stripe = { paymentIntents: { create, retrieve } } as unknown as Stripe;
+    const first = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(first).toEqual({ ok: true, processing: true });
+    expect(db.attempts[0]?.stripePaymentIntentId).toBe('pi_ach');
+
+    const reused = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(reused).toEqual({ ok: true, processing: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_ach',
+      { expand: ['latest_charge.balance_transaction'] },
+      { stripeAccount: 'acct_a' },
+    );
+    expect(db.payments).toHaveLength(0);
+    expect(db.attempts.filter((row) => row.status === 'open')).toHaveLength(1);
+  });
+
+  it('does not charge a succeeded card again when the open attempt already stored that payment intent', async () => {
+    const db = memoryDb({
+      cards: [card({ id: 'card-1', tenantId: TENANT_A, customerId: CUSTOMER_A, isDefault: true })],
+    });
+    const intent = succeededIntent();
+    const create = vi.fn(async () => intent);
+    const retrieve = vi.fn(async () => intent);
+    const stripe = { paymentIntents: { create, retrieve } } as unknown as Stripe;
+    const first = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(first).toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(db.payments).toHaveLength(1);
+
+    db.attempts[0]!.status = 'open';
+    db.attempts[0]!.stripePaymentIntentId = 'pi_saved';
+    const again = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(again).toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_saved',
+      { expand: ['latest_charge.balance_transaction'] },
+      { stripeAccount: 'acct_a' },
+    );
+    expect(db.payments).toHaveLength(1);
   });
 
   it('records a succeeded ACH charge once and keeps the same payment intent from charging twice', async () => {

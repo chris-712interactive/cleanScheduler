@@ -1047,7 +1047,18 @@ export async function chargeInvoiceWithSavedCard(
 
   let paymentIntent: Stripe.PaymentIntent;
   try {
-    paymentIntent = await deps.stripe.paymentIntents.create(params, requestOptions);
+    if (claim.reused && claim.stripePaymentIntentId) {
+      if (!PI_PATTERN.test(claim.stripePaymentIntentId)) {
+        return { ok: false, error: declinedMessage(loaded.card) };
+      }
+      paymentIntent = await deps.stripe.paymentIntents.retrieve(
+        claim.stripePaymentIntentId,
+        { expand: ['latest_charge.balance_transaction'] },
+        { stripeAccount: account.stripeAccountId },
+      );
+    } else {
+      paymentIntent = await deps.stripe.paymentIntents.create(params, requestOptions);
+    }
   } catch (error) {
     const onError = paymentIntentOnError(error);
     const code =
