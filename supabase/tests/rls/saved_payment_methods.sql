@@ -156,6 +156,14 @@ BEGIN
     tenant_a, cust_a, pm_a, cus_a, 'visa', '4242', 12, 2030, true
   ) RETURNING id INTO card_a;
 
+  INSERT INTO public.tenant_customer_payment_methods (
+    tenant_id, customer_id, stripe_payment_method_id, stripe_customer_id, brand, last4,
+    method_type, bank_name, account_type, is_default
+  ) VALUES (
+    tenant_a, cust_a, 'pm_bank' || substr(replace(cust_a::text, '-', ''), 1, 16), cus_a, 'ach', '6789',
+    'us_bank_account', 'Test Bank', 'checking', false
+  );
+
   BEGIN
     INSERT INTO public.tenant_customer_payment_methods (
       tenant_id, customer_id, stripe_payment_method_id, stripe_customer_id, brand, last4, exp_month, exp_year
@@ -190,8 +198,8 @@ BEGIN
     true
   );
   SELECT count(*) INTO own_count FROM public.tenant_customer_payment_methods WHERE tenant_id = tenant_a;
-  IF own_count IS DISTINCT FROM 1 THEN
-    RAISE EXCEPTION 'owner could not read the saved card (% )', own_count;
+  IF own_count IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'owner could not read the saved payment methods (% )', own_count;
   END IF;
   UPDATE public.tenant_customer_payment_methods SET exp_year = 2031 WHERE id = card_a;
   GET DIAGNOSTICS updated_count = ROW_COUNT;
@@ -223,8 +231,8 @@ BEGIN
   );
   SELECT count(*) INTO own_count FROM public.tenant_customer_payment_methods AS saved WHERE saved.customer_id = cust_a;
   SELECT count(*) INTO cross_count FROM public.tenant_customer_payment_methods AS saved WHERE saved.customer_id = cust_b;
-  IF own_count IS DISTINCT FROM 1 OR cross_count IS DISTINCT FROM 0 THEN
-    RAISE EXCEPTION 'customer card read leaked (own %, other %)', own_count, cross_count;
+  IF own_count IS DISTINCT FROM 2 OR cross_count IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'customer payment method read leaked (own %, other %)', own_count, cross_count;
   END IF;
   BEGIN
     INSERT INTO public.tenant_customer_payment_methods (

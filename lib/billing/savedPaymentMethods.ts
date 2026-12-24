@@ -16,6 +16,7 @@ import {
   SAVED_CARD_FORBIDDEN,
   savedCardBrandLabel,
   type SavedCardSummary,
+  type SavedMethodType,
 } from '@/lib/billing/savedPaymentMethodAccess';
 
 type Admin = SupabaseClient<Database>;
@@ -23,12 +24,19 @@ type Admin = SupabaseClient<Database>;
 const SETUP_KIND = 'saved_payment_method';
 const PAY_KIND = 'tenant_invoice_saved_card';
 const UNAVAILABLE = 'Saved cards are not available yet.';
-const NOT_FOUND = 'That card was not found.';
+const NOT_FOUND = 'That payment method was not found.';
 const INVOICE_NOT_FOUND = 'Invoice not found.';
 const ALREADY_PAID = 'Invoice is already paid.';
 const CARD_DECLINED = 'The card could not be charged.';
+const BANK_DECLINED = 'The bank account could not be charged.';
 const NEEDS_CUSTOMER = 'This card needs the customer to approve the charge.';
+const BANK_NEEDS_CUSTOMER = 'This bank account needs the customer to approve the charge.';
 const CURRENCY_MISMATCH = 'The charge currency does not match the invoice.';
+const ACH_USD_ONLY = 'A bank account can pay a US dollar invoice only.';
+const BANK_PENDING =
+  'This bank account is waiting for verification. It can be charged after the deposits are confirmed.';
+const ACH_PROCESSING =
+  'The bank payment is processing. The invoice stays open until the bank confirms it.';
 
 export const INVOICE_PAYMENT_IN_PROGRESS = 'A payment is already in progress for this invoice.';
 export const SAVED_CARD_ATTEMPT_TTL_MS = 15 * 60 * 1000;
@@ -46,10 +54,13 @@ export type SavedCardRow = {
   customerId: string;
   stripePaymentMethodId: string;
   stripeCustomerId: string;
+  methodType: SavedMethodType;
   brand: string;
   last4: string;
-  expMonth: number;
-  expYear: number;
+  expMonth: number | null;
+  expYear: number | null;
+  bankName: string | null;
+  accountType: string | null;
   isDefault: boolean;
 };
 
@@ -66,11 +77,26 @@ export type SavedCardInvoice = {
 };
 
 export type CardDisplay = {
+  methodType: 'card';
   brand: string;
   last4: string;
   expMonth: number;
   expYear: number;
+  bankName: null;
+  accountType: null;
 };
+
+export type BankDisplay = {
+  methodType: 'us_bank_account';
+  brand: string;
+  last4: string;
+  expMonth: null;
+  expYear: null;
+  bankName: string;
+  accountType: string | null;
+};
+
+export type SavedMethodDisplay = CardDisplay | BankDisplay;
 
 type Fail = { ok: false; error: string };
 type MissingAware<T> = { ok: true; value: T } | { ok: false; missing: boolean; error: string };
@@ -118,6 +144,8 @@ export type SavedPaymentMethodDb = {
     applicationFeeCents: number | null;
     netAmountCents: number | null;
     balanceTransactionId: string | null;
+    method: 'card' | 'ach';
+    recordedVia: 'stripe_saved_card' | 'stripe_saved_ach';
   }): Promise<{ ok: true; duplicate: boolean } | Fail>;
   afterCardPayment(tenantId: string, invoiceId: string, amountCents: number): Promise<void>;
   settleInvoiceIfCovered(invoice: SavedCardInvoice, appliedCents: number): Promise<void>;
@@ -185,7 +213,10 @@ function unavailable(error: QueryError): boolean {
   if (error.code === '42P01' || error.code === 'PGRST205') return true;
   const text = (error.message ?? '').toLowerCase();
   return (
-    text.includes('tenant_customer_payment_methods') &&
+    (text.includes('tenant_customer_payment_methods') ||
+      text.includes('method_type') ||
+      text.includes('bank_name') ||
+      text.includes('account_type')) &&
     (text.includes('does not exist') || text.includes('schema cache'))
   );
 }
@@ -222,23 +253,67 @@ export function displayFromPaymentMethod(pm: Stripe.PaymentMethod): CardDisplay 
   }
   const raw = (pm.card.brand ?? 'unknown').toLowerCase();
   return {
+    methodType: 'card',
     brand: BRAND_PATTERN.test(raw) ? raw : 'unknown',
     last4,
     expMonth,
     expYear,
+    bankName: null,
+    accountType: null,
   };
 }
 
+export function displayFromBankAccount(pm: Stripe.PaymentMethod): BankDisplay | null {
+  if (pm.type !== 'us_bank_account' || !pm.us_bank_account) return null;
+  const last4 = pm.us_bank_account.last4 ?? '';
+  if (!/^[0-9]{4}$/.test(last4)) return null;
+  const bankName = (pm.us_bank_account.bank_name ?? '').trim() || 'Bank account';
+  if (bankName.length > 80) return null;
+  const accountType = pm.us_bank_account.account_type;
+  return {
+    methodType: 'us_bank_account',
+    brand: 'ach',
+    last4,
+    expMonth: null,
+    expYear: null,
+    bankName,
+    accountType: accountType === 'checking' || accountType === 'savings' ? accountType : null,
+  };
+}
+
+export function displayFromSavedMethod(pm: Stripe.PaymentMethod): SavedMethodDisplay | null {
+  return displayFromPaymentMethod(pm) ?? displayFromBankAccount(pm);
+}
+
 export function toSavedCardSummary(row: SavedCardRow): SavedCardSummary {
+  const methodType = row.methodType === 'us_bank_account' ? 'us_bank_account' : 'card';
   return {
     id: row.id,
+    methodType,
     brand: row.brand,
-    brandLabel: savedCardBrandLabel(row.brand),
+    brandLabel:
+      methodType === 'us_bank_account'
+        ? row.bankName?.trim() || 'Bank account'
+        : savedCardBrandLabel(row.brand),
     last4: row.last4,
     expMonth: row.expMonth,
     expYear: row.expYear,
+    bankName: row.bankName,
+    accountType: row.accountType,
     isDefault: row.isDefault,
   };
+}
+
+function methodTypeOf(row: SavedCardRow): SavedMethodType {
+  return row.methodType === 'us_bank_account' ? 'us_bank_account' : 'card';
+}
+
+function declinedMessage(row: SavedCardRow): string {
+  return methodTypeOf(row) === 'us_bank_account' ? BANK_DECLINED : CARD_DECLINED;
+}
+
+function needsCustomerMessage(row: SavedCardRow): string {
+  return methodTypeOf(row) === 'us_bank_account' ? BANK_NEEDS_CUSTOMER : NEEDS_CUSTOMER;
 }
 
 function scoped(
@@ -293,7 +368,7 @@ async function ensureStripeCustomer(
   const contact = await deps.db.customerContact(tenantId, customerId);
   if (!contact) return { ok: false, error: 'Customer not found.' };
   if (!contact.email) {
-    return { ok: false, error: 'Add an email on the customer before saving a card.' };
+    return { ok: false, error: 'Add an email on the customer before saving a payment method.' };
   }
 
   let created: Stripe.Customer;
@@ -356,22 +431,26 @@ export async function syncSavedCards(
   const methods: Stripe.PaymentMethod[] = [];
   let defaultId: string | null = null;
   try {
-    let startingAfter: string | undefined;
-    do {
-      const page = await deps.stripe.paymentMethods.list(
-        {
-          customer: stripeCustomerId,
-          type: 'card',
-          limit: 20,
-          ...(startingAfter ? { starting_after: startingAfter } : {}),
-        },
-        { stripeAccount: ready.stripeAccountId },
-      );
-      methods.push(...page.data);
-      if (!page.has_more || methods.length >= 40) break;
-      startingAfter = page.data[page.data.length - 1]?.id;
-      if (!startingAfter) break;
-    } while (methods.length < 40);
+    for (const type of ['card', 'us_bank_account'] as const) {
+      let startingAfter: string | undefined;
+      let listed = 0;
+      do {
+        const page = await deps.stripe.paymentMethods.list(
+          {
+            customer: stripeCustomerId,
+            type,
+            limit: 20,
+            ...(startingAfter ? { starting_after: startingAfter } : {}),
+          },
+          { stripeAccount: ready.stripeAccountId },
+        );
+        methods.push(...page.data);
+        listed += page.data.length;
+        if (!page.has_more || listed >= 40) break;
+        startingAfter = page.data[page.data.length - 1]?.id;
+        if (!startingAfter) break;
+      } while (listed < 40);
+    }
 
     const customer = await deps.stripe.customers.retrieve(
       stripeCustomerId,
@@ -389,7 +468,7 @@ export async function syncSavedCards(
   for (const pm of methods) {
     if (stripeResourceId(pm.customer) !== stripeCustomerId) continue;
     if (!PM_PATTERN.test(pm.id)) continue;
-    const display = displayFromPaymentMethod(pm);
+    const display = displayFromSavedMethod(pm);
     if (!display) continue;
     const saved = await deps.db.upsertCard({
       tenantId,
@@ -475,12 +554,53 @@ export async function createCardSetupIntent(
   }
 }
 
+export async function createBankSetupIntent(
+  deps: SavedCardDeps,
+  tenantId: string,
+  customerId: string,
+): Promise<{ ok: true; clientSecret: string; stripeAccountId: string } | Fail> {
+  const account = await accountFor(deps, tenantId);
+  if (!account.ok) return account;
+  const customer = await ensureStripeCustomer(deps, tenantId, customerId, account.stripeAccountId);
+  if (!customer.ok) return customer;
+
+  try {
+    const setup = await deps.stripe.setupIntents.create(
+      {
+        customer: customer.stripeCustomerId,
+        usage: 'off_session',
+        payment_method_types: ['us_bank_account'],
+        payment_method_options: {
+          us_bank_account: {
+            verification_method: 'automatic',
+            financial_connections: { permissions: ['payment_method'] },
+          },
+        },
+        metadata: {
+          kind: SETUP_KIND,
+          tenant_id: tenantId,
+          customer_id: customerId,
+        },
+      },
+      { stripeAccount: account.stripeAccountId },
+    );
+    if (!setup.client_secret) return { ok: false, error: 'Could not start bank account setup.' };
+    return {
+      ok: true,
+      clientSecret: setup.client_secret,
+      stripeAccountId: account.stripeAccountId,
+    };
+  } catch (error) {
+    return { ok: false, error: stripeMessage(error, 'Could not start bank account setup.') };
+  }
+}
+
 export async function completeCardSetupIntent(
   deps: SavedCardDeps,
   input: { tenantId: string; customerId: string; setupIntentId: string },
 ): Promise<{ ok: true; card: SavedCardSummary } | Fail> {
   if (!SETUP_PATTERN.test(input.setupIntentId)) {
-    return { ok: false, error: 'Card setup could not be confirmed.' };
+    return { ok: false, error: 'Payment method setup could not be confirmed.' };
   }
   const account = await accountFor(deps, input.tenantId);
   if (!account.ok) return account;
@@ -495,7 +615,10 @@ export async function completeCardSetupIntent(
       { stripeAccount: account.stripeAccountId },
     );
   } catch (error) {
-    return { ok: false, error: stripeMessage(error, 'Card setup could not be confirmed.') };
+    return {
+      ok: false,
+      error: stripeMessage(error, 'Payment method setup could not be confirmed.'),
+    };
   }
 
   if (
@@ -505,8 +628,11 @@ export async function completeCardSetupIntent(
   ) {
     return { ok: false, error: SAVED_CARD_FORBIDDEN };
   }
+  if (setup.status === 'requires_action') {
+    return { ok: false, error: BANK_PENDING };
+  }
   if (setup.status !== 'succeeded') {
-    return { ok: false, error: 'Card setup is not finished.' };
+    return { ok: false, error: 'Payment method setup is not finished.' };
   }
   if (stripeResourceId(setup.customer) !== stripeCustomerId) {
     return { ok: false, error: SAVED_CARD_FORBIDDEN };
@@ -515,13 +641,13 @@ export async function completeCardSetupIntent(
   const pm =
     setup.payment_method && typeof setup.payment_method === 'object' ? setup.payment_method : null;
   if (!pm || !PM_PATTERN.test(pm.id)) {
-    return { ok: false, error: 'Card setup could not be confirmed.' };
+    return { ok: false, error: 'Payment method setup could not be confirmed.' };
   }
   if (stripeResourceId(pm.customer) !== stripeCustomerId) {
     return { ok: false, error: SAVED_CARD_FORBIDDEN };
   }
-  const display = displayFromPaymentMethod(pm);
-  if (!display) return { ok: false, error: 'Only a credit or debit card can be saved.' };
+  const display = displayFromSavedMethod(pm);
+  if (!display) return { ok: false, error: 'Only a card or a US bank account can be saved.' };
 
   const existing = await deps.db.listCards(input.tenantId, input.customerId);
   if (!existing.ok) return { ok: false, error: existing.error };
@@ -559,6 +685,21 @@ export async function completeCardSetupIntent(
   }
 
   return { ok: true, card: toSavedCardSummary(saved.value) };
+}
+
+export async function persistSucceededSavedMethodSetup(
+  deps: SavedCardDeps,
+  setup: Stripe.SetupIntent,
+): Promise<void> {
+  if (setup.metadata?.kind !== SETUP_KIND) return;
+  const tenantId = setup.metadata.tenant_id?.trim();
+  const customerId = setup.metadata.customer_id?.trim();
+  if (!tenantId || !customerId || !SETUP_PATTERN.test(setup.id)) return;
+  await completeCardSetupIntent(deps, {
+    tenantId,
+    customerId,
+    setupIntentId: setup.id,
+  });
 }
 
 export async function setDefaultSavedCard(
@@ -661,7 +802,20 @@ export async function removeSavedCard(
 }
 
 function chargeNotes(card: SavedCardRow): string {
+  if (methodTypeOf(card) === 'us_bank_account') {
+    return `Saved bank account ${card.bankName?.trim() || 'Bank account'} •••• ${card.last4}`;
+  }
   return `Saved card ${savedCardBrandLabel(card.brand)} •••• ${card.last4}`;
+}
+
+function paymentRecordFields(card: SavedCardRow): {
+  method: 'card' | 'ach';
+  recordedVia: 'stripe_saved_card' | 'stripe_saved_ach';
+} {
+  if (methodTypeOf(card) === 'us_bank_account') {
+    return { method: 'ach', recordedVia: 'stripe_saved_ach' };
+  }
+  return { method: 'card', recordedVia: 'stripe_saved_card' };
 }
 
 function feeSnapshot(pi: Stripe.PaymentIntent): {
@@ -702,7 +856,12 @@ async function recordSucceededPayment(
     promo_discount_cents: input.invoice.promoDiscountCents,
     wallet_credit_applied_cents: input.invoice.walletCreditAppliedCents,
   });
-  if (input.paymentIntent.status !== 'succeeded') return { ok: false, error: CARD_DECLINED };
+  if (input.paymentIntent.status === 'processing') {
+    return { ok: false, error: ACH_PROCESSING };
+  }
+  if (input.paymentIntent.status !== 'succeeded') {
+    return { ok: false, error: declinedMessage(input.card) };
+  }
   if (
     input.paymentIntent.metadata?.kind !== PAY_KIND ||
     input.paymentIntent.metadata.tenant_id !== input.invoice.tenantId ||
@@ -748,6 +907,7 @@ async function recordSucceededPayment(
     applicationFeeCents: fees.applicationFeeCents,
     netAmountCents: fees.netAmountCents,
     balanceTransactionId: fees.balanceTransactionId,
+    ...paymentRecordFields(input.card),
   });
   if (!inserted.ok) return inserted;
   if (!inserted.duplicate) {
@@ -823,7 +983,7 @@ export async function chargeInvoiceWithSavedCard(
     customerPresent: boolean;
   },
 ): Promise<
-  | { ok: true }
+  | { ok: true; processing?: boolean }
   | Fail
   | {
       ok: false;
@@ -831,6 +991,7 @@ export async function chargeInvoiceWithSavedCard(
       clientSecret: string;
       stripeAccountId: string;
       paymentIntentId: string;
+      methodType: SavedMethodType;
     }
 > {
   const loaded = await loadInvoiceAndCard(deps, input);
@@ -839,6 +1000,10 @@ export async function chargeInvoiceWithSavedCard(
   if (!account.ok) return account;
 
   const currency = (loaded.invoice.currency || 'usd').toLowerCase();
+  const methodType = methodTypeOf(loaded.card);
+  if (methodType === 'us_bank_account' && currency !== 'usd') {
+    return { ok: false, error: ACH_USD_ONLY };
+  }
   const claim = await deps.db.claimCardAttempt({
     tenantId: input.tenantId,
     invoiceId: input.invoiceId,
@@ -862,7 +1027,7 @@ export async function chargeInvoiceWithSavedCard(
     currency,
     customer: loaded.card.stripeCustomerId,
     payment_method: loaded.card.stripePaymentMethodId,
-    payment_method_types: ['card'],
+    payment_method_types: [methodType],
     confirm: true,
     off_session: !input.customerPresent,
     metadata: {
@@ -882,7 +1047,18 @@ export async function chargeInvoiceWithSavedCard(
 
   let paymentIntent: Stripe.PaymentIntent;
   try {
-    paymentIntent = await deps.stripe.paymentIntents.create(params, requestOptions);
+    if (claim.reused && claim.stripePaymentIntentId) {
+      if (!PI_PATTERN.test(claim.stripePaymentIntentId)) {
+        return { ok: false, error: declinedMessage(loaded.card) };
+      }
+      paymentIntent = await deps.stripe.paymentIntents.retrieve(
+        claim.stripePaymentIntentId,
+        { expand: ['latest_charge.balance_transaction'] },
+        { stripeAccount: account.stripeAccountId },
+      );
+    } else {
+      paymentIntent = await deps.stripe.paymentIntents.create(params, requestOptions);
+    }
   } catch (error) {
     const onError = paymentIntentOnError(error);
     const code =
@@ -903,6 +1079,7 @@ export async function chargeInvoiceWithSavedCard(
         clientSecret: onError.client_secret,
         stripeAccountId: account.stripeAccountId,
         paymentIntentId: onError.id,
+        methodType,
       };
     }
     await releaseFailedAttempt(deps, {
@@ -912,9 +1089,9 @@ export async function chargeInvoiceWithSavedCard(
       paymentIntent: onError,
     });
     if (!input.customerPresent && needsAuthentication) {
-      return { ok: false, error: NEEDS_CUSTOMER };
+      return { ok: false, error: needsCustomerMessage(loaded.card) };
     }
-    return { ok: false, error: stripeMessage(error, CARD_DECLINED) };
+    return { ok: false, error: stripeMessage(error, declinedMessage(loaded.card)) };
   }
 
   if (paymentIntent.status === 'requires_action' && paymentIntent.client_secret) {
@@ -925,7 +1102,7 @@ export async function chargeInvoiceWithSavedCard(
         stripeAccountId: account.stripeAccountId,
         paymentIntent,
       });
-      return { ok: false, error: NEEDS_CUSTOMER };
+      return { ok: false, error: needsCustomerMessage(loaded.card) };
     }
     await deps.db.noteCardAttemptProcessor({
       attemptId: claim.attemptId,
@@ -938,7 +1115,16 @@ export async function chargeInvoiceWithSavedCard(
       clientSecret: paymentIntent.client_secret,
       stripeAccountId: account.stripeAccountId,
       paymentIntentId: paymentIntent.id,
+      methodType,
     };
+  }
+  if (paymentIntent.status === 'processing') {
+    await deps.db.noteCardAttemptProcessor({
+      attemptId: claim.attemptId,
+      tenantId: input.tenantId,
+      stripePaymentIntentId: paymentIntent.id,
+    });
+    return { ok: true, processing: true };
   }
   if (paymentIntent.status !== 'succeeded') {
     await releaseFailedAttempt(deps, {
@@ -947,7 +1133,7 @@ export async function chargeInvoiceWithSavedCard(
       stripeAccountId: account.stripeAccountId,
       paymentIntent,
     });
-    return { ok: false, error: CARD_DECLINED };
+    return { ok: false, error: declinedMessage(loaded.card) };
   }
   const recorded = await recordSucceededPayment(deps, {
     invoice: loaded.invoice,
@@ -990,8 +1176,10 @@ export async function chargeInvoiceWithSavedCard(
 export async function finalizeSavedCardPayment(
   deps: SavedCardDeps,
   input: { tenantId: string; customerId: string; invoiceId: string; paymentIntentId: string },
-): Promise<{ ok: true } | Fail> {
-  if (!PI_PATTERN.test(input.paymentIntentId)) return { ok: false, error: CARD_DECLINED };
+): Promise<{ ok: true; processing?: boolean } | Fail> {
+  if (!PI_PATTERN.test(input.paymentIntentId)) {
+    return { ok: false, error: 'The payment could not be confirmed.' };
+  }
 
   const invoice = await deps.db.getInvoice(input.tenantId, input.invoiceId);
   if (!invoice || invoice.tenantId !== input.tenantId || invoice.customerId !== input.customerId) {
@@ -1010,11 +1198,15 @@ export async function finalizeSavedCardPayment(
       { stripeAccount: account.stripeAccountId },
     );
   } catch (error) {
-    return { ok: false, error: stripeMessage(error, CARD_DECLINED) };
+    return { ok: false, error: stripeMessage(error, 'The payment could not be confirmed.') };
+  }
+
+  if (paymentIntent.status === 'processing') {
+    return { ok: true, processing: true };
   }
 
   const pmId = stripeResourceId(paymentIntent.payment_method);
-  if (!pmId) return { ok: false, error: CARD_DECLINED };
+  if (!pmId) return { ok: false, error: 'The payment could not be confirmed.' };
   const rows = await deps.db.listCards(input.tenantId, input.customerId);
   if (!rows.ok) return { ok: false, error: rows.error };
   const card = rows.value.find(
@@ -1031,16 +1223,20 @@ export async function finalizeSavedCardPayment(
 function mapCard(
   row: Database['public']['Tables']['tenant_customer_payment_methods']['Row'],
 ): SavedCardRow {
+  const methodType = row.method_type === 'us_bank_account' ? 'us_bank_account' : 'card';
   return {
     id: row.id,
     tenantId: row.tenant_id,
     customerId: row.customer_id,
     stripePaymentMethodId: row.stripe_payment_method_id,
     stripeCustomerId: row.stripe_customer_id,
+    methodType,
     brand: row.brand,
     last4: row.last4,
     expMonth: row.exp_month,
     expYear: row.exp_year,
+    bankName: row.bank_name,
+    accountType: row.account_type,
     isDefault: row.is_default,
   };
 }
@@ -1173,6 +1369,9 @@ export function savedPaymentMethodDb(admin: Admin): SavedPaymentMethodDb {
             exp_month: card.expMonth,
             exp_year: card.expYear,
             stripe_customer_id: card.stripeCustomerId,
+            method_type: card.methodType,
+            bank_name: card.bankName,
+            account_type: card.accountType,
           })
           .eq('id', existing.id)
           .eq('tenant_id', card.tenantId)
@@ -1193,6 +1392,9 @@ export function savedPaymentMethodDb(admin: Admin): SavedPaymentMethodDb {
           last4: card.last4,
           exp_month: card.expMonth,
           exp_year: card.expYear,
+          method_type: card.methodType,
+          bank_name: card.bankName,
+          account_type: card.accountType,
           is_default: false,
         })
         .select('*')
@@ -1288,9 +1490,9 @@ export function savedPaymentMethodDb(admin: Admin): SavedPaymentMethodDb {
         tenant_id: input.tenantId,
         invoice_id: input.invoiceId,
         amount_cents: input.amountCents,
-        method: 'card',
+        method: input.method,
         notes: input.notes,
-        recorded_via: 'stripe_saved_card',
+        recorded_via: input.recordedVia,
         stripe_payment_intent_id: input.stripePaymentIntentId,
         gross_amount_cents: input.grossAmountCents,
         stripe_charge_id: input.stripeChargeId,
@@ -1611,16 +1813,32 @@ export async function handleSavedCardPaymentIntentSucceeded(
           row.stripePaymentMethodId === pmId,
       )
     : null;
+  let fallbackType: SavedMethodType = 'card';
+  if (!stored && pmId) {
+    try {
+      const pm = await options.stripe.paymentMethods.retrieve(
+        pmId,
+        {},
+        { stripeAccount: options.connectAccountId },
+      );
+      if (pm.type === 'us_bank_account') fallbackType = 'us_bank_account';
+    } catch {
+      fallbackType = 'card';
+    }
+  }
   const card: SavedCardRow = stored ?? {
     id: attemptId ?? paymentIntent.id,
     tenantId,
     customerId,
     stripePaymentMethodId: pmId ?? 'pm_unknown',
     stripeCustomerId: stripeResourceId(paymentIntent.customer) ?? 'cus_unknown',
-    brand: 'unknown',
+    methodType: fallbackType,
+    brand: fallbackType === 'us_bank_account' ? 'ach' : 'unknown',
     last4: '0000',
-    expMonth: 1,
-    expYear: 2000,
+    expMonth: fallbackType === 'us_bank_account' ? null : 1,
+    expYear: fallbackType === 'us_bank_account' ? null : 2000,
+    bankName: fallbackType === 'us_bank_account' ? 'Bank account' : null,
+    accountType: null,
     isDefault: false,
   };
   if (!pmId || (stored && stripeResourceId(paymentIntent.customer) !== stored.stripeCustomerId)) {
@@ -1658,4 +1876,35 @@ export async function handleSavedCardPaymentIntentSucceeded(
     stripePaymentIntentId: paymentIntent.id,
     status: 'succeeded',
   });
+}
+
+export async function handleSavedCardPaymentIntentFailed(
+  admin: Admin,
+  paymentIntent: Stripe.PaymentIntent,
+): Promise<void> {
+  if (paymentIntent.metadata?.kind !== PAY_KIND) return;
+  const tenantId = paymentIntent.metadata.tenant_id;
+  const attemptId = paymentIntent.metadata.attempt_id?.trim() || null;
+  if (!tenantId) return;
+  const db = savedPaymentMethodDb(admin);
+  await db.completeCardAttemptForIntent({
+    tenantId,
+    attemptId,
+    stripePaymentIntentId: paymentIntent.id,
+    status: 'failed',
+  });
+}
+
+export async function handleSavedMethodSetupIntentSucceeded(
+  admin: Admin,
+  setup: Stripe.SetupIntent,
+  options: { stripe: Stripe; connectAccountId: string },
+): Promise<void> {
+  if (setup.metadata?.kind !== SETUP_KIND) return;
+  const tenantId = setup.metadata.tenant_id?.trim();
+  if (!tenantId) return;
+  const db = savedPaymentMethodDb(admin);
+  const ready = await db.connectReady(tenantId);
+  if (!ready.ok || ready.stripeAccountId !== options.connectAccountId) return;
+  await persistSucceededSavedMethodSetup({ stripe: options.stripe, db }, setup);
 }

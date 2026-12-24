@@ -3302,9 +3302,12 @@ export type Database = {
           stripe_customer_id: string;
           brand: string;
           last4: string;
-          exp_month: number;
-          exp_year: number;
+          exp_month: number | null;
+          exp_year: number | null;
           is_default: boolean;
+          method_type: string;
+          bank_name: string | null;
+          account_type: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -3316,9 +3319,12 @@ export type Database = {
           stripe_customer_id: string;
           brand: string;
           last4: string;
-          exp_month: number;
-          exp_year: number;
+          exp_month?: number | null;
+          exp_year?: number | null;
           is_default?: boolean;
+          method_type?: string;
+          bank_name?: string | null;
+          account_type?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -3330,9 +3336,12 @@ export type Database = {
           stripe_customer_id?: string;
           brand?: string;
           last4?: string;
-          exp_month?: number;
-          exp_year?: number;
+          exp_month?: number | null;
+          exp_year?: number | null;
           is_default?: boolean;
+          method_type?: string;
+          bank_name?: string | null;
+          account_type?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -8711,7 +8720,8 @@ export type Database = {
       tenant_service_segment: 'residential' | 'commercial' | 'both';
       scheduled_visit_purpose: 'service' | 'consultation';
       tenant_invoice_expectation: 'prepay' | 'pay_after_service';
-      tenant_invoice_payment_recorded_via: 'manual' | 'stripe_checkout' | 'stripe_saved_card';
+      tenant_invoice_payment_recorded_via:
+        'manual' | 'stripe_checkout' | 'stripe_saved_card' | 'stripe_saved_ach';
       tenant_marketing_lead_source: 'contact_form' | 'quote_request';
       tenant_marketing_lead_status: 'new' | 'contacted' | 'converted' | 'closed';
       tenant_marketing_page_status: 'draft' | 'published';
