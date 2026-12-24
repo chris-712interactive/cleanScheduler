@@ -20,6 +20,10 @@ function safeSupportPath(path) {
   const ticketId = url.searchParams.get('ticket');
   if (url.pathname === '/messages' && keys.length === 1 && THREAD_ID.test(threadId || ''))
     return path;
+  if (url.pathname.indexOf('/messages/') === 0 && keys.length === 0) {
+    var customerThreadId = url.pathname.slice('/messages/'.length);
+    if (THREAD_ID.test(customerThreadId) && customerThreadId.indexOf('/') === -1) return path;
+  }
   if (
     (url.pathname === '/settings/support' || url.pathname === '/support') &&
     keys.length === 1 &&

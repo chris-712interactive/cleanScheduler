@@ -69,13 +69,49 @@ vi.mock('@/lib/supabase/server', () => ({
               },
             };
           },
+          select() {
+            return {
+              eq() {
+                return this;
+              },
+              async maybeSingle() {
+                return {
+                  data: {
+                    id: 'ticket-1',
+                    status: 'waiting_on_tenant',
+                    subject: 'Billing question',
+                    category: 'billing',
+                  },
+                  error: null,
+                };
+              },
+            };
+          },
+          update() {
+            return {
+              async eq() {
+                return { error: null };
+              },
+            };
+          },
         };
       }
       if (table === 'platform_support_messages') {
         return {
-          async insert() {
+          insert() {
             harness.messageInserts += 1;
-            return { error: null };
+            return {
+              select() {
+                return {
+                  async single() {
+                    return { data: { id: 'message-2' }, error: null };
+                  },
+                };
+              },
+              then(resolve: (value: { error: null }) => void) {
+                resolve({ error: null });
+              },
+            };
           },
         };
       }
@@ -84,7 +120,10 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 
-import { createTenantPlatformSupportTicketAction } from './actions';
+import {
+  createTenantPlatformSupportTicketAction,
+  replyToTenantPlatformSupportTicketAction,
+} from './actions';
 
 function form(): FormData {
   const data = new FormData();
@@ -162,5 +201,54 @@ describe('createTenantPlatformSupportTicketAction', () => {
       'REDIRECT:/settings/support?ticket=ticket-1',
     );
     expect(harness.send).not.toHaveBeenCalled();
+  });
+});
+
+function replyForm(): FormData {
+  const data = new FormData();
+  data.set('tenant_slug', 'acme');
+  data.set('ticket_id', 'ticket-1');
+  data.set('body', 'Here is the invoice number.');
+  data.set('return_to', '/settings/support');
+  return data;
+}
+
+describe('replyToTenantPlatformSupportTicketAction', () => {
+  beforeEach(() => {
+    harness.send.mockReset();
+    harness.send.mockResolvedValue({ ok: true });
+    harness.suppressed = false;
+    harness.notifyAddress = 'founder@example.test';
+    harness.ticketInserts = 0;
+    harness.messageInserts = 0;
+  });
+
+  it('emails the founder address after a tenant reply is saved', async () => {
+    await expect(replyToTenantPlatformSupportTicketAction(replyForm())).rejects.toThrow(
+      'REDIRECT:/settings/support',
+    );
+
+    expect(harness.messageInserts).toBe(1);
+    expect(harness.send).toHaveBeenCalledTimes(1);
+    const payload = harness.send.mock.calls[0]?.[0] as {
+      to: string;
+      subject: string;
+      text: string;
+      idempotencyKey: string;
+    };
+    expect(payload.to).toBe('founder@example.test');
+    expect(payload.subject).toContain('Billing question');
+    expect(payload.text).toContain('replied on a platform support ticket');
+    expect(payload.idempotencyKey).toBe('platform-support-ticket-reply-message-2');
+  });
+
+  it('skips reply mail when outbound is suppressed', async () => {
+    harness.suppressed = true;
+
+    await expect(replyToTenantPlatformSupportTicketAction(replyForm())).rejects.toThrow(
+      'REDIRECT:/settings/support',
+    );
+    expect(harness.send).not.toHaveBeenCalled();
+    expect(harness.messageInserts).toBe(1);
   });
 });
