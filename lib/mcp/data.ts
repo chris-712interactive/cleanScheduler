@@ -8,6 +8,7 @@ import {
   type InvoiceStatusFilter,
   type QuoteStatusFilter,
 } from '@/lib/mcp/constants';
+import { identityIdsMatchingPhoneQuery } from '@/lib/security/phoneLookup';
 import {
   ilikePattern,
   outstandingCents,
@@ -363,6 +364,19 @@ export async function searchClients(
   const ids: string[] = [];
   for (const row of [...(byName.data ?? []), ...(byEmail.data ?? []), ...(byPhone.data ?? [])]) {
     if (row.tenant_id === actor.tenantId && !ids.includes(row.id)) ids.push(row.id);
+  }
+  const phoneIdentityIds = await identityIdsMatchingPhoneQuery(admin, actor.tenantId, text);
+  if (phoneIdentityIds.length > 0) {
+    const { data: phoneCustomers, error: phoneCustomerError } = await admin
+      .from('customers')
+      .select('id, tenant_id')
+      .eq('tenant_id', actor.tenantId)
+      .in('customer_identity_id', phoneIdentityIds)
+      .limit(CLIENT_RESULT_LIMIT);
+    if (phoneCustomerError) throw phoneCustomerError;
+    for (const row of phoneCustomers ?? []) {
+      if (row.tenant_id === actor.tenantId && !ids.includes(row.id)) ids.push(row.id);
+    }
   }
   for (const row of byCompany.data ?? []) {
     if (row.tenant_id === actor.tenantId && !ids.includes(row.customer_id))

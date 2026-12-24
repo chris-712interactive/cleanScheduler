@@ -6,12 +6,12 @@ import {
   nextSmsCustomerLink,
   parseSentConsentEvent,
   parseSentInboundMessage,
-  phoneLookupVariants,
   type SmsCustomerLinkSource,
   type SmsCustomerPhone,
   type SmsInboundNumber,
 } from '@/lib/sms/inboundSmsMatch';
 import { classifySmsKeyword, consentEventReplaces } from '@/lib/sms/smsKeywords';
+import { customersMatchingPhone } from '@/lib/security/phoneLookup';
 
 type Admin = SupabaseClient<Database>;
 
@@ -123,20 +123,12 @@ async function loadCustomerPhones(
 ): Promise<SmsCustomerPhone[]> {
   if (numbers.length !== 1) return [];
   const tenantId = numbers[0]!.tenantId;
-  const { data, error } = await admin
-    .from('customers')
-    .select('id, tenant_id, customer_identities!inner(phone)')
-    .eq('tenant_id', tenantId)
-    .in('customer_identities.phone', phoneLookupVariants(contactPhone));
-
-  if (error) throw new Error(error.message);
-
-  return (data ?? []).map((row) => {
-    const identity = row.customer_identities as
-      { phone: string | null } | { phone: string | null }[];
-    const phone = Array.isArray(identity) ? identity[0]?.phone : identity?.phone;
-    return { tenantId: row.tenant_id, customerId: row.id, phone: phone ?? null };
-  });
+  const matches = await customersMatchingPhone(admin, tenantId, contactPhone);
+  return matches.map((row) => ({
+    tenantId: row.tenant_id,
+    customerId: row.id,
+    phone: row.phone,
+  }));
 }
 
 async function ensureConversation(

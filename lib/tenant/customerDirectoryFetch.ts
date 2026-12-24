@@ -12,6 +12,7 @@ import {
   customerDirectoryRange,
 } from '@/lib/tenant/customerDirectoryPaging';
 import { findServiceZoneIdsByNameQuery } from '@/lib/tenant/serviceZones';
+import { identityIdsMatchingPhoneQuery } from '@/lib/security/phoneLookup';
 
 type Admin = SupabaseClient<Database>;
 
@@ -111,7 +112,19 @@ async function resolveSearchOrFilter(
     return { searchOrFilter: null, error: searchError.message };
   }
 
-  const identityIds = identResult.data?.map((row) => row.id) ?? [];
+  let phoneIdentityIds: string[] = [];
+  try {
+    phoneIdentityIds = await identityIdsMatchingPhoneQuery(admin, tenantId, q);
+  } catch (error) {
+    return {
+      searchOrFilter: null,
+      error: error instanceof Error ? error.message : 'Phone search failed.',
+    };
+  }
+
+  const identityIds = [
+    ...new Set([...(identResult.data?.map((row) => row.id) ?? []), ...phoneIdentityIds]),
+  ];
   const customerIds = [
     ...new Set([
       ...(propertyResult.data?.map((row) => row.customer_id) ?? []),
