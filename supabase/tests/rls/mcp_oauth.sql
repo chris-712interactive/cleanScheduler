@@ -143,6 +143,17 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'mcp_write_requests_tool_check'
+      AND pg_get_constraintdef(oid) LIKE '%create_invoice%'
+      AND pg_get_constraintdef(oid) LIKE '%record_payment%'
+      AND pg_get_constraintdef(oid) LIKE '%create_message%'
+  ) THEN
+    RAISE EXCEPTION 'mcp_write_requests tool check is missing invoice, payment, or message writes';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'

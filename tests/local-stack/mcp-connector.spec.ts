@@ -474,6 +474,10 @@ test('mcp:write is opt-in and stays inside the workspace', async ({ browser }) =
       'update_quote',
       'update_website',
       'update_website_page',
+      'create_invoice',
+      'update_invoice',
+      'record_payment',
+      'create_message',
     ]),
   );
 
