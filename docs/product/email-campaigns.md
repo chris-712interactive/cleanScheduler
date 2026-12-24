@@ -35,7 +35,7 @@ Canonical values live in `lib/billing/entitlements.ts`. Transactional Resend sen
 
 `draft` → `scheduled` → `sending` → `sent` | `failed` | `cancelled`
 
-**Send now** stays on the compose form. **Schedule** stores `scheduled_at` in UTC and sets status `scheduled` (`0155`). Cancel returns the campaign to `draft`. Cron `app/api/cron/send-scheduled-campaigns` sends due rows every five minutes. **Duplicate** copies any campaign into a new draft. Owners and admins can save the current audience and reuse it on a later campaign (`0169`).
+**Send now** stays on the compose form. **Schedule** stores `scheduled_at` in UTC and sets status `scheduled` (`0155`). Cancel returns the campaign to `draft`. Cron `app/api/cron/send-scheduled-campaigns` sends due rows every five minutes. **Duplicate** copies any campaign into a new draft. Owners and admins can save the current audience and reuse it on a later campaign (`0170`).
 
 ## Audience presets (MVP)
 
@@ -82,7 +82,7 @@ Starter: upgrade card on `/campaigns` (billing hub pattern).
 | ------------------------- | ---------------------------------------------------------------------------------------------- |
 | **MVP (shipped in repo)** | Feature gate, schema, list/create/detail, presets, send now, webhooks, opt-in                  |
 | **Scheduled sends**       | Schedule, edit, and cancel. Cron sends due campaigns (`0155`)                                  |
-| **Audiences**             | Saved segments, rebooking window (30–60 days, visible on compose), duplicate campaign (`0169`) |
+| **Audiences**             | Saved segments, rebooking window (30–60 days, visible on compose), duplicate campaign (`0170`) |
 | **Later**                 | Credit warning banners                                                                         |
 | **V2**                    | WYSIWYG builder, Resend Broadcasts, advanced segmentation, Pro branded domain                  |
 

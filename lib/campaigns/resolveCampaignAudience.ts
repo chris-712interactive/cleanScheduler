@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { inviteTemplateCustomerFirstName } from '@/lib/tenant/customerIdentityName';
 import type { Database } from '@/lib/supabase/database.types';
+import { fetchAllCampaignAudienceRows } from '@/lib/campaigns/fetchAllCampaignAudienceRows';
 import {
   customerIdsInRebookingWindow,
   defaultRebookingWindow,
@@ -67,26 +68,27 @@ async function loadRebookingCustomerIds(
   window: RebookingWindow,
   now: Date,
 ): Promise<Set<string>> {
-  const [visitsRes, rulesRes] = await Promise.all([
-    admin
-      .from('tenant_scheduled_visits')
-      .select('customer_id, starts_at, status, visit_purpose')
-      .eq('tenant_id', tenantId),
-    admin
-      .from('recurring_appointment_rules')
-      .select('customer_id')
-      .eq('tenant_id', tenantId)
-      .eq('is_active', true),
+  const [visitRows, ruleRows] = await Promise.all([
+    fetchAllCampaignAudienceRows((from, to) =>
+      admin
+        .from('tenant_scheduled_visits')
+        .select('id, customer_id, starts_at, status, visit_purpose')
+        .eq('tenant_id', tenantId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllCampaignAudienceRows((from, to) =>
+      admin
+        .from('recurring_appointment_rules')
+        .select('id, customer_id')
+        .eq('tenant_id', tenantId)
+        .eq('is_active', true)
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
-  if (visitsRes.error) {
-    throw new Error(visitsRes.error.message);
-  }
-  if (rulesRes.error) {
-    throw new Error(rulesRes.error.message);
-  }
-
-  const visits: RebookingVisit[] = (visitsRes.data ?? []).map((row) => ({
+  const visits: RebookingVisit[] = visitRows.map((row) => ({
     customerId: row.customer_id,
     startsAt: row.starts_at,
     status: row.status,
@@ -95,7 +97,7 @@ async function loadRebookingCustomerIds(
 
   return customerIdsInRebookingWindow({
     visits,
-    activeRecurringCustomerIds: (rulesRes.data ?? []).map((row) => row.customer_id),
+    activeRecurringCustomerIds: ruleRows.map((row) => row.customer_id),
     now,
     window,
   });

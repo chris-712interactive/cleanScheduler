@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
+import { fetchAllCampaignAudienceRows } from '@/lib/campaigns/fetchAllCampaignAudienceRows';
 import {
   defaultRebookingWindow,
   normalizeRebookingWindow,
@@ -65,20 +66,21 @@ export async function listCampaignAudienceSegments(
   admin: AdminClient,
   tenantId: string,
 ): Promise<CampaignAudienceSegment[]> {
-  const { data, error } = await admin
-    .from('tenant_email_campaign_audience_segments')
-    .select('id, name, audience_preset, rebooking_min_days, rebooking_max_days')
-    .eq('tenant_id', tenantId)
-    .order('name', { ascending: true });
+  const data = await fetchAllCampaignAudienceRows((from, to) =>
+    admin
+      .from('tenant_email_campaign_audience_segments')
+      .select('id, name, audience_preset, rebooking_min_days, rebooking_max_days')
+      .eq('tenant_id', tenantId)
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
 
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return (data ?? []).flatMap((row) => {
-    const mapped = mapSegmentRow(row);
-    return mapped ? [mapped] : [];
-  });
+  return data
+    .flatMap((row) => {
+      const mapped = mapSegmentRow(row);
+      return mapped ? [mapped] : [];
+    })
+    .sort((left, right) => left.name.localeCompare(right.name));
 }
 
 export async function loadCampaignAudienceSegment(
