@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { escapeIlikeMetacharacters } from '@/lib/tenant/customerDirectorySearch';
+import { identityIdsMatchingPhoneQuery } from '@/lib/security/phoneLookup';
 
 type Admin = SupabaseClient<Database>;
 
@@ -186,9 +187,20 @@ export async function findCustomerIdsForInvoiceSearch(
   const lookupError = identResult.error ?? propertyResult.error;
   if (lookupError) return { customerIds: [], propertyIds: [], error: lookupError.message };
 
-  const identityIds = (identResult.data ?? [])
-    .map((row) => row.id)
-    .filter((id) => UUID_RE.test(id));
+  let phoneIdentityIds: string[] = [];
+  try {
+    phoneIdentityIds = await identityIdsMatchingPhoneQuery(db, tenantId, trimmed);
+  } catch (error) {
+    return {
+      customerIds: [],
+      propertyIds: [],
+      error: error instanceof Error ? error.message : 'Phone search failed.',
+    };
+  }
+
+  const identityIds = [
+    ...new Set([...(identResult.data ?? []).map((row) => row.id), ...phoneIdentityIds]),
+  ].filter((id) => UUID_RE.test(id));
   let identityCustomerIds: string[] = [];
   if (identityIds.length > 0) {
     const customers = await db

@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
-import { phoneLookupVariants, type InboundSmsChannel } from '@/lib/sms/inboundSmsMatch';
+import { type InboundSmsChannel } from '@/lib/sms/inboundSmsMatch';
+import { customersMatchingPhone } from '@/lib/security/phoneLookup';
 import { normalizePhoneToE164 } from '@/lib/sms/normalizePhoneNumber';
 
 type Admin = SupabaseClient<Database>;
@@ -216,11 +217,16 @@ async function loadCustomerChoices(
 ): Promise<SmsCustomerChoice[]> {
   const target = normalizePhoneToE164(phone);
   if (!target) return [];
+  const matched = await customersMatchingPhone(admin, tenantId, target);
+  if (matched.length === 0) return [];
   const { data, error } = await admin
     .from('customers')
     .select('id, customer_identities!inner(phone, full_name, first_name, last_name)')
     .eq('tenant_id', tenantId)
-    .in('customer_identities.phone', phoneLookupVariants(target));
+    .in(
+      'id',
+      matched.map((row) => row.id),
+    );
   if (error || !data) return [];
 
   const choices: SmsCustomerChoice[] = [];

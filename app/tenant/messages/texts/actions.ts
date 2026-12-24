@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { phoneLookupVariants } from '@/lib/sms/inboundSmsMatch';
+import { customersMatchingPhone } from '@/lib/security/phoneLookup';
 import { normalizePhoneToE164 } from '@/lib/sms/normalizePhoneNumber';
 import { sendConversationReply } from '@/lib/sms/sendConversationReply';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -137,21 +137,9 @@ export async function assignSmsConversationCustomerAction(
   const contact = normalizePhoneToE164(conversation.contact_phone_e164);
   if (!contact) return { error: 'That customer does not use this number.' };
 
-  const { data: customer, error: customerError } = await admin
-    .from('customers')
-    .select('id, customer_identities!inner(phone)')
-    .eq('id', customerId)
-    .eq('tenant_id', membership.tenantId)
-    .in('customer_identities.phone', phoneLookupVariants(contact))
-    .maybeSingle();
-  if (customerError || !customer) {
-    return { error: 'That customer does not use this number.' };
-  }
-
-  const identity = customer.customer_identities as
-    { phone: string | null } | { phone: string | null }[] | null;
-  const person = Array.isArray(identity) ? identity[0] : identity;
-  if (normalizePhoneToE164(person?.phone ?? '') !== contact) {
+  const matches = await customersMatchingPhone(admin, membership.tenantId, contact);
+  const customer = matches.find((row) => row.id === customerId) ?? null;
+  if (!customer) {
     return { error: 'That customer does not use this number.' };
   }
 

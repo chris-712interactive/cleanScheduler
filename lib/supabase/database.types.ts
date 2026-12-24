@@ -17,6 +17,7 @@ export type Database = {
           last_name: string | null;
           full_name: string | null;
           phone: string | null;
+          phone_lookup_hash: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -28,6 +29,7 @@ export type Database = {
           last_name?: string | null;
           full_name?: string | null;
           phone?: string | null;
+          phone_lookup_hash?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -39,6 +41,7 @@ export type Database = {
           last_name?: string | null;
           full_name?: string | null;
           phone?: string | null;
+          phone_lookup_hash?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -1787,6 +1790,7 @@ export type Database = {
           full_name: string | null;
           email: string | null;
           phone_e164: string | null;
+          phone_lookup_hash: string | null;
           status: string;
           gate_answers: Json;
           applicant_note: string | null;
@@ -1806,6 +1810,7 @@ export type Database = {
           full_name?: string | null;
           email?: string | null;
           phone_e164?: string | null;
+          phone_lookup_hash?: string | null;
           status?: string;
           gate_answers?: Json;
           applicant_note?: string | null;
@@ -1825,6 +1830,7 @@ export type Database = {
           full_name?: string | null;
           email?: string | null;
           phone_e164?: string | null;
+          phone_lookup_hash?: string | null;
           status?: string;
           gate_answers?: Json;
           applicant_note?: string | null;
@@ -6797,6 +6803,7 @@ export type Database = {
           tenant_id: string;
           customer_id: string | null;
           contact_phone_e164: string;
+          contact_phone_lookup_hash: string | null;
           tenant_number_e164: string;
           unmatched: boolean;
           customer_link: string | null;
@@ -6811,6 +6818,7 @@ export type Database = {
           tenant_id: string;
           customer_id?: string | null;
           contact_phone_e164: string;
+          contact_phone_lookup_hash?: string | null;
           tenant_number_e164: string;
           unmatched?: boolean;
           customer_link?: string | null;
@@ -6825,6 +6833,7 @@ export type Database = {
           tenant_id?: string;
           customer_id?: string | null;
           contact_phone_e164?: string;
+          contact_phone_lookup_hash?: string | null;
           tenant_number_e164?: string;
           unmatched?: boolean;
           customer_link?: string | null;
@@ -7224,6 +7233,7 @@ export type Database = {
         Row: {
           tenant_id: string;
           phone_e164: string;
+          phone_lookup_hash: string | null;
           opted_out: boolean;
           event_at: string;
           source: string;
@@ -7232,6 +7242,7 @@ export type Database = {
         Insert: {
           tenant_id: string;
           phone_e164: string;
+          phone_lookup_hash?: string | null;
           opted_out: boolean;
           event_at: string;
           source: string;
@@ -7240,6 +7251,7 @@ export type Database = {
         Update: {
           tenant_id?: string;
           phone_e164?: string;
+          phone_lookup_hash?: string | null;
           opted_out?: boolean;
           event_at?: string;
           source?: string;
@@ -7260,6 +7272,7 @@ export type Database = {
           id: string;
           tenant_id: string;
           to_phone_e164: string;
+          to_phone_lookup_hash: string | null;
           body_preview: string;
           segment_count: number;
           purpose: string;
@@ -7275,6 +7288,7 @@ export type Database = {
           id?: string;
           tenant_id: string;
           to_phone_e164: string;
+          to_phone_lookup_hash?: string | null;
           body_preview: string;
           segment_count?: number;
           purpose: string;
@@ -7290,6 +7304,7 @@ export type Database = {
           id?: string;
           tenant_id?: string;
           to_phone_e164?: string;
+          to_phone_lookup_hash?: string | null;
           body_preview?: string;
           segment_count?: number;
           purpose?: string;
