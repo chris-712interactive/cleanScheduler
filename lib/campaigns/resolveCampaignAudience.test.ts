@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_AUDIENCE_QUERY_PAGE_SIZE } from '@/lib/campaigns/fetchAllCampaignAudienceRows';
-import { resolveCampaignAudience } from '@/lib/campaigns/resolveCampaignAudience';
+import {
+  countCampaignAudiencePreview,
+  resolveCampaignAudience,
+} from '@/lib/campaigns/resolveCampaignAudience';
 
 const TENANT_ID = 'tenant-1';
 const NOW = new Date('2026-06-15T15:00:00.000Z');
@@ -19,8 +22,23 @@ type RuleRow = {
   customer_id: string;
 };
 
+type SuppressionRow = {
+  id: string;
+  email_normalized: string;
+};
+
+type InvoiceRow = {
+  id: string;
+  customer_id: string;
+  status: 'draft' | 'open' | 'paid' | 'void';
+};
+
 function daysAgoIso(daysAgo: number): string {
   return new Date(NOW.getTime() - daysAgo * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function paddedId(prefix: string, index: number): string {
+  return `${prefix}-${String(index).padStart(4, '0')}`;
 }
 
 function marketableCustomer(id: string) {
@@ -42,10 +60,26 @@ function marketableCustomer(id: string) {
   };
 }
 
-function pagedAdmin(params: { visits: VisitRow[]; rules: RuleRow[]; customerIds: string[] }) {
+function pagedAdmin(params: {
+  visits?: VisitRow[];
+  rules?: RuleRow[];
+  customerIds?: string[];
+  customers?: ReturnType<typeof marketableCustomer>[];
+  suppressions?: SuppressionRow[];
+  invoices?: InvoiceRow[];
+}) {
   const tenantFilters: string[] = [];
+  const customers =
+    params.customers ?? (params.customerIds ?? []).map((id) => marketableCustomer(id));
+  const visits = params.visits ?? [];
+  const rules = params.rules ?? [];
+  const suppressions = params.suppressions ?? [];
+  const invoices = params.invoices ?? [];
 
-  function page<T>(rows: T[], from: number, to: number): T[] {
+  function page<T>(rows: T[], from: number | undefined, to: number | undefined): T[] {
+    if (from == null || to == null) {
+      return rows.slice(0, PAGE);
+    }
     return rows.slice(from, to + 1);
   }
 
@@ -55,6 +89,7 @@ function pagedAdmin(params: { visits: VisitRow[]; rules: RuleRow[]; customerIds:
       from(table: string) {
         const state: {
           tenantId?: string;
+          status?: string;
           from?: number;
           to?: number;
         } = {};
@@ -66,6 +101,9 @@ function pagedAdmin(params: { visits: VisitRow[]; rules: RuleRow[]; customerIds:
             if (column === 'tenant_id' && typeof value === 'string') {
               state.tenantId = value;
               tenantFilters.push(`${table}:${value}`);
+            }
+            if (column === 'status' && typeof value === 'string') {
+              state.status = value;
             }
             return chain;
           },
@@ -86,28 +124,32 @@ function pagedAdmin(params: { visits: VisitRow[]; rules: RuleRow[]; customerIds:
                 return Promise.resolve(resolve({ data: [], error: null }));
               }
               if (table === 'tenant_email_suppressions') {
-                return Promise.resolve(resolve({ data: [], error: null }));
+                return Promise.resolve(
+                  resolve({ data: page(suppressions, state.from, state.to), error: null }),
+                );
               }
               if (table === 'customers') {
                 return Promise.resolve(
-                  resolve({
-                    data: params.customerIds.map((id) => marketableCustomer(id)),
-                    error: null,
-                  }),
+                  resolve({ data: page(customers, state.from, state.to), error: null }),
+                );
+              }
+              if (table === 'tenant_invoices') {
+                const openInvoices =
+                  state.status === 'open'
+                    ? invoices.filter((row) => row.status === 'open')
+                    : invoices;
+                return Promise.resolve(
+                  resolve({ data: page(openInvoices, state.from, state.to), error: null }),
                 );
               }
               if (table === 'tenant_scheduled_visits') {
-                const from = state.from ?? 0;
-                const to = state.to ?? PAGE - 1;
                 return Promise.resolve(
-                  resolve({ data: page(params.visits, from, to), error: null }),
+                  resolve({ data: page(visits, state.from, state.to), error: null }),
                 );
               }
               if (table === 'recurring_appointment_rules') {
-                const from = state.from ?? 0;
-                const to = state.to ?? PAGE - 1;
                 return Promise.resolve(
-                  resolve({ data: page(params.rules, from, to), error: null }),
+                  resolve({ data: page(rules, state.from, state.to), error: null }),
                 );
               }
               throw new Error(table);
@@ -125,7 +167,7 @@ function pagedAdmin(params: { visits: VisitRow[]; rules: RuleRow[]; customerIds:
 describe('resolveCampaignAudience rebooking pagination', () => {
   it('reads every visit and recurring-rule page before matching the audience', async () => {
     const fillerVisits: VisitRow[] = Array.from({ length: PAGE }, (_, index) => ({
-      id: `visit-fill-${String(index).padStart(4, '0')}`,
+      id: paddedId('visit-fill', index),
       customer_id: `filler-${index}`,
       starts_at: daysAgoIso(45),
       status: 'completed',
@@ -164,7 +206,7 @@ describe('resolveCampaignAudience rebooking pagination', () => {
     ];
     const rules: RuleRow[] = [
       ...Array.from({ length: PAGE }, (_, index) => ({
-        id: `rule-fill-${String(index).padStart(4, '0')}`,
+        id: paddedId('rule-fill', index),
         customer_id: `rule-filler-${index}`,
       })),
       { id: 'rule-series', customer_id: 'series-client' },
@@ -189,5 +231,95 @@ describe('resolveCampaignAudience rebooking pagination', () => {
     expect(tenantFilters.some((entry) => entry.startsWith('recurring_appointment_rules:'))).toBe(
       true,
     );
+  });
+});
+
+describe('resolveCampaignAudience customer, suppression, and invoice pagination', () => {
+  it('returns every marketable customer past the PostgREST page size', async () => {
+    const customers = Array.from({ length: PAGE + 1 }, (_, index) =>
+      marketableCustomer(paddedId('cust', index)),
+    );
+    const { client, tenantFilters } = pagedAdmin({ customers });
+
+    const members = await resolveCampaignAudience({
+      admin: client as never,
+      tenantId: TENANT_ID,
+      preset: 'all_marketable',
+    });
+    const previewCount = await countCampaignAudiencePreview({
+      admin: client as never,
+      tenantId: TENANT_ID,
+      preset: 'all_marketable',
+    });
+
+    expect(members).toHaveLength(PAGE + 1);
+    expect(members[0]?.customerId).toBe(paddedId('cust', 0));
+    expect(members[PAGE]?.customerId).toBe(paddedId('cust', PAGE));
+    expect(previewCount).toBe(PAGE + 1);
+    expect(tenantFilters.every((entry) => entry.endsWith(`:${TENANT_ID}`))).toBe(true);
+    expect(tenantFilters.some((entry) => entry.startsWith('customers:'))).toBe(true);
+  });
+
+  it('keeps a suppressed address excluded when it sits past the first suppression page', async () => {
+    const suppressedCustomer = marketableCustomer('late-client');
+    const suppressions: SuppressionRow[] = [
+      ...Array.from({ length: PAGE }, (_, index) => ({
+        id: paddedId('sup-fill', index),
+        email_normalized: `filler-${index}@example.test`,
+      })),
+      {
+        id: 'sup-late-client',
+        email_normalized: 'late-client@example.test',
+      },
+    ];
+    const { client, tenantFilters } = pagedAdmin({
+      customers: [suppressedCustomer, marketableCustomer('open-client')],
+      suppressions,
+    });
+
+    const members = await resolveCampaignAudience({
+      admin: client as never,
+      tenantId: TENANT_ID,
+      preset: 'all_marketable',
+    });
+
+    expect(members.map((member) => member.customerId)).toEqual(['open-client']);
+    expect(tenantFilters.some((entry) => entry.startsWith('tenant_email_suppressions:'))).toBe(
+      true,
+    );
+  });
+
+  it('includes a customer whose open invoice sits past the first invoice page', async () => {
+    const invoices: InvoiceRow[] = [
+      ...Array.from({ length: PAGE }, (_, index) => ({
+        id: paddedId('inv-fill', index),
+        customer_id: `filler-${index}`,
+        status: 'open' as const,
+      })),
+      {
+        id: 'inv-late-client',
+        customer_id: 'late-client',
+        status: 'open',
+      },
+    ];
+    const { client, tenantFilters } = pagedAdmin({
+      customerIds: ['late-client', 'paid-client'],
+      invoices,
+    });
+
+    const members = await resolveCampaignAudience({
+      admin: client as never,
+      tenantId: TENANT_ID,
+      preset: 'open_balance',
+    });
+    const previewCount = await countCampaignAudiencePreview({
+      admin: client as never,
+      tenantId: TENANT_ID,
+      preset: 'open_balance',
+    });
+
+    expect(members.map((member) => member.customerId)).toEqual(['late-client']);
+    expect(previewCount).toBe(1);
+    expect(tenantFilters.some((entry) => entry.startsWith('tenant_invoices:'))).toBe(true);
   });
 });
