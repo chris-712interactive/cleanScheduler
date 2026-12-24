@@ -103,6 +103,26 @@ export async function executeMcpWrite(
       const { createMessage } = await import('@/lib/mcp/messageWrites');
       return await createMessage(admin, actor, args);
     }
+    if (tool === 'send_invoice') {
+      const { sendInvoice } = await import('@/lib/mcp/sendWrites');
+      return await sendInvoice(admin, actor, args);
+    }
+    if (tool === 'send_message') {
+      const { sendMessage } = await import('@/lib/mcp/sendWrites');
+      return await sendMessage(admin, actor, args);
+    }
+    if (tool === 'charge_saved_payment_method') {
+      const { chargeSavedPaymentMethod } = await import('@/lib/mcp/chargeWrites');
+      return await chargeSavedPaymentMethod(admin, actor, args);
+    }
+    if (tool === 'delete_visit') {
+      const { deleteVisit } = await import('@/lib/mcp/deleteWrites');
+      return await deleteVisit(admin, actor, args);
+    }
+    if (tool === 'delete_invoice') {
+      const { deleteInvoice } = await import('@/lib/mcp/deleteWrites');
+      return await deleteInvoice(admin, actor, args);
+    }
     return { ok: false, error: 'That tool cannot change records.' };
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
@@ -112,8 +132,15 @@ export async function executeMcpWrite(
       message.includes('mcp_write_requests') ||
       message.includes('0162') ||
       message.includes('0167') ||
-      message.includes('0169')
+      message.includes('0169') ||
+      message.includes('0173')
     ) {
+      const laterWrite =
+        tool === 'send_invoice' ||
+        tool === 'send_message' ||
+        tool === 'charge_saved_payment_method' ||
+        tool === 'delete_visit' ||
+        tool === 'delete_invoice';
       const billingOrMessage =
         tool === 'create_invoice' ||
         tool === 'update_invoice' ||
@@ -121,11 +148,13 @@ export async function executeMcpWrite(
         tool === 'create_message';
       return {
         ok: false,
-        error: billingOrMessage
-          ? 'Apply migration 0169_mcp_invoice_message_payment_writes.sql before using invoice, payment, or message write tools.'
-          : tool === 'update_website' || tool === 'update_website_page'
-            ? 'Apply migration 0167_mcp_website_write_tools.sql before using website write tools.'
-            : MIGRATION_ERROR,
+        error: laterWrite
+          ? 'Apply migration 0173_mcp_invoice_send_charge_delete_writes.sql before using invoice send, message send, saved-method charge, or delete tools.'
+          : billingOrMessage
+            ? 'Apply migration 0169_mcp_invoice_message_payment_writes.sql before using invoice, payment, or message write tools.'
+            : tool === 'update_website' || tool === 'update_website_page'
+              ? 'Apply migration 0167_mcp_website_write_tools.sql before using website write tools.'
+              : MIGRATION_ERROR,
       };
     }
     return { ok: false, error: 'The connector could not save that.' };

@@ -478,6 +478,96 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
     });
   }
 
+  if (toolAllowed(actor, 'send_invoice')) {
+    tools.push({
+      name: 'send_invoice',
+      readOnly: false,
+      description:
+        'Email an invoice in this workspace with the same office invoice-send path. Does not change invoice status or charge a card. Requires idempotency_key.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          invoice_id: stringProp('Invoice id in this workspace.'),
+        },
+        ['idempotency_key', 'invoice_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'send_invoice', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'send_message')) {
+    tools.push({
+      name: 'send_message',
+      readOnly: false,
+      description:
+        'Save a staff reply on an open customer support thread and send the same customer email and push notification as an office reply. Does not send SMS. Requires idempotency_key.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          thread_id: stringProp('Support thread id in this workspace.'),
+          body: stringProp('Reply text.'),
+        },
+        ['idempotency_key', 'thread_id', 'body'],
+      ),
+      call: (args) => runWrite(admin, actor, 'send_message', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'charge_saved_payment_method')) {
+    tools.push({
+      name: 'charge_saved_payment_method',
+      readOnly: false,
+      description:
+        'Charge a saved card or saved US bank account on an open invoice in this workspace. Uses the office saved-method charge path. A bank debit can stay processing. Requires idempotency_key. Card and bank numbers are not accepted.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          invoice_id: stringProp('Open invoice id in this workspace.'),
+          payment_method_id: stringProp('Saved payment method id for that invoice client.'),
+        },
+        ['idempotency_key', 'invoice_id', 'payment_method_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'charge_saved_payment_method', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'delete_visit')) {
+    tools.push({
+      name: 'delete_visit',
+      readOnly: false,
+      description:
+        'Delete one visit in this workspace. Owners and admins only, matching the schedule. Requires confirm true and idempotency_key. A covered visit also needs coverage_party company or customer.',
+      inputSchema: objectSchema(
+        {
+          visit_id: stringProp('Visit id.'),
+          confirm: { type: 'boolean', description: 'Must be true to delete.' },
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          coverage_party: stringProp('company or customer when the property has included cleans.'),
+        },
+        ['visit_id', 'confirm', 'idempotency_key'],
+      ),
+      call: (args) => runWrite(admin, actor, 'delete_visit', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'delete_invoice')) {
+    tools.push({
+      name: 'delete_invoice',
+      readOnly: false,
+      description:
+        'Refused. The office cannot delete an invoice, including a draft or a paid invoice. Requires confirm true and idempotency_key.',
+      inputSchema: objectSchema(
+        {
+          invoice_id: stringProp('Invoice id.'),
+          confirm: { type: 'boolean', description: 'Must be true to attempt a delete.' },
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+        },
+        ['invoice_id', 'confirm', 'idempotency_key'],
+      ),
+      call: (args) => runWrite(admin, actor, 'delete_invoice', args),
+    });
+  }
+
   return tools;
 }
 
@@ -560,7 +650,7 @@ export async function handleMcpTransport(
         inputSchema: tool.inputSchema,
         annotations: {
           readOnlyHint: tool.readOnly,
-          destructiveHint: false,
+          destructiveHint: tool.name === 'delete_visit' || tool.name === 'delete_invoice',
           idempotentHint: true,
           openWorldHint: false,
         },

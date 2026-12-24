@@ -111,15 +111,25 @@ export function mcpToolsFor(actor: McpActor): McpToolName[] {
     }
     if (actor.permissions.has('schedule.manage')) {
       tools.push('create_visit', 'update_visit');
+      if (actor.role === 'owner' || actor.role === 'admin') {
+        tools.push('delete_visit');
+      }
     }
     if (actor.permissions.has('quotes.manage')) {
       tools.push('create_quote', 'update_quote');
     }
     if (actor.permissions.has('billing.manage')) {
-      tools.push('create_invoice', 'update_invoice', 'record_payment');
+      tools.push(
+        'create_invoice',
+        'update_invoice',
+        'record_payment',
+        'send_invoice',
+        'charge_saved_payment_method',
+        'delete_invoice',
+      );
     }
     if (actor.permissions.has('messages.reply')) {
-      tools.push('create_message');
+      tools.push('create_message', 'send_message');
     }
     if (actor.role === 'owner' || actor.role === 'admin') {
       tools.push('update_website', 'update_website_page');
@@ -320,11 +330,14 @@ export function toolDeniedMessage(tool: McpToolName): string {
     tool === 'list_invoices' ||
     tool === 'create_invoice' ||
     tool === 'update_invoice' ||
-    tool === 'record_payment'
+    tool === 'record_payment' ||
+    tool === 'send_invoice' ||
+    tool === 'charge_saved_payment_method' ||
+    tool === 'delete_invoice'
   ) {
     return 'You do not have billing access in this workspace.';
   }
-  if (tool === 'create_message') {
+  if (tool === 'create_message' || tool === 'send_message') {
     return 'You do not have message access in this workspace.';
   }
   if (tool === 'list_quotes' || tool === 'create_quote' || tool === 'update_quote') {
@@ -341,6 +354,7 @@ export function toolDeniedMessage(tool: McpToolName): string {
   if (
     tool === 'create_visit' ||
     tool === 'update_visit' ||
+    tool === 'delete_visit' ||
     tool === 'list_upcoming_visits' ||
     tool === 'get_visit'
   ) {
