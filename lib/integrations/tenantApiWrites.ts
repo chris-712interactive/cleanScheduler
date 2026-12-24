@@ -150,6 +150,27 @@ async function claimWrite(
   return { kind: 'replay', body: { ...(row.result as Record<string, unknown>), replayed: true } };
 }
 
+const AUDIT_RESULT_KEYS = new Set([
+  'id',
+  'customer_id',
+  'visit_id',
+  'quote_id',
+  'invoice_id',
+  'status',
+  'updated',
+  'starts_at',
+  'ends_at',
+  'amount_cents',
+]);
+
+function auditSafeResult(body: Record<string, unknown>): Record<string, unknown> {
+  const stored: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (AUDIT_RESULT_KEYS.has(key)) stored[key] = value;
+  }
+  return stored;
+}
+
 async function finishClaim(
   admin: Db,
   tenantId: string,
@@ -160,8 +181,7 @@ async function finishClaim(
   body: Record<string, unknown>,
   targetId: string | null,
 ): Promise<void> {
-  const stored = { ...body };
-  delete stored.replayed;
+  const stored = auditSafeResult(body);
   if (claim.kind === 'fresh' && claim.id) {
     const { error } = await admin
       .from('tenant_api_write_requests')
@@ -214,6 +234,16 @@ async function rollbackCustomer(
   customerId: string,
   identityId: string,
 ): Promise<void> {
+  await admin
+    .from('tenant_customer_properties')
+    .delete()
+    .eq('customer_id', customerId)
+    .eq('tenant_id', tenantId);
+  await admin
+    .from('tenant_customer_profiles')
+    .delete()
+    .eq('customer_id', customerId)
+    .eq('tenant_id', tenantId);
   await admin
     .from('customer_tenant_links')
     .delete()
@@ -375,7 +405,7 @@ async function createCustomer(
     return fail(500, 'Could not save the customer profile.');
   }
   const propertyKind = await defaultPropertyKindForTenant(admin, tenantId);
-  await admin.from('tenant_customer_properties').insert({
+  const propertyInsert = await admin.from('tenant_customer_properties').insert({
     tenant_id: tenantId,
     customer_id: customerId,
     label: 'Primary service location',
@@ -383,6 +413,10 @@ async function createCustomer(
     is_primary: true,
     ...PENDING_PROPERTY_GEOCODE,
   });
+  if (propertyInsert.error) {
+    await rollbackCustomer(admin, tenantId, customerId, identityId);
+    return fail(500, 'Could not save the service location.');
+  }
   return {
     status: 201,
     body: {

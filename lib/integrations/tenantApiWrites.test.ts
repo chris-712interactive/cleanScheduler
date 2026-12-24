@@ -480,6 +480,12 @@ describe('tenant REST writes', () => {
     );
     expect(isEncryptedColumnValue(String(profile?.internal_notes ?? ''))).toBe(true);
     expect(String(profile?.internal_notes)).not.toContain('neighbor');
+    const audit = harness.store.tenant_api_write_requests ?? [];
+    expect(audit.length).toBeGreaterThan(0);
+    const stored = JSON.stringify(audit.map((row) => row.result));
+    expect(stored).not.toContain('+15555550123');
+    expect(stored).not.toContain('neighbor');
+    expect(stored).not.toContain('5555550123');
   });
 
   it('creates a visit, emits visit.scheduled, and cancels with the office notice', async () => {
