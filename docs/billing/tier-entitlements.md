@@ -127,7 +127,7 @@ A warning appears at 80% of the monthly allowance and again at 100%, with a link
 
 **Implemented:**
 
-- REST API v1 read routes — `/api/v1/customers`, `/quotes`, `/visits`, `/invoices`
+- REST API v1 routes — `/api/v1/customers`, `/quotes`, `/visits`, `/invoices` (GET on every key; writes when the key allows)
 - API key management — Settings → Integrations
 - Outbound webhooks — quote sent/accepted/declined; HMAC-signed delivery + retry cron
 - Enforcement — `lib/integrations/integrationLimits.ts`, `authenticateTenantApiRequest.ts`
