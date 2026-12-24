@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   ColumnEncryptionConfigError,
   decryptColumnValue,
+  decryptRpcResult,
   decryptTableRead,
   encryptColumnValue,
   encryptTableWrite,
@@ -104,5 +105,15 @@ describe('column encryption', () => {
     const written = client.from('customer_identities').insert({ phone: '+15555550123' });
     const result = (await written.select()) as { data: { phone: string } };
     expect(result.data.phone).toBe('+15555550123');
+  });
+
+  it('decrypts nested phone ciphertext returned by an RPC payload', () => {
+    process.env.COLUMN_ENCRYPTION_KEY = KEY;
+    const phone = encryptColumnValue('customer_identities', 'phone', '+15555550123');
+    const decrypted = decryptRpcResult({
+      status: 'split',
+      customer_identities: { phone },
+    }) as { customer_identities: { phone: string } };
+    expect(decrypted.customer_identities.phone).toBe('+15555550123');
   });
 });

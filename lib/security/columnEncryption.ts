@@ -171,6 +171,32 @@ function decryptSnapshotPayload(payload: unknown): unknown {
   return next;
 }
 
+/**
+ * RPC payloads are not table rows. Decrypt nested embeds named after encrypted
+ * tables, and decrypt a returned row when the caller knows the table.
+ */
+export function decryptRpcResult(data: unknown, table = ''): unknown {
+  if (table) return decryptTableRead(table, data);
+  return decryptUnknownRpcValue(data);
+}
+
+function decryptUnknownRpcValue(data: unknown): unknown {
+  if (data == null) return data;
+  if (Array.isArray(data)) return data.map((item) => decryptUnknownRpcValue(item));
+  if (typeof data !== 'object') return data;
+
+  const row = { ...(data as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(row)) {
+    if (!value || typeof value !== 'object') continue;
+    if (key in ENCRYPTED_TABLE_COLUMNS) {
+      row[key] = decryptTableRead(key, value);
+    } else {
+      row[key] = decryptUnknownRpcValue(value);
+    }
+  }
+  return row;
+}
+
 export function decryptTableRead(table: string, data: unknown): unknown {
   if (data == null) return data;
   if (Array.isArray(data)) return data.map((row) => decryptTableRead(table, row));

@@ -1,4 +1,5 @@
 import {
+  decryptRpcResult,
   decryptTableRead,
   encryptRpcArgs,
   encryptTableWrite,
@@ -16,21 +17,28 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
-function decryptResult(table: string, result: unknown): unknown {
+function decryptResult(table: string, result: unknown, rpc: boolean): unknown {
   if (!result || typeof result !== 'object') return result;
   const row = result as { data?: unknown; error?: unknown };
   if (!('data' in row) || row.error) return result;
-  return { ...row, data: decryptTableRead(table, row.data) };
+  return {
+    ...row,
+    data: rpc ? decryptRpcResult(row.data, table) : decryptTableRead(table, row.data),
+  };
 }
 
-function wrapBuilder(builder: object, table: string): object {
+function wrapBuilder(builder: object, table: string, rpc = false): object {
   return new Proxy(builder, {
     get(target, prop, receiver) {
       if (prop === 'then') {
         const then = Reflect.get(target, prop, receiver) as AnyFn | undefined;
         if (typeof then !== 'function') return then;
         return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
-          then.call(target, (result: unknown) => resolve(decryptResult(table, result)), reject);
+          then.call(
+            target,
+            (result: unknown) => resolve(decryptResult(table, result, rpc)),
+            reject,
+          );
       }
 
       const value = Reflect.get(target, prop, receiver);
@@ -43,7 +51,7 @@ function wrapBuilder(builder: object, table: string): object {
             options === undefined
               ? (value as AnyFn).call(target, encrypted)
               : (value as AnyFn).call(target, encrypted, options);
-          return next && typeof next === 'object' ? wrapBuilder(next, table) : next;
+          return next && typeof next === 'object' ? wrapBuilder(next, table, rpc) : next;
         };
       }
 
@@ -76,12 +84,12 @@ function wrapBuilder(builder: object, table: string): object {
               // match nested identity phones also query the hash via or() themselves.
               if (!nested) {
                 const next = orFn.call(target, nestedOr);
-                return next && typeof next === 'object' ? wrapBuilder(next, table) : next;
+                return next && typeof next === 'object' ? wrapBuilder(next, table, rpc) : next;
               }
             }
           }
           const next = (value as AnyFn).call(target, column, filterValue, ...rest);
-          return next && typeof next === 'object' ? wrapBuilder(next, table) : next;
+          return next && typeof next === 'object' ? wrapBuilder(next, table, rpc) : next;
         };
       }
 
@@ -92,7 +100,7 @@ function wrapBuilder(builder: object, table: string): object {
           typeof next === 'object' &&
           (isThenable(next) || 'select' in next || 'eq' in next)
         ) {
-          return wrapBuilder(next, table);
+          return wrapBuilder(next, table, rpc);
         }
         return next;
       };
@@ -121,7 +129,7 @@ export function withColumnEncryption<T extends object>(client: T): T {
                 ? rpc.call(target, fn)
                 : rpc.call(target, fn, encrypted)
               : rpc.call(target, fn, encrypted, options);
-          if (next && typeof next === 'object') return wrapBuilder(next, '');
+          if (next && typeof next === 'object') return wrapBuilder(next, '', true);
           return next;
         };
       }

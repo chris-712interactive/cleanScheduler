@@ -4,6 +4,9 @@ import type { Database } from '@/lib/supabase/database.types';
 
 type Admin = SupabaseClient<Database>;
 
+/** PostgREST max_rows. Page by id so a workspace larger than one page is fully scanned. */
+export const PHONE_LOOKUP_PAGE_SIZE = 1000;
+
 function phoneMatchesQuery(phone: string | null | undefined, query: string): boolean {
   if (!phone) return false;
   const trimmed = query.trim();
@@ -22,23 +25,64 @@ function phonesMatch(stored: string | null | undefined, target: string): boolean
   return Boolean(left && right && left === right);
 }
 
+function identityPhone(
+  value: { phone: string | null } | { phone: string | null }[] | null | undefined,
+): string | null {
+  if (!value) return null;
+  const identity = Array.isArray(value) ? value[0] : value;
+  return identity?.phone ?? null;
+}
+
+async function loadTenantCustomerPhoneRows(
+  admin: Admin,
+  tenantId: string,
+  select: string,
+): Promise<
+  {
+    id: string;
+    tenant_id: string;
+    customer_identity_id: string | null;
+    customer_identities: { phone: string | null } | { phone: string | null }[] | null;
+  }[]
+> {
+  const rows: {
+    id: string;
+    tenant_id: string;
+    customer_identity_id: string | null;
+    customer_identities: { phone: string | null } | { phone: string | null }[] | null;
+  }[] = [];
+
+  for (let from = 0; ; from += PHONE_LOOKUP_PAGE_SIZE) {
+    const { data, error } = await admin
+      .from('customers')
+      .select(select)
+      .eq('tenant_id', tenantId)
+      .order('id', { ascending: true })
+      .range(from, from + PHONE_LOOKUP_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as unknown as typeof rows;
+    rows.push(...page);
+    if (page.length < PHONE_LOOKUP_PAGE_SIZE) break;
+  }
+
+  return rows;
+}
+
 /** Tenant customer identity ids whose decrypted phone matches the query text. */
 export async function identityIdsMatchingPhoneQuery(
   admin: Admin,
   tenantId: string,
   query: string,
 ): Promise<string[]> {
-  const { data, error } = await admin
-    .from('customers')
-    .select('customer_identity_id, customer_identities ( phone )')
-    .eq('tenant_id', tenantId);
-  if (error) throw new Error(error.message);
+  const data = await loadTenantCustomerPhoneRows(
+    admin,
+    tenantId,
+    'id, tenant_id, customer_identity_id, customer_identities ( phone )',
+  );
 
   const ids: string[] = [];
-  for (const row of data ?? []) {
-    const identity = row.customer_identities as
-      { phone: string | null } | { phone: string | null }[] | null;
-    const phone = Array.isArray(identity) ? identity[0]?.phone : identity?.phone;
+  for (const row of data) {
+    const phone = identityPhone(row.customer_identities);
     if (phoneMatchesQuery(phone, query) && row.customer_identity_id) {
       ids.push(row.customer_identity_id);
     }
@@ -52,19 +96,17 @@ export async function customersMatchingPhone(
   tenantId: string,
   phone: string,
 ): Promise<{ id: string; tenant_id: string; phone: string | null }[]> {
-  const { data, error } = await admin
-    .from('customers')
-    .select('id, tenant_id, customer_identities!inner(phone)')
-    .eq('tenant_id', tenantId);
-  if (error) throw new Error(error.message);
+  const data = await loadTenantCustomerPhoneRows(
+    admin,
+    tenantId,
+    'id, tenant_id, customer_identity_id, customer_identities!inner(phone)',
+  );
 
   const matches: { id: string; tenant_id: string; phone: string | null }[] = [];
-  for (const row of data ?? []) {
-    const identity = row.customer_identities as
-      { phone: string | null } | { phone: string | null }[];
-    const stored = Array.isArray(identity) ? identity[0]?.phone : identity?.phone;
+  for (const row of data) {
+    const stored = identityPhone(row.customer_identities);
     if (phonesMatch(stored, phone)) {
-      matches.push({ id: row.id, tenant_id: row.tenant_id, phone: stored ?? null });
+      matches.push({ id: row.id, tenant_id: row.tenant_id, phone: stored });
     }
   }
   return matches;

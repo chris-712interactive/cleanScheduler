@@ -81,6 +81,9 @@ function createStore() {
       limit() {
         return api;
       },
+      range() {
+        return api;
+      },
       maybeSingle() {
         return Promise.resolve(run().one);
       },
