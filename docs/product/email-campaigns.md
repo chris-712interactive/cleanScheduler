@@ -35,17 +35,18 @@ Canonical values live in `lib/billing/entitlements.ts`. Transactional Resend sen
 
 `draft` → `scheduled` → `sending` → `sent` | `failed` | `cancelled`
 
-**Send now** stays on the compose form. **Schedule** stores `scheduled_at` in UTC and sets status `scheduled` (`0155`). Cancel returns the campaign to `draft`. Cron `app/api/cron/send-scheduled-campaigns` sends due rows every five minutes. Saved segments and duplicate campaign stay later.
+**Send now** stays on the compose form. **Schedule** stores `scheduled_at` in UTC and sets status `scheduled` (`0155`). Cancel returns the campaign to `draft`. Cron `app/api/cron/send-scheduled-campaigns` sends due rows every five minutes. **Duplicate** copies any campaign into a new draft. Owners and admins can save the current audience and reuse it on a later campaign (`0170`).
 
 ## Audience presets (MVP)
 
-| Preset            | Description                              |
-| ----------------- | ---------------------------------------- |
-| `all_marketable`  | Active + email + opt-in + not suppressed |
-| `email_preferred` | Above + preferred contact email or unset |
-| `residential`     | Above + primary property residential     |
-| `portal_nudge`    | Above + no customer portal login         |
-| `open_balance`    | Above + open invoice                     |
+| Preset            | Description                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `all_marketable`  | Active + email + opt-in + not suppressed                                                                                  |
+| `email_preferred` | Above + preferred contact email or unset                                                                                  |
+| `residential`     | Above + primary property residential                                                                                      |
+| `portal_nudge`    | Above + no customer portal login                                                                                          |
+| `open_balance`    | Above + open invoice                                                                                                      |
+| `rebooking`       | Above + one-time client whose only service visit was 30–60 days ago, with no later booking and no active repeating series |
 
 ## Pages
 
@@ -68,7 +69,8 @@ Starter: upgrade card on `/campaigns` (billing hub pattern).
 
 ## Schema
 
-- `tenant_email_campaigns` — campaign metadata, status, metrics denormalized
+- `tenant_email_campaigns` — campaign metadata, status, metrics denormalized, optional `audience_segment_id`
+- `tenant_email_campaign_audience_segments` — named audience a workspace can reuse
 - `tenant_email_campaign_recipients` — per-recipient send + engagement
 - `tenant_email_suppressions` — per-tenant email blocks
 - `tenant_customer_profiles.marketing_email_opt_in` — consent flag
@@ -76,12 +78,13 @@ Starter: upgrade card on `/campaigns` (billing hub pattern).
 
 ## Phasing
 
-| Phase                     | Scope                                                                         |
-| ------------------------- | ----------------------------------------------------------------------------- |
-| **MVP (shipped in repo)** | Feature gate, schema, list/create/detail, presets, send now, webhooks, opt-in |
-| **Scheduled sends**       | Schedule, edit, and cancel. Cron sends due campaigns (`0155`)                 |
-| **Later**                 | Saved segments, credit warning banners, duplicate campaign                    |
-| **V2**                    | WYSIWYG builder, Resend Broadcasts, advanced segmentation, Pro branded domain |
+| Phase                     | Scope                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| **MVP (shipped in repo)** | Feature gate, schema, list/create/detail, presets, send now, webhooks, opt-in                  |
+| **Scheduled sends**       | Schedule, edit, and cancel. Cron sends due campaigns (`0155`)                                  |
+| **Audiences**             | Saved segments, rebooking window (30–60 days, visible on compose), duplicate campaign (`0170`) |
+| **Later**                 | Credit warning banners                                                                         |
+| **V2**                    | WYSIWYG builder, Resend Broadcasts, advanced segmentation, Pro branded domain                  |
 
 ## Related docs
 

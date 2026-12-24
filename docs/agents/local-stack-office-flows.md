@@ -3,7 +3,7 @@
 Authenticated Playwright under `tests/local-stack/` now covers three office paths on the Business seed workspace `qa-residential`.
 
 - `customer-to-invoice.spec.ts` creates a customer on `/customers/new`, adds a service location on the customer record, schedules a priced visit, completes it with cash collected, and asserts the resulting invoice is `paid` for `$150.00`. Completing the visit is the office invoice path; the spec does not use `/billing/invoices/new`. The unpaid "send invoice" completion creates the invoice and then fails closed when Resend is unset, which is the local-stack environment.
-- `campaign-schedule.spec.ts` saves a draft, schedules a future send, edits that time, and cancels back to draft. It never clicks **Send now**.
+- `campaign-schedule.spec.ts` saves a rebooking audience, drafts a campaign, schedules a future send, edits that time, cancels back to draft, and duplicates the campaign. It never clicks **Send now**.
 - `hiring-desk.spec.ts` creates and publishes an opening, publishes a slot, submits `/apply/[slug]`, then marks the applicant **Showed**. The public form waits more than two seconds because `submitTooFast` rejects a quicker post.
 
 These specs stay on loopback and `*.lvh.me`. They do not call Stripe, Resend, Sent, QuickBooks, or Plaid.

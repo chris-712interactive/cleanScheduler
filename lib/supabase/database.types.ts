@@ -5521,6 +5521,68 @@ export type Database = {
           },
         ];
       };
+      tenant_email_campaign_audience_segments: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          name: string;
+          audience_preset:
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          rebooking_min_days: number;
+          rebooking_max_days: number;
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          name: string;
+          audience_preset:
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          rebooking_min_days?: number;
+          rebooking_max_days?: number;
+          created_by_user_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          name?: string;
+          audience_preset?:
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          rebooking_min_days?: number;
+          rebooking_max_days?: number;
+          created_by_user_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_email_campaign_audience_segments_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_email_campaigns: {
         Row: {
           id: string;
@@ -5531,7 +5593,13 @@ export type Database = {
           body_text: string;
           body_html: string;
           audience_preset:
-            'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          audience_segment_id: string | null;
           status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count: number;
           sent_count: number;
@@ -5556,7 +5624,13 @@ export type Database = {
           body_text?: string;
           body_html?: string;
           audience_preset:
-            'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          audience_segment_id?: string | null;
           status?: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count?: number;
           sent_count?: number;
@@ -5581,7 +5655,13 @@ export type Database = {
           body_text?: string;
           body_html?: string;
           audience_preset?:
-            'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          audience_segment_id?: string | null;
           status?: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count?: number;
           sent_count?: number;
@@ -5598,6 +5678,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'tenant_email_campaigns_audience_segment_id_fkey';
+            columns: ['audience_segment_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_email_campaign_audience_segments';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'tenant_email_campaigns_tenant_id_fkey';
             columns: ['tenant_id'];

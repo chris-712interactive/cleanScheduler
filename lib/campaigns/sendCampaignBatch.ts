@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createCampaignUnsubscribeToken } from '@/lib/campaigns/unsubscribeToken';
+import { resolveAudienceForCampaignSend } from '@/lib/campaigns/campaignAudience';
 import { resolveCampaignAudience } from '@/lib/campaigns/resolveCampaignAudience';
+import { isCampaignAudiencePreset } from '@/lib/campaigns/types';
 import { assertCanSendCampaign } from '@/lib/campaigns/campaignLimits';
 import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
 import { buildCampaignEmailContent } from '@/lib/email/campaignEmailBody';
@@ -10,7 +12,7 @@ import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 import { DEFAULT_BRAND_COLOR } from '@/lib/tenant/tenantBusinessSettings';
 import type { Database } from '@/lib/supabase/database.types';
-import type { CampaignAudiencePreset, CampaignTemplateKey } from '@/lib/campaigns/types';
+import type { CampaignTemplateKey } from '@/lib/campaigns/types';
 import { serverEnv } from '@/lib/env';
 import { isOutboundSuppressed, suppressedProviderResult } from '@/lib/outbound/suppression';
 
@@ -41,10 +43,22 @@ export async function sendEmailCampaignNow(params: {
     return { ok: false, error: 'Only draft or scheduled campaigns can be sent.' };
   }
 
+  if (!isCampaignAudiencePreset(campaign.audience_preset)) {
+    return { ok: false, error: 'This campaign has an unknown audience.' };
+  }
+
+  const audienceChoice = await resolveAudienceForCampaignSend({
+    admin: params.admin,
+    tenantId: params.tenantId,
+    preset: campaign.audience_preset,
+    segmentId: campaign.audience_segment_id,
+  });
+
   const audience = await resolveCampaignAudience({
     admin: params.admin,
     tenantId: params.tenantId,
-    preset: campaign.audience_preset as CampaignAudiencePreset,
+    preset: audienceChoice.preset,
+    rebookingWindow: audienceChoice.rebookingWindow,
   });
 
   try {

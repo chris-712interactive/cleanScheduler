@@ -8,18 +8,24 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { canManageEmailCampaigns } from '@/lib/tenant/campaignPermissions';
 import {
-  CAMPAIGN_AUDIENCE_PRESET_LABEL,
+  listCampaignAudienceSegments,
+  loadCampaignAudienceSegment,
+} from '@/lib/campaigns/campaignAudience';
+import {
+  campaignAudienceLabel,
   CAMPAIGN_STATUS_LABEL,
   CAMPAIGN_TEMPLATE_LABEL,
   campaignStatusTone,
   formatCampaignRate,
 } from '@/lib/campaigns/campaignDisplay';
 import { campaignPreviewBrandingFromTenant } from '@/lib/campaigns/campaignPreviewBranding';
-import { resolveCampaignAudience } from '@/lib/campaigns/resolveCampaignAudience';
-import type {
-  CampaignAudiencePreset,
-  CampaignStatus,
-  CampaignTemplateKey,
+import { countCampaignAudiencePresets } from '@/lib/campaigns/resolveCampaignAudience';
+import {
+  CAMPAIGN_AUDIENCE_PRESETS,
+  isCampaignAudiencePreset,
+  type CampaignAudiencePreset,
+  type CampaignStatus,
+  type CampaignTemplateKey,
 } from '@/lib/campaigns/types';
 import { DEFAULT_TENANT_TIMEZONE, formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
@@ -27,6 +33,7 @@ import { getCustomerPortalOriginForTenant } from '@/lib/portal/customerPortalOri
 import { CancelScheduledCampaignButton } from '../CancelScheduledCampaignButton';
 import { CampaignEmailPreview } from '../CampaignEmailPreview';
 import { CampaignForm } from '../CampaignForm';
+import { DuplicateCampaignButton } from '../DuplicateCampaignButton';
 import { SendCampaignButton } from '../SendCampaignButton';
 import styles from '../campaigns.module.scss';
 
@@ -34,7 +41,13 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sent?: string; saved?: string; scheduled?: string; cancelled?: string }>;
+  searchParams: Promise<{
+    sent?: string;
+    saved?: string;
+    scheduled?: string;
+    cancelled?: string;
+    duplicated?: string;
+  }>;
 }
 
 export default async function CampaignDetailPage({ params, searchParams }: PageProps) {
@@ -97,28 +110,24 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
     { showPlatformMark: !isFeatureEnabled(tier, 'whiteLabelCustomerPortal') },
   );
 
-  const fullAudienceCounts = canEdit
-    ? (Object.fromEntries(
-        await Promise.all(
-          (
-            [
-              'all_marketable',
-              'email_preferred',
-              'residential',
-              'portal_nudge',
-              'open_balance',
-            ] as CampaignAudiencePreset[]
-          ).map(async (preset) => {
-            const members = await resolveCampaignAudience({
-              admin,
-              tenantId: membership.tenantId,
-              preset,
-            });
-            return [preset, members.length] as const;
-          }),
-        ),
-      ) as Record<CampaignAudiencePreset, number>)
-    : ({} as Record<CampaignAudiencePreset, number>);
+  const audiencePreset = isCampaignAudiencePreset(campaign.audience_preset)
+    ? campaign.audience_preset
+    : 'all_marketable';
+  const [fullAudienceCounts, savedSegments, attachedSegment] = await Promise.all([
+    canEdit
+      ? countCampaignAudiencePresets({
+          admin,
+          tenantId: membership.tenantId,
+          presets: CAMPAIGN_AUDIENCE_PRESETS,
+        })
+      : Promise.resolve({} as Record<CampaignAudiencePreset, number>),
+    canEdit && canManage
+      ? listCampaignAudienceSegments(admin, membership.tenantId)
+      : Promise.resolve([]),
+    campaign.audience_segment_id
+      ? loadCampaignAudienceSegment(admin, membership.tenantId, campaign.audience_segment_id)
+      : Promise.resolve(null),
+  ]);
 
   return (
     <>
@@ -128,15 +137,21 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         backHref="/campaigns"
         backLabel="Campaigns"
         actions={
-          canManage && (isDraft || isScheduled) ? (
+          canManage ? (
             <>
+              <DuplicateCampaignButton
+                tenantSlug={membership.tenantSlug}
+                campaignId={campaign.id}
+              />
               {isScheduled ? (
                 <CancelScheduledCampaignButton
                   tenantSlug={membership.tenantSlug}
                   campaignId={campaign.id}
                 />
               ) : null}
-              <SendCampaignButton tenantSlug={membership.tenantSlug} campaignId={campaign.id} />
+              {isDraft || isScheduled ? (
+                <SendCampaignButton tenantSlug={membership.tenantSlug} campaignId={campaign.id} />
+              ) : null}
             </>
           ) : undefined
         }
@@ -157,6 +172,9 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
             : null,
           sp?.cancelled === '1'
             ? { title: 'Schedule canceled. This campaign is a draft again.', variant: 'success' }
+            : null,
+          sp?.duplicated === '1'
+            ? { title: 'Campaign duplicated as a new draft.', variant: 'success' }
             : null,
         ]}
       />
@@ -210,10 +228,11 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
           <div className={styles.detailRow}>
             <dt className={styles.detailKey}>Audience</dt>
             <dd className={styles.detailValue}>
-              {CAMPAIGN_AUDIENCE_PRESET_LABEL[campaign.audience_preset as CampaignAudiencePreset]}
-              {canEdit
-                ? ` (${fullAudienceCounts[campaign.audience_preset as CampaignAudiencePreset]} recipients)`
-                : null}
+              {campaignAudienceLabel({
+                preset: audiencePreset,
+                segmentName: attachedSegment?.name,
+              })}
+              {canEdit ? ` (${fullAudienceCounts[audiencePreset] ?? 0} recipients)` : null}
             </dd>
           </div>
           {isScheduled && campaign.scheduled_at ? (
@@ -244,6 +263,7 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         <CampaignForm
           tenantSlug={membership.tenantSlug}
           audienceCounts={fullAudienceCounts}
+          savedSegments={savedSegments}
           previewBranding={previewBranding}
           campaignId={campaign.id}
           timeZone={timeZone}
@@ -258,7 +278,8 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
             templateKey: campaign.template_key as CampaignTemplateKey,
             bodyText: campaign.body_text,
             bodyHtml: campaign.body_html ?? '',
-            audiencePreset: campaign.audience_preset as CampaignAudiencePreset,
+            audiencePreset,
+            audienceSegmentId: campaign.audience_segment_id,
           }}
         />
       ) : (

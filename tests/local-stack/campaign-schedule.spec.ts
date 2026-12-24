@@ -68,6 +68,16 @@ test('owner drafts, schedules, reschedules, and cancels a campaign without sendi
   });
   await page.getByLabel('Campaign name').fill(name);
   await page.getByLabel('Subject line').fill(`Spring note ${stamp}`);
+  await expect(page.getByLabel('Audience', { exact: true })).toContainText(
+    'Rebooking — one visit 30–60 days ago',
+  );
+  await page.getByLabel('Audience', { exact: true }).selectOption('rebooking');
+  await expect(
+    page.getByText('One-time clients whose only service visit was 30–60 days ago'),
+  ).toBeVisible();
+  await page.getByLabel('Audience name').fill(`QA rebooking ${stamp}`);
+  await page.getByRole('button', { name: 'Save audience' }).click();
+  await expect(page.getByLabel('Audience', { exact: true })).toContainText(`QA rebooking ${stamp}`);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/, { timeout: 30_000 });
   await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -93,4 +103,9 @@ test('owner drafts, schedules, reschedules, and cancels a campaign without sendi
   await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel schedule' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Send now' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Duplicate' }).click();
+  await expect(page).toHaveURL(/duplicated=1/, { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: `${name} (copy)` })).toBeVisible();
+  await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
 });
