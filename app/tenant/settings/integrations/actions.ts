@@ -18,6 +18,7 @@ import { parseWebhookEventTypesFromForm } from '@/lib/integrations/tenantWebhook
 import { emitTenantWebhook } from '@/lib/integrations/emitTenantWebhook';
 import { OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import { recordPlatformAuditEvent } from '@/lib/audit/recordPlatformAuditEvent';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 
 export interface IntegrationActionState {
   error?: string;
@@ -50,6 +51,7 @@ export async function createTenantApiKeyAction(
     .trim()
     .toLowerCase();
   const name = String(formData.get('name') ?? '').trim();
+  const allowWrites = String(formData.get('allow_writes') ?? '') === 'on';
   if (!slug) return { error: 'Workspace is required.' };
   if (!name) return { error: 'Key name is required.' };
 
@@ -69,13 +71,25 @@ export async function createTenantApiKeyAction(
   }
 
   const material = generateApiKeyMaterial();
-  const { error } = await admin.from('tenant_api_keys').insert({
+  const insertRow = {
     tenant_id: membership.tenantId,
     name,
     key_prefix: material.keyPrefix,
     key_hash: material.keyHash,
     created_by_user_id: auth.user.id,
-  });
+    allow_writes: allowWrites,
+  };
+  let { error } = await admin.from('tenant_api_keys').insert(insertRow);
+  if (error && isMissingColumnError(error, 'allow_writes')) {
+    if (allowWrites) {
+      return {
+        error: 'Apply migration 0175_tenant_api_writes.sql before turning on write access.',
+      };
+    }
+    const { allow_writes: omitted, ...legacy } = insertRow;
+    void omitted;
+    ({ error } = await admin.from('tenant_api_keys').insert(legacy));
+  }
 
   if (error) return { error: error.message };
 
@@ -83,11 +97,62 @@ export async function createTenantApiKeyAction(
     actorUserId: auth.user.id,
     action: 'integration.api_key_created',
     targetTenantId: membership.tenantId,
-    payload: { name, key_prefix: material.keyPrefix },
+    payload: { name, key_prefix: material.keyPrefix, allow_writes: allowWrites },
   });
 
   revalidatePath('/tenant/settings/integrations', 'page');
   return { success: true, createdApiKey: material.fullKey };
+}
+
+export async function updateTenantApiKeyWriteAccessAction(
+  _prev: IntegrationActionState,
+  formData: FormData,
+): Promise<IntegrationActionState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const keyId = String(formData.get('key_id') ?? '').trim();
+  const allowWrites = String(formData.get('allow_writes') ?? '') === 'true';
+  if (!slug || !keyId) return { error: 'Missing workspace or key.' };
+
+  const membership = await requireTenantPortalAccess(slug, '/settings/integrations');
+  if (!canManageTeamInvitesAndRoles(membership.role)) {
+    return { error: 'Only owners and admins can manage API keys.' };
+  }
+
+  const auth = await getAuthContext();
+  if (!auth?.user.id) return { error: 'You must be signed in.' };
+
+  const admin = createAdminClient();
+  try {
+    await assertTenantIntegrationsAllowed(admin, membership.tenantId);
+  } catch (error) {
+    return { error: integrationGateErrorMessage(error) ?? 'Cannot update API key.' };
+  }
+
+  const { error } = await admin
+    .from('tenant_api_keys')
+    .update({ allow_writes: allowWrites })
+    .eq('tenant_id', membership.tenantId)
+    .eq('id', keyId)
+    .is('revoked_at', null);
+
+  if (error) {
+    if (isMissingColumnError(error, 'allow_writes')) {
+      return { error: 'Apply migration 0175_tenant_api_writes.sql before changing write access.' };
+    }
+    return { error: error.message };
+  }
+
+  await recordPlatformAuditEvent(admin, {
+    actorUserId: auth.user.id,
+    action: 'integration.api_key_write_access_updated',
+    targetTenantId: membership.tenantId,
+    payload: { key_id: keyId, allow_writes: allowWrites },
+  });
+
+  revalidatePath('/tenant/settings/integrations', 'page');
+  return { success: true };
 }
 
 export async function revokeTenantApiKeyAction(
@@ -304,6 +369,10 @@ export async function sendTenantWebhookTestAction(
 
 export async function revokeTenantApiKeyFormAction(formData: FormData): Promise<void> {
   await revokeTenantApiKeyAction({}, formData);
+}
+
+export async function updateTenantApiKeyWriteAccessFormAction(formData: FormData): Promise<void> {
+  await updateTenantApiKeyWriteAccessAction({}, formData);
 }
 
 export async function deleteTenantWebhookEndpointFormAction(formData: FormData): Promise<void> {

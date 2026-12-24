@@ -21,6 +21,8 @@ export async function withTenantApiAuth(
   request: Request,
   handler: (ctx: {
     tenantId: string;
+    apiKeyId: string;
+    allowWrites: boolean;
     admin: ReturnType<typeof createAdminClient>;
   }) => Promise<Response>,
 ): Promise<Response> {
@@ -31,9 +33,50 @@ export async function withTenantApiAuth(
   }
 
   try {
-    return await handler({ tenantId: auth.tenantId, admin });
+    return await handler({
+      tenantId: auth.tenantId,
+      apiKeyId: auth.apiKeyId,
+      allowWrites: auth.allowWrites,
+      admin,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Request failed';
     return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function withTenantApiWriteAuth(
+  request: Request,
+  handler: (ctx: {
+    tenantId: string;
+    apiKeyId: string;
+    admin: ReturnType<typeof createAdminClient>;
+  }) => Promise<Response>,
+): Promise<Response> {
+  return withTenantApiAuth(request, async (ctx) => {
+    if (!ctx.allowWrites) {
+      return NextResponse.json(
+        {
+          error:
+            'This API key is read-only. Turn on write access for the key in Settings → Integrations.',
+        },
+        { status: 403 },
+      );
+    }
+    return handler({ tenantId: ctx.tenantId, apiKeyId: ctx.apiKeyId, admin: ctx.admin });
+  });
+}
+
+export async function readJsonObject(
+  request: Request,
+): Promise<Record<string, unknown> | { error: string }> {
+  try {
+    const body = (await request.json()) as unknown;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return { error: 'Send a JSON object.' };
+    }
+    return body as Record<string, unknown>;
+  } catch {
+    return { error: 'Send a JSON object.' };
   }
 }
