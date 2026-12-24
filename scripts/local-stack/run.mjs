@@ -3,6 +3,7 @@
  * Docker: Supabase CLI, seed, RLS SQL, authenticated Playwright, stubbed backfill.
  * No Docker: exit 1 unless --postgres-fallback, which runs the RLS SQL only.
  */
+import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -152,6 +153,8 @@ function localEnvFromStatus(text) {
   env.DATABASE_URL = database;
   env.CENSUS_GEOCODE_URL = geocodeUrl;
   env.RLS_SMOKE_REQUIRED = '1';
+  // Process-local key for this disposable stack. Not a hosted secret.
+  if (!env.COLUMN_ENCRYPTION_KEY) env.COLUMN_ENCRYPTION_KEY = randomBytes(32).toString('base64');
   env.NODE_OPTIONS = process.env.NODE_OPTIONS ?? '--max-old-space-size=4096';
   assertLocalStackEnv(env);
   return env;

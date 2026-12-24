@@ -1,0 +1,19 @@
+# Phone and note column encryption
+
+Phones and free-text notes are encrypted in the app with `COLUMN_ENCRYPTION_KEY` (32-byte base64). The key is not stored in Postgres. pgsodium and Vault are not used: hosted projects and the local-stack CI database do not run a Vault key ceremony, and `0001` enables `pgcrypto` only.
+
+## Behavior
+
+- New writes through `createClient`, `createAdminClient`, and `createTenantPortalDbClient` store `v1.` AES-256-GCM payloads. The IV is derived from the key and the plaintext so a recurring-series split retry still compares equal.
+- Reads accept legacy plaintext and ciphertext (dual-read). No backfill is required for the app to keep working.
+- A missing or invalid key refuses a new phone or note write. It does not store plaintext. Legacy plaintext still reads without the key. Ciphertext cannot be read without the key.
+- Equality lookup for phones that used to compare the plaintext column uses a keyed hash (`phone_lookup_hash`, `contact_phone_lookup_hash`, `to_phone_lookup_hash`) or, for customer identity phones, a tenant-scoped decrypt-and-match. Substring directory search decrypts that workspace's phones in the app.
+- Migration `0174_phone_note_column_encryption.sql` adds the hash columns, allows `v1.` values past the SMS E.164 checks, and raises note length checks so ciphertext fits. Apply it by hand. Do not apply it from an agent.
+
+## Addresses
+
+Street addresses are not encrypted in this change.
+
+## Operator
+
+Set `COLUMN_ENCRYPTION_KEY` on the deployment before relying on new phone or note saves. Generate with `openssl rand -base64 32`. Do not reuse a committed value. Local-stack CI generates a process-local key for that disposable run.

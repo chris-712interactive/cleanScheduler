@@ -80,7 +80,26 @@ export async function searchOutreachRecipients(
     throw new Error(error.message);
   }
 
-  const rawRows = data ?? [];
+  const phoneDigits = trimmed.replace(/\D/g, '');
+  const { data: phoneRows, error: phoneError } = await admin
+    .from('platform_outreach_recipients')
+    .select(
+      'id, campaign_id, business_name, owner_name, email, phone, city, county, state, status, response_status, sent_at, opened_at, campaign:platform_outreach_campaigns(id, name)',
+    )
+    .in('status', [...OUTREACH_SENT_RECIPIENT_STATUSES])
+    .not('phone', 'is', null)
+    .order('sent_at', { ascending: false, nullsFirst: false })
+    .limit(500);
+  if (phoneError) throw new Error(phoneError.message);
+
+  const seen = new Set((data ?? []).map((row) => row.id));
+  const phoneMatches = (phoneRows ?? []).filter((row) => {
+    if (!row.phone || seen.has(row.id)) return false;
+    if (row.phone.toLowerCase().includes(trimmed.toLowerCase())) return true;
+    return phoneDigits.length >= 3 && row.phone.replace(/\D/g, '').includes(phoneDigits);
+  });
+
+  const rawRows = [...(data ?? []), ...phoneMatches];
   const truncated = rawRows.length > limit;
   const rows = (truncated ? rawRows.slice(0, limit) : rawRows).map((row) => ({
     id: row.id,

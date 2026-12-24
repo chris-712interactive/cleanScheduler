@@ -16,6 +16,7 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient as createServiceClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { publicEnv, serverEnv } from '@/lib/env';
+import { withColumnEncryption } from '@/lib/security/encryptedSupabaseClient';
 import type { Database } from './database.types';
 import type { CookieOptions } from '@supabase/ssr';
 
@@ -23,35 +24,37 @@ export async function createClient() {
   const cookieStore = await cookies();
   type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
-  return createServerClient<Database>(
-    publicEnv.NEXT_PUBLIC_SUPABASE_URL,
-    publicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    {
-      global: {
-        fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-          fetch(input, {
-            ...init,
-            cache: 'no-store',
-          }),
-      },
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
+  return withColumnEncryption(
+    createServerClient<Database>(
+      publicEnv.NEXT_PUBLIC_SUPABASE_URL,
+      publicEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      {
+        global: {
+          fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+            fetch(input, {
+              ...init,
+              cache: 'no-store',
+            }),
         },
-        setAll(cookiesToSet: CookieToSet[]) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // The `setAll` method may be called from a Server Component (e.g.
-            // when a Supabase auth helper refreshes the session). Server
-            // Components cannot mutate cookies; the middleware will refresh
-            // them on the next request, so we swallow the throw here.
-          }
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet: CookieToSet[]) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) => {
+                cookieStore.set(name, value, options);
+              });
+            } catch {
+              // The `setAll` method may be called from a Server Component (e.g.
+              // when a Supabase auth helper refreshes the session). Server
+              // Components cannot mutate cookies; the middleware will refresh
+              // them on the next request, so we swallow the throw here.
+            }
+          },
         },
       },
-    },
+    ),
   );
 }
 
@@ -60,15 +63,17 @@ export async function createClient() {
  * where bypass is the explicit intent (webhooks, founder-admin, cron jobs).
  */
 export function createAdminClient() {
-  return createServiceClient<Database>(
-    publicEnv.NEXT_PUBLIC_SUPABASE_URL,
-    serverEnv.SUPABASE_SERVICE_ROLE_KEY,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
+  return withColumnEncryption(
+    createServiceClient<Database>(
+      publicEnv.NEXT_PUBLIC_SUPABASE_URL,
+      serverEnv.SUPABASE_SERVICE_ROLE_KEY,
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
       },
-    },
+    ),
   );
 }
 

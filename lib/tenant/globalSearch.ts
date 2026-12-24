@@ -6,6 +6,7 @@ import {
   formatCustomerDisplayName,
 } from '@/lib/tenant/customerIdentityName';
 import { customerIdentitySearchOrClause } from '@/lib/tenant/customerDirectorySearch';
+import { identityIdsMatchingPhoneQuery } from '@/lib/security/phoneLookup';
 
 export interface GlobalSearchHit {
   id: string;
@@ -43,7 +44,12 @@ export async function runTenantGlobalSearch(
     .or(customerIdentitySearchOrClause(trimmed))
     .limit(20);
 
-  const identityIds = (identityMatches ?? []).map((row) => row.id);
+  const identityIds = [
+    ...new Set([
+      ...(identityMatches ?? []).map((row) => row.id),
+      ...(await identityIdsMatchingPhoneQuery(db, tenantId, trimmed)),
+    ]),
+  ];
 
   const [customersRes, invoicesRes, quotesRes, visitsRes] = await Promise.all([
     identityIds.length > 0
