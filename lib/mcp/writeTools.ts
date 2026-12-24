@@ -11,6 +11,11 @@ export const MCP_WRITE_TOOL_NAMES = [
   'update_invoice',
   'record_payment',
   'create_message',
+  'send_invoice',
+  'send_message',
+  'charge_saved_payment_method',
+  'delete_visit',
+  'delete_invoice',
 ] as const;
 
 export type McpWriteToolName = (typeof MCP_WRITE_TOOL_NAMES)[number];

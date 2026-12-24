@@ -164,9 +164,18 @@ async function loadStaffReplyNotifyFlag(admin: Admin, tenantId: string): Promise
   return data.email_notify_staff_reply;
 }
 
+export type StaffSupportReplyEmailOutcome =
+  | { status: 'sent' }
+  | {
+      status: 'skipped';
+      reason: 'not_configured' | 'disabled' | 'no_email' | 'suppressed';
+    }
+  | { status: 'failed'; error: string };
+
 /**
  * Emails the customer when staff replies on an open support thread.
- * Failures are logged and do not throw.
+ * Failures are logged and do not throw. The office reply action ignores the
+ * returned outcome.
  */
 export async function sendStaffSupportReplyNotification(
   admin: Admin,
@@ -177,16 +186,16 @@ export async function sendStaffSupportReplyNotification(
     subject: string;
     body: string;
   },
-): Promise<void> {
+): Promise<StaffSupportReplyEmailOutcome> {
   if (!isResendConfigured()) {
     console.warn(
       '[supportMessageNotifications] Skipping customer email: Resend not configured (RESEND_API_KEY / RESEND_FROM_EMAIL).',
     );
-    return;
+    return { status: 'skipped', reason: 'not_configured' };
   }
 
   const enabled = await loadStaffReplyNotifyFlag(admin, params.tenantId);
-  if (!enabled) return;
+  if (!enabled) return { status: 'skipped', reason: 'disabled' };
 
   const [brandLoaded, { data: customer }, inboxUrl] = await Promise.all([
     loadTenantEmailBrand(admin, params.tenantId),
@@ -199,7 +208,7 @@ export async function sendStaffSupportReplyNotification(
   ]);
 
   const email = (customer?.customer_identities as { email: string | null } | null)?.email?.trim();
-  if (!email) return;
+  if (!email) return { status: 'skipped', reason: 'no_email' };
 
   const brand = brandLoaded ?? tenantEmailBrand({ name: 'Your provider' });
   const provider = brand.name;
@@ -227,5 +236,8 @@ export async function sendStaffSupportReplyNotification(
 
   if (!sent.ok) {
     console.error('[supportMessageNotifications] customer email failed:', sent.error);
+    if (sent.suppressed) return { status: 'skipped', reason: 'suppressed' };
+    return { status: 'failed', error: sent.error };
   }
+  return { status: 'sent' };
 }

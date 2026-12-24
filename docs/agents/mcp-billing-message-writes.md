@@ -10,12 +10,12 @@ These tools need `mcp:write`. Invoice and payment writes need `billing.manage`. 
 
 ## What they will not do
 
-- `create_invoice` stores a **draft**. It does not open, email, or charge.
+- `create_invoice` stores a **draft**. It does not open, email, or charge. Use `send_invoice` to email.
 - `update_invoice` edits title, notes, or due date on a draft only. Amount and status stay in Billing.
-- `record_payment` records cash, check, Zelle, ACH, or other on an **open** invoice, capped at the remaining balance, with `recorded_via = manual`. Card, saved payment methods, and Stripe ids are rejected. It reuses the office payment audit, paid-invoice webhook enqueue, and coverage grant helpers. It does not create a Checkout Session or PaymentIntent.
-- `create_message` inserts a staff reply on an open support thread. It does not call `sendStaffSupportReplyNotification` or SMS.
+- `record_payment` records cash, check, Zelle, ACH, or other on an **open** invoice, capped at the remaining balance, with `recorded_via = manual`. Card, saved payment methods, and Stripe ids are rejected. It reuses the office payment audit, paid-invoice webhook enqueue, and coverage grant helpers. It does not create a Checkout Session or PaymentIntent. Use `charge_saved_payment_method` to charge a saved card or bank account.
+- `create_message` inserts a staff reply on an open support thread. It does not call `sendStaffSupportReplyNotification` or SMS. Use `send_message` to notify the customer.
 
-Creates require `idempotency_key`. The same key returns the first result and sets `replayed`.
+Creates require `idempotency_key`. The same key with the same input returns the first result and sets `replayed`. The same key with different input is rejected.
 
 ## Audit
 
@@ -23,4 +23,4 @@ Each successful write inserts `mcp_write_requests`. `0167` listed website tools 
 
 ## Pitfalls
 
-Recording a payment on a draft would let `apply_tenant_invoice_payment` flip the invoice to `open` or `paid`. The tool refuses any status other than `open`. Do not send mail from the connector reply path.
+Recording a payment on a draft would let `apply_tenant_invoice_payment` flip the invoice to `open` or `paid`. The tool refuses any status other than `open`. Do not send mail from `create_message`. Invoice send, notified replies, saved-method charges, and deletes are `docs/agents/mcp-send-charge-delete-writes.md`.
