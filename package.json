@@ -42,6 +42,7 @@
     "@radix-ui/react-tooltip": "^1.2.10",
     "@radix-ui/react-visually-hidden": "^1.2.6",
     "@sentdm/sentdm": "^0.32.0",
+    "@sentry/nextjs": "^11.29.0",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.0.3",
     "@stripe/react-stripe-js": "^8.0.1",
@@ -95,7 +96,7 @@
     "stylelint-config-standard-scss": "^17.0.0",
     "stylelint-order": "^8.1.1",
     "typescript": "^6.0.3",
-    "vite": "8.1.6",
+    "vite": "8.1.7",
     "vitest": "^4.1.11"
   },
   "engines": {
@@ -117,6 +118,7 @@
     "brace-expansion@1": "1.1.21",
     "brace-expansion@5": "5.0.12",
     "follow-redirects": "1.16.2",
-    "cross-spawn": "8.0.0"
+    "cross-spawn": "8.0.0",
+    "vite": "8.1.7"
   }
 }

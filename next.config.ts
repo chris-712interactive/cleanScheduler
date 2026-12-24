@@ -1,3 +1,4 @@
+import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import path from 'node:path';
 
@@ -59,4 +60,14 @@ const config: NextConfig = {
   // experimental: { typedRoutes: true },
 };
 
-export default config;
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
+
+export default withSentryConfig(config, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  silent: !process.env.CI,
+  authToken: sentryAuthToken,
+  sourcemaps: {
+    disable: !sentryAuthToken,
+  },
+});
