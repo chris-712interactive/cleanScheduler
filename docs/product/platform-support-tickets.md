@@ -27,13 +27,12 @@ Statuses: `open`, `waiting_on_tenant`, `waiting_on_platform`, `resolved`, `close
 
 ## Founder email
 
-After the ticket and first message are saved, `notifyFounderOfNewPlatformSupportTicket` emails `PLATFORM_SUPPORT_NOTIFY_EMAIL` when that address is set. A missing address, `OUTBOUND_SUPPRESSED`, or a mail failure is logged and the settings page still opens the new ticket. A later tenant reply does not send this email.
+After the ticket and first message are saved, `notifyFounderOfNewPlatformSupportTicket` emails `PLATFORM_SUPPORT_NOTIFY_EMAIL` when that address is set. A later tenant reply uses `notifyFounderOfPlatformSupportTicketReply` and the same address. A missing address, `OUTBOUND_SUPPRESSED`, or a mail failure is logged and the ticket or reply still saves.
 
 ## Closed-tab push
 
 Platform admins opt in on `/support`. Owners and admins opt in on `/settings/support`. A new workspace message notifies platform admins. A platform reply notifies the workspace owners and admins who subscribed. The send is skipped when VAPID keys are unset or `OUTBOUND_SUPPRESSED` is on. See `docs/agents/support-push.md`. Apply **`0159`** by hand.
 
-## Follow-ups
+## Help contact
 
-- Email founder ops when the tenant replies on an existing ticket
-- Link from marketing `/help/contact` for logged-in tenants
+Marketing `/help/contact` points workspace owners and admins at Contact support (`/settings/support`). A signed-in owner or admin sees links to each of their workspaces.

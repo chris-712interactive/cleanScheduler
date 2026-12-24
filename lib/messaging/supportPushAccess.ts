@@ -2,11 +2,12 @@ import type { AppRole, TenantRole } from '@/lib/auth/types';
 import { isPlatformAdminRole } from '@/lib/auth/platformRoles';
 import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 
-export type SupportPushAudience = 'tenant_office' | 'platform_admin';
+export type SupportPushAudience = 'tenant_office' | 'platform_admin' | 'customer_portal';
 
 export type SupportPushOperator =
   | { audience: 'tenant_office'; userId: string; tenantId: string }
-  | { audience: 'platform_admin'; userId: string; tenantId: null };
+  | { audience: 'platform_admin'; userId: string; tenantId: null }
+  | { audience: 'customer_portal'; userId: string; tenantId: string | null };
 
 /** Owners and admins opt in on the workspace host. Employees and viewers do not. */
 export function isTenantOfficePushRole(role: TenantRole): boolean {
@@ -24,6 +25,7 @@ export function supportPushOperatorFromContext(input: {
   appRole: AppRole | null;
   tenantRole?: TenantRole | null;
   tenantId?: string | null;
+  hasCustomerIdentity?: boolean;
 }): SupportPushOperator | null {
   const userId = input.userId.trim();
   if (!userId) return null;
@@ -31,6 +33,12 @@ export function supportPushOperatorFromContext(input: {
   if (input.portal === 'admin') {
     if (!isPlatformAdminRole(input.appRole)) return null;
     return { audience: 'platform_admin', userId, tenantId: null };
+  }
+
+  if (input.portal === 'customer') {
+    if (!input.hasCustomerIdentity) return null;
+    const tenantId = input.tenantId?.trim() || null;
+    return { audience: 'customer_portal', userId, tenantId };
   }
 
   if (input.portal !== 'tenant') return null;

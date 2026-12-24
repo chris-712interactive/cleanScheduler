@@ -2,7 +2,7 @@
 
 ## Founder email
 
-New platform tickets are still inserted in `app/tenant/settings/support/actions.ts` before any mail. `lib/admin/notifyPlatformSupportTicket.ts` then emails `PLATFORM_SUPPORT_NOTIFY_EMAIL` through `sendTransactionalEmail`, which already returns when `OUTBOUND_SUPPRESSED` is on. The helper catches mailer throws. Unset address skips the email. Replies on an existing ticket do not send it. The idempotency key is `platform-support-ticket-<ticket id>`.
+New platform tickets are still inserted in `app/tenant/settings/support/actions.ts` before any mail. `lib/admin/notifyPlatformSupportTicket.ts` then emails `PLATFORM_SUPPORT_NOTIFY_EMAIL` through `sendTransactionalEmail`, which already returns when `OUTBOUND_SUPPRESSED` is on. The helper catches mailer throws. Unset address skips the email. A later tenant reply uses the same helper and address. The new-ticket idempotency key is `platform-support-ticket-<ticket id>`. A reply key is `platform-support-ticket-reply-<message id>`.
 
 ## Scheduled campaigns
 

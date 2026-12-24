@@ -29,6 +29,12 @@ export function isSafeSupportPushPath(path: string): boolean {
   ) {
     return true;
   }
+  if (url.pathname.startsWith('/messages/') && keys.length === 0) {
+    const customerThreadId = url.pathname.slice('/messages/'.length);
+    if (SUPPORT_THREAD_ID.test(customerThreadId) && !customerThreadId.includes('/')) {
+      return true;
+    }
+  }
   if (
     (url.pathname === '/settings/support' || url.pathname === '/support') &&
     keys.length === 1 &&
@@ -42,6 +48,11 @@ export function isSafeSupportPushPath(path: string): boolean {
 
 export function customerThreadPushPath(threadId: string): string | null {
   const path = `/messages?thread=${threadId}`;
+  return isSafeSupportPushPath(path) ? path : null;
+}
+
+export function customerPortalThreadPushPath(threadId: string): string | null {
+  const path = `/messages/${threadId}`;
   return isSafeSupportPushPath(path) ? path : null;
 }
 

@@ -6,7 +6,10 @@ import { getAuthContext } from '@/lib/auth/session';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { isPlatformSupportTicketOpen } from '@/lib/admin/platformSupportLabels';
-import { notifyFounderOfNewPlatformSupportTicket } from '@/lib/admin/notifyPlatformSupportTicket';
+import {
+  notifyFounderOfNewPlatformSupportTicket,
+  notifyFounderOfPlatformSupportTicketReply,
+} from '@/lib/admin/notifyPlatformSupportTicket';
 import { notifyPlatformAdminsOfTenantSupportMessage } from '@/lib/messaging/supportPushNotifications';
 import { canManagePlatformSupportTickets } from '@/lib/tenant/platformSupportAccess';
 
@@ -123,7 +126,7 @@ export async function replyToTenantPlatformSupportTicketAction(formData: FormDat
   const supabase = createTenantPortalDbClient();
   const { data: ticket, error: ticketError } = await supabase
     .from('platform_support_tickets')
-    .select('id, status, subject')
+    .select('id, status, subject, category')
     .eq('id', ticketId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
@@ -136,14 +139,18 @@ export async function replyToTenantPlatformSupportTicketAction(formData: FormDat
     redirect(returnToWithError(returnTo, 'closed'));
   }
 
-  const { error } = await supabase.from('platform_support_messages').insert({
-    ticket_id: ticketId,
-    author_user_id: auth.user.id,
-    author_side: 'tenant',
-    body,
-  });
+  const { data: message, error } = await supabase
+    .from('platform_support_messages')
+    .insert({
+      ticket_id: ticketId,
+      author_user_id: auth.user.id,
+      author_side: 'tenant',
+      body,
+    })
+    .select('id')
+    .single();
 
-  if (error) {
+  if (error || !message) {
     redirect(returnToWithError(returnTo, 'send'));
   }
 
@@ -151,6 +158,20 @@ export async function replyToTenantPlatformSupportTicketAction(formData: FormDat
     .from('platform_support_tickets')
     .update({ status: 'waiting_on_platform' })
     .eq('id', ticketId);
+
+  try {
+    await notifyFounderOfPlatformSupportTicketReply({
+      ticketId,
+      messageId: message.id,
+      tenantName: membership.tenantName,
+      tenantSlug: membership.tenantSlug,
+      subject: ticket.subject,
+      category: ticket.category,
+      body,
+    });
+  } catch (err) {
+    console.error('[replyToTenantPlatformSupportTicket] founder email failed:', err);
+  }
 
   await notifyPlatformAdminsOfTenantSupportMessage(supabase, {
     ticketId,

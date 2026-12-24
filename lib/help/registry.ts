@@ -135,7 +135,7 @@ export const HELP_ARTICLES: HelpArticleEntry[] = [
   {
     path: '/help/contact',
     title: 'Contact Support',
-    description: 'How to reach sales, support, and legal.',
+    description: 'How to reach sales, support, workspace tickets, and legal.',
   },
   {
     path: '/help/tcr',
