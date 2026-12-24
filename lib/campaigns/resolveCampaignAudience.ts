@@ -41,25 +41,69 @@ async function loadSuppressedEmails(
   admin: SupabaseClient<Database>,
   tenantId: string,
 ): Promise<Set<string>> {
-  const { data } = await admin
-    .from('tenant_email_suppressions')
-    .select('email_normalized')
-    .eq('tenant_id', tenantId);
+  const rows = await fetchAllCampaignAudienceRows((from, to) =>
+    admin
+      .from('tenant_email_suppressions')
+      .select('id, email_normalized')
+      .eq('tenant_id', tenantId)
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
 
-  return new Set((data ?? []).map((row) => row.email_normalized.toLowerCase()));
+  return new Set(rows.map((row) => row.email_normalized.toLowerCase()));
 }
 
 async function loadOpenBalanceCustomerIds(
   admin: SupabaseClient<Database>,
   tenantId: string,
 ): Promise<Set<string>> {
-  const { data } = await admin
-    .from('tenant_invoices')
-    .select('customer_id')
-    .eq('tenant_id', tenantId)
-    .eq('status', 'open');
+  const rows = await fetchAllCampaignAudienceRows((from, to) =>
+    admin
+      .from('tenant_invoices')
+      .select('id, customer_id')
+      .eq('tenant_id', tenantId)
+      .eq('status', 'open')
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
 
-  return new Set((data ?? []).map((row) => row.customer_id).filter(Boolean) as string[]);
+  return new Set(rows.map((row) => row.customer_id).filter(Boolean));
+}
+
+async function loadCampaignAudienceCustomers(
+  admin: SupabaseClient<Database>,
+  tenantId: string,
+): Promise<CustomerRow[]> {
+  const rows = await fetchAllCampaignAudienceRows((from, to) =>
+    admin
+      .from('customers')
+      .select(
+        `
+        id,
+        status,
+        customer_identities (
+          email,
+          first_name,
+          last_name,
+          full_name,
+          auth_user_id
+        ),
+        tenant_customer_profiles (
+          marketing_email_opt_in,
+          preferred_contact_method
+        ),
+        tenant_customer_properties (
+          property_kind,
+          is_primary
+        )
+      `,
+      )
+      .eq('tenant_id', tenantId)
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
+
+  return rows as CustomerRow[];
 }
 
 async function loadRebookingCustomerIds(
@@ -173,7 +217,7 @@ export async function resolveCampaignAudience(params: {
 }): Promise<CampaignAudienceMember[]> {
   const rebookingWindow = params.rebookingWindow ?? defaultRebookingWindow();
   const now = params.now ?? new Date();
-  const [suppressed, openBalanceIds, rebookingIds, customersRes] = await Promise.all([
+  const [suppressed, openBalanceIds, rebookingIds, customerRows] = await Promise.all([
     loadSuppressedEmails(params.admin, params.tenantId),
     params.preset === 'open_balance'
       ? loadOpenBalanceCustomerIds(params.admin, params.tenantId)
@@ -181,38 +225,11 @@ export async function resolveCampaignAudience(params: {
     params.preset === 'rebooking'
       ? loadRebookingCustomerIds(params.admin, params.tenantId, rebookingWindow, now)
       : Promise.resolve(new Set<string>()),
-    params.admin
-      .from('customers')
-      .select(
-        `
-        id,
-        status,
-        customer_identities (
-          email,
-          first_name,
-          last_name,
-          full_name,
-          auth_user_id
-        ),
-        tenant_customer_profiles (
-          marketing_email_opt_in,
-          preferred_contact_method
-        ),
-        tenant_customer_properties (
-          property_kind,
-          is_primary
-        )
-      `,
-      )
-      .eq('tenant_id', params.tenantId),
+    loadCampaignAudienceCustomers(params.admin, params.tenantId),
   ]);
 
-  if (customersRes.error) {
-    throw new Error(customersRes.error.message);
-  }
-
   const members: CampaignAudienceMember[] = [];
-  for (const row of (customersRes.data ?? []) as CustomerRow[]) {
+  for (const row of customerRows) {
     const base = passesBaseMarketable(row, suppressed);
     if (!base) continue;
     if (!matchesPreset(row, params.preset, openBalanceIds, rebookingIds)) continue;
