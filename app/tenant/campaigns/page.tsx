@@ -9,14 +9,16 @@ import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { canManageEmailCampaigns } from '@/lib/tenant/campaignPermissions';
+import { listCampaignAudienceSegments } from '@/lib/campaigns/campaignAudience';
 import { formatCampaignRate } from '@/lib/campaigns/campaignDisplay';
+import { isCampaignAudiencePreset } from '@/lib/campaigns/types';
 import {
   buildCampaignSearchParams,
   CAMPAIGN_PAGE_SIZE,
   parseCampaignPage,
   parseCampaignStatusFilter,
 } from '@/lib/campaigns/campaignPaging';
-import type { CampaignAudiencePreset, CampaignStatus } from '@/lib/campaigns/types';
+import type { CampaignStatus } from '@/lib/campaigns/types';
 import { CampaignDirectoryTableRow } from './CampaignDirectoryTableRow';
 import styles from './campaigns.module.scss';
 
@@ -91,6 +93,8 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
   }
 
   const rows = campaigns ?? [];
+  const savedSegments = await listCampaignAudienceSegments(admin, membership.tenantId);
+  const segmentNameById = new Map(savedSegments.map((segment) => [segment.id, segment.name]));
   const totalCount = rows.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / CAMPAIGN_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -229,7 +233,12 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
                       id: row.id,
                       name: row.name,
                       subject: row.subject,
-                      audience_preset: row.audience_preset as CampaignAudiencePreset,
+                      audience_preset: isCampaignAudiencePreset(row.audience_preset)
+                        ? row.audience_preset
+                        : 'all_marketable',
+                      audience_segment_name: row.audience_segment_id
+                        ? (segmentNameById.get(row.audience_segment_id) ?? null)
+                        : null,
                       status: row.status as CampaignStatus,
                       opened_count: row.opened_count,
                       clicked_count: row.clicked_count,

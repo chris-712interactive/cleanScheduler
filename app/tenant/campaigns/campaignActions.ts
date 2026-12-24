@@ -15,6 +15,9 @@ import { sendEmailCampaignNow } from '@/lib/campaigns/sendCampaignBatch';
 import { resolveCampaignScheduleIso } from '@/lib/campaigns/campaignSchedule';
 import { htmlToPlainCampaignText } from '@/lib/campaigns/campaignMergeTags';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
+import { resolveCampaignAudienceChoice } from '@/lib/campaigns/campaignAudience';
+import { duplicateCampaignName } from '@/lib/campaigns/duplicateCampaign';
+import { REBOOKING_MAX_DAYS, REBOOKING_MIN_DAYS } from '@/lib/campaigns/rebookingAudience';
 import type { CampaignAudiencePreset, CampaignTemplateKey } from '@/lib/campaigns/types';
 import { sanitizeCampaignHtml } from '@/lib/email/sanitizeCampaignHtml';
 
@@ -37,30 +40,20 @@ function parseTemplateKey(raw: string): CampaignTemplateKey | null {
   return null;
 }
 
-function parseAudiencePreset(raw: string): CampaignAudiencePreset | null {
-  const value = raw.trim() as CampaignAudiencePreset;
-  if (
-    value === 'all_marketable' ||
-    value === 'email_preferred' ||
-    value === 'residential' ||
-    value === 'portal_nudge' ||
-    value === 'open_balance'
-  ) {
-    return value;
-  }
-  return null;
-}
-
 interface ParsedCampaignForm {
   name: string;
   subject: string;
   bodyText: string;
   bodyHtml: string;
   templateKey: CampaignTemplateKey;
+  audienceChoice: string;
   audiencePreset: CampaignAudiencePreset;
+  audienceSegmentId: string | null;
 }
 
-function parseCampaignForm(formData: FormData): ParsedCampaignForm | { error: string } {
+function parseCampaignForm(
+  formData: FormData,
+): Omit<ParsedCampaignForm, 'audiencePreset' | 'audienceSegmentId'> | { error: string } {
   const name = String(formData.get('name') ?? '').trim();
   const subject = String(formData.get('subject') ?? '').trim();
   const bodyHtmlRaw = String(formData.get('body_html') ?? '').trim();
@@ -68,15 +61,35 @@ function parseCampaignForm(formData: FormData): ParsedCampaignForm | { error: st
   const bodyTextRaw = String(formData.get('body_text') ?? '').trim();
   const bodyText = bodyTextRaw || htmlToPlainCampaignText(bodyHtml);
   const templateKey = parseTemplateKey(String(formData.get('template_key') ?? ''));
-  const audiencePreset = parseAudiencePreset(String(formData.get('audience_preset') ?? ''));
+  const audienceChoice = String(
+    formData.get('audience_choice') ?? formData.get('audience_preset') ?? '',
+  ).trim();
 
   if (!name || name.length > 120) return { error: 'Enter a campaign name (max 120 characters).' };
   if (!subject || subject.length > 200)
     return { error: 'Enter a subject line (max 200 characters).' };
   if (!templateKey) return { error: 'Choose a template.' };
-  if (!audiencePreset) return { error: 'Choose an audience.' };
+  if (!audienceChoice) return { error: 'Choose an audience.' };
 
-  return { name, subject, bodyText, bodyHtml, templateKey, audiencePreset };
+  return { name, subject, bodyText, bodyHtml, templateKey, audienceChoice };
+}
+
+async function withResolvedAudience(
+  admin: Awaited<ReturnType<typeof createAdminClient>>,
+  tenantId: string,
+  parsed: Omit<ParsedCampaignForm, 'audiencePreset' | 'audienceSegmentId'>,
+): Promise<ParsedCampaignForm | { error: string }> {
+  const resolved = await resolveCampaignAudienceChoice({
+    admin,
+    tenantId,
+    rawChoice: parsed.audienceChoice,
+  });
+  if ('error' in resolved) return resolved;
+  return {
+    ...parsed,
+    audiencePreset: resolved.preset,
+    audienceSegmentId: resolved.segmentId,
+  };
 }
 
 async function requireCampaignManager(slug: string) {
@@ -106,6 +119,7 @@ async function insertCampaignDraft(
       body_html: fields.bodyHtml,
       template_key: fields.templateKey,
       audience_preset: fields.audiencePreset,
+      audience_segment_id: fields.audienceSegmentId,
       status: 'draft',
       created_by_user_id: actorUserId,
     })
@@ -142,6 +156,7 @@ async function updateCampaignDraftFields(
       body_html: fields.bodyHtml,
       template_key: fields.templateKey,
       audience_preset: fields.audiencePreset,
+      audience_segment_id: fields.audienceSegmentId,
       updated_at: new Date().toISOString(),
     })
     .eq('id', campaignId)
@@ -167,6 +182,8 @@ export async function createAndSendCampaignAction(
 
   try {
     const { membership, admin } = await requireCampaignManager(slug);
+    const resolved = await withResolvedAudience(admin, membership.tenantId, parsed);
+    if ('error' in resolved) return { error: resolved.error };
     const auth = await getAuthContext();
     const actorUserId = auth?.user.id;
     if (!actorUserId) return { error: 'Not signed in.' };
@@ -178,7 +195,7 @@ export async function createAndSendCampaignAction(
         admin,
         membership.tenantId,
         targetCampaignId,
-        parsed,
+        resolved,
       );
       if ('error' in updateResult) return { error: updateResult.error };
     } else {
@@ -187,7 +204,7 @@ export async function createAndSendCampaignAction(
         admin,
         membership.tenantId,
         actorUserId,
-        parsed,
+        resolved,
       );
       if (error || !campaign) {
         return { error: error?.message ?? 'Could not create campaign.' };
@@ -231,6 +248,8 @@ export async function saveCampaignDraftAction(
 
   try {
     const { membership, admin } = await requireCampaignManager(slug);
+    const resolved = await withResolvedAudience(admin, membership.tenantId, parsed);
+    if ('error' in resolved) return { error: resolved.error };
     await assertCanCreateCampaignDraft(admin, membership.tenantId);
 
     const auth = await getAuthContext();
@@ -241,7 +260,7 @@ export async function saveCampaignDraftAction(
       admin,
       membership.tenantId,
       actorUserId,
-      parsed,
+      resolved,
     );
 
     if (error || !campaign) {
@@ -272,11 +291,13 @@ export async function updateCampaignDraftAction(
 
   try {
     const { membership, admin } = await requireCampaignManager(slug);
+    const resolved = await withResolvedAudience(admin, membership.tenantId, parsed);
+    if ('error' in resolved) return { error: resolved.error };
     const updateResult = await updateCampaignDraftFields(
       admin,
       membership.tenantId,
       campaignId,
-      parsed,
+      resolved,
     );
     if ('error' in updateResult) return { error: updateResult.error };
 
@@ -333,6 +354,8 @@ export async function scheduleCampaignAction(
 
   try {
     const { membership, admin } = await requireCampaignManager(slug);
+    const resolved = await withResolvedAudience(admin, membership.tenantId, parsed);
+    if ('error' in resolved) return { error: resolved.error };
     const auth = await getAuthContext();
     const actorUserId = auth?.user.id;
     if (!actorUserId) return { error: 'Not signed in.' };
@@ -349,7 +372,7 @@ export async function scheduleCampaignAction(
       membership.tenantId,
       actorUserId,
       campaignId,
-      parsed,
+      resolved,
     );
     if ('error' in saved) return { error: saved.error };
 
@@ -452,5 +475,116 @@ export async function sendExistingCampaignAction(
   } catch (err) {
     if (err instanceof Error && err.message === 'NEXT_REDIRECT') throw err;
     return { error: err instanceof Error ? err.message : 'Could not send campaign.' };
+  }
+}
+
+export async function saveCampaignAudienceSegmentAction(
+  _prev: CampaignActionState,
+  formData: FormData,
+): Promise<CampaignActionState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const name = String(formData.get('segment_name') ?? '').trim();
+  const audienceChoice = String(
+    formData.get('audience_choice') ?? formData.get('audience_preset') ?? '',
+  ).trim();
+
+  if (!slug) return { error: 'Workspace is required.' };
+  if (!name || name.length > 80) return { error: 'Enter an audience name (max 80 characters).' };
+
+  try {
+    const { membership, admin } = await requireCampaignManager(slug);
+    const resolved = await resolveCampaignAudienceChoice({
+      admin,
+      tenantId: membership.tenantId,
+      rawChoice: audienceChoice,
+    });
+    if ('error' in resolved) return { error: resolved.error };
+
+    const auth = await getAuthContext();
+    const actorUserId = auth?.user.id;
+    if (!actorUserId) return { error: 'Not signed in.' };
+
+    const window = resolved.rebookingWindow;
+    const { error } = await admin.from('tenant_email_campaign_audience_segments').insert({
+      tenant_id: membership.tenantId,
+      name,
+      audience_preset: resolved.preset,
+      rebooking_min_days: window.minDays || REBOOKING_MIN_DAYS,
+      rebooking_max_days: window.maxDays || REBOOKING_MAX_DAYS,
+      created_by_user_id: actorUserId,
+    });
+
+    if (error) {
+      if (error.code === '23505') return { error: 'An audience with that name already exists.' };
+      return { error: error.message || 'Could not save audience.' };
+    }
+
+    revalidatePath('/tenant/campaigns');
+    revalidatePath('/tenant/campaigns/new');
+    return { success: 'Audience saved. You can reuse it on a later campaign.' };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Could not save audience.' };
+  }
+}
+
+export async function duplicateCampaignAction(
+  _prev: CampaignActionState,
+  formData: FormData,
+): Promise<CampaignActionState> {
+  const slug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const campaignId = String(formData.get('campaign_id') ?? '').trim();
+  if (!slug || !campaignId) return { error: 'Missing campaign.' };
+
+  try {
+    const { membership, admin } = await requireCampaignManager(slug);
+    await assertCanCreateCampaignDraft(admin, membership.tenantId);
+
+    const auth = await getAuthContext();
+    const actorUserId = auth?.user.id;
+    if (!actorUserId) return { error: 'Not signed in.' };
+
+    const { data: source, error: loadError } = await admin
+      .from('tenant_email_campaigns')
+      .select(
+        'name, subject, body_text, body_html, template_key, audience_preset, audience_segment_id',
+      )
+      .eq('id', campaignId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+
+    if (loadError || !source) {
+      return { error: loadError?.message ?? 'Campaign not found.' };
+    }
+
+    const { data: campaign, error } = await admin
+      .from('tenant_email_campaigns')
+      .insert({
+        tenant_id: membership.tenantId,
+        name: duplicateCampaignName(source.name),
+        subject: source.subject,
+        body_text: source.body_text,
+        body_html: source.body_html,
+        template_key: source.template_key,
+        audience_preset: source.audience_preset,
+        audience_segment_id: source.audience_segment_id,
+        status: 'draft',
+        created_by_user_id: actorUserId,
+      })
+      .select('id')
+      .single();
+
+    if (error || !campaign) {
+      return { error: error?.message ?? 'Could not duplicate campaign.' };
+    }
+
+    revalidatePath('/tenant/campaigns');
+    redirect(`/campaigns/${campaign.id}?duplicated=1`);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'NEXT_REDIRECT') throw err;
+    return { error: err instanceof Error ? err.message : 'Could not duplicate campaign.' };
   }
 }
