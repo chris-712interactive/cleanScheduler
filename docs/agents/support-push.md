@@ -2,7 +2,7 @@
 
 Owners, admins, platform admins, and customer-portal users can turn on a browser notification for a support message that arrives while the portal tab is closed.
 
-Migration `0159_support_push_subscriptions.sql` created the table. Customer rows need `0169_customer_portal_support_push.sql`. Neither file is applied from an agent. Until the matching file is applied, the toggle says a database update is required and message sends still succeed.
+Migration `0159_support_push_subscriptions.sql` created the table. Customer rows need `0172_customer_portal_support_push.sql`. Neither file is applied from an agent. Until the matching file is applied, the toggle says a database update is required and message sends still succeed.
 
 ## Who can subscribe
 
