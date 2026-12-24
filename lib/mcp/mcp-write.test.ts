@@ -72,6 +72,9 @@ describe('mcp:write scope', () => {
         'update_visit',
         'update_website',
         'update_website_page',
+        'create_invoice',
+        'record_payment',
+        'create_message',
       ]),
     );
     expect(mcpToolsFor(actor('employee', 'mcp:read mcp:write'))).toEqual([

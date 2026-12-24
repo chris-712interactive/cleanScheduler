@@ -392,6 +392,92 @@ function toolsFor(admin: Db, actor: McpActor): ToolHandler[] {
     });
   }
 
+  if (toolAllowed(actor, 'create_invoice')) {
+    tools.push({
+      name: 'create_invoice',
+      readOnly: false,
+      description:
+        'Create a draft invoice in this workspace. It is not sent and does not charge a card. Requires idempotency_key.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          customer_id: stringProp('Client id in this workspace.'),
+          title: stringProp('Invoice title. Defaults to Invoice.'),
+          amount_cents: { type: 'integer', description: 'Amount in cents.' },
+          notes: stringProp('Invoice notes.'),
+          due_date: stringProp('Due date, YYYY-MM-DD.'),
+          property_id: stringProp('Service location id in this workspace.'),
+          quote_id: stringProp('Quote id for this client.'),
+        },
+        ['idempotency_key', 'customer_id', 'amount_cents'],
+      ),
+      call: (args) => runWrite(admin, actor, 'create_invoice', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'update_invoice')) {
+    tools.push({
+      name: 'update_invoice',
+      readOnly: false,
+      description:
+        'Update the title, notes, or due date on a draft invoice in this workspace. Does not send the invoice, change the amount, or charge a card.',
+      inputSchema: objectSchema(
+        {
+          invoice_id: stringProp('Invoice id.'),
+          idempotency_key: stringProp('Optional idempotency key.'),
+          title: stringProp('Invoice title.'),
+          notes: stringProp('Invoice notes.'),
+          due_date: stringProp('Due date, YYYY-MM-DD.'),
+        },
+        ['invoice_id'],
+      ),
+      call: (args) => runWrite(admin, actor, 'update_invoice', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'record_payment')) {
+    tools.push({
+      name: 'record_payment',
+      readOnly: false,
+      description:
+        'Record an offline payment on an open invoice in this workspace. Methods: cash, check, zelle, ach, or other. Does not charge a card or use a saved payment method. Requires idempotency_key.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          invoice_id: stringProp('Open invoice id in this workspace.'),
+          amount_cents: {
+            type: 'integer',
+            description: 'Amount in cents. Capped at the remaining balance.',
+          },
+          method: stringProp('cash, check, zelle, ach, or other. Defaults to other.'),
+          notes: stringProp('Payment notes.'),
+          check_number: stringProp('Check number when method is check.'),
+          zelle_confirmation: stringProp('Zelle confirmation when method is zelle.'),
+        },
+        ['idempotency_key', 'invoice_id', 'amount_cents'],
+      ),
+      call: (args) => runWrite(admin, actor, 'record_payment', args),
+    });
+  }
+
+  if (toolAllowed(actor, 'create_message')) {
+    tools.push({
+      name: 'create_message',
+      readOnly: false,
+      description:
+        'Save a staff reply on an open customer support thread in this workspace. Does not send email or SMS. Requires idempotency_key.',
+      inputSchema: objectSchema(
+        {
+          idempotency_key: stringProp('8 to 80 letters, numbers, _ or -.'),
+          thread_id: stringProp('Support thread id in this workspace.'),
+          body: stringProp('Reply text.'),
+        },
+        ['idempotency_key', 'thread_id', 'body'],
+      ),
+      call: (args) => runWrite(admin, actor, 'create_message', args),
+    });
+  }
+
   return tools;
 }
 

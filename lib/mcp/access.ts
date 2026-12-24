@@ -115,6 +115,12 @@ export function mcpToolsFor(actor: McpActor): McpToolName[] {
     if (actor.permissions.has('quotes.manage')) {
       tools.push('create_quote', 'update_quote');
     }
+    if (actor.permissions.has('billing.manage')) {
+      tools.push('create_invoice', 'update_invoice', 'record_payment');
+    }
+    if (actor.permissions.has('messages.reply')) {
+      tools.push('create_message');
+    }
     if (actor.role === 'owner' || actor.role === 'admin') {
       tools.push('update_website', 'update_website_page');
     }
@@ -310,8 +316,16 @@ export function ilikePattern(text: string): string {
 }
 
 export function toolDeniedMessage(tool: McpToolName): string {
-  if (tool === 'list_invoices') {
+  if (
+    tool === 'list_invoices' ||
+    tool === 'create_invoice' ||
+    tool === 'update_invoice' ||
+    tool === 'record_payment'
+  ) {
     return 'You do not have billing access in this workspace.';
+  }
+  if (tool === 'create_message') {
+    return 'You do not have message access in this workspace.';
   }
   if (tool === 'list_quotes' || tool === 'create_quote' || tool === 'update_quote') {
     return 'You do not have quote access in this workspace.';
