@@ -76,7 +76,7 @@ export async function createInvoice(
 ): Promise<WriteOutcome> {
   const input = parseCreateInvoice(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'create_invoice', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'create_invoice', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   if (!(await customerInWorkspace(admin, actor, input.customerId))) {
@@ -139,7 +139,7 @@ export async function updateInvoice(
 ): Promise<WriteOutcome> {
   const input = parseUpdateInvoice(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'update_invoice', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'update_invoice', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin
@@ -187,7 +187,7 @@ export async function recordPayment(
 ): Promise<WriteOutcome> {
   const input = parseRecordPayment(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'record_payment', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'record_payment', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin

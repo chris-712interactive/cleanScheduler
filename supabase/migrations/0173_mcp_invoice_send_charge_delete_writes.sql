@@ -1,8 +1,16 @@
 -- Allow MCP invoice send, message send, saved-method charge, and delete tools
--- in the existing 0162 audit table.
+-- in the existing 0162 audit table, and store a request fingerprint so a reused
+-- idempotency key with different input is rejected.
 -- Apply by hand after 0172. Do not apply this file from an agent.
 -- No new tables. mcp_write_requests already enables and forces row level security,
 -- grants service_role only, and stores tenant_id on every row.
+-- request_fingerprint is nullable so rows written before this file stay valid.
+
+alter table public.mcp_write_requests
+  add column if not exists request_fingerprint text;
+
+comment on column public.mcp_write_requests.request_fingerprint is
+  'SHA-256 of the canonical tool arguments. Null on rows written before this column.';
 
 alter table public.mcp_write_requests
   drop constraint if exists mcp_write_requests_tool_check;

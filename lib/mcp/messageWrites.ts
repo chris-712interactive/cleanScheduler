@@ -19,7 +19,7 @@ export async function createMessage(
 ): Promise<WriteOutcome> {
   const input = parseCreateMessage(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'create_message', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'create_message', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin

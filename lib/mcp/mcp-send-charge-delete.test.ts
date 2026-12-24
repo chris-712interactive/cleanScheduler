@@ -72,6 +72,8 @@ const INVOICE_A = '11111111-1111-4111-8111-111111111701';
 const INVOICE_B = '22222222-2222-4222-8222-222222222701';
 const INVOICE_DRAFT = '11111111-1111-4111-8111-111111111702';
 const INVOICE_PAID = '11111111-1111-4111-8111-111111111703';
+const INVOICE_VOID = '11111111-1111-4111-8111-111111111704';
+const INVOICE_OPEN_B = '11111111-1111-4111-8111-111111111705';
 const THREAD_A = '11111111-1111-4111-8111-111111111801';
 const THREAD_B = '22222222-2222-4222-8222-222222222801';
 const VISIT_A = '11111111-1111-4111-8111-111111111901';
@@ -241,6 +243,22 @@ function seedStore(): Record<string, Row[]> {
         amount_paid_cents: 5000,
       },
       {
+        id: INVOICE_VOID,
+        tenant_id: TENANT_A,
+        customer_id: CLIENT_A,
+        status: 'void',
+        amount_cents: 5000,
+        amount_paid_cents: 0,
+      },
+      {
+        id: INVOICE_OPEN_B,
+        tenant_id: TENANT_A,
+        customer_id: CLIENT_A,
+        status: 'open',
+        amount_cents: 7000,
+        amount_paid_cents: 0,
+      },
+      {
         id: INVOICE_B,
         tenant_id: TENANT_B,
         customer_id: CLIENT_B,
@@ -312,8 +330,8 @@ beforeEach(() => {
   notifyCancel.mockReset();
   notifySkip.mockReset();
   sendInvoiceEmail.mockResolvedValue({ ok: true });
-  sendStaffReply.mockResolvedValue(undefined);
-  notifyCustomerReply.mockResolvedValue(undefined);
+  sendStaffReply.mockResolvedValue({ status: 'sent' });
+  notifyCustomerReply.mockResolvedValue({ status: 'sent', sent: 1 });
   chargeSaved.mockResolvedValue({ ok: true });
   velocity.mockResolvedValue({ ok: true });
   coverageNeeded.mockResolvedValue(false);
@@ -425,6 +443,29 @@ describe('MCP send, charge, and delete tools', () => {
     );
     expect(toolPayload((await replay.json()) as never).json.replayed).toBe(true);
     expect(sendInvoiceEmail).toHaveBeenCalledTimes(1);
+
+    const mismatch = await handleMcpTransport(
+      call('send_invoice', { idempotency_key: 'send-inv-1', invoice_id: INVOICE_OPEN_B }),
+      admin,
+      writeActor,
+    );
+    expect(toolPayload((await mismatch.json()) as never).text).toMatch(/different input/i);
+    expect(sendInvoiceEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a void invoice and releases the idempotency claim', async () => {
+    const store = seedStore();
+    const response = await handleMcpTransport(
+      call('send_invoice', { idempotency_key: 'send-void-1', invoice_id: INVOICE_VOID }),
+      fakeAdmin(store),
+      actor('owner', 'mcp:read mcp:write'),
+    );
+    expect(toolPayload((await response.json()) as never).text).toMatch(
+      /void invoice cannot be sent/i,
+    );
+    expect(sendInvoiceEmail).not.toHaveBeenCalled();
+    expect(store.mcp_write_requests).toHaveLength(0);
+    expect(store.tenant_invoices?.find((row) => row.id === INVOICE_VOID)?.status).toBe('void');
   });
 
   it('does not mark an invoice sent when outbound is suppressed', async () => {
@@ -469,6 +510,8 @@ describe('MCP send, charge, and delete tools', () => {
     const payload = toolPayload((await sent.json()) as never);
     expect(payload.isError).toBe(false);
     expect(payload.json.emailed).toBe(true);
+    expect(payload.json.email).toBe('sent');
+    expect(payload.json.pushed).toBe(true);
     expect(store.customer_support_messages?.[0]?.body).toBe('We can come Thursday.');
     expect(sendStaffReply).toHaveBeenCalledTimes(1);
     expect(notifyCustomerReply).toHaveBeenCalledTimes(1);
@@ -487,30 +530,66 @@ describe('MCP send, charge, and delete tools', () => {
     expect(sendStaffReply).toHaveBeenCalledTimes(1);
   });
 
-  it('still stores a support reply when the notification helpers skip suppressed outbound', async () => {
-    sendStaffReply.mockImplementation(async () => undefined);
-    notifyCustomerReply.mockImplementation(async () => undefined);
-    const previous = process.env.OUTBOUND_SUPPRESSED;
-    process.env.OUTBOUND_SUPPRESSED = '1';
-    try {
-      const store = seedStore();
-      const sent = await handleMcpTransport(
-        call('send_message', {
-          idempotency_key: 'send-msg-suppressed',
-          thread_id: THREAD_A,
-          body: 'Saved while outbound is suppressed.',
-        }),
-        fakeAdmin(store),
-        actor('owner', 'mcp:read mcp:write'),
-      );
-      expect(toolPayload((await sent.json()) as never).isError).toBe(false);
-      expect(store.customer_support_messages).toHaveLength(1);
-      expect(sendStaffReply).toHaveBeenCalledTimes(1);
-      expect(notifyCustomerReply).toHaveBeenCalledTimes(1);
-    } finally {
-      if (previous == null) delete process.env.OUTBOUND_SUPPRESSED;
-      else process.env.OUTBOUND_SUPPRESSED = previous;
-    }
+  it('reports skipped or suppressed notification outcomes without claiming email', async () => {
+    sendStaffReply.mockResolvedValue({ status: 'skipped', reason: 'suppressed' });
+    notifyCustomerReply.mockResolvedValue({ status: 'skipped', reason: 'suppressed' });
+    const store = seedStore();
+    const sent = await handleMcpTransport(
+      call('send_message', {
+        idempotency_key: 'send-msg-suppressed',
+        thread_id: THREAD_A,
+        body: 'Saved while outbound is suppressed.',
+      }),
+      fakeAdmin(store),
+      actor('owner', 'mcp:read mcp:write'),
+    );
+    const payload = toolPayload((await sent.json()) as never);
+    expect(payload.isError).toBe(false);
+    expect(payload.json.emailed).toBe(false);
+    expect(payload.json.email).toBe('skipped');
+    expect(payload.json.pushed).toBe(false);
+    expect(payload.json.push).toBe('skipped');
+    expect(store.customer_support_messages).toHaveLength(1);
+  });
+
+  it('reports a failed notification without claiming email', async () => {
+    sendStaffReply.mockResolvedValue({ status: 'failed', error: 'provider down' });
+    notifyCustomerReply.mockResolvedValue({ status: 'failed' });
+    const store = seedStore();
+    const sent = await handleMcpTransport(
+      call('send_message', {
+        idempotency_key: 'send-msg-failed',
+        thread_id: THREAD_A,
+        body: 'Saved after a failed notify.',
+      }),
+      fakeAdmin(store),
+      actor('owner', 'mcp:read mcp:write'),
+    );
+    const payload = toolPayload((await sent.json()) as never);
+    expect(payload.isError).toBe(false);
+    expect(payload.json.emailed).toBe(false);
+    expect(payload.json.email).toBe('failed');
+    expect(payload.json.pushed).toBe(false);
+    expect(payload.json.push).toBe('failed');
+    expect(store.customer_support_messages).toHaveLength(1);
+  });
+
+  it('does not claim email when the notification outcome is unknown', async () => {
+    sendStaffReply.mockResolvedValue(undefined);
+    notifyCustomerReply.mockResolvedValue(undefined);
+    const store = seedStore();
+    const sent = await handleMcpTransport(
+      call('send_message', {
+        idempotency_key: 'send-msg-unknown',
+        thread_id: THREAD_A,
+        body: 'Saved with an unknown notify result.',
+      }),
+      fakeAdmin(store),
+      actor('owner', 'mcp:read mcp:write'),
+    );
+    const payload = toolPayload((await sent.json()) as never);
+    expect(payload.json.emailed).toBe(false);
+    expect(payload.json.email).toBe('failed');
   });
 
   it('charges a saved method on an open invoice and refuses a draft or another workspace', async () => {

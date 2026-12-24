@@ -370,7 +370,9 @@ describe('MCP invoice, payment, and message tools', () => {
       call('create_invoice', {
         idempotency_key: 'invoice-key1',
         customer_id: CLIENT_A,
-        amount_cents: 9999,
+        title: 'March clean',
+        amount_cents: 4500,
+        notes: 'Draft only',
       }),
       admin,
       writeActor,

@@ -15,7 +15,7 @@ These tools need `mcp:write`. Invoice and payment writes need `billing.manage`. 
 - `record_payment` records cash, check, Zelle, ACH, or other on an **open** invoice, capped at the remaining balance, with `recorded_via = manual`. Card, saved payment methods, and Stripe ids are rejected. It reuses the office payment audit, paid-invoice webhook enqueue, and coverage grant helpers. It does not create a Checkout Session or PaymentIntent. Use `charge_saved_payment_method` to charge a saved card or bank account.
 - `create_message` inserts a staff reply on an open support thread. It does not call `sendStaffSupportReplyNotification` or SMS. Use `send_message` to notify the customer.
 
-Creates require `idempotency_key`. The same key returns the first result and sets `replayed`.
+Creates require `idempotency_key`. The same key with the same input returns the first result and sets `replayed`. The same key with different input is rejected.
 
 ## Audit
 

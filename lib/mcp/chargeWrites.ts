@@ -25,7 +25,13 @@ export async function chargeSavedPaymentMethod(
 ): Promise<WriteOutcome> {
   const input = parseChargeSavedPaymentMethod(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'charge_saved_payment_method', input.idempotencyKey);
+  const claim = await claimWrite(
+    admin,
+    actor,
+    'charge_saved_payment_method',
+    input.idempotencyKey,
+    args,
+  );
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin

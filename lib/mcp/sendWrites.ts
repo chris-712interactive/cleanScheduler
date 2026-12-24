@@ -34,7 +34,7 @@ export async function sendInvoice(
 ): Promise<WriteOutcome> {
   const input = parseSendInvoice(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'send_invoice', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'send_invoice', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin
@@ -48,6 +48,10 @@ export async function sendInvoice(
   if (!invoice) {
     await releaseClaim(admin, actor, claim);
     return { ok: false, error: 'That invoice was not found in this workspace.' };
+  }
+  if (invoice.status === 'void') {
+    await releaseClaim(admin, actor, claim);
+    return { ok: false, error: 'A void invoice cannot be sent.' };
   }
   const slug = await tenantSlug(admin, actor.tenantId);
   if (!slug) {
@@ -83,7 +87,7 @@ export async function sendMessage(
 ): Promise<WriteOutcome> {
   const input = parseSendMessage(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'send_message', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'send_message', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin
@@ -118,14 +122,14 @@ export async function sendMessage(
     await releaseClaim(admin, actor, claim);
     return { ok: false, error: 'Could not save that message.' };
   }
-  await sendStaffSupportReplyNotification(admin, {
+  const email = await sendStaffSupportReplyNotification(admin, {
     tenantId: actor.tenantId,
     threadId: thread.id,
     customerId: thread.customer_id,
     subject: thread.subject,
     body: input.body,
   });
-  await notifyCustomerOfStaffSupportReply(admin, {
+  const push = await notifyCustomerOfStaffSupportReply(admin, {
     tenantId: actor.tenantId,
     threadId: thread.id,
     customerId: thread.customer_id,
@@ -133,10 +137,15 @@ export async function sendMessage(
     subject: thread.subject,
     body: input.body,
   });
+  const emailStatus = email?.status ?? 'failed';
+  const pushStatus = push?.status ?? 'failed';
   const body = {
     message_id: inserted.data.id,
     thread_id: thread.id,
-    emailed: true,
+    emailed: emailStatus === 'sent',
+    email: emailStatus,
+    pushed: pushStatus === 'sent',
+    push: pushStatus,
   };
   await finishClaim(
     admin,

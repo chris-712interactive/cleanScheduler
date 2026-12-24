@@ -91,7 +91,7 @@ export async function deleteVisit(
   if (!canManageScheduledVisit(actor.role)) {
     return { ok: false, error: 'Only owners and admins can delete a visit.' };
   }
-  const claim = await claimWrite(admin, actor, 'delete_visit', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'delete_visit', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin

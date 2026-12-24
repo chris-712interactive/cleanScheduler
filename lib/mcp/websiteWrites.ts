@@ -28,7 +28,7 @@ export async function updateWebsite(
   const blocked = await requireWebsite(admin, actor);
   if (blocked) return blocked;
 
-  const claim = await claimWrite(admin, actor, 'update_website', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'update_website', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
 
@@ -112,7 +112,7 @@ export async function updateWebsitePage(
   const blocked = await requireWebsite(admin, actor);
   if (blocked) return blocked;
 
-  const claim = await claimWrite(admin, actor, 'update_website_page', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'update_website_page', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
 

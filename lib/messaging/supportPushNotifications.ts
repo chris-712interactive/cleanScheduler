@@ -65,6 +65,20 @@ export async function notifyPlatformAdminsOfTenantSupportMessage(
   });
 }
 
+export type StaffSupportReplyPushOutcome =
+  | { status: 'sent'; sent: number }
+  | {
+      status: 'skipped';
+      reason:
+        | 'unsafe-path'
+        | 'no_customer'
+        | 'no_user'
+        | 'suppressed'
+        | 'unconfigured'
+        | 'no_subscription';
+    }
+  | { status: 'failed' };
+
 /** Staff replied on a customer thread. That customer's portal subscriptions. */
 export async function notifyCustomerOfStaffSupportReply(
   admin: Admin,
@@ -76,9 +90,9 @@ export async function notifyCustomerOfStaffSupportReply(
     subject: string;
     body: string;
   },
-): Promise<void> {
+): Promise<StaffSupportReplyPushOutcome> {
   const path = customerPortalThreadPushPath(input.threadId);
-  if (!path) return;
+  if (!path) return { status: 'skipped', reason: 'unsafe-path' };
 
   const { data: customer, error } = await admin
     .from('customers')
@@ -86,13 +100,15 @@ export async function notifyCustomerOfStaffSupportReply(
     .eq('id', input.customerId)
     .eq('tenant_id', input.tenantId)
     .maybeSingle();
-  if (error || !customer) return;
+  if (error || !customer) return { status: 'skipped', reason: 'no_customer' };
 
   const identity = customer.customer_identities as { auth_user_id: string | null } | null;
   const targetUserId = identity?.auth_user_id?.trim() ?? '';
-  if (!targetUserId || targetUserId === input.authorUserId) return;
+  if (!targetUserId || targetUserId === input.authorUserId) {
+    return { status: 'skipped', reason: 'no_user' };
+  }
 
-  await dispatchSupportPushAlert(admin, {
+  const delivery = await dispatchSupportPushAlert(admin, {
     audience: 'customer_portal',
     tenantId: input.tenantId,
     excludeUserId: input.authorUserId,
@@ -102,6 +118,14 @@ export async function notifyCustomerOfStaffSupportReply(
     path,
     tag: input.threadId,
   });
+  if (delivery.skipped === 'suppressed') return { status: 'skipped', reason: 'suppressed' };
+  if (delivery.skipped === 'unconfigured') return { status: 'skipped', reason: 'unconfigured' };
+  if (delivery.skipped === 'unsafe-path') return { status: 'skipped', reason: 'unsafe-path' };
+  if (delivery.sent > 0) return { status: 'sent', sent: delivery.sent };
+  if (delivery.skipped == null && delivery.pruned === 0) {
+    return { status: 'skipped', reason: 'no_subscription' };
+  }
+  return { status: 'failed' };
 }
 
 /** Platform staff replied. Office subscriptions for that workspace. */

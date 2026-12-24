@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { assertMeteredLimit, isLimitExceededError } from '@/lib/billing/checkLimit';
@@ -164,40 +164,95 @@ export async function executeMcpWrite(
 export type Claim =
   { kind: 'fresh'; id: string } | { kind: 'replay'; body: Record<string, unknown> };
 
+const IDEMPOTENCY_INPUT_MISMATCH = 'That idempotency key was already used with different input.';
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`;
+}
+
+export function mcpWriteRequestFingerprint(args: Record<string, unknown>): string {
+  return createHash('sha256').update(canonicalJson(args)).digest('hex');
+}
+
+function missingFingerprintColumn(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const message = (error.message ?? '').toLowerCase();
+  return (
+    error.code === 'PGRST204' || error.code === '42703' || message.includes('request_fingerprint')
+  );
+}
+
 export async function claimWrite(
   admin: Db,
   actor: McpActor,
   tool: McpWriteToolName,
   key: string | null,
+  args: Record<string, unknown> = {},
 ): Promise<Claim | WriteOutcome> {
   if (!key) return { kind: 'fresh', id: '' };
-  const inserted = await writeTables(admin)
+  const fingerprint = mcpWriteRequestFingerprint(args);
+  const insertRow: Row = {
+    tenant_id: actor.tenantId,
+    grant_id: actor.grantId,
+    user_id: actor.userId,
+    tool,
+    idempotency_key: key,
+    result: {},
+    request_fingerprint: fingerprint,
+  };
+  let inserted = await writeTables(admin)
     .from('mcp_write_requests')
-    .insert({
-      tenant_id: actor.tenantId,
-      grant_id: actor.grantId,
-      user_id: actor.userId,
-      tool,
-      idempotency_key: key,
-      result: {},
-    })
+    .insert(insertRow)
     .select('id')
     .maybeSingle();
+  if (inserted.error && missingFingerprintColumn(inserted.error)) {
+    const withoutFingerprint = { ...insertRow };
+    delete withoutFingerprint.request_fingerprint;
+    inserted = await writeTables(admin)
+      .from('mcp_write_requests')
+      .insert(withoutFingerprint)
+      .select('id')
+      .maybeSingle();
+  }
   if (inserted.data?.id) return { kind: 'fresh', id: String(inserted.data.id) };
   if (inserted.error && inserted.error.code !== '23505') throw inserted.error;
-  const existing = await writeTables(admin)
+  let existing = await writeTables(admin)
     .from('mcp_write_requests')
-    .select('result, completed_at, tenant_id')
+    .select('result, completed_at, tenant_id, request_fingerprint')
     .eq('tenant_id', actor.tenantId)
     .eq('grant_id', actor.grantId)
     .eq('tool', tool)
     .eq('idempotency_key', key)
     .maybeSingle();
+  if (existing.error && missingFingerprintColumn(existing.error)) {
+    existing = await writeTables(admin)
+      .from('mcp_write_requests')
+      .select('result, completed_at, tenant_id')
+      .eq('tenant_id', actor.tenantId)
+      .eq('grant_id', actor.grantId)
+      .eq('tool', tool)
+      .eq('idempotency_key', key)
+      .maybeSingle();
+  }
   if (existing.error) throw existing.error;
   const row = workspaceRow(
     actor,
-    existing.data as { tenant_id: string; result: unknown; completed_at: unknown } | null,
+    existing.data as {
+      tenant_id: string;
+      result: unknown;
+      completed_at: unknown;
+      request_fingerprint?: unknown;
+    } | null,
   );
+  const storedFingerprint =
+    typeof row?.request_fingerprint === 'string' ? row.request_fingerprint : null;
+  if (storedFingerprint && storedFingerprint !== fingerprint) {
+    return { ok: false, error: IDEMPOTENCY_INPUT_MISMATCH };
+  }
   if (
     !row ||
     !row.completed_at ||
@@ -275,7 +330,7 @@ async function createClient(
 ): Promise<WriteOutcome> {
   const input = parseCreateClient(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'create_client', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'create_client', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   try {
@@ -414,7 +469,7 @@ async function updateClient(
 ): Promise<WriteOutcome> {
   const input = parseUpdateClient(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'update_client', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'update_client', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const saved = await applyClientUpdate(admin, actor, input);
@@ -499,7 +554,7 @@ async function createVisit(
 ): Promise<WriteOutcome> {
   const input = parseCreateVisit(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'create_visit', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'create_visit', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data: customer, error: customerError } = await admin
@@ -548,7 +603,7 @@ async function updateVisit(
 ): Promise<WriteOutcome> {
   const input = parseUpdateVisit(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'update_visit', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'update_visit', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin
@@ -605,7 +660,7 @@ async function createQuote(
 ): Promise<WriteOutcome> {
   const input = parseCreateQuote(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'create_quote', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'create_quote', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data: customer, error: customerError } = await admin
@@ -685,7 +740,7 @@ async function updateQuote(
 ): Promise<WriteOutcome> {
   const input = parseUpdateQuote(args);
   if ('error' in input) return { ok: false, error: input.error };
-  const claim = await claimWrite(admin, actor, 'update_quote', input.idempotencyKey);
+  const claim = await claimWrite(admin, actor, 'update_quote', input.idempotencyKey, args);
   if ('ok' in claim) return claim;
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin
