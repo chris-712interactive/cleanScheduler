@@ -24,6 +24,11 @@ async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
 }
 
+/** The compose form renders one schedule field. Streaming can leave a hidden copy with the same id. */
+function visibleScheduledAt(page: Page) {
+  return page.locator('#main').locator('#campaign_scheduled_at').filter({ visible: true });
+}
+
 function localDatetime(hoursAhead: number) {
   const at = new Date(Date.now() + hoursAhead * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -83,7 +88,7 @@ test('owner drafts, schedules, reschedules, and cancels a campaign without sendi
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
 
-  await page.locator('#campaign_scheduled_at').fill(firstSend.value);
+  await visibleScheduledAt(page).fill(firstSend.value);
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page).toHaveURL(/scheduled=1/, { timeout: 30_000 });
   await expect(page.locator('#main').getByText('Scheduled', { exact: true })).toBeVisible();
@@ -92,8 +97,8 @@ test('owner drafts, schedules, reschedules, and cancels a campaign without sendi
     .locator('xpath=following-sibling::dd[1]');
   await expect(sendsValue).toHaveText(firstSend.display);
 
-  await page.locator('#campaign_scheduled_at').fill(secondSend.value);
-  await expect(page.locator('#campaign_scheduled_at')).toHaveValue(secondSend.value);
+  await visibleScheduledAt(page).fill(secondSend.value);
+  await expect(visibleScheduledAt(page)).toHaveValue(secondSend.value);
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(sendsValue).toHaveText(secondSend.display, { timeout: 30_000 });
   await expect(page.locator('#main').getByText('Scheduled', { exact: true })).toBeVisible();

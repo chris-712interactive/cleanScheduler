@@ -20,6 +20,11 @@ async function continueWizard(page: Page) {
   await page.getByRole('button', { name: 'Continue' }).click();
 }
 
+/** Quote forms render one field. Streaming can leave a hidden copy with the same id. */
+function visibleMainField(page: Page, selector: string) {
+  return page.locator('#main').locator(selector).filter({ visible: true });
+}
+
 function customerName(stamp: string) {
   return new RegExp(`Quote${stamp}`);
 }
@@ -34,19 +39,19 @@ async function fillNewQuoteWizard(page: Page, title: string, stamp: string) {
   await page.goto(`${residentialOrigin}/quotes/new`);
   await expect(page.getByRole('heading', { name: 'New quote' })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('radio', { name: 'New customer' }).first().check();
-  await page.locator('#quote_title').fill(title);
-  await page.locator('#inline_customer_first_name').fill(`Quote${stamp}`);
-  await page.locator('#inline_customer_last_name').fill('Board');
-  await page.locator('#inline_customer_email').fill(`quote.${stamp}@example.test`);
-  await page.locator('#new_inline_property_address_line1').fill('18 Board Street');
-  await page.locator('#new_inline_property_city').fill('Asheville');
-  await page.locator('#new_inline_property_state').fill('NC');
-  await page.locator('#new_inline_property_postal_code').fill('28801');
+  await visibleMainField(page, '#quote_title').fill(title);
+  await visibleMainField(page, '#inline_customer_first_name').fill(`Quote${stamp}`);
+  await visibleMainField(page, '#inline_customer_last_name').fill('Board');
+  await visibleMainField(page, '#inline_customer_email').fill(`quote.${stamp}@example.test`);
+  await visibleMainField(page, '#new_inline_property_address_line1').fill('18 Board Street');
+  await visibleMainField(page, '#new_inline_property_city').fill('Asheville');
+  await visibleMainField(page, '#new_inline_property_state').fill('NC');
+  await visibleMainField(page, '#new_inline_property_postal_code').fill('28801');
   await continueWizard(page);
   await continueWizard(page);
   await continueWizard(page);
-  await page.getByLabel('Job type').selectOption({ index: 1 });
-  await page.locator('input[name="line_amount"]').fill('120.00');
+  await visibleMainField(page, '[aria-label="Job type"]').selectOption({ index: 1 });
+  await visibleMainField(page, 'input[name="line_amount"]').fill('120.00');
   await continueWizard(page);
   await expect(page.getByRole('button', { name: 'Save as draft' })).toBeVisible();
 }
@@ -111,12 +116,12 @@ test('quote edit validation stays on the form and a successful save returns to t
   await expect(page.getByRole('heading', { name: `Edit board ${stamp}` })).toBeVisible({
     timeout: 30_000,
   });
-  await page.locator('#edit_quote_title').fill('');
+  await visibleMainField(page, '#edit_quote_title').fill('');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(quoteDetailUrl);
-  await expect(page.locator('#edit_quote_title')).toBeVisible();
+  await expect(visibleMainField(page, '#edit_quote_title')).toBeVisible();
 
-  await page.locator('#edit_quote_title').fill(`Edit board saved ${stamp}`);
+  await visibleMainField(page, '#edit_quote_title').fill(`Edit board saved ${stamp}`);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
   await expect(page.getByRole('link', { name: customerName(`${stamp}e`) })).toBeVisible();

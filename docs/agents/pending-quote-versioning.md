@@ -12,6 +12,8 @@ A superseded row cannot be edited, sent, resent, accepted, or declined. `respond
 
 The earlier customer URL still opens for that customer. The page says the quote was replaced, hides Accept and Decline, and links to the newer quote only when that row is the same tenant, the same customer, and not a draft. Version history on that page is also limited to the viewed quote's `customer_id`, so a later version moved to another customer is not listed. It does not show another workspace's quote.
 
+The local-stack spec fills the visible `#edit_quote_title` inside `#main`. A Next.js streaming leftover can keep a hidden copy of the quote page with the same id, and a bare id locator then fails strict mode. Details: `docs/agents/local-qa-stack.md`.
+
 ## Migration
 
 `0166_pending_quote_revision.sql` adds a unique `(quote_group_id, version_number)` index, keeps supersede links inside one tenant and quote group, skips superseded rows in quote expiry, and makes `tenant_quote_save_with_line_items` refuse a superseded quote. Apply it by hand after `0165`. Do not apply it from an agent. Until it is applied, a pending edit can still insert the next version, but two concurrent saves can share a version number and a superseded save is enforced only in the app.
