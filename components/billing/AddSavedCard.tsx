@@ -26,9 +26,13 @@ function stripeFor(publishableKey: string, stripeAccountId: string): Promise<Str
 function CardSetupForm({
   complete,
   onCancel,
+  saveLabel,
+  failLabel,
 }: {
   complete: (setupIntentId: string) => Promise<CompleteResult>;
   onCancel: () => void;
+  saveLabel: string;
+  failLabel: string;
 }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -47,13 +51,13 @@ function CardSetupForm({
       redirect: 'if_required',
     });
     if (confirmed.error) {
-      setError(confirmed.error.message ?? 'The card could not be saved.');
+      setError(confirmed.error.message ?? failLabel);
       setPending(false);
       return;
     }
     const setupIntentId = confirmed.setupIntent?.id;
     if (!setupIntentId) {
-      setError('The card could not be saved.');
+      setError(failLabel);
       setPending(false);
       return;
     }
@@ -74,7 +78,7 @@ function CardSetupForm({
       {error ? <p className={styles.error}>{error}</p> : null}
       <div className={styles.actions}>
         <Button type="submit" variant="primary" disabled={!stripe || pending}>
-          {pending ? 'Saving…' : 'Save card'}
+          {pending ? 'Saving…' : saveLabel}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
           Cancel
@@ -88,10 +92,20 @@ export function AddSavedCard({
   publishableKey,
   begin,
   complete,
+  startLabel = 'Add a card',
+  saveLabel = 'Save card',
+  missingKeyLabel = 'Saving a card needs the Stripe publishable key.',
+  startErrorLabel = 'Card saving is not configured.',
+  failLabel = 'The card could not be saved.',
 }: {
   publishableKey: string | null;
   begin: () => Promise<BeginResult>;
   complete: (setupIntentId: string) => Promise<CompleteResult>;
+  startLabel?: string;
+  saveLabel?: string;
+  missingKeyLabel?: string;
+  startErrorLabel?: string;
+  failLabel?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -107,7 +121,7 @@ export function AddSavedCard({
 
   async function start() {
     if (!publishableKey) {
-      setError('Card saving is not configured.');
+      setError(startErrorLabel);
       return;
     }
     setPending(true);
@@ -124,7 +138,7 @@ export function AddSavedCard({
   }
 
   if (!publishableKey) {
-    return <p className={styles.meta}>Saving a card needs the Stripe publishable key.</p>;
+    return <p className={styles.meta}>{missingKeyLabel}</p>;
   }
 
   return (
@@ -134,6 +148,8 @@ export function AddSavedCard({
         <Elements stripe={stripePromise} options={{ clientSecret }}>
           <CardSetupForm
             complete={complete}
+            saveLabel={saveLabel}
+            failLabel={failLabel}
             onCancel={() => {
               setOpen(false);
               setClientSecret(null);
@@ -143,7 +159,7 @@ export function AddSavedCard({
         </Elements>
       ) : (
         <Button type="button" variant="secondary" onClick={start} disabled={pending}>
-          {pending ? 'Starting…' : 'Add a card'}
+          {pending ? 'Starting…' : startLabel}
         </Button>
       )}
     </div>

@@ -42,6 +42,32 @@ export function savedCardExpiryLabel(month: number, year: number): string {
   return `${mm}/${yy}`;
 }
 
+export function savedBankAccountTypeLabel(accountType: string | null | undefined): string {
+  if (accountType === 'savings') return 'Savings';
+  if (accountType === 'checking') return 'Checking';
+  return 'Bank account';
+}
+
+export function savedMethodDetailLabel(method: SavedCardSummary): string {
+  if (method.methodType === 'us_bank_account') {
+    return savedBankAccountTypeLabel(method.accountType);
+  }
+  if (method.expMonth && method.expYear) {
+    return `Expires ${savedCardExpiryLabel(method.expMonth, method.expYear)}`;
+  }
+  return 'Card';
+}
+
+export function savedMethodOptionLabel(method: SavedCardSummary): string {
+  const detail =
+    method.methodType === 'us_bank_account'
+      ? savedBankAccountTypeLabel(method.accountType)
+      : method.expMonth && method.expYear
+        ? savedCardExpiryLabel(method.expMonth, method.expYear)
+        : 'Card';
+  return `${method.brandLabel} •••• ${method.last4} · ${detail}${method.isDefault ? ' · Default' : ''}`;
+}
+
 export function authorizeSavedCardActor(
   actor: SavedCardActor,
   target: SavedCardLink,
@@ -75,18 +101,23 @@ export function authorizeSavedCardActor(
 }
 
 /** Safe display row. Stripe payment method ids stay on the server. */
+export type SavedMethodType = 'card' | 'us_bank_account';
+
 export type SavedCardSummary = {
   id: string;
+  methodType: SavedMethodType;
   brand: string;
   brandLabel: string;
   last4: string;
-  expMonth: number;
-  expYear: number;
+  expMonth: number | null;
+  expYear: number | null;
+  bankName: string | null;
+  accountType: string | null;
   isDefault: boolean;
 };
 
 export type SavedCardPayResult =
-  | { ok: true }
+  | { ok: true; processing?: boolean }
   | { ok: false; error: string }
   | {
       ok: false;
@@ -94,10 +125,17 @@ export type SavedCardPayResult =
       clientSecret: string;
       stripeAccountId: string;
       paymentIntentId: string;
+      methodType: SavedMethodType;
     };
 
 export function isSavedCardActionRequired(
   result: SavedCardPayResult,
 ): result is Extract<SavedCardPayResult, { requiresAction: true }> {
   return result.ok === false && 'requiresAction' in result && result.requiresAction === true;
+}
+
+export function isSavedPaymentProcessing(
+  result: SavedCardPayResult,
+): result is { ok: true; processing: true } {
+  return result.ok === true && result.processing === true;
 }
