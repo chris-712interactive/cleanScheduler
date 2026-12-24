@@ -24,6 +24,11 @@ function localAdmin() {
   );
 }
 
+/** Quote pages render one field. A Next streaming leftover can leave a hidden copy with the same id. */
+function visibleMainField(page: Page, selector: string) {
+  return page.locator('#main').locator(selector).filter({ visible: true });
+}
+
 test('editing a pending quote creates a new version, resends, and supersedes the old customer link', async ({
   page,
 }) => {
@@ -75,9 +80,13 @@ test('editing a pending quote creates a new version, resends, and supersedes the
     await page.goto(`${residentialOrigin}/quotes/${priorQuoteId}`);
     await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/Version 1/).first()).toBeVisible();
-    await page.locator('#edit_quote_title').fill(`${title} updated`);
-    await page.getByLabel('Job type').selectOption({ index: 1 });
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await visibleMainField(page, '#edit_quote_title').fill(`${title} updated`);
+    await visibleMainField(page, '[aria-label="Job type"]').selectOption({ index: 1 });
+    await page
+      .locator('#main')
+      .getByRole('button', { name: 'Save changes' })
+      .filter({ visible: true })
+      .click();
     await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
     await expect(page.getByText(/v2/).first()).toBeVisible();
 
@@ -117,12 +126,26 @@ test('editing a pending quote creates a new version, resends, and supersedes the
 
     await signIn(page, customerOrigin, accounts.residential.portalUser.email);
     await page.goto(`${customerOrigin}/quotes/${priorQuoteId}`);
-    await expect(page.getByText(/replaced by a newer version/i)).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page
+        .locator('#main')
+        .getByText(/replaced by a newer version/i)
+        .filter({ visible: true }),
+    ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Accept quote' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Decline' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Open the updated quote' })).toBeVisible();
+    await expect(
+      page
+        .locator('#main')
+        .getByRole('link', { name: 'Open the updated quote' })
+        .filter({ visible: true }),
+    ).toBeVisible();
 
-    await page.getByRole('link', { name: 'Open the updated quote' }).click();
+    await page
+      .locator('#main')
+      .getByRole('link', { name: 'Open the updated quote' })
+      .filter({ visible: true })
+      .click();
     await expect(page).toHaveURL(new RegExp(`/quotes/${nextQuoteId}`));
     await expect(page.getByRole('heading', { name: `${title} updated` })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Accept quote' })).toBeVisible();
