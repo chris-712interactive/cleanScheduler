@@ -522,7 +522,8 @@ test('mcp:write is opt-in and stays inside the workspace', async ({ browser }) =
       arguments: {
         idempotency_key: key,
         first_name: 'Mcpwrite',
-        last_name: 'Other',
+        last_name: key.slice(0, 12),
+        notes: 'Office note from the connector',
       },
     },
     5,
@@ -533,6 +534,20 @@ test('mcp:write is opt-in and stays inside the workspace', async ({ browser }) =
   };
   expect(replayBody.client_id).toBe(createdBody.client_id);
   expect(replayBody.replayed).toBe(true);
+  const mismatched = await rpc(
+    token,
+    'tools/call',
+    {
+      name: 'create_client',
+      arguments: {
+        idempotency_key: key,
+        first_name: 'Mcpwrite',
+        last_name: 'Other',
+      },
+    },
+    15,
+  );
+  expect(toolText(mismatched.body)).toMatch(/different input/i);
 
   const foreignVisit = await rpc(
     token,
