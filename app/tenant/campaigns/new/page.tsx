@@ -5,18 +5,16 @@ import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { canManageEmailCampaigns } from '@/lib/tenant/campaignPermissions';
-import { resolveCampaignAudience } from '@/lib/campaigns/resolveCampaignAudience';
+import { listCampaignAudienceSegments } from '@/lib/campaigns/campaignAudience';
+import { countCampaignAudiencePresets } from '@/lib/campaigns/resolveCampaignAudience';
 import { campaignPreviewBrandingFromTenant } from '@/lib/campaigns/campaignPreviewBranding';
-import type { CampaignAudiencePreset } from '@/lib/campaigns/types';
-import { CAMPAIGN_AUDIENCE_PRESET_LABEL } from '@/lib/campaigns/campaignDisplay';
+import { CAMPAIGN_AUDIENCE_PRESETS } from '@/lib/campaigns/types';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { getCustomerPortalOriginForTenant } from '@/lib/portal/customerPortalOrigin';
 import { CampaignForm } from '../CampaignForm';
 import styles from '../campaigns.module.scss';
 
 export const dynamic = 'force-dynamic';
-
-const PRESETS = Object.keys(CAMPAIGN_AUDIENCE_PRESET_LABEL) as CampaignAudiencePreset[];
 
 export default async function NewCampaignPage() {
   const { tenantSlug } = await getPortalContext();
@@ -43,29 +41,20 @@ export default async function NewCampaignPage() {
     );
   }
 
-  const [{ data: tenant }, portalOrigin, audienceCountsEntries] = await Promise.all([
+  const [{ data: tenant }, portalOrigin, audienceCounts, savedSegments] = await Promise.all([
     admin
       .from('tenants')
       .select('name, brand_color, logo_url, address_line1, city, state, postal_code, timezone')
       .eq('id', membership.tenantId)
       .maybeSingle(),
     getCustomerPortalOriginForTenant(admin, membership.tenantId),
-    Promise.all(
-      PRESETS.map(async (preset) => {
-        const members = await resolveCampaignAudience({
-          admin,
-          tenantId: membership.tenantId,
-          preset,
-        });
-        return [preset, members.length] as const;
-      }),
-    ),
+    countCampaignAudiencePresets({
+      admin,
+      tenantId: membership.tenantId,
+      presets: CAMPAIGN_AUDIENCE_PRESETS,
+    }),
+    listCampaignAudienceSegments(admin, membership.tenantId),
   ]);
-
-  const audienceCounts = Object.fromEntries(audienceCountsEntries) as Record<
-    CampaignAudiencePreset,
-    number
-  >;
 
   const previewBranding = campaignPreviewBrandingFromTenant(
     tenant ?? {
@@ -99,6 +88,7 @@ export default async function NewCampaignPage() {
       <CampaignForm
         tenantSlug={membership.tenantSlug}
         audienceCounts={audienceCounts}
+        savedSegments={savedSegments}
         previewBranding={previewBranding}
         readOnly={!canManage}
         timeZone={tenant?.timezone?.trim() || DEFAULT_TENANT_TIMEZONE}
