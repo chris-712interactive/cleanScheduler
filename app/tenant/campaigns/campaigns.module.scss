@@ -448,6 +448,21 @@
   min-width: 0;
 }
 
+.saveAudienceRow {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.saveAudienceControls {
+  display: grid;
+  gap: var(--space-2);
+
+  @include mq.up(md) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
 .emailComposeBlock {
   display: grid;
   gap: var(--space-3);

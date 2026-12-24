@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { StatusPill } from '@/components/ui/StatusPill';
 import {
-  CAMPAIGN_AUDIENCE_PRESET_LABEL,
+  campaignAudienceLabel,
   CAMPAIGN_STATUS_LABEL,
   campaignStatusTone,
   formatCampaignRate,
@@ -17,6 +17,7 @@ export interface CampaignDirectoryRow {
   name: string;
   subject: string;
   audience_preset: CampaignAudiencePreset;
+  audience_segment_name?: string | null;
   status: CampaignStatus;
   opened_count: number;
   clicked_count: number;
@@ -53,7 +54,12 @@ export function CampaignDirectoryTableRow({ row }: { row: CampaignDirectoryRow }
         <span className={styles.campaignName}>{row.name}</span>
         <p className={styles.campaignSubject}>{row.subject}</p>
       </td>
-      <td>{CAMPAIGN_AUDIENCE_PRESET_LABEL[row.audience_preset]}</td>
+      <td>
+        {campaignAudienceLabel({
+          preset: row.audience_preset,
+          segmentName: row.audience_segment_name,
+        })}
+      </td>
       <td>
         <StatusPill tone={campaignStatusTone(row.status)}>
           {CAMPAIGN_STATUS_LABEL[row.status]}
