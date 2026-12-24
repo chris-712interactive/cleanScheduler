@@ -83,8 +83,27 @@ export async function executeMcpWrite(
       const { updateWebsite } = await import('@/lib/mcp/websiteWrites');
       return await updateWebsite(admin, actor, args);
     }
-    const { updateWebsitePage } = await import('@/lib/mcp/websiteWrites');
-    return await updateWebsitePage(admin, actor, args);
+    if (tool === 'update_website_page') {
+      const { updateWebsitePage } = await import('@/lib/mcp/websiteWrites');
+      return await updateWebsitePage(admin, actor, args);
+    }
+    if (tool === 'create_invoice') {
+      const { createInvoice } = await import('@/lib/mcp/billingWrites');
+      return await createInvoice(admin, actor, args);
+    }
+    if (tool === 'update_invoice') {
+      const { updateInvoice } = await import('@/lib/mcp/billingWrites');
+      return await updateInvoice(admin, actor, args);
+    }
+    if (tool === 'record_payment') {
+      const { recordPayment } = await import('@/lib/mcp/billingWrites');
+      return await recordPayment(admin, actor, args);
+    }
+    if (tool === 'create_message') {
+      const { createMessage } = await import('@/lib/mcp/messageWrites');
+      return await createMessage(admin, actor, args);
+    }
+    return { ok: false, error: 'That tool cannot change records.' };
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
@@ -92,12 +111,19 @@ export async function executeMcpWrite(
       mcpTableMissing({ message, code }) ||
       message.includes('mcp_write_requests') ||
       message.includes('0162') ||
-      message.includes('0167')
+      message.includes('0167') ||
+      message.includes('0169')
     ) {
+      const billingOrMessage =
+        tool === 'create_invoice' ||
+        tool === 'update_invoice' ||
+        tool === 'record_payment' ||
+        tool === 'create_message';
       return {
         ok: false,
-        error:
-          tool === 'update_website' || tool === 'update_website_page'
+        error: billingOrMessage
+          ? 'Apply migration 0169_mcp_invoice_message_payment_writes.sql before using invoice, payment, or message write tools.'
+          : tool === 'update_website' || tool === 'update_website_page'
             ? 'Apply migration 0167_mcp_website_write_tools.sql before using website write tools.'
             : MIGRATION_ERROR,
       };
