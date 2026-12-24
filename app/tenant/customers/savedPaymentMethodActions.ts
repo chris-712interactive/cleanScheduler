@@ -9,6 +9,7 @@ import {
 } from '@/lib/billing/savedPaymentMethodAccess';
 import {
   completeCardSetupIntent,
+  createBankSetupIntent,
   createCardSetupIntent,
   removeSavedCard,
   savedPaymentMethodDb,
@@ -76,6 +77,21 @@ export async function completeOfficeCardSetup(
   });
   if (!saved.ok) return saved;
   return { ok: true };
+}
+
+export async function beginOfficeBankSetup(
+  tenantSlug: string,
+  customerId: string,
+): Promise<
+  { ok: true; clientSecret: string; stripeAccountId: string } | { ok: false; error: string }
+> {
+  const actor = await officeActor(tenantSlug, customerId);
+  if (actor.kind !== 'office') return { ok: false, error: 'You do not have access to this card.' };
+  const access = authorizeSavedCardActor(actor, { tenantId: actor.tenantId, customerId }, 'manage');
+  if (!access.ok) return { ok: false, error: access.error };
+  const deps = stripeDeps();
+  if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  return createBankSetupIntent(deps, actor.tenantId, customerId);
 }
 
 export async function setDefaultOfficeCardAction(formData: FormData): Promise<void> {

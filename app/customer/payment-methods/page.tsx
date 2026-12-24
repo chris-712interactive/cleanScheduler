@@ -1,9 +1,12 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { AddSavedCard } from '@/components/billing/AddSavedCard';
+import { AddSavedBankAccount } from '@/components/billing/AddSavedBankAccount';
+import { CompleteSavedSetupReturn } from '@/components/billing/CompleteSavedSetupReturn';
 import { SavedCardList } from '@/components/billing/SavedCardList';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
@@ -12,8 +15,10 @@ import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { loadSavedCardsForCustomer } from '@/lib/billing/savedPaymentMethods';
 import { publicEnv } from '@/lib/env';
 import {
+  beginCustomerBankSetup,
   beginCustomerCardSetup,
   completeCustomerCardSetup,
+  completeCustomerSavedSetupReturn,
   openCustomerPaymentMethodsPortalAction,
   removeCustomerCardAction,
   setDefaultCustomerCardAction,
@@ -68,21 +73,30 @@ export default async function CustomerPaymentMethodsPage({
     <>
       <PageHeader
         title="Payment methods"
-        description="Save a card for each cleaning company. Card numbers stay with Stripe."
+        description="Save a card or a US bank account for each cleaning company. Card and account numbers stay with Stripe."
       />
+
+      <Suspense fallback={null}>
+        <CompleteSavedSetupReturn complete={completeCustomerSavedSetupReturn} />
+      </Suspense>
 
       <FeedbackToasts
         messages={[
           err ? { title: err, variant: 'danger' } : null,
-          cardNotice === 'default' ? { title: 'Default card updated.', variant: 'success' } : null,
-          cardNotice === 'removed' ? { title: 'Card removed.', variant: 'success' } : null,
+          cardNotice === 'default'
+            ? { title: 'Default payment method updated.', variant: 'success' }
+            : null,
+          cardNotice === 'removed'
+            ? { title: 'Payment method removed.', variant: 'success' }
+            : null,
         ]}
       />
 
       {!companies.length ? (
         <Card title="No providers linked">
           <p className={styles.muted}>
-            When a cleaning company adds you as a customer, you can save a card here.
+            When a cleaning company adds you as a customer, you can save a card or a bank account
+            here.
           </p>
         </Card>
       ) : (
@@ -98,11 +112,18 @@ export default async function CustomerPaymentMethodsPage({
                 removeAction={removeCustomerCardAction}
               />
               {link.canSave ? (
-                <AddSavedCard
-                  publishableKey={publishableKey}
-                  begin={beginCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
-                  complete={completeCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
-                />
+                <>
+                  <AddSavedCard
+                    publishableKey={publishableKey}
+                    begin={beginCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
+                    complete={completeCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
+                  />
+                  <AddSavedBankAccount
+                    publishableKey={publishableKey}
+                    begin={beginCustomerBankSetup.bind(null, link.tenantId, link.customerId)}
+                    complete={completeCustomerCardSetup.bind(null, link.tenantId, link.customerId)}
+                  />
+                </>
               ) : (
                 <p className={styles.muted}>{link.gateMessage}</p>
               )}

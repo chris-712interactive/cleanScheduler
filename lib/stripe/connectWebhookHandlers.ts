@@ -9,7 +9,11 @@ import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { invoiceCollectibleCents } from '@/lib/promotions/invoiceCollectible';
 import { refundCaptureOnSettledInvoice } from '@/lib/billing/invoiceOverpay';
 
-export { handleSavedCardPaymentIntentSucceeded } from '@/lib/billing/savedPaymentMethods';
+export {
+  handleSavedCardPaymentIntentSucceeded,
+  handleSavedCardPaymentIntentFailed,
+  handleSavedMethodSetupIntentSucceeded,
+} from '@/lib/billing/savedPaymentMethods';
 
 type Admin = SupabaseClient<Database>;
 
