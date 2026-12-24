@@ -9,6 +9,7 @@ import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
 import { canReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
 import { sendStaffSupportReplyNotification } from '@/lib/tenant/supportMessageNotifications';
+import { notifyCustomerOfStaffSupportReply } from '@/lib/messaging/supportPushNotifications';
 
 function revalidateSupportMessaging(tenantId: string, threadId: string, customerId: string) {
   revalidatePath('/messages');
@@ -72,6 +73,14 @@ export async function replyToTenantSupportThreadAction(
     tenantId: membership.tenantId,
     threadId,
     customerId: thread.customer_id,
+    subject: thread.subject,
+    body,
+  });
+  await notifyCustomerOfStaffSupportReply(supabase, {
+    tenantId: membership.tenantId,
+    threadId,
+    customerId: thread.customer_id,
+    authorUserId: auth.user.id,
     subject: thread.subject,
     body,
   });

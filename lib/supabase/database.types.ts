@@ -3302,9 +3302,12 @@ export type Database = {
           stripe_customer_id: string;
           brand: string;
           last4: string;
-          exp_month: number;
-          exp_year: number;
+          exp_month: number | null;
+          exp_year: number | null;
           is_default: boolean;
+          method_type: string;
+          bank_name: string | null;
+          account_type: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -3316,9 +3319,12 @@ export type Database = {
           stripe_customer_id: string;
           brand: string;
           last4: string;
-          exp_month: number;
-          exp_year: number;
+          exp_month?: number | null;
+          exp_year?: number | null;
           is_default?: boolean;
+          method_type?: string;
+          bank_name?: string | null;
+          account_type?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -3330,9 +3336,12 @@ export type Database = {
           stripe_customer_id?: string;
           brand?: string;
           last4?: string;
-          exp_month?: number;
-          exp_year?: number;
+          exp_month?: number | null;
+          exp_year?: number | null;
           is_default?: boolean;
+          method_type?: string;
+          bank_name?: string | null;
+          account_type?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5512,6 +5521,68 @@ export type Database = {
           },
         ];
       };
+      tenant_email_campaign_audience_segments: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          name: string;
+          audience_preset:
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          rebooking_min_days: number;
+          rebooking_max_days: number;
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          name: string;
+          audience_preset:
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          rebooking_min_days?: number;
+          rebooking_max_days?: number;
+          created_by_user_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          name?: string;
+          audience_preset?:
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          rebooking_min_days?: number;
+          rebooking_max_days?: number;
+          created_by_user_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_email_campaign_audience_segments_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tenant_email_campaigns: {
         Row: {
           id: string;
@@ -5522,7 +5593,13 @@ export type Database = {
           body_text: string;
           body_html: string;
           audience_preset:
-            'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          audience_segment_id: string | null;
           status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count: number;
           sent_count: number;
@@ -5547,7 +5624,13 @@ export type Database = {
           body_text?: string;
           body_html?: string;
           audience_preset:
-            'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          audience_segment_id?: string | null;
           status?: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count?: number;
           sent_count?: number;
@@ -5572,7 +5655,13 @@ export type Database = {
           body_text?: string;
           body_html?: string;
           audience_preset?:
-            'all_marketable' | 'email_preferred' | 'residential' | 'portal_nudge' | 'open_balance';
+            | 'all_marketable'
+            | 'email_preferred'
+            | 'residential'
+            | 'portal_nudge'
+            | 'open_balance'
+            | 'rebooking';
+          audience_segment_id?: string | null;
           status?: 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
           recipient_count?: number;
           sent_count?: number;
@@ -5589,6 +5678,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'tenant_email_campaigns_audience_segment_id_fkey';
+            columns: ['audience_segment_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_email_campaign_audience_segments';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'tenant_email_campaigns_tenant_id_fkey';
             columns: ['tenant_id'];
@@ -8624,7 +8720,8 @@ export type Database = {
       tenant_service_segment: 'residential' | 'commercial' | 'both';
       scheduled_visit_purpose: 'service' | 'consultation';
       tenant_invoice_expectation: 'prepay' | 'pay_after_service';
-      tenant_invoice_payment_recorded_via: 'manual' | 'stripe_checkout' | 'stripe_saved_card';
+      tenant_invoice_payment_recorded_via:
+        'manual' | 'stripe_checkout' | 'stripe_saved_card' | 'stripe_saved_ach';
       tenant_marketing_lead_source: 'contact_form' | 'quote_request';
       tenant_marketing_lead_status: 'new' | 'contacted' | 'converted' | 'closed';
       tenant_marketing_page_status: 'draft' | 'published';

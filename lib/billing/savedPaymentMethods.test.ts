@@ -9,7 +9,9 @@ import {
 import {
   chargeInvoiceWithSavedCard,
   completeCardSetupIntent,
+  createBankSetupIntent,
   createCardSetupIntent,
+  displayFromBankAccount,
   displayFromPaymentMethod,
   finalizeSavedCardPayment,
   INVOICE_PAYMENT_IN_PROGRESS,
@@ -33,10 +35,13 @@ function card(
   return {
     stripePaymentMethodId: 'pm_card',
     stripeCustomerId: 'cus_a',
+    methodType: 'card',
     brand: 'visa',
     last4: '4242',
     expMonth: 12,
     expYear: 2030,
+    bankName: null,
+    accountType: null,
     isDefault: false,
     ...partial,
   };
@@ -76,6 +81,7 @@ function memoryDb(seed?: {
   attempts: {
     id: string;
     status: string;
+    stripePaymentIntentId: string | null;
   }[];
 } {
   const cards = [...(seed?.cards ?? [])];
@@ -498,7 +504,12 @@ describe('saved card stripe flows', () => {
     expect(listed.ok).toBe(true);
     if (listed.ok) {
       expect(listed.cards.map((row) => row.id)).toEqual(['card-1', 'card-2']);
-      expect(listed.cards[0]).toMatchObject({ last4: '4242', isDefault: true, brandLabel: 'Visa' });
+      expect(listed.cards[0]).toMatchObject({
+        last4: '4242',
+        isDefault: true,
+        brandLabel: 'Visa',
+        methodType: 'card',
+      });
     }
 
     const stripe = {
@@ -541,11 +552,14 @@ describe('saved card stripe flows', () => {
     });
     const stripe = {
       paymentMethods: {
-        list: vi.fn(async () => ({
-          data: [
-            paymentMethod({ id: 'pm_live' }),
-            paymentMethod({ id: 'pm_foreign', customer: 'cus_other' }),
-          ],
+        list: vi.fn(async (params: { type?: string }) => ({
+          data:
+            params.type === 'us_bank_account'
+              ? []
+              : [
+                  paymentMethod({ id: 'pm_live' }),
+                  paymentMethod({ id: 'pm_foreign', customer: 'cus_other' }),
+                ],
           has_more: false,
         })),
       },
@@ -649,7 +663,7 @@ describe('saved card stripe flows', () => {
         customerPresent: false,
       },
     );
-    expect(crossTenant).toEqual({ ok: false, error: 'That card was not found.' });
+    expect(crossTenant).toEqual({ ok: false, error: 'That payment method was not found.' });
 
     db.getCard = async (tenantId, customerId, cardId) => {
       const row = db.cards.find((item) => item.id === cardId) ?? null;
@@ -780,6 +794,372 @@ describe('saved card stripe flows', () => {
     );
     expect(secondCard).toEqual({ ok: false, error: INVOICE_PAYMENT_IN_PROGRESS });
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a US bank account and refuses another tenant on the same setup', async () => {
+    const db = memoryDb({
+      cards: [],
+      stripeCustomers: {
+        [`${TENANT_A}:${CUSTOMER_A}`]: 'cus_a',
+        [`${TENANT_B}:${CUSTOMER_A}`]: 'cus_a',
+      },
+    });
+    const setupIntents = {
+      create: vi.fn(async () => ({ id: 'seti_bank', client_secret: 'seti_bank_secret' })),
+      retrieve: vi.fn(),
+    };
+    const stripe = {
+      setupIntents,
+      customers: { create: vi.fn(), update: vi.fn(async () => ({})) },
+    } as unknown as Stripe;
+    const started = await createBankSetupIntent({ stripe, db }, TENANT_A, CUSTOMER_A);
+    expect(started).toEqual({
+      ok: true,
+      clientSecret: 'seti_bank_secret',
+      stripeAccountId: 'acct_a',
+    });
+    expect(setupIntents.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: 'cus_a',
+        payment_method_types: ['us_bank_account'],
+        usage: 'off_session',
+      }),
+      { stripeAccount: 'acct_a' },
+    );
+
+    const bank = {
+      object: 'payment_method',
+      id: 'pm_bank',
+      type: 'us_bank_account',
+      customer: 'cus_a',
+      us_bank_account: { bank_name: 'Test Bank', last4: '6789', account_type: 'checking' },
+    } as Stripe.PaymentMethod;
+    expect(displayFromBankAccount(bank)).toMatchObject({
+      methodType: 'us_bank_account',
+      last4: '6789',
+      bankName: 'Test Bank',
+    });
+    setupIntents.retrieve = vi.fn(async () => ({
+      id: 'seti_bank',
+      status: 'succeeded',
+      customer: 'cus_a',
+      payment_method: bank,
+      metadata: { kind: 'saved_payment_method', tenant_id: TENANT_A, customer_id: CUSTOMER_A },
+    }));
+    const saved = await completeCardSetupIntent(
+      { stripe, db },
+      { tenantId: TENANT_A, customerId: CUSTOMER_A, setupIntentId: 'seti_bank' },
+    );
+    expect(saved.ok).toBe(true);
+    if (saved.ok) {
+      expect(saved.card).toMatchObject({
+        methodType: 'us_bank_account',
+        last4: '6789',
+        brandLabel: 'Test Bank',
+        isDefault: true,
+      });
+    }
+    const rejected = await completeCardSetupIntent(
+      { stripe, db },
+      { tenantId: TENANT_B, customerId: CUSTOMER_A, setupIntentId: 'seti_bank' },
+    );
+    expect(rejected).toEqual({ ok: false, error: SAVED_CARD_FORBIDDEN });
+    expect(db.cards.filter((row) => row.tenantId === TENANT_B)).toHaveLength(0);
+  });
+
+  it('does not save a bank account that is still waiting on microdeposits', async () => {
+    const db = memoryDb({ cards: [] });
+    const stripe = {
+      setupIntents: {
+        retrieve: vi.fn(async () => ({
+          id: 'seti_pending',
+          status: 'requires_action',
+          customer: 'cus_a',
+          payment_method: 'pm_bank',
+          metadata: { kind: 'saved_payment_method', tenant_id: TENANT_A, customer_id: CUSTOMER_A },
+        })),
+      },
+    } as unknown as Stripe;
+    const pending = await completeCardSetupIntent(
+      { stripe, db },
+      { tenantId: TENANT_A, customerId: CUSTOMER_A, setupIntentId: 'seti_pending' },
+    );
+    expect(pending.ok).toBe(false);
+    if (!pending.ok) expect(pending.error).toMatch(/verification/);
+    expect(db.cards).toHaveLength(0);
+  });
+
+  it('charges a saved bank account and leaves the invoice open while ACH is processing', async () => {
+    const db = memoryDb({
+      cards: [
+        card({
+          id: 'bank-1',
+          tenantId: TENANT_A,
+          customerId: CUSTOMER_A,
+          stripePaymentMethodId: 'pm_bank',
+          methodType: 'us_bank_account',
+          brand: 'ach',
+          last4: '6789',
+          expMonth: null,
+          expYear: null,
+          bankName: 'Test Bank',
+          accountType: 'checking',
+          isDefault: true,
+        }),
+      ],
+    });
+    const create = vi.fn(async () =>
+      succeededIntent({
+        id: 'pi_ach',
+        status: 'processing',
+        payment_method: 'pm_bank',
+        amount_received: 0,
+      }),
+    );
+    const processingIntent = succeededIntent({
+      id: 'pi_ach',
+      status: 'processing',
+      payment_method: 'pm_bank',
+      amount_received: 0,
+    });
+    const retrieve = vi.fn(async () => processingIntent);
+    const stripe = { paymentIntents: { create, retrieve } } as unknown as Stripe;
+    const charged = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(charged).toEqual({ ok: true, processing: true });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payment_method: 'pm_bank',
+        payment_method_types: ['us_bank_account'],
+        confirm: true,
+      }),
+      expect.objectContaining({ stripeAccount: 'acct_a' }),
+    );
+    expect(db.payments).toHaveLength(0);
+    expect(db.attempts.filter((row) => row.status === 'open')).toHaveLength(1);
+
+    const again = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(again).toEqual({ ok: true, processing: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_ach',
+      { expand: ['latest_charge.balance_transaction'] },
+      { stripeAccount: 'acct_a' },
+    );
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('retrieves a stored processing payment intent on a reused attempt and does not create another', async () => {
+    const db = memoryDb({
+      cards: [
+        card({
+          id: 'bank-1',
+          tenantId: TENANT_A,
+          customerId: CUSTOMER_A,
+          stripePaymentMethodId: 'pm_bank',
+          methodType: 'us_bank_account',
+          brand: 'ach',
+          last4: '6789',
+          expMonth: null,
+          expYear: null,
+          bankName: 'Test Bank',
+          accountType: 'checking',
+          isDefault: true,
+        }),
+      ],
+    });
+    const processingIntent = succeededIntent({
+      id: 'pi_ach',
+      status: 'processing',
+      payment_method: 'pm_bank',
+      amount_received: 0,
+    });
+    const create = vi.fn(async () => processingIntent);
+    const retrieve = vi.fn(async () => processingIntent);
+    const stripe = { paymentIntents: { create, retrieve } } as unknown as Stripe;
+    const first = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(first).toEqual({ ok: true, processing: true });
+    expect(db.attempts[0]?.stripePaymentIntentId).toBe('pi_ach');
+
+    const reused = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(reused).toEqual({ ok: true, processing: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_ach',
+      { expand: ['latest_charge.balance_transaction'] },
+      { stripeAccount: 'acct_a' },
+    );
+    expect(db.payments).toHaveLength(0);
+    expect(db.attempts.filter((row) => row.status === 'open')).toHaveLength(1);
+  });
+
+  it('does not charge a succeeded card again when the open attempt already stored that payment intent', async () => {
+    const db = memoryDb({
+      cards: [card({ id: 'card-1', tenantId: TENANT_A, customerId: CUSTOMER_A, isDefault: true })],
+    });
+    const intent = succeededIntent();
+    const create = vi.fn(async () => intent);
+    const retrieve = vi.fn(async () => intent);
+    const stripe = { paymentIntents: { create, retrieve } } as unknown as Stripe;
+    const first = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(first).toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(db.payments).toHaveLength(1);
+
+    db.attempts[0]!.status = 'open';
+    db.attempts[0]!.stripePaymentIntentId = 'pi_saved';
+    const again = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'card-1',
+        customerPresent: true,
+      },
+    );
+    expect(again).toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(retrieve).toHaveBeenCalledWith(
+      'pi_saved',
+      { expand: ['latest_charge.balance_transaction'] },
+      { stripeAccount: 'acct_a' },
+    );
+    expect(db.payments).toHaveLength(1);
+  });
+
+  it('records a succeeded ACH charge once and keeps the same payment intent from charging twice', async () => {
+    const db = memoryDb({
+      cards: [
+        card({
+          id: 'bank-1',
+          tenantId: TENANT_A,
+          customerId: CUSTOMER_A,
+          stripePaymentMethodId: 'pm_bank',
+          methodType: 'us_bank_account',
+          brand: 'ach',
+          last4: '6789',
+          expMonth: null,
+          expYear: null,
+          bankName: 'Test Bank',
+          accountType: 'checking',
+        }),
+      ],
+    });
+    const intent = succeededIntent({
+      id: 'pi_achdone',
+      payment_method: 'pm_bank',
+    });
+    const stripe = {
+      paymentIntents: { create: vi.fn(async () => intent), retrieve: vi.fn(async () => intent) },
+    } as unknown as Stripe;
+    const charged = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: false,
+      },
+    );
+    expect(charged).toEqual({ ok: true });
+    expect(db.payments).toHaveLength(1);
+    expect(db.payments[0]?.notes).toBe('Saved bank account Test Bank •••• 6789');
+    const again = await finalizeSavedCardPayment(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        paymentIntentId: 'pi_achdone',
+      },
+    );
+    expect(again).toEqual({ ok: true });
+    expect(db.payments).toHaveLength(1);
+  });
+
+  it('refuses a bank charge when the invoice is not in US dollars', async () => {
+    const db = memoryDb({
+      cards: [
+        card({
+          id: 'bank-1',
+          tenantId: TENANT_A,
+          customerId: CUSTOMER_A,
+          stripePaymentMethodId: 'pm_bank',
+          methodType: 'us_bank_account',
+          brand: 'ach',
+          last4: '6789',
+          expMonth: null,
+          expYear: null,
+          bankName: 'Test Bank',
+          accountType: 'checking',
+        }),
+      ],
+      invoices: [invoice({ currency: 'cad' })],
+    });
+    const create = vi.fn();
+    const stripe = { paymentIntents: { create } } as unknown as Stripe;
+    const charged = await chargeInvoiceWithSavedCard(
+      { stripe, db },
+      {
+        tenantId: TENANT_A,
+        customerId: CUSTOMER_A,
+        invoiceId: 'inv-a',
+        cardId: 'bank-1',
+        customerPresent: true,
+      },
+    );
+    expect(charged).toEqual({
+      ok: false,
+      error: 'A bank account can pay a US dollar invoice only.',
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('uses a new idempotency key after an office decline when the customer pays on session', async () => {

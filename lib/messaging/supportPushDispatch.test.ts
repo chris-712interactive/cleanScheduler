@@ -23,6 +23,9 @@ const harness = vi.hoisted(() => ({
     role: string;
     is_active: boolean;
   }>,
+  identities: [] as Array<{ id: string; auth_user_id: string }>,
+  links: [] as Array<{ id: string; customer_identity_id: string; tenant_id: string }>,
+  customers: [] as Array<{ id: string; customer_identity_id: string; tenant_id: string }>,
   authUsers: {} as Record<
     string,
     { app_metadata: Record<string, unknown>; user_metadata?: Record<string, unknown> }
@@ -125,6 +128,41 @@ function adminClient(): SupabaseClient<Database> {
           },
         };
       }
+      if (
+        table === 'customer_identities' ||
+        table === 'customer_tenant_links' ||
+        table === 'customers'
+      ) {
+        const source = () =>
+          table === 'customer_identities'
+            ? harness.identities
+            : table === 'customer_tenant_links'
+              ? harness.links
+              : harness.customers;
+        return {
+          select() {
+            const filters: Array<{
+              op: 'eq' | 'neq' | 'is' | 'in';
+              column: string;
+              value: unknown;
+            }> = [];
+            const builder = {
+              eq(column: string, value: unknown) {
+                filters.push({ op: 'eq', column, value });
+                return builder;
+              },
+              async maybeSingle() {
+                const row =
+                  source().find((item) =>
+                    matchesFilters(item as unknown as Record<string, unknown>, filters),
+                  ) ?? null;
+                return { data: row, error: null };
+              },
+            };
+            return builder;
+          },
+        };
+      }
       if (table !== 'support_push_subscriptions') throw new Error(table);
       return {
         select() {
@@ -193,6 +231,9 @@ describe('support push dispatch', () => {
       { user_id: 'admin-3', tenant_id: 'tenant-a', role: 'admin', is_active: true },
     ];
     harness.authUsers = {};
+    harness.identities = [];
+    harness.links = [];
+    harness.customers = [];
     harness.rows = [
       {
         id: 'sub-1',
@@ -446,5 +487,45 @@ describe('support push dispatch', () => {
     expect(harness.send).not.toHaveBeenCalled();
     expect(harness.deleted).toEqual(['sub-former-staff']);
     expect(harness.rows).toHaveLength(0);
+  });
+
+  it('sends a staff reply only to that customer portal identity', async () => {
+    harness.identities = [{ id: 'ident-1', auth_user_id: 'customer-user' }];
+    harness.rows = [
+      {
+        id: 'sub-customer',
+        user_id: 'customer-user',
+        endpoint: 'https://push.example.test/customer',
+        p256dh: 'a'.repeat(40),
+        auth_key: 'b'.repeat(22),
+        audience: 'customer_portal',
+        tenant_id: null,
+      },
+      {
+        id: 'sub-other-customer',
+        user_id: 'other-customer',
+        endpoint: 'https://push.example.test/other',
+        p256dh: 'a'.repeat(40),
+        auth_key: 'b'.repeat(22),
+        audience: 'customer_portal',
+        tenant_id: null,
+      },
+    ];
+
+    const result = await dispatchSupportPushAlert(adminClient(), {
+      audience: 'customer_portal',
+      tenantId: 'tenant-a',
+      excludeUserId: 'staff-1',
+      targetUserId: 'customer-user',
+      title: 'New message from your provider',
+      body: 'Hello',
+      path: `/messages/${threadId}`,
+      tag: threadId,
+    });
+
+    expect(result.sent).toBe(1);
+    expect(harness.send).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(String(harness.send.mock.calls[0]?.[1])) as { path: string };
+    expect(payload.path).toBe(`/messages/${threadId}`);
   });
 });

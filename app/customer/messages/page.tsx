@@ -8,6 +8,7 @@ import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
 import { CustomerNewMessageForm } from './CustomerNewMessageForm';
 import styles from './messages.module.scss';
 
@@ -79,6 +80,8 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
             : null,
         ]}
       />
+
+      <SupportPushToggle description="Hear about replies from your provider when this tab is closed." />
 
       <Card title="New conversation">
         <CustomerNewMessageForm

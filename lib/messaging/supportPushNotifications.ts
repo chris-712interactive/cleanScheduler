@@ -4,6 +4,7 @@ import { previewMessageBody } from '@/lib/messaging/inboundSupportAlert';
 import { dispatchSupportPushAlert } from '@/lib/messaging/supportPushDispatch';
 import {
   adminPlatformTicketPushPath,
+  customerPortalThreadPushPath,
   customerThreadPushPath,
   tenantPlatformTicketPushPath,
 } from '@/lib/messaging/supportPushPaths';
@@ -61,6 +62,45 @@ export async function notifyPlatformAdminsOfTenantSupportMessage(
     body: alertBody(input.subject, input.body),
     path,
     tag: input.ticketId,
+  });
+}
+
+/** Staff replied on a customer thread. That customer's portal subscriptions. */
+export async function notifyCustomerOfStaffSupportReply(
+  admin: Admin,
+  input: {
+    tenantId: string;
+    threadId: string;
+    customerId: string;
+    authorUserId: string;
+    subject: string;
+    body: string;
+  },
+): Promise<void> {
+  const path = customerPortalThreadPushPath(input.threadId);
+  if (!path) return;
+
+  const { data: customer, error } = await admin
+    .from('customers')
+    .select('customer_identities ( auth_user_id )')
+    .eq('id', input.customerId)
+    .eq('tenant_id', input.tenantId)
+    .maybeSingle();
+  if (error || !customer) return;
+
+  const identity = customer.customer_identities as { auth_user_id: string | null } | null;
+  const targetUserId = identity?.auth_user_id?.trim() ?? '';
+  if (!targetUserId || targetUserId === input.authorUserId) return;
+
+  await dispatchSupportPushAlert(admin, {
+    audience: 'customer_portal',
+    tenantId: input.tenantId,
+    excludeUserId: input.authorUserId,
+    targetUserId,
+    title: 'New message from your provider',
+    body: alertBody(input.subject, input.body),
+    path,
+    tag: input.threadId,
   });
 }
 

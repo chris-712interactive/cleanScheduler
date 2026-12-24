@@ -1,4 +1,5 @@
 import type { StatusTone } from '@/components/ui/StatusPill';
+import { REBOOKING_WINDOW_LABEL } from '@/lib/campaigns/rebookingAudience';
 import type {
   CampaignAudiencePreset,
   CampaignStatus,
@@ -28,7 +29,16 @@ export const CAMPAIGN_AUDIENCE_PRESET_LABEL: Record<CampaignAudiencePreset, stri
   residential: 'Residential customers',
   portal_nudge: 'No portal login yet',
   open_balance: 'Open invoice balance',
+  rebooking: `Rebooking — one visit ${REBOOKING_WINDOW_LABEL} ago`,
 };
+
+export function campaignAudienceLabel(params: {
+  preset: CampaignAudiencePreset;
+  segmentName?: string | null;
+}): string {
+  const presetLabel = CAMPAIGN_AUDIENCE_PRESET_LABEL[params.preset];
+  return params.segmentName ? `${params.segmentName} (${presetLabel})` : presetLabel;
+}
 
 export const CAMPAIGN_TEMPLATE_LABEL: Record<CampaignTemplateKey, string> = {
   promo: 'Promotion',

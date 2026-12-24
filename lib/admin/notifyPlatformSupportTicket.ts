@@ -23,6 +23,69 @@ export function platformSupportNotifyAddress(): string | null {
   return raw || null;
 }
 
+async function sendFounderSupportEmail(params: {
+  ticketId: string;
+  tenantName: string;
+  tenantSlug: string;
+  subject: string;
+  category: string;
+  body: string;
+  kind: 'opened' | 'reply';
+  messageId?: string;
+}): Promise<void> {
+  const to = platformSupportNotifyAddress();
+  if (!to) return;
+  if (isOutboundSuppressed()) return;
+
+  const categoryLabel = PLATFORM_SUPPORT_CATEGORY_LABEL[params.category] ?? params.category;
+  const preview = previewBody(params.body);
+  const inboxUrl = `${getPublicOrigin('admin')}/support`;
+  const opened = params.kind === 'opened';
+  const subjectLine = opened
+    ? `New support ticket: ${params.subject}`
+    : `Support ticket reply: ${params.subject}`;
+  const action = opened
+    ? 'opened a platform support ticket'
+    : 'replied on a platform support ticket';
+  const text = [
+    `${params.tenantName} (${params.tenantSlug}) ${action}.`,
+    '',
+    `Category: ${categoryLabel}`,
+    `Subject: ${params.subject}`,
+    '',
+    preview,
+    '',
+    `Open the inbox: ${inboxUrl}`,
+  ].join('\n');
+  const html = wrapTransactionalEmailHtml({
+    preheader: opened
+      ? `${params.tenantName} opened a support ticket`
+      : `${params.tenantName} replied on a support ticket`,
+    bodyHtml: `
+        <p><strong>${escapeHtml(params.tenantName)}</strong> (${escapeHtml(params.tenantSlug)}) ${action}.</p>
+        <p>${escapeHtml(categoryLabel)} · ${escapeHtml(params.subject)}</p>
+        <p>${escapeHtml(preview)}</p>
+        ${emailButtonHtml({ href: inboxUrl, label: 'Open support inbox' })}
+      `.trim(),
+  });
+
+  const idempotencyKey = opened
+    ? `platform-support-ticket-${params.ticketId}`
+    : `platform-support-ticket-reply-${params.messageId ?? params.ticketId}`;
+
+  const sent = await sendTransactionalEmail({
+    to,
+    subject: subjectLine,
+    text,
+    html,
+    fromName: 'Clean Scheduler',
+    idempotencyKey,
+  });
+  if (!sent.ok) {
+    console.error('[notifyPlatformSupportTicket] email failed:', sent.error);
+  }
+}
+
 /**
  * Emails the configured founder address when a workspace opens a platform ticket.
  * Mail failure, a missing address, and outbound suppression do not throw.
@@ -36,45 +99,27 @@ export async function notifyFounderOfNewPlatformSupportTicket(params: {
   body: string;
 }): Promise<void> {
   try {
-    const to = platformSupportNotifyAddress();
-    if (!to) return;
-    if (isOutboundSuppressed()) return;
+    await sendFounderSupportEmail({ ...params, kind: 'opened' });
+  } catch (err) {
+    console.error('[notifyPlatformSupportTicket] email failed:', err);
+  }
+}
 
-    const categoryLabel = PLATFORM_SUPPORT_CATEGORY_LABEL[params.category] ?? params.category;
-    const preview = previewBody(params.body);
-    const inboxUrl = `${getPublicOrigin('admin')}/support`;
-    const subjectLine = `New support ticket: ${params.subject}`;
-    const text = [
-      `${params.tenantName} (${params.tenantSlug}) opened a platform support ticket.`,
-      '',
-      `Category: ${categoryLabel}`,
-      `Subject: ${params.subject}`,
-      '',
-      preview,
-      '',
-      `Open the inbox: ${inboxUrl}`,
-    ].join('\n');
-    const html = wrapTransactionalEmailHtml({
-      preheader: `${params.tenantName} opened a support ticket`,
-      bodyHtml: `
-        <p><strong>${escapeHtml(params.tenantName)}</strong> (${escapeHtml(params.tenantSlug)}) opened a platform support ticket.</p>
-        <p>${escapeHtml(categoryLabel)} · ${escapeHtml(params.subject)}</p>
-        <p>${escapeHtml(preview)}</p>
-        ${emailButtonHtml({ href: inboxUrl, label: 'Open support inbox' })}
-      `.trim(),
-    });
-
-    const sent = await sendTransactionalEmail({
-      to,
-      subject: subjectLine,
-      text,
-      html,
-      fromName: 'Clean Scheduler',
-      idempotencyKey: `platform-support-ticket-${params.ticketId}`,
-    });
-    if (!sent.ok) {
-      console.error('[notifyPlatformSupportTicket] email failed:', sent.error);
-    }
+/**
+ * Emails the configured founder address when a workspace replies on an existing ticket.
+ * Mail failure, a missing address, and outbound suppression do not throw.
+ */
+export async function notifyFounderOfPlatformSupportTicketReply(params: {
+  ticketId: string;
+  messageId: string;
+  tenantName: string;
+  tenantSlug: string;
+  subject: string;
+  category: string;
+  body: string;
+}): Promise<void> {
+  try {
+    await sendFounderSupportEmail({ ...params, kind: 'reply' });
   } catch (err) {
     console.error('[notifyPlatformSupportTicket] email failed:', err);
   }

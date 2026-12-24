@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/Button';
 import {
-  savedCardExpiryLabel,
+  savedMethodDetailLabel,
   type SavedCardSummary,
 } from '@/lib/billing/savedPaymentMethodAccess';
 import styles from './savedCards.module.scss';
@@ -19,7 +19,7 @@ export function SavedCardList({
   removeAction: (formData: FormData) => Promise<void>;
 }) {
   if (!cards.length) {
-    return <p className={styles.meta}>No card is saved yet.</p>;
+    return <p className={styles.meta}>No payment method is saved yet.</p>;
   }
 
   return (
@@ -30,9 +30,7 @@ export function SavedCardList({
             <p className={styles.brand}>
               {card.brandLabel} •••• {card.last4}
             </p>
-            <p className={styles.meta}>
-              Expires {savedCardExpiryLabel(card.expMonth, card.expYear)}
-            </p>
+            <p className={styles.meta}>{savedMethodDetailLabel(card)}</p>
           </div>
           <div className={styles.actions}>
             {card.isDefault ? (

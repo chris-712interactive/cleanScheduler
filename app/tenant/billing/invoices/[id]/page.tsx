@@ -72,6 +72,7 @@ async function OfficeSavedCardPay({
 function paymentMethodLabel(p: { method: string; recorded_via?: string | null }): string {
   if (p.recorded_via === 'stripe_checkout') return 'Card (Stripe Checkout)';
   if (p.recorded_via === 'stripe_saved_card') return 'Card on file';
+  if (p.recorded_via === 'stripe_saved_ach') return 'Bank account on file';
   return p.method;
 }
 
@@ -326,7 +327,8 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                     inv.status !== 'void' &&
                     connectComplete &&
                     (p.recorded_via === 'stripe_checkout' ||
-                      p.recorded_via === 'stripe_saved_card') &&
+                      p.recorded_via === 'stripe_saved_card' ||
+                      p.recorded_via === 'stripe_saved_ach') &&
                     Boolean(p.stripe_charge_id) &&
                     p.amount_cents > 0;
                   return (

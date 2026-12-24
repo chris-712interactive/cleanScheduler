@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { inviteTemplateCustomerFirstName } from '@/lib/tenant/customerIdentityName';
 import type { Database } from '@/lib/supabase/database.types';
+import { fetchAllCampaignAudienceRows } from '@/lib/campaigns/fetchAllCampaignAudienceRows';
+import {
+  customerIdsInRebookingWindow,
+  defaultRebookingWindow,
+  type RebookingVisit,
+  type RebookingWindow,
+} from '@/lib/campaigns/rebookingAudience';
 import type { CampaignAudienceMember, CampaignAudiencePreset } from '@/lib/campaigns/types';
 
 type CustomerRow = {
@@ -55,6 +62,47 @@ async function loadOpenBalanceCustomerIds(
   return new Set((data ?? []).map((row) => row.customer_id).filter(Boolean) as string[]);
 }
 
+async function loadRebookingCustomerIds(
+  admin: SupabaseClient<Database>,
+  tenantId: string,
+  window: RebookingWindow,
+  now: Date,
+): Promise<Set<string>> {
+  const [visitRows, ruleRows] = await Promise.all([
+    fetchAllCampaignAudienceRows((from, to) =>
+      admin
+        .from('tenant_scheduled_visits')
+        .select('id, customer_id, starts_at, status, visit_purpose')
+        .eq('tenant_id', tenantId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
+    fetchAllCampaignAudienceRows((from, to) =>
+      admin
+        .from('recurring_appointment_rules')
+        .select('id, customer_id')
+        .eq('tenant_id', tenantId)
+        .eq('is_active', true)
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
+  ]);
+
+  const visits: RebookingVisit[] = visitRows.map((row) => ({
+    customerId: row.customer_id,
+    startsAt: row.starts_at,
+    status: row.status,
+    visitPurpose: row.visit_purpose,
+  }));
+
+  return customerIdsInRebookingWindow({
+    visits,
+    activeRecurringCustomerIds: ruleRows.map((row) => row.customer_id),
+    now,
+    window,
+  });
+}
+
 function passesBaseMarketable(
   row: CustomerRow,
   suppressed: Set<string>,
@@ -91,6 +139,7 @@ function matchesPreset(
   row: CustomerRow,
   preset: CampaignAudiencePreset,
   openBalanceIds: Set<string>,
+  rebookingIds: Set<string>,
 ): boolean {
   switch (preset) {
     case 'all_marketable':
@@ -108,6 +157,8 @@ function matchesPreset(
       return !row.customer_identities?.auth_user_id;
     case 'open_balance':
       return openBalanceIds.has(row.id);
+    case 'rebooking':
+      return rebookingIds.has(row.id);
     default:
       return false;
   }
@@ -117,11 +168,18 @@ export async function resolveCampaignAudience(params: {
   admin: SupabaseClient<Database>;
   tenantId: string;
   preset: CampaignAudiencePreset;
+  rebookingWindow?: RebookingWindow;
+  now?: Date;
 }): Promise<CampaignAudienceMember[]> {
-  const [suppressed, openBalanceIds, customersRes] = await Promise.all([
+  const rebookingWindow = params.rebookingWindow ?? defaultRebookingWindow();
+  const now = params.now ?? new Date();
+  const [suppressed, openBalanceIds, rebookingIds, customersRes] = await Promise.all([
     loadSuppressedEmails(params.admin, params.tenantId),
     params.preset === 'open_balance'
       ? loadOpenBalanceCustomerIds(params.admin, params.tenantId)
+      : Promise.resolve(new Set<string>()),
+    params.preset === 'rebooking'
+      ? loadRebookingCustomerIds(params.admin, params.tenantId, rebookingWindow, now)
       : Promise.resolve(new Set<string>()),
     params.admin
       .from('customers')
@@ -157,7 +215,7 @@ export async function resolveCampaignAudience(params: {
   for (const row of (customersRes.data ?? []) as CustomerRow[]) {
     const base = passesBaseMarketable(row, suppressed);
     if (!base) continue;
-    if (!matchesPreset(row, params.preset, openBalanceIds)) continue;
+    if (!matchesPreset(row, params.preset, openBalanceIds, rebookingIds)) continue;
     members.push(base);
   }
 
@@ -168,7 +226,26 @@ export async function countCampaignAudiencePreview(params: {
   admin: SupabaseClient<Database>;
   tenantId: string;
   preset: CampaignAudiencePreset;
+  rebookingWindow?: RebookingWindow;
 }): Promise<number> {
   const audience = await resolveCampaignAudience(params);
   return audience.length;
+}
+
+export async function countCampaignAudiencePresets(params: {
+  admin: SupabaseClient<Database>;
+  tenantId: string;
+  presets: CampaignAudiencePreset[];
+}): Promise<Record<CampaignAudiencePreset, number>> {
+  const entries = await Promise.all(
+    params.presets.map(async (preset) => {
+      const members = await resolveCampaignAudience({
+        admin: params.admin,
+        tenantId: params.tenantId,
+        preset,
+      });
+      return [preset, members.length] as const;
+    }),
+  );
+  return Object.fromEntries(entries) as Record<CampaignAudiencePreset, number>;
 }

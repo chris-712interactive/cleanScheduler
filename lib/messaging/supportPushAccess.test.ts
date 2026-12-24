@@ -26,7 +26,7 @@ describe('support push role enforcement', () => {
     ).toBe('tenant_office');
   });
 
-  it('blocks employees, viewers, and customers', () => {
+  it('blocks employees, viewers, and customers without a portal identity', () => {
     expect(
       supportPushOperatorFromContext({
         portal: 'tenant',
@@ -54,6 +54,26 @@ describe('support push role enforcement', () => {
         tenantId,
       }),
     ).toBeNull();
+  });
+
+  it('allows a customer portal identity on the shared host and a white-label host', () => {
+    expect(
+      supportPushOperatorFromContext({
+        portal: 'customer',
+        userId,
+        appRole: 'customer',
+        hasCustomerIdentity: true,
+      }),
+    ).toEqual({ audience: 'customer_portal', userId, tenantId: null });
+    expect(
+      supportPushOperatorFromContext({
+        portal: 'customer',
+        userId,
+        appRole: 'customer',
+        tenantId,
+        hasCustomerIdentity: true,
+      }),
+    ).toEqual({ audience: 'customer_portal', userId, tenantId });
   });
 
   it('allows platform admins and blocks sales', () => {

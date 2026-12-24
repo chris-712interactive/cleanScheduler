@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getAuthContext } from '@/lib/auth/session';
 import type { TenantRole } from '@/lib/auth/types';
+import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { publicEnv } from '@/lib/env';
 import {
   supportPushOperatorFromContext,
@@ -14,7 +15,9 @@ import {
   parseSupportPushSubscriptionBody,
   saveSupportPushSubscription,
 } from '@/lib/messaging/supportPushStore';
+import { getPortalContext, type PortalContext } from '@/lib/portal';
 import { inferPortalFromHost } from '@/lib/portal/inferPortalFromHost';
+import { resolveActiveTenantPublicDomain } from '@/lib/portal/resolveTenantPublicDomain';
 import { createAdminClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +29,37 @@ function json(body: unknown, status = 200) {
   });
 }
 
+/**
+ * `/api` is outside the portal rewrite, so `x-portal` is absent and the host
+ * is the only signal for tenant vs customer, including a white-label host.
+ */
+async function resolvePushPortal(): Promise<PortalContext> {
+  const portal = await getPortalContext();
+  if (portal.kind === 'tenant' || portal.kind === 'customer' || portal.kind === 'admin') {
+    return portal;
+  }
+
+  const host = (await headers()).get('host');
+  const inferred = inferPortalFromHost(host, publicEnv.NEXT_PUBLIC_APP_DOMAIN);
+  if (inferred.kind === 'tenant' || inferred.kind === 'customer' || inferred.kind === 'admin') {
+    return {
+      ...portal,
+      kind: inferred.kind,
+      tenantSlug: portal.tenantSlug ?? inferred.tenantSlug,
+    };
+  }
+
+  if (!host) return portal;
+  const domain = await resolveActiveTenantPublicDomain(host);
+  if (!domain) return portal;
+  return {
+    kind: 'customer',
+    tenantSlug: domain.tenantSlug,
+    whiteLabelCustomerPortal: true,
+    whiteLabelHostname: domain.hostname,
+  };
+}
+
 async function resolveOperator(): Promise<
   | { status: 'ok'; operator: SupportPushOperator }
   | { status: 'anonymous' }
@@ -34,14 +68,34 @@ async function resolveOperator(): Promise<
   const auth = await getAuthContext();
   if (!auth?.user.id) return { status: 'anonymous' };
 
-  const host = (await headers()).get('host');
-  const portal = inferPortalFromHost(host, publicEnv.NEXT_PUBLIC_APP_DOMAIN);
+  const portal = await resolvePushPortal();
 
   if (portal.kind === 'admin') {
     const operator = supportPushOperatorFromContext({
       portal: 'admin',
       userId: auth.user.id,
       appRole: auth.claims.appRole,
+    });
+    return operator ? { status: 'ok', operator } : { status: 'forbidden' };
+  }
+
+  if (portal.kind === 'customer') {
+    const ctx = await getCustomerPortalContext(auth.user.id);
+    if (!ctx) return { status: 'forbidden' };
+    let tenantId: string | null = null;
+    if (portal.whiteLabelCustomerPortal && portal.tenantSlug) {
+      const link = ctx.links.find(
+        (item) => item.tenantSlug.toLowerCase() === portal.tenantSlug?.toLowerCase(),
+      );
+      if (!link) return { status: 'forbidden' };
+      tenantId = link.tenantId;
+    }
+    const operator = supportPushOperatorFromContext({
+      portal: 'customer',
+      userId: auth.user.id,
+      appRole: auth.claims.appRole,
+      tenantId,
+      hasCustomerIdentity: true,
     });
     return operator ? { status: 'ok', operator } : { status: 'forbidden' };
   }

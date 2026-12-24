@@ -15,6 +15,7 @@ import {
 } from '@/lib/billing/savedPaymentMethodAccess';
 import {
   completeCardSetupIntent,
+  createBankSetupIntent,
   createCardSetupIntent,
   removeSavedCard,
   savedPaymentMethodDb,
@@ -68,6 +69,40 @@ export async function completeCustomerCardSetup(
   const saved = await completeCardSetupIntent(deps, { tenantId, customerId, setupIntentId });
   if (!saved.ok) return saved;
   return { ok: true };
+}
+
+export async function beginCustomerBankSetup(
+  tenantId: string,
+  customerId: string,
+): Promise<
+  { ok: true; clientSecret: string; stripeAccountId: string } | { ok: false; error: string }
+> {
+  const access = authorizeSavedCardActor(await customerActor(), { tenantId, customerId }, 'manage');
+  if (!access.ok) return { ok: false, error: access.error };
+  const deps = stripeDeps();
+  if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  return createBankSetupIntent(deps, tenantId, customerId);
+}
+
+export async function completeCustomerSavedSetupReturn(
+  setupIntentId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const actor = await customerActor();
+  const deps = stripeDeps();
+  if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  if (actor.kind !== 'customer')
+    return { ok: false, error: 'You do not have access to this card.' };
+  let lastError = 'Payment method setup could not be confirmed.';
+  for (const link of actor.links) {
+    const saved = await completeCardSetupIntent(deps, {
+      tenantId: link.tenantId,
+      customerId: link.customerId,
+      setupIntentId,
+    });
+    if (saved.ok) return { ok: true };
+    lastError = saved.error;
+  }
+  return { ok: false, error: lastError };
 }
 
 export async function setDefaultCustomerCardAction(formData: FormData): Promise<void> {

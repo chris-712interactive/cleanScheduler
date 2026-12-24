@@ -6,7 +6,8 @@ import { loadStripe } from '@stripe/stripe-js';
 import { Button } from '@/components/ui/Button';
 import {
   isSavedCardActionRequired,
-  savedCardExpiryLabel,
+  isSavedPaymentProcessing,
+  savedMethodOptionLabel,
   type SavedCardPayResult,
   type SavedCardSummary,
 } from '@/lib/billing/savedPaymentMethodAccess';
@@ -31,8 +32,26 @@ export function PayWithSavedCard({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [paid, setPaid] = useState(false);
+  const [processing, setProcessing] = useState(false);
 
   if (!cards.length) return null;
+
+  async function finish(result: SavedCardPayResult) {
+    if (isSavedPaymentProcessing(result)) {
+      setProcessing(true);
+      setPending(false);
+      router.refresh();
+      return;
+    }
+    if (!result.ok) {
+      setError('error' in result ? result.error : 'The payment was not confirmed.');
+      setPending(false);
+      return;
+    }
+    setPaid(true);
+    setPending(false);
+    router.refresh();
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,47 +61,36 @@ export function PayWithSavedCard({
     const result = await pay(cardId);
     if (isSavedCardActionRequired(result)) {
       if (!publishableKey) {
-        setError('Card confirmation is not configured.');
+        setError('Payment confirmation is not configured.');
         setPending(false);
         return;
       }
       const stripe = await loadStripe(publishableKey, { stripeAccount: result.stripeAccountId });
       if (!stripe) {
-        setError('Card confirmation could not start.');
+        setError('Payment confirmation could not start.');
         setPending(false);
         return;
       }
-      const confirmed = await stripe.confirmCardPayment(result.clientSecret);
+      const confirmed =
+        result.methodType === 'us_bank_account'
+          ? await stripe.confirmUsBankAccountPayment(result.clientSecret)
+          : await stripe.confirmCardPayment(result.clientSecret);
       if (confirmed.error) {
-        setError(confirmed.error.message ?? 'The card was not confirmed.');
+        setError(confirmed.error.message ?? 'The payment was not confirmed.');
         setPending(false);
         return;
       }
       const done = await finalize(result.paymentIntentId);
-      if (!done.ok) {
-        setError('error' in done ? done.error : 'The card was not confirmed.');
-        setPending(false);
-        return;
-      }
-      setPaid(true);
-      setPending(false);
-      router.refresh();
+      await finish(done);
       return;
     }
-    if (!result.ok) {
-      setError(result.error);
-      setPending(false);
-      return;
-    }
-    setPaid(true);
-    setPending(false);
-    router.refresh();
+    await finish(result);
   }
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
       <label className={styles.meta} htmlFor="saved-card">
-        Card on file
+        Payment method on file
       </label>
       <select
         id="saved-card"
@@ -92,16 +100,19 @@ export function PayWithSavedCard({
       >
         {cards.map((card) => (
           <option key={card.id} value={card.id}>
-            {card.brandLabel} •••• {card.last4} ·{' '}
-            {savedCardExpiryLabel(card.expMonth, card.expYear)}
-            {card.isDefault ? ' · Default' : ''}
+            {savedMethodOptionLabel(card)}
           </option>
         ))}
       </select>
       {error ? <p className={styles.error}>{error}</p> : null}
       {paid ? <p className={styles.meta}>Payment recorded.</p> : null}
-      <Button type="submit" variant="primary" disabled={pending || !cardId}>
-        {pending ? 'Charging…' : `Pay ${amountLabel} with saved card`}
+      {processing ? (
+        <p className={styles.meta}>
+          Bank payment is processing. The invoice stays open until the bank confirms it.
+        </p>
+      ) : null}
+      <Button type="submit" variant="primary" disabled={pending || !cardId || processing}>
+        {pending ? 'Charging…' : `Pay ${amountLabel} with saved payment method`}
       </Button>
     </form>
   );
