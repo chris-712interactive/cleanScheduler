@@ -6373,6 +6373,7 @@ export type Database = {
           last_used_at: string | null;
           revoked_at: string | null;
           created_at: string;
+          allow_writes: boolean;
         };
         Insert: {
           id?: string;
@@ -6384,6 +6385,7 @@ export type Database = {
           last_used_at?: string | null;
           revoked_at?: string | null;
           created_at?: string;
+          allow_writes?: boolean;
         };
         Update: {
           id?: string;
@@ -6395,6 +6397,7 @@ export type Database = {
           last_used_at?: string | null;
           revoked_at?: string | null;
           created_at?: string;
+          allow_writes?: boolean;
         };
         Relationships: [
           {
@@ -6402,6 +6405,60 @@ export type Database = {
             columns: ['tenant_id'];
             isOneToOne: false;
             referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      tenant_api_write_requests: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          api_key_id: string;
+          action: string;
+          idempotency_key: string;
+          request_fingerprint: string | null;
+          target_id: string | null;
+          result: Json;
+          completed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          api_key_id: string;
+          action: string;
+          idempotency_key: string;
+          request_fingerprint?: string | null;
+          target_id?: string | null;
+          result?: Json;
+          completed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          api_key_id?: string;
+          action?: string;
+          idempotency_key?: string;
+          request_fingerprint?: string | null;
+          target_id?: string | null;
+          result?: Json;
+          completed_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_api_write_requests_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'tenant_api_write_requests_api_key_id_fkey';
+            columns: ['api_key_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_api_keys';
             referencedColumns: ['id'];
           },
         ];

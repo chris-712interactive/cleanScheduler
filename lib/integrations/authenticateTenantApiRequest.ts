@@ -3,10 +3,12 @@ import { assertFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entit
 import { canUsePaidSubscriptionFeatures } from '@/lib/billing/tenantSubscriptionAccess';
 import type { Database } from '@/lib/supabase/database.types';
 import { hashIntegrationSecret } from '@/lib/integrations/integrationSecrets';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 
 export type TenantApiAuthContext = {
   tenantId: string;
   apiKeyId: string;
+  allowWrites: boolean;
 };
 
 function parseBearerToken(request: Request): string | null {
@@ -30,15 +32,30 @@ export async function authenticateTenantApiRequest(
   }
 
   const keyHash = hashIntegrationSecret(token);
-  const { data: keyRow, error } = await admin
+  let keyQuery = await admin
     .from('tenant_api_keys')
-    .select('id, tenant_id, revoked_at')
+    .select('id, tenant_id, revoked_at, allow_writes')
     .eq('key_hash', keyHash)
     .maybeSingle();
 
-  if (error) {
+  if (keyQuery.error && isMissingColumnError(keyQuery.error, 'allow_writes')) {
+    keyQuery = await admin
+      .from('tenant_api_keys')
+      .select('id, tenant_id, revoked_at')
+      .eq('key_hash', keyHash)
+      .maybeSingle();
+  }
+
+  if (keyQuery.error) {
     return { error: 'Could not validate API key.', status: 500 };
   }
+
+  const keyRow = keyQuery.data as {
+    id: string;
+    tenant_id: string;
+    revoked_at: string | null;
+    allow_writes?: boolean;
+  } | null;
 
   if (!keyRow || keyRow.revoked_at) {
     return { error: 'Invalid or revoked API key.', status: 401 };
@@ -74,5 +91,9 @@ export async function authenticateTenantApiRequest(
     .update({ last_used_at: new Date().toISOString() })
     .eq('id', keyRow.id);
 
-  return { tenantId: keyRow.tenant_id, apiKeyId: keyRow.id };
+  return {
+    tenantId: keyRow.tenant_id,
+    apiKeyId: keyRow.id,
+    allowWrites: keyRow.allow_writes === true,
+  };
 }

@@ -16,6 +16,7 @@ import {
   revokeTenantApiKeyFormAction,
   sendTenantWebhookTestFormAction,
   toggleTenantWebhookEndpointFormAction,
+  updateTenantApiKeyWriteAccessFormAction,
   type IntegrationActionState,
 } from './actions';
 import styles from './integrations-settings.module.scss';
@@ -110,6 +111,7 @@ export function IntegrationsPanel({
     key_prefix: string;
     last_used_at: string | null;
     created_at: string;
+    allow_writes: boolean;
   }>;
   webhookEndpoints: Array<{
     id: string;
@@ -161,9 +163,9 @@ export function IntegrationsPanel({
       <header className={styles.hero}>
         <h2 className={styles.heroTitle}>Connect your other tools</h2>
         <p className={styles.heroLead}>
-          Use <strong>API keys</strong> when another app needs to read your workspace data — for
-          example Zapier or a custom script. Use <strong>webhooks</strong> when you want your own
-          system notified automatically when quotes, visits, or invoices change.
+          Use <strong>API keys</strong> when another app needs to read or, if you allow it, write
+          workspace data — for example Zapier or a custom script. Use <strong>webhooks</strong> when
+          you want your own system notified automatically when quotes, visits, or invoices change.
         </p>
         <div className={styles.heroMeta}>
           <span className={styles.metaChip}>
@@ -215,8 +217,9 @@ export function IntegrationsPanel({
           <p className={styles.sectionEyebrow}>Option 1</p>
           <h3 className={styles.sectionTitle}>API access</h3>
           <p className={styles.sectionLead}>
-            Create a key and share it with the tool or developer that needs read access to your
-            workspace. Each key can be revoked at any time.
+            Create a key and share it with the tool or developer that needs access to your
+            workspace. Keys start read-only. Turn on write access when that tool should create or
+            update records. Each key can be revoked at any time.
           </p>
         </header>
 
@@ -257,10 +260,23 @@ export function IntegrationsPanel({
                   <p className={styles.itemMeta}>
                     Key starts with {key.key_prefix}… · Created {formatDate(key.created_at)}
                     {key.last_used_at ? ` · Last used ${formatDateTime(key.last_used_at)}` : ''}
+                    {key.allow_writes ? ' · Write access on' : ' · Read-only'}
                   </p>
                 </div>
                 {canEdit ? (
                   <div className={styles.itemActions}>
+                    <form action={updateTenantApiKeyWriteAccessFormAction}>
+                      <input type="hidden" name="tenant_slug" value={tenantSlug} />
+                      <input type="hidden" name="key_id" value={key.id} />
+                      <input
+                        type="hidden"
+                        name="allow_writes"
+                        value={key.allow_writes ? 'false' : 'true'}
+                      />
+                      <Button type="submit" size="sm" variant="secondary">
+                        {key.allow_writes ? 'Make read-only' : 'Allow writes'}
+                      </Button>
+                    </form>
                     <form action={revokeTenantApiKeyFormAction}>
                       <input type="hidden" name="tenant_slug" value={tenantSlug} />
                       <input type="hidden" name="key_id" value={key.id} />
@@ -292,6 +308,13 @@ export function IntegrationsPanel({
                   required
                   disabled={atLimit || keyPending}
                 />
+              </label>
+              <label className={styles.eventToggle}>
+                <input type="checkbox" name="allow_writes" disabled={atLimit || keyPending} />
+                <span>
+                  Allow this key to create and update records. Leave this off to keep the key
+                  read-only.
+                </span>
               </label>
               <Button type="submit" disabled={atLimit || keyPending}>
                 {keyPending ? 'Creating…' : 'Create API key'}

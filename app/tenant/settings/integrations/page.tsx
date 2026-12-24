@@ -20,6 +20,7 @@ import { loadQuickBooksSyncAccess } from '@/lib/quickbooks/access';
 import { readQuickBooksEnv } from '@/lib/quickbooks/config';
 import { canConnectQuickBooks, canReviewQuickBooksSync } from '@/lib/quickbooks/roles';
 import { loadQuickBooksConnection } from '@/lib/quickbooks/runner';
+import { queryWithOptionalColumn } from '@/lib/supabase/optionalColumn';
 import { IntegrationsPanel } from './IntegrationsPanel';
 import { QuickBooksPanel, quickBooksNotice } from './QuickBooksPanel';
 import styles from './integrations-settings.module.scss';
@@ -66,14 +67,40 @@ export default async function TenantIntegrationsSettingsPage({
     : 0;
 
   const apiKeys = integrationsAllowed
-    ? ((
-        await admin
-          .from('tenant_api_keys')
-          .select('id, name, key_prefix, last_used_at, created_at')
-          .eq('tenant_id', membership.tenantId)
-          .is('revoked_at', null)
-          .order('created_at', { ascending: false })
-      ).data ?? [])
+    ? (
+        await queryWithOptionalColumn<{
+          id: string;
+          name: string;
+          key_prefix: string;
+          last_used_at: string | null;
+          created_at: string;
+          allow_writes: boolean | null;
+        }>({
+          column: 'allow_writes',
+          select: 'id, name, key_prefix, last_used_at, created_at, allow_writes',
+          run: (selectSql) =>
+            admin
+              .from('tenant_api_keys')
+              .select(selectSql)
+              .eq('tenant_id', membership.tenantId)
+              .is('revoked_at', null)
+              .order('created_at', { ascending: false })
+              .overrideTypes<
+                Array<{
+                  id: string;
+                  name: string;
+                  key_prefix: string;
+                  last_used_at: string | null;
+                  created_at: string;
+                  allow_writes: boolean | null;
+                }>,
+                { merge: false }
+              >(),
+        })
+      ).rows.map((row) => ({
+        ...row,
+        allow_writes: row.allow_writes === true,
+      }))
     : [];
 
   const webhookEndpoints = integrationsAllowed
@@ -113,7 +140,7 @@ export default async function TenantIntegrationsSettingsPage({
         {!apiTierEnabled ? (
           <FeatureUpgradePanel
             title="Upgrade to unlock API & webhooks"
-            description="Pro includes a read-only REST API, outbound webhooks, and up to 20 integration connections."
+            description="Pro includes a REST API, outbound webhooks, and up to 20 integration connections. API keys start read-only."
           />
         ) : !apiPaid ? (
           <p className={styles.bannerWarning} role="status">
@@ -137,8 +164,9 @@ export default async function TenantIntegrationsSettingsPage({
             <header className={styles.sectionHeader}>
               <h2 className={styles.sectionTitle}>What you get with Pro</h2>
               <p className={styles.sectionLead}>
-                Once unlocked, you can create API keys to read workspace data and webhooks to
-                receive automatic updates when quotes, visits, or invoices change.
+                Once unlocked, you can create API keys to read workspace data, turn on writes for a
+                key, and add webhooks to receive automatic updates when quotes, visits, or invoices
+                change.
               </p>
             </header>
             <div className={styles.dataGrid}>
