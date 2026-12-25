@@ -82,6 +82,30 @@ export function sanitizeAuthHandoffNextPath(raw: string | null | undefined): str
   return sanitized.startsWith('/') ? sanitized : '/';
 }
 
+/**
+ * Browser-facing origin for a handoff redeem. `next start --hostname 0.0.0.0`
+ * makes `request.nextUrl.origin` the bind address, so the Host header wins.
+ */
+export function requestAuthHandoffOrigin(input: {
+  hostHeader: string | null;
+  forwardedHost: string | null;
+  forwardedProto: string | null;
+  fallbackOrigin: string;
+}): string {
+  const host = (input.forwardedHost ?? input.hostHeader)?.split(',')[0]?.trim() ?? '';
+  if (host) {
+    const proto = (input.forwardedProto ?? '').split(',')[0]?.trim();
+    const protocol =
+      proto === 'http' || proto === 'https'
+        ? proto
+        : input.fallbackOrigin.startsWith('https://')
+          ? 'https'
+          : 'http';
+    return `${protocol}://${host}`;
+  }
+  return normalizeAuthHandoffOrigin(input.fallbackOrigin) ?? input.fallbackOrigin;
+}
+
 export function normalizeAuthHandoffOrigin(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();

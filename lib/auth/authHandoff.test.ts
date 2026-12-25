@@ -9,6 +9,7 @@ import {
   hashAuthHandoffToken,
   isTrustedPlatformAuthHandoffOrigin,
   redeemAuthHandoff,
+  requestAuthHandoffOrigin,
   sanitizeAuthHandoffNextPath,
   type AuthHandoffDeps,
   type StoredAuthHandoff,
@@ -102,6 +103,17 @@ describe('auth handoff token', () => {
     expect(sanitizeAuthHandoffNextPath('https://evil.example/phish')).toBe('/');
     expect(sanitizeAuthHandoffNextPath('//evil.example')).toBe('/');
     expect(sanitizeAuthHandoffNextPath(`${WORKSPACE}/quotes`)).toBe('/quotes');
+  });
+
+  it('reads the browser host when the server is bound to 0.0.0.0', () => {
+    expect(
+      requestAuthHandoffOrigin({
+        hostHeader: 'admin.lvh.me:3000',
+        forwardedHost: null,
+        forwardedProto: null,
+        fallbackOrigin: 'http://0.0.0.0:3000',
+      }),
+    ).toBe(ADMIN);
   });
 });
 
@@ -199,6 +211,7 @@ describe('auth handoff wiring', () => {
       resolve(process.cwd(), 'app/marketing/auth/handoff/route.ts'),
       'utf8',
     );
+    expect(route).toContain('requestAuthHandoffOrigin');
     expect(route).toContain('delete rest.domain');
     expect(route).toContain("url.searchParams.delete('handoff')");
     expect(route).toContain('user_passkey_sessions');

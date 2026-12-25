@@ -14,7 +14,7 @@ Migration `0176_auth_handoff_tokens.sql`. Do not apply it from an agent.
 
 `resolvePostLoginDestinationForUser` still returns the final portal URL. `resolvePostLoginRedirectUrl` in `lib/auth/postLoginHandoff.ts` wraps that URL. When the destination origin differs from the sign-in host and is a trusted workspace, `my`, `admin`, or active white-label customer origin, it mints a token, signs out the source session, and returns `<target>/auth/handoff?handoff=…`. Same-host sign-in, `/book` on the tenant host, and `/mcp/authorize` on the apex stay unchanged.
 
-`/auth/handoff` is a public marketing path in `proxy.ts` so every portal host can redeem it while signed out. Cookies are written with any `domain` attribute removed. The token is stripped from the success and failure redirects. `searchWithoutHandoffParam` still drops `handoff` on every other path.
+`/auth/handoff` is a public marketing path in `proxy.ts` so every portal host can redeem it while signed out. Redeem compares the token's `target_origin` to the request Host header, not `request.nextUrl.origin`. Local-stack starts Next on `0.0.0.0`, and that bind address is not the browser host. Cookies are written with any `domain` attribute removed. The token is stripped from the success and failure redirects. `searchWithoutHandoffParam` still drops `handoff` on every other path.
 
 Password, Google callback, passkey continue, and MFA all go through that wrapper. After MFA the browser loads `/auth/continue` so the server can mint the handoff.
 
@@ -25,3 +25,4 @@ Password, Google callback, passkey continue, and MFA all go through that wrapper
 - Do not reuse `masquerade_handoff_tokens` or relax support consent.
 - Do not trust `user_metadata` when choosing the destination or the handoff user.
 - A magic-link session is aal1. Without `user_authenticator_sessions`, a TOTP user would be challenged again on the workspace.
+- Do not redeem against `request.nextUrl.origin` when the process is bound to `0.0.0.0`. Use the Host header.

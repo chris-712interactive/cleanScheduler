@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { sanitizeAuthHandoffNextPath } from '@/lib/auth/authHandoff';
+import { requestAuthHandoffOrigin, sanitizeAuthHandoffNextPath } from '@/lib/auth/authHandoff';
 import { redeemStoredAuthHandoff } from '@/lib/auth/authHandoffStore';
 import { sessionIdFromAccessToken } from '@/lib/auth/accessTokenAmr';
 import { publicEnv } from '@/lib/env';
@@ -30,7 +30,12 @@ function signInRedirect(origin: string, nextPath: string): URL {
  * session there. The token is read once and is not copied onto the redirect.
  */
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin;
+  const origin = requestAuthHandoffOrigin({
+    hostHeader: request.headers.get('host'),
+    forwardedHost: request.headers.get('x-forwarded-host'),
+    forwardedProto: request.headers.get('x-forwarded-proto'),
+    fallbackOrigin: request.nextUrl.origin,
+  });
   const token = request.nextUrl.searchParams.get('handoff') ?? '';
   const requestedNext = request.nextUrl.searchParams.get('next') ?? '/';
   const cookiesToSet: CookieToSet[] = [];
