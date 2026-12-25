@@ -12,7 +12,8 @@
  */
 export function postLoginUsesDocumentNavigation(url: string): boolean {
   try {
-    return new URL(url).pathname === '/';
+    const pathname = new URL(url).pathname;
+    return pathname === '/' || pathname === '/auth/handoff';
   } catch {
     return false;
   }

@@ -1,25 +1,16 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
-import { isRelativeMcpAuthorizePath } from '@/lib/auth/postLoginNavigation';
 import { signInWithDevicePasskey } from '@/lib/auth/passkeyBrowser';
 import type { MfaMethod } from '@/lib/auth/tenantAuthPolicy';
 import { createClient } from '@/lib/supabase/browser';
 import styles from '../sign-in.module.scss';
 
-function continueTo(nextPath: string, router: ReturnType<typeof useRouter>) {
-  if (nextPath.startsWith('http://') || nextPath.startsWith('https://')) {
-    window.location.assign(nextPath);
-    return;
-  }
-  if (isRelativeMcpAuthorizePath(nextPath)) {
-    window.location.assign(nextPath);
-    return;
-  }
-  router.push(nextPath);
-  router.refresh();
+function continueTo(nextPath: string) {
+  const continueUrl = new URL('/auth/continue', window.location.origin);
+  continueUrl.searchParams.set('next', nextPath);
+  window.location.assign(continueUrl.toString());
 }
 
 export function MfaChallengeForm({
@@ -29,7 +20,6 @@ export function MfaChallengeForm({
   nextPath: string;
   methods: MfaMethod[];
 }) {
-  const router = useRouter();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -77,7 +67,7 @@ export function MfaChallengeForm({
       return;
     }
 
-    continueTo(nextPath, router);
+    continueTo(nextPath);
   };
 
   const verifyPasskey = async () => {
@@ -89,7 +79,7 @@ export function MfaChallengeForm({
       setSubmitting(false);
       return;
     }
-    continueTo(nextPath, router);
+    continueTo(nextPath);
   };
 
   return (

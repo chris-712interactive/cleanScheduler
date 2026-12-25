@@ -2,7 +2,9 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
 import { sessionUsedPasskey } from '@/lib/auth/tenantAuthPolicy';
-import { resolvePostLoginDestinationForUser } from '@/lib/auth/resolvePostLoginDestination';
+import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
+import { createClient } from '@/lib/supabase/server';
 import { getSessionFactors } from '@/lib/auth/sessionFactors';
 import { getAuthContext } from '@/lib/auth/session';
 
@@ -15,9 +17,10 @@ function getOriginFromHeaders(h: Headers): string {
 }
 
 /**
- * Lands here after the browser finishes a passkey ceremony and stores the session.
- * Password sign-in still uses the server action. A passkey already verified the
- * device, so an enrolled authenticator app is not challenged again here.
+ * Lands here after a passkey ceremony or after MFA. Password sign-in still uses
+ * the server action. A passkey already verified the device, so an enrolled
+ * authenticator app is not challenged again here. Cross-host destinations mint
+ * a one-time handoff from this page.
  */
 export default async function PasskeyContinuePage({
   searchParams,
@@ -42,10 +45,14 @@ export default async function PasskeyContinuePage({
   }
 
   const h = await headers();
-  const destination = await resolvePostLoginDestinationForUser({
+  const redirectUrl = await resolvePostLoginRedirectUrl({
     user: auth.user,
     nextPath,
     currentOrigin: getOriginFromHeaders(h),
+    signOutSourceSession: async () => {
+      const supabase = await createClient();
+      await signOutLocalSession(supabase.auth);
+    },
   });
-  redirect(destination.url);
+  redirect(redirectUrl);
 }

@@ -8,6 +8,7 @@ import { signInQueryErrorMessage } from '@/lib/auth/signInQueryError';
 import { getAuthContext } from '@/lib/auth/session';
 import { getPortalContext } from '@/lib/portal';
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
+import { MarketingLogo } from '@/components/marketing/MarketingLogo';
 import { SignInForm } from './SignInForm';
 import { NOINDEX_PAGE_METADATA } from '@/lib/marketing/marketingPageMetadata';
 import styles from './sign-in.module.scss';
@@ -53,6 +54,9 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
     <>
       <main className={styles.page}>
         <Container size="sm">
+          <div className={styles.brandBar}>
+            <MarketingLogo href="/" />
+          </div>
           <Card
             title="Sign in to Clean Scheduler"
             description={

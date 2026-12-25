@@ -17,6 +17,7 @@ import type { TenantRole } from '@/lib/auth/types';
 import { teamMemberStatusLabel, teamRoleLabel } from '@/lib/tenant/teamMemberDisplay';
 import { parseTeamPage, TEAM_PAGE_SIZE } from '@/lib/tenant/teamListPaging';
 import { TeamMemberManageMenu } from './TeamMemberManageMenu';
+import { TeamMemberCards } from './TeamMemberCards';
 import { PendingInviteActions } from './PendingInviteActions';
 import { TeamPagination } from './TeamPagination';
 import styles from './employees.module.scss';
@@ -215,7 +216,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                 <h2 className={styles.pendingTitle}>Pending invites</h2>
                 <p className={styles.muted}>Invites expire after 7 days if not accepted.</p>
               </div>
-              <div className={styles.tableWrap}>
+              <div className={`${styles.tableWrap} ${styles.desktopTable}`}>
                 <table className={styles.teamTable}>
                   <thead>
                     <tr>
@@ -244,11 +245,34 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                   </tbody>
                 </table>
               </div>
+              <ul className={styles.mobileList}>
+                {(pendingInvites ?? []).map((invite) => (
+                  <li key={invite.token} className={styles.memberCard}>
+                    <p className={styles.inviteEmail}>{invite.email_normalized}</p>
+                    <dl className={styles.memberCardMeta}>
+                      <div className={styles.memberCardMetaItem}>
+                        <dt>Role</dt>
+                        <dd>{teamRoleLabel(invite.invited_role)}</dd>
+                      </div>
+                      <div className={styles.memberCardMetaItem}>
+                        <dt>Expires</dt>
+                        <dd>{new Date(invite.expires_at).toLocaleDateString()}</dd>
+                      </div>
+                    </dl>
+                    <div className={styles.memberCardActions}>
+                      <PendingInviteActions
+                        tenantSlug={membership.tenantSlug}
+                        token={invite.token}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
           <div className={styles.tablePanel}>
-            <div className={styles.tableWrap}>
+            <div className={`${styles.tableWrap} ${styles.desktopTable}`}>
               <table className={styles.teamTable}>
                 <colgroup>
                   <col className={styles.colName} />
@@ -341,6 +365,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                 </tbody>
               </table>
             </div>
+            <TeamMemberCards members={pageMembers} />
             <TeamPagination
               currentPage={safePage}
               totalPages={totalPages}
