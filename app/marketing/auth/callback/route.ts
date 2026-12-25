@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
-import { resolvePostLoginDestinationForUser } from '@/lib/auth/resolvePostLoginDestination';
+import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -50,12 +51,15 @@ export async function GET(request: NextRequest) {
     if (needsMfa) {
       redirectUrl = new URL(`/sign-in/mfa?next=${encodeURIComponent(nextPath)}`, request.url);
     } else if (sessionData.user) {
-      const destination = await resolvePostLoginDestinationForUser({
+      const redirectTo = await resolvePostLoginRedirectUrl({
         user: sessionData.user,
         nextPath,
         currentOrigin: requestOrigin(request),
+        signOutSourceSession: async () => {
+          await signOutLocalSession(supabase.auth);
+        },
       });
-      redirectUrl = new URL(destination.url);
+      redirectUrl = new URL(redirectTo);
     } else {
       redirectUrl = new URL(nextPath, request.url);
     }

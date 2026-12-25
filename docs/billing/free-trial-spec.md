@@ -55,8 +55,9 @@ sign-in did not happen on the admin host. Platform staff (`super_admin`, `admin`
 even if they also belong to a workspace. A nested host whose first label is `admin`
 is not that portal. Password sign-in to `/` uses a document navigation so the first
 paint is the founder or sales dashboard rather than the marketing homepage. The
-session cookie is host-scoped. There is no cross-host handoff, and the cookie domain
-is not a parent domain. Leaving the admin host shows sign-in on the other host.
+session cookie is host-scoped, and the cookie domain is not a parent domain.
+Sign-in on the marketing apex uses a one-time handoff to open that host-only
+session. Leaving the admin host later still needs a session on the other host.
 Access-denied pages offer a primary CTA to that destination.
 
 ### B. During trial
