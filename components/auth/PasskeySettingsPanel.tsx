@@ -31,15 +31,23 @@ export function PasskeySettingsPanel({
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const result = await listMyPasskeys();
-    if (result.error) {
-      setError(result.error);
+    try {
+      const result = await listMyPasskeys();
+      if (result.error) {
+        setError(result.error);
+        setPasskeys([]);
+        return;
+      }
+      setPasskeys(result.passkeys);
+      if (typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'undefined') {
+        setError('Passkeys are not available in this browser.');
+      }
+    } catch {
       setPasskeys([]);
+      setError('Could not load passkeys.');
+    } finally {
       setLoading(false);
-      return;
     }
-    setPasskeys(result.passkeys);
-    setLoading(false);
   }, []);
 
   useEffect(() => {

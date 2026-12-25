@@ -6,23 +6,18 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
-import { createClient } from '@/lib/supabase/server';
+import {
+  CUSTOMER_PORTAL_LOAD_ERROR,
+  logCustomerPortalError,
+} from '@/lib/customer/customerPortalErrors';
+import { loadCustomerSupportThreads } from '@/lib/customer/loadCustomerSupportThreads';
+import { createAdminClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
 import { CustomerNewMessageForm } from './CustomerNewMessageForm';
 import styles from './messages.module.scss';
 
 export const dynamic = 'force-dynamic';
-
-type ThreadRow = {
-  id: string;
-  subject: string;
-  status: string;
-  created_at: string;
-  tenant_id: string;
-  customer_id: string;
-  tenants: { name: string } | null;
-};
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -41,30 +36,14 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
   const sp = await searchParams;
   const err = firstParam(sp.error) === '1';
 
-  const supabase = await createClient();
-  const { data: threads, error } =
-    ctx.customerIds.length > 0
-      ? await supabase
-          .from('customer_support_threads')
-          .select(
-            `
-            id,
-            subject,
-            status,
-            created_at,
-            tenant_id,
-            customer_id,
-            tenants:tenants!inner ( name )
-          `,
-          )
-          .in('customer_id', ctx.customerIds)
-          .order('created_at', { ascending: false })
-      : { data: [] as ThreadRow[], error: null };
-
-  const list = (threads ?? []) as ThreadRow[];
+  const admin = createAdminClient();
+  const { threads: list, error } = await loadCustomerSupportThreads(admin, ctx.customerIds);
+  if (error) {
+    logCustomerPortalError('messages.list', error);
+  }
 
   return (
-    <>
+    <div className={styles.messagesPage}>
       <PageHeader
         title="Messages"
         description="Start a conversation with any provider you are linked to."
@@ -94,7 +73,7 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
 
       {error ? (
         <Card title="Could not load threads">
-          <p className={styles.muted}>{error.message}</p>
+          <p className={styles.muted}>{CUSTOMER_PORTAL_LOAD_ERROR}</p>
         </Card>
       ) : !list.length ? (
         <EmptyState
@@ -120,6 +99,6 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
           ))}
         </Stack>
       )}
-    </>
+    </div>
   );
 }

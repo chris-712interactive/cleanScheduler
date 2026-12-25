@@ -40,6 +40,7 @@ export function SupportMessageReplyComposer({
   placeholder,
   submitLabel,
   footnote,
+  hideSendHintOnNarrow = false,
 }: {
   messages: SupportMessageTranscriptItem[];
   customerSide?: boolean;
@@ -55,6 +56,7 @@ export function SupportMessageReplyComposer({
   placeholder: string;
   submitLabel: string;
   footnote?: string;
+  hideSendHintOnNarrow?: boolean;
 }) {
   const router = useRouter();
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -165,7 +167,11 @@ export function SupportMessageReplyComposer({
           aria-keyshortcuts="Meta+Enter Control+Enter"
         />
         <div className={rowClassName}>
-          <p className={styles.hint}>{footnote ? `${footnote} · ${SEND_HINT}` : SEND_HINT}</p>
+          <p
+            className={hideSendHintOnNarrow ? `${styles.hint} ${styles.hintDesktop}` : styles.hint}
+          >
+            {footnote ? `${footnote} · ${SEND_HINT}` : SEND_HINT}
+          </p>
           <Button type="submit" variant="primary" size="sm">
             {submitLabel}
           </Button>

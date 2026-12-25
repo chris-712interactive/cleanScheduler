@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
+import { customerPaymentMethodsGateMessage } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import { customerPortalUrlFromRequest } from '@/lib/portal/customerPortalOrigin';
@@ -54,7 +55,9 @@ export async function beginCustomerCardSetup(
   if (!access.ok) return { ok: false, error: access.error };
   const deps = stripeDeps();
   if (!deps) return { ok: false, error: 'Stripe is not configured.' };
-  return createCardSetupIntent(deps, tenantId, customerId);
+  const created = await createCardSetupIntent(deps, tenantId, customerId);
+  if (!created.ok) return { ok: false, error: customerPaymentMethodsGateMessage(created.error) };
+  return created;
 }
 
 export async function completeCustomerCardSetup(
@@ -81,7 +84,9 @@ export async function beginCustomerBankSetup(
   if (!access.ok) return { ok: false, error: access.error };
   const deps = stripeDeps();
   if (!deps) return { ok: false, error: 'Stripe is not configured.' };
-  return createBankSetupIntent(deps, tenantId, customerId);
+  const created = await createBankSetupIntent(deps, tenantId, customerId);
+  if (!created.ok) return { ok: false, error: customerPaymentMethodsGateMessage(created.error) };
+  return created;
 }
 
 export async function completeCustomerSavedSetupReturn(
@@ -139,7 +144,7 @@ export async function openCustomerPaymentMethodsPortalAction(formData: FormData)
 
   const admin = createAdminClient();
   const gate = await requireConnectForOnlinePayments(admin, tenantId);
-  if (!gate.ok) redirectError(gate.message);
+  if (!gate.ok) redirectError(customerPaymentMethodsGateMessage(gate.message));
 
   const [{ data: link }, { data: conn }] = await Promise.all([
     admin

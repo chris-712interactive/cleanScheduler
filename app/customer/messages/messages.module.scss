@@ -1,3 +1,13 @@
+@use 'mixins/breakpoints' as mq;
+
+.messagesPage {
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+
+  @include mq.up(md) {
+    padding-bottom: 0;
+  }
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -56,6 +66,7 @@
   gap: var(--space-3);
   min-height: 0;
   overflow: hidden;
+  padding-bottom: var(--space-3);
 }
 
 .threadHeader {
@@ -116,9 +127,14 @@
 }
 
 .sendHint {
+  display: none;
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+
+  @include mq.up(sm) {
+    display: inline;
+  }
 }
 
 .sentPreview {
