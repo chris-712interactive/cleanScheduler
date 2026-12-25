@@ -21,6 +21,11 @@ import { formatQuoteMoney } from '@/lib/tenant/quoteMoney';
 import type { QuoteStatus } from '@/lib/tenant/quoteLabels';
 import type { QuotePipelineStage } from '@/lib/tenant/quotePipelineStages';
 import { isAcceptedSystemStage, stageDroppableId } from '@/lib/tenant/quotePipelineStages';
+import {
+  groupQuotesByStage,
+  quoteBoardDisplayStatus,
+  quoteIsExpiredForBoard,
+} from '@/lib/tenant/quoteBoardGrouping';
 import { moveTenantQuoteToStage } from './actions';
 import { QuoteDeliveryActions } from './QuoteDeliveryActions';
 import { useQuoteDecisionRealtime } from './useQuoteDecisionRealtime';
@@ -30,30 +35,6 @@ import {
   startPortalInteraction,
 } from '@/lib/performance/portalInteractionPerf';
 import styles from './quotes.module.scss';
-
-function sortInColumn(a: QuoteListEmbedRow, b: QuoteListEmbedRow): number {
-  return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-}
-
-function groupQuotesByStage(
-  quotes: QuoteListEmbedRow[],
-  stages: QuotePipelineStage[],
-): Record<string, QuoteListEmbedRow[]> {
-  const map: Record<string, QuoteListEmbedRow[]> = {};
-  for (const stage of stages) {
-    map[stage.id] = [];
-  }
-  const fallbackStageId = stages[0]?.id;
-  for (const q of quotes) {
-    const key =
-      q.pipeline_stage_id && map[q.pipeline_stage_id] ? q.pipeline_stage_id : fallbackStageId;
-    if (key && map[key]) map[key].push(q);
-  }
-  for (const stage of stages) {
-    map[stage.id]?.sort(sortInColumn);
-  }
-  return map;
-}
 
 function QuoteCardStatusFootnote({
   status,
@@ -128,7 +109,7 @@ function BoardQuoteCardFace({
           {` · v${quote.version_number}`}
         </span>
         <QuoteCardStatusFootnote
-          status={quote.status as QuoteStatus}
+          status={quoteBoardDisplayStatus(quote) as QuoteStatus}
           needsScheduling={needsScheduling}
         />
       </div>
@@ -160,7 +141,7 @@ function DraggableQuoteCard({
   tenantSlug: string;
   canManageQuotes: boolean;
 }) {
-  const dragDisabled = quote.is_locked || quote.status === 'expired';
+  const dragDisabled = quote.is_locked || quoteIsExpiredForBoard(quote);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: quote.id,
     data: { type: 'quote', status: quote.status },
@@ -186,7 +167,7 @@ function DraggableQuoteCard({
           <QuoteDeliveryActions
             tenantSlug={tenantSlug}
             quoteId={quote.id}
-            status={quote.status}
+            status={quoteBoardDisplayStatus(quote)}
             isLocked={quote.is_locked}
             supersededByQuoteId={quote.superseded_by_quote_id}
             size="sm"
@@ -320,7 +301,7 @@ function MobileQuoteCard({
           <QuoteDeliveryActions
             tenantSlug={tenantSlug}
             quoteId={quote.id}
-            status={quote.status}
+            status={quoteBoardDisplayStatus(quote)}
             isLocked={quote.is_locked}
             supersededByQuoteId={quote.superseded_by_quote_id}
             size="sm"

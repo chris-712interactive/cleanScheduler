@@ -4,7 +4,7 @@ Group A quote-office fixes. No migration.
 
 ## Return to the board
 
-A successful create (draft or send) leaves the wizard for `/quotes`. A successful edit save does the same. Validation and save errors stay on the form. Create warnings still travel as `?notice=` codes and render on the quotes board through `quoteSaveNotice`.
+A successful create (draft or send) leaves the wizard for `/quotes`. **Back** is hidden on the first wizard step. A successful edit save does the same. Validation and save errors stay on the form. Create warnings still travel as `?notice=` codes and render on the quotes board through `quoteSaveNotice`.
 
 The wizard mints its idempotency key with `createBrowserUuid` in `lib/tenant/quoteCreateIdempotency.ts`. Local tenant hosts are `http://<slug>.lvh.me`, where `crypto.randomUUID` is missing, and calling it crashed `/quotes/new`.
 

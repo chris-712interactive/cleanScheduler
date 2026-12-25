@@ -1,7 +1,5 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/portal/PageHeader';
-import { Button } from '@/components/ui/Button';
-import { Plus } from 'lucide-react';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
@@ -35,6 +33,8 @@ import { listScheduleIssues, SCHEDULE_ISSUES_TAB_HREF } from '@/lib/tenant/sched
 import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
 import { isSavedCrewUuid } from '@/lib/crews/savedCrews';
 import { TenantScheduleClient } from './TenantScheduleClient';
+import { ScheduleHeaderActions } from './ScheduleHeaderActions';
+import { ScheduleDayHelpers, type ScheduleDayHelper } from './ScheduleDayHelpers';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
 import { capabilitiesForSegment } from '@/lib/tenant/serviceSegment';
 import { DaySchedulingSuggestions } from './DaySchedulingSuggestions';
@@ -318,6 +318,95 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         })
       : null;
 
+  const officeDayView = officeCanRoute && tab === 'schedule' && view === 'day';
+  const milesBanner = showMileagePrompt ? (
+    <div className={styles.scheduleRenewalBanner} role="status">
+      <p>
+        {mileageDay.data
+          ? `${Number(mileageDay.data.counted_miles).toFixed(1)} mi ${mileageDay.data.status} for this day.`
+          : 'Review miles for this day when the stops are done.'}
+      </p>
+      <p>
+        <a className={styles.scheduleRenewalLink} href={`/schedule/miles?date=${dateKey}`}>
+          Review miles
+        </a>
+        {' · '}
+        <a
+          className={styles.scheduleRenewalLink}
+          href={`/schedule/miles?date=${dateKey}#year-file`}
+        >
+          Year file
+        </a>
+        {showYesterday ? (
+          <>
+            {' · '}
+            <a className={styles.scheduleRenewalLink} href={`/schedule/miles?date=${yesterdayKey}`}>
+              Yesterday still needs a confirm
+            </a>
+          </>
+        ) : null}
+      </p>
+    </div>
+  ) : null;
+  const dayHelpers: ScheduleDayHelper[] = [];
+  if (officeDayView && (dispatchEnabled ? Boolean(dispatchPlan) : true)) {
+    dayHelpers.push({
+      id: 'dispatch',
+      label: 'Suggest dispatch',
+      content: (
+        <DispatchPanel
+          tenantSlug={membership.tenantSlug}
+          proposal={dispatchEnabled ? dispatchPlan : null}
+          upgradeMessage={
+            dispatchEnabled ? null : routingFeatureMessage(routingPlan, 'multiCleanerDispatch')
+          }
+          paused={routingPaused}
+        />
+      ),
+    });
+  }
+  if (officeDayView && (reoptimizeEnabled ? Boolean(reoptimizeOffer) : true)) {
+    dayHelpers.push({
+      id: 'reoptimize',
+      label: 'Re-optimize',
+      content: (
+        <ReoptimizePanel
+          tenantSlug={membership.tenantSlug}
+          offer={reoptimizeOffer}
+          upgradeMessage={
+            reoptimizeEnabled ? null : routingFeatureMessage(routingPlan, 'routeReoptimization')
+          }
+          paused={routingPaused}
+        />
+      ),
+    });
+  }
+  if (officeDayView) {
+    dayHelpers.push({
+      id: 'stop-order',
+      label: 'Suggest stop order',
+      content: (
+        <StopOrderPanel
+          tenantSlug={membership.tenantSlug}
+          proposal={stopOrder}
+          upgradeMessage={
+            stopOrderEnabled
+              ? null
+              : routingFeatureMessage(routingPlan, 'singleCleanerStopOrdering')
+          }
+          paused={routingPaused}
+        />
+      ),
+    });
+  }
+  if (!isFieldEmployee && milesBanner) {
+    dayHelpers.push({
+      id: 'miles',
+      label: 'Review miles',
+      content: milesBanner,
+    });
+  }
+
   return (
     <div className={styles.schedulePage}>
       {droppedNotice ? (
@@ -333,42 +422,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         }
         actions={
           isFieldEmployee ? undefined : (
-            <div className={styles.scheduleHeaderActions}>
-              <Button
-                as="a"
-                href="/schedule/new"
-                variant="primary"
-                iconLeft={<Plus size={18} aria-hidden />}
-              >
-                New appointment
-              </Button>
-              <Button as="a" href="/schedule/time-off-requests" variant="secondary">
-                Time off requests
-              </Button>
-              <Button as="a" href="/schedule/hours-requests" variant="secondary">
-                Hour changes
-              </Button>
-              <Button as="a" href="/schedule/recurring" variant="secondary">
-                Recurring visits
-              </Button>
-              <Button as="a" href={`/schedule/fill?date=${dateKey}`} variant="secondary">
-                Fill schedule
-              </Button>
-              {dayMapEnabled || routingPaused ? (
-                <Button as="a" href={`/schedule/map?date=${dateKey}`} variant="secondary">
-                  Day map
-                </Button>
-              ) : null}
-              <Button as="a" href="/schedule/starts" variant="secondary">
-                Start locations
-              </Button>
-              <Button as="a" href="/schedule/drive-time" variant="secondary">
-                Drive time
-              </Button>
-              <Button as="a" href="/schedule/new?purpose=consultation" variant="secondary">
-                Schedule consultation
-              </Button>
-            </div>
+            <ScheduleHeaderActions dateKey={dateKey} showDayMap={dayMapEnabled || routingPaused} />
           )
         }
       />
@@ -432,73 +486,8 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         />
       ) : null}
 
-      {officeCanRoute && tab === 'schedule' && view === 'day' ? (
-        <DispatchPanel
-          tenantSlug={membership.tenantSlug}
-          proposal={dispatchEnabled ? dispatchPlan : null}
-          upgradeMessage={
-            dispatchEnabled ? null : routingFeatureMessage(routingPlan, 'multiCleanerDispatch')
-          }
-          paused={routingPaused}
-        />
-      ) : null}
-
-      {officeCanRoute && tab === 'schedule' && view === 'day' ? (
-        <ReoptimizePanel
-          tenantSlug={membership.tenantSlug}
-          offer={reoptimizeOffer}
-          upgradeMessage={
-            reoptimizeEnabled ? null : routingFeatureMessage(routingPlan, 'routeReoptimization')
-          }
-          paused={routingPaused}
-        />
-      ) : null}
-
-      {officeCanRoute && tab === 'schedule' && view === 'day' ? (
-        <StopOrderPanel
-          tenantSlug={membership.tenantSlug}
-          proposal={stopOrder}
-          upgradeMessage={
-            stopOrderEnabled
-              ? null
-              : routingFeatureMessage(routingPlan, 'singleCleanerStopOrdering')
-          }
-          paused={routingPaused}
-        />
-      ) : null}
-
-      {showMileagePrompt ? (
-        <div className={styles.scheduleRenewalBanner} role="status">
-          <p>
-            {mileageDay.data
-              ? `${Number(mileageDay.data.counted_miles).toFixed(1)} mi ${mileageDay.data.status} for this day.`
-              : 'Review miles for this day when the stops are done.'}
-          </p>
-          <p>
-            <a className={styles.scheduleRenewalLink} href={`/schedule/miles?date=${dateKey}`}>
-              Review miles
-            </a>
-            {' · '}
-            <a
-              className={styles.scheduleRenewalLink}
-              href={`/schedule/miles?date=${dateKey}#year-file`}
-            >
-              Year file
-            </a>
-            {showYesterday ? (
-              <>
-                {' · '}
-                <a
-                  className={styles.scheduleRenewalLink}
-                  href={`/schedule/miles?date=${yesterdayKey}`}
-                >
-                  Yesterday still needs a confirm
-                </a>
-              </>
-            ) : null}
-          </p>
-        </div>
-      ) : null}
+      {dayHelpers.length > 0 ? <ScheduleDayHelpers helpers={dayHelpers} /> : null}
+      {isFieldEmployee ? milesBanner : null}
 
       {tab === 'issues' && !isFieldEmployee ? (
         <ScheduleIssuesList items={scheduleIssues} tenantTimezone={tenantTimezone} />
