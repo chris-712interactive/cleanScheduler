@@ -57,6 +57,14 @@ async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
 }
 
+async function openDayHelper(page: Page, name: string) {
+  const tab = page.getByRole('tab', { name, exact: true });
+  if ((await tab.count()) === 0) return;
+  if ((await tab.getAttribute('aria-selected')) !== 'true') {
+    await tab.click();
+  }
+}
+
 async function expectNoOtherTenant(page: Page) {
   for (const text of hiddenText) {
     await expect(page.getByText(text)).toHaveCount(0);
@@ -82,6 +90,7 @@ test('office can suggest and apply one cleaner stop order', async ({ page }) => 
     `${residentialOrigin}/schedule?view=day&date=${day}&employee=${cleanerId}`,
   );
   expect(response?.status() ?? 500).toBeLessThan(500);
+  await openDayHelper(page, 'Suggest stop order');
   await expect(page.getByRole('heading', { name: 'Suggest stop order' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply stop order' })).toHaveCount(0);
 
@@ -114,6 +123,7 @@ test('office can suggest and apply one cleaner stop order', async ({ page }) => 
   await page.getByRole('button', { name: 'Apply stop order' }).click();
   await expect(page.getByText('Stop order saved.')).toBeVisible();
   await page.reload();
+  await openDayHelper(page, 'Suggest stop order');
   const saved = page.getByRole('list', { name: 'Saved stop order' });
   await expect(saved).toBeVisible();
   expect((await saved.innerText()).trim()).toBe(suggestedText.trim());

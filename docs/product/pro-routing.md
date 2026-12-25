@@ -8,7 +8,7 @@ Field employees do not see these tools. Opening Start locations or Drive time se
 
 ## Re-optimize
 
-On **Schedule → day view** and **Schedule → Day map**, after a stop order or a dispatch has been applied, a later change to that day offers **Re-optimize**. A change is a visit added, cancelled, moved, or rescheduled, or approved time off that overlaps the day.
+On **Schedule → day view**, open **Re-optimize** on the helper strip. On **Schedule → Day map**, the same control stays above the map. After a stop order or a dispatch has been applied, a later change to that day offers **Re-optimize**. A change is a visit added, cancelled, moved, or rescheduled, or approved time off that overlaps the day.
 
 **Re-optimize** builds a new suggestion. Visits that are finished, checked in, or locked to a time stay with the same cleaner and the same stop number. Nothing is saved until **Apply re-optimize**. If the day changed again after the suggestion was built, apply stops and asks you to re-optimize.
 

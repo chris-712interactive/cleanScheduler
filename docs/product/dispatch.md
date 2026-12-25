@@ -4,7 +4,7 @@ Owners and admins on Business and Pro can suggest a crew and a stop order for on
 
 ## Where
 
-- **Schedule → day view.** **Suggest dispatch**.
+- **Schedule → day view.** Open **Suggest dispatch** on the helper strip above the calendar.
 - **Schedule → Day map.** The same control, above the single-cleaner stop order.
 
 Field employees do not see this control and cannot apply a plan.

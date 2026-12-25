@@ -4,7 +4,7 @@ Owners and admins can suggest a stop order for one cleaner's day. It is included
 
 ## Where
 
-- **Schedule → day view.** Choose one person in **Crew member**, then **Suggest stop order**.
+- **Schedule → day view.** Choose one person in **Crew member**, then open **Suggest stop order** on the helper strip.
 - **Schedule → Day map.** Choose that person under **Cleaner**, then **Suggest stop order**.
 
 Field employees do not see this control and cannot apply an order.

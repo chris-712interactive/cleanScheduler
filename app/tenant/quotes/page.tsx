@@ -76,6 +76,7 @@ export default async function TenantQuotesPage({
         is_locked,
         superseded_by_quote_id,
         pipeline_stage_id,
+        valid_until,
         customers (
           customer_identities (
             first_name,

@@ -1,6 +1,7 @@
 @use 'mixins/breakpoints' as mq;
 @use 'mixins/a11y' as a11y;
 @use 'mixins/date-input' as date;
+@use 'mixins/focus' as f;
 
 .form {
   display: grid;
@@ -479,6 +480,75 @@
       width: auto;
     }
   }
+}
+
+.scheduleMoreMenu {
+  z-index: calc(var(--z-modal) + 1);
+  min-width: 220px;
+  padding: var(--space-2);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.scheduleMoreItem {
+  outline: none;
+}
+
+.scheduleMoreLink {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background-color: var(--color-bg-muted);
+  }
+}
+
+.scheduleDayHelpers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.scheduleDayHelperTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.scheduleDayHelperTab {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+
+  @include f.focus-ring;
+
+  &[aria-selected='true'] {
+    border-color: var(--color-brand-primary);
+    background: color-mix(in srgb, var(--color-brand-primary) 12%, var(--color-surface));
+    color: var(--color-brand-primary);
+  }
+}
+
+.scheduleDayHelperPanel {
+  min-width: 0;
 }
 
 .scheduleLocationFilter {

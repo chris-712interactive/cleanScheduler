@@ -1,3 +1,5 @@
+@use 'mixins/focus' as f;
+
 .section {
   display: flex;
   flex-direction: column;
@@ -107,4 +109,24 @@
   font-size: var(--font-size-xs);
   line-height: 1.4;
   vertical-align: middle;
+}
+
+.emptyToggle {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  @include f.focus-ring;
 }

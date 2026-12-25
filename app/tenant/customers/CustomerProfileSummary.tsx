@@ -1,4 +1,4 @@
-import { Building2, Calendar, Hash, Mail, MapPin, MessageSquareText, Phone } from 'lucide-react';
+import { Building2, Calendar, Mail, MapPin, MessageSquareText, Phone } from 'lucide-react';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { formatCustomerPreferredBilling } from '@/lib/tenant/customerBillingPreference';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
@@ -22,7 +22,6 @@ type Identity = NonNullable<CustomerDetailEmbedRow['customer_identities']>;
 type Property = NonNullable<CustomerDetailEmbedRow['tenant_customer_properties']>[number];
 
 export interface CustomerProfileSummaryProps {
-  customerId: string;
   createdAt: string;
   status: string;
   identity: Identity;
@@ -31,7 +30,6 @@ export interface CustomerProfileSummaryProps {
 }
 
 export function CustomerProfileSummary({
-  customerId,
   createdAt,
   status,
   identity,
@@ -152,14 +150,6 @@ export function CustomerProfileSummary({
       ) : null}
 
       <dl className={styles.profileSummaryMeta}>
-        <div className={styles.profileSummaryMetaItem}>
-          <dt>
-            <Hash size={12} aria-hidden /> Customer ID
-          </dt>
-          <dd className={styles.profileSummaryMetaId} title={customerId}>
-            {customerId}
-          </dd>
-        </div>
         <div className={styles.profileSummaryMetaItem}>
           <dt>
             <Calendar size={12} aria-hidden /> Added
