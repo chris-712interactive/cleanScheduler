@@ -269,6 +269,31 @@ export function mcpAuthorizeReturnPath(nextPath: string): string | null {
 }
 
 /**
+ * Employee invite acceptance lives on the apex. Signing in to link an invite
+ * must return there so the apex session can finish the link. Handing off to
+ * the tenant host would drop that apex cookie.
+ */
+export function employeeInviteReturnPath(nextPath: string): string | null {
+  let pathname = nextPath;
+  let search = '';
+  if (nextPath.startsWith('http://') || nextPath.startsWith('https://')) {
+    try {
+      const url = new URL(nextPath);
+      pathname = url.pathname;
+      search = url.search;
+    } catch {
+      return null;
+    }
+  } else {
+    const queryAt = nextPath.indexOf('?');
+    pathname = queryAt >= 0 ? nextPath.slice(0, queryAt) : nextPath;
+    search = queryAt >= 0 ? nextPath.slice(queryAt) : '';
+  }
+  if (pathname !== '/complete-employee-invite') return null;
+  return `/complete-employee-invite${search}`;
+}
+
+/**
  * After successful auth, pick the absolute URL for the user’s home portal
  * (or preserve an explicit deep link when already on a matching host).
  * Platform staff who signed in on the admin host stay on that host.
@@ -281,6 +306,14 @@ export function resolvePostLoginDestination(
   if (mcpReturn) {
     return {
       url: joinOriginPath(getPublicOrigin(null), mcpReturn),
+      kind: 'home',
+      ctaLabel: 'Continue',
+    };
+  }
+  const inviteReturn = employeeInviteReturnPath(nextPath);
+  if (inviteReturn) {
+    return {
+      url: joinOriginPath(getPublicOrigin(null), inviteReturn),
       kind: 'home',
       ctaLabel: 'Continue',
     };

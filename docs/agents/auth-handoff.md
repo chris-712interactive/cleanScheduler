@@ -18,7 +18,7 @@ Migration `0176_auth_handoff_tokens.sql`. Do not apply it from an agent.
 
 Password, Google callback, passkey continue, and MFA all go through that wrapper. After MFA the browser loads `/auth/continue` so the server can mint the handoff.
 
-Employee invite acceptance on `/complete-employee-invite` uses the same mint-and-redeem path after the invited account is created or linked. That hop is what replaces a prior owner or admin session on the tenant host. Details: `docs/agents/cleaner-invite-handoff-and-ux.md`.
+Employee invite acceptance on `/complete-employee-invite` uses the same mint-and-redeem path after the invited account is created or linked. That hop is what replaces a prior owner or admin session on the tenant host. Sign-in with `next=/complete-employee-invite` stays on the apex so the invite page can finish the link. The accept action always `redirect()`s to the handoff URL; returning a client `redirectTo` let the used-invite page replace the form before navigation. Details: `docs/agents/cleaner-invite-handoff-and-ux.md`.
 
 ## Pitfalls
 

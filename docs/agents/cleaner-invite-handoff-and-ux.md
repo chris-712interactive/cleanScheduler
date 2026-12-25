@@ -8,7 +8,7 @@ Employee invite acceptance on the apex host now uses the same one-time cross-hos
 
 If the apex host is already signed in as a different email, `/complete-employee-invite` says so and asks the visitor to sign out before creating or linking the invited login.
 
-A client form submit returns `redirectTo` so the browser does a document load of `/auth/handoff`. A no-JS submit still gets the HTTP redirect.
+The accept action always `redirect()`s to the handoff URL. Returning `redirectTo` revalidated the used invite page, unmounted the form, and left the browser on the apex.
 
 ## Field employee chrome
 

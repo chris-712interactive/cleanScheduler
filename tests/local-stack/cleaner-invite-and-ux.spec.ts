@@ -84,8 +84,15 @@ test('employee invite handoff replaces a prior owner session on the tenant host'
 test('complete-employee-invite warns when a different email is signed in', async ({ page }) => {
   const email = `invite.mismatch.${Date.now()}@example.test`;
   const token = await insertEmployeeInvite(email);
-  await signIn(page, apexOrigin, accounts.residential.owner.email);
   await page.goto(`${apexOrigin}/complete-employee-invite?token=${token}`);
+  await page.getByRole('link', { name: 'sign in' }).click();
+  await expect(page.getByRole('heading', { name: /sign in to clean scheduler/i })).toBeVisible();
+  await page.getByLabel('Email').fill(accounts.residential.owner.email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/complete-employee-invite\\?token=${token}`), {
+    timeout: 30_000,
+  });
   await expect(
     page.getByRole('heading', { name: 'A different account is signed in' }),
   ).toBeVisible();

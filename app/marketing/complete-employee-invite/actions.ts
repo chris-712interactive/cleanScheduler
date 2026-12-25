@@ -18,7 +18,6 @@ import {
 } from '@/lib/billing/teamSeats';
 import { appRoleForNewTenantMember, appRoleForTenantMember } from '@/lib/auth/tenantMemberAppRole';
 import { employeeInviteHandoffRedirectUrl } from '@/lib/auth/employeeInviteHandoff';
-import { postLoginUsesDocumentNavigation } from '@/lib/auth/postLoginNavigation';
 import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 
 function requestOrigin(h: Headers): string {
@@ -45,17 +44,9 @@ async function finishEmployeeInviteRedirect(input: {
       await signOutLocalSession(session.auth);
     },
   });
-  const flightResponse = h.get('accept')?.includes('text/x-component') ?? false;
-  const currentOrigin = requestOrigin(h);
-  let crossHost = false;
-  try {
-    crossHost = new URL(redirectUrl).origin !== new URL(currentOrigin).origin;
-  } catch {
-    crossHost = false;
-  }
-  if (flightResponse && (postLoginUsesDocumentNavigation(redirectUrl) || crossHost)) {
-    return { redirectTo: redirectUrl };
-  }
+  // Always throw the Next redirect. Returning `redirectTo` lets the action
+  // revalidate this page first; the invite is already used, so the form
+  // unmounts and the client never loads `/auth/handoff`.
   redirect(redirectUrl);
 }
 
