@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
 import { sessionUsedPasskey } from '@/lib/auth/tenantAuthPolicy';
 import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { createClient } from '@/lib/supabase/server';
 import { getSessionFactors } from '@/lib/auth/sessionFactors';
 import { getAuthContext } from '@/lib/auth/session';
@@ -50,7 +51,7 @@ export default async function PasskeyContinuePage({
     currentOrigin: getOriginFromHeaders(h),
     signOutSourceSession: async () => {
       const supabase = await createClient();
-      await supabase.auth.signOut();
+      await signOutLocalSession(supabase.auth);
     },
   });
   redirect(redirectUrl);

@@ -92,7 +92,7 @@ export function requestAuthHandoffOrigin(input: {
   forwardedProto: string | null;
   fallbackOrigin: string;
 }): string {
-  const host = (input.forwardedHost ?? input.hostHeader)?.split(',')[0]?.trim() ?? '';
+  const host = (input.hostHeader ?? input.forwardedHost)?.split(',')[0]?.trim() ?? '';
   if (host) {
     const proto = (input.forwardedProto ?? '').split(',')[0]?.trim();
     const protocol =

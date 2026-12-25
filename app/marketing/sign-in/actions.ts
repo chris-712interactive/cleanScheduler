@@ -9,6 +9,7 @@ import {
   postLoginUsesDocumentNavigation,
 } from '@/lib/auth/postLoginNavigation';
 import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { parseAllowedAuthRedirectOrigin } from '@/lib/auth/whiteLabelRedirectOrigin';
 import { createClient } from '@/lib/supabase/server';
@@ -85,7 +86,7 @@ export async function signInWithPassword(
     nextPath,
     currentOrigin,
     signOutSourceSession: async () => {
-      await supabase.auth.signOut();
+      await signOutLocalSession(supabase.auth);
     },
   });
   // A server-action redirect() is a client navigation when JavaScript submitted

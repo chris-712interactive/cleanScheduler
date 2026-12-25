@@ -4,6 +4,7 @@ import { requestAuthHandoffOrigin, sanitizeAuthHandoffNextPath } from '@/lib/aut
 import { redeemStoredAuthHandoff } from '@/lib/auth/authHandoffStore';
 import { sessionIdFromAccessToken } from '@/lib/auth/accessTokenAmr';
 import { publicEnv } from '@/lib/env';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { createAdminClient } from '@/lib/supabase/server';
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
 
       const sessionId = sessionIdFromAccessToken(sessionData.session.access_token);
       if (!sessionId) {
-        await supabase.auth.signOut();
+        await signOutLocalSession(supabase.auth);
         return false;
       }
 
@@ -102,7 +103,7 @@ export async function GET(request: NextRequest) {
           user_id: userId,
         });
         if (markerError) {
-          await supabase.auth.signOut();
+          await signOutLocalSession(supabase.auth);
           return false;
         }
       }
@@ -113,7 +114,7 @@ export async function GET(request: NextRequest) {
           user_id: userId,
         });
         if (markerError) {
-          await supabase.auth.signOut();
+          await signOutLocalSession(supabase.auth);
           return false;
         }
       }

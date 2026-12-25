@@ -114,6 +114,14 @@ describe('auth handoff token', () => {
         fallbackOrigin: 'http://0.0.0.0:3000',
       }),
     ).toBe(ADMIN);
+    expect(
+      requestAuthHandoffOrigin({
+        hostHeader: 'admin.lvh.me:3000',
+        forwardedHost: 'evil.example',
+        forwardedProto: null,
+        fallbackOrigin: 'http://0.0.0.0:3000',
+      }),
+    ).toBe(ADMIN);
   });
 });
 

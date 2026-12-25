@@ -22,6 +22,16 @@ export async function trustedAuthHandoffOrigin(
   return null;
 }
 
+async function deleteExpiredAuthHandoffTokens(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<void> {
+  try {
+    await admin.from('auth_handoff_tokens').delete().lt('expires_at', new Date().toISOString());
+  } catch {
+    // Cleanup is opportunistic. Mint and redeem still proceed.
+  }
+}
+
 export async function createAuthHandoffToken(input: {
   userId: string;
   targetOrigin: string;
@@ -34,6 +44,7 @@ export async function createAuthHandoffToken(input: {
 
   const token = createAuthHandoffTokenValue();
   const admin = createAdminClient();
+  await deleteExpiredAuthHandoffTokens(admin);
   const { error } = await admin.from('auth_handoff_tokens').insert({
     token_hash: hashAuthHandoffToken(token),
     user_id: input.userId,
@@ -59,6 +70,7 @@ export async function redeemStoredAuthHandoff(input: {
   nowMs?: number;
 }): Promise<RedeemAuthHandoffResult> {
   const admin = createAdminClient();
+  await deleteExpiredAuthHandoffTokens(admin);
   return redeemAuthHandoff(
     {
       token: input.token,

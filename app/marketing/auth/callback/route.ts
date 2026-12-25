@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
 import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
         nextPath,
         currentOrigin: requestOrigin(request),
         signOutSourceSession: async () => {
-          await supabase.auth.signOut();
+          await signOutLocalSession(supabase.auth);
         },
       });
       redirectUrl = new URL(redirectTo);

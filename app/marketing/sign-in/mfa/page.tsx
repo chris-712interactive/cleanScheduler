@@ -12,6 +12,7 @@ import {
   type MfaMethod,
 } from '@/lib/auth/tenantAuthPolicy';
 import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { createClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { getPortalContext } from '@/lib/portal';
@@ -96,7 +97,7 @@ export default async function SignInMfaPage({ searchParams }: PageProps) {
       currentOrigin,
       signOutSourceSession: async () => {
         const supabase = await createClient();
-        await supabase.auth.signOut();
+        await signOutLocalSession(supabase.auth);
       },
     });
     redirect(redirectUrl);
