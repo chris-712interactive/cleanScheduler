@@ -8,7 +8,7 @@ Customer `/messages` listed threads with the cookie client. Migration `0013` gra
 
 Load failures are logged with `logCustomerPortalError`. The customer sees `CUSTOMER_PORTAL_LOAD_ERROR`. The same fallback is used on customer invoices, visits, and subscriptions. Quote signature failures no longer return the database message.
 
-Migration `0177_customer_support_threads_authenticated_read.sql` grants `SELECT` on `customer_support_threads` and `customer_support_messages` to `authenticated` so the existing customer RLS policies can run. Inserts stay on the service role. Do not apply `0177` from an agent. RLS smoke: `supabase/tests/rls/customer_support_threads.sql`.
+Migration `0177_customer_support_threads_authenticated_read.sql` grants `SELECT` on `customer_support_threads` and `customer_support_messages` to `authenticated` so the existing customer RLS policies can run. It also revokes table privileges from `anon`. Inserts stay on the service role. Do not apply `0177` from an agent. RLS smoke: `supabase/tests/rls/customer_support_threads.sql`.
 
 ## Copy and chrome
 

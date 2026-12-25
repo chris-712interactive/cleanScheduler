@@ -12,5 +12,8 @@
 -- Apply this migration to hosted dev, then later to prod. It does not run on
 -- deploy. Do not apply it from an agent.
 
+revoke all on table public.customer_support_threads from anon;
+revoke all on table public.customer_support_messages from anon;
+
 grant select on table public.customer_support_threads to authenticated;
 grant select on table public.customer_support_messages to authenticated;
