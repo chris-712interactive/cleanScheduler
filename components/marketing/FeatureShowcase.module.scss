@@ -37,6 +37,8 @@
 .eyebrow {
   display: inline-flex;
   align-self: start;
+  justify-self: start;
+  width: fit-content;
   padding: 2px var(--space-2);
   background-color: color-mix(in srgb, var(--color-brand-primary) 12%, transparent);
   color: var(--color-brand-primary);
@@ -86,9 +88,28 @@
   color: var(--color-brand-primary);
 }
 
+.bulletText {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inlineTierBadge {
+  display: inline-flex;
+  padding: 2px var(--space-2);
+  background-color: var(--color-bg-muted);
+  color: var(--color-brand-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+}
+
 .tierBadge {
   margin: 0;
   align-self: start;
+  justify-self: start;
+  width: fit-content;
   padding: 4px var(--space-2);
   background-color: var(--color-bg-muted);
   color: var(--color-brand-primary);

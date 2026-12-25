@@ -16,8 +16,8 @@ import { isPlatformAutomaticTaxEnabled } from '@/lib/billing/platformAutomaticTa
 import { getPlatformPricingDisplay } from '@/lib/billing/platformPricing';
 import { buildHomePageJsonLd } from '@/lib/marketing/seoJsonLd';
 import {
-  MARKETING_FAQ,
   MARKETING_FEATURE_SHOWCASES,
+  MARKETING_HOME_FAQ,
   MARKETING_HERO,
   MARKETING_HOW_IT_WORKS,
   MARKETING_PERSONAS,
@@ -65,7 +65,7 @@ export default async function MarketingHome() {
   const automaticTax = isPlatformAutomaticTaxEnabled();
   const homeJsonLd = buildHomePageJsonLd(
     getPublicOrigin(null),
-    MARKETING_FAQ,
+    MARKETING_HOME_FAQ,
     {
       title: pageTitle,
       description: pageDescription,
@@ -156,7 +156,7 @@ export default async function MarketingHome() {
           </Container>
         </section>
 
-        <Faq items={MARKETING_FAQ} />
+        <Faq items={MARKETING_HOME_FAQ} moreHref="/help/faq" moreLabel="See all questions" />
 
         <FinalCta />
       </main>
