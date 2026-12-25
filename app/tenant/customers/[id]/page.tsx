@@ -397,7 +397,6 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
           >
             <div className={styles.customerOverview}>
               <CustomerProfileSummary
-                customerId={customer.id}
                 createdAt={customer.created_at}
                 status={customer.status}
                 identity={identity}

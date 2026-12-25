@@ -60,7 +60,7 @@ The header rollback drops the safe view and the mapping tables before `can_read_
 
 ## Where
 
-- Settings: `app/tenant/settings/integrations/QuickBooksPanel.tsx`
+- Settings: `app/tenant/settings/integrations/QuickBooksPanel.tsx` (connected company, environment, item, and tax codes render as labeled rows)
 - Reconciliation: `app/tenant/settings/integrations/quickbooks/page.tsx`
 - OAuth: `app/api/quickbooks/start/route.ts`, `app/api/quickbooks/callback/route.ts`
 - Cron: `app/api/cron/quickbooks-sync/route.ts`

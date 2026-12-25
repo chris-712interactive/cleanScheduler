@@ -815,10 +815,6 @@
   margin: 0;
   padding: var(--space-3) 0 0;
   border-top: 1px solid var(--color-border);
-
-  @media (min-width: 480px) {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 .profileSummaryMetaItem {
@@ -841,11 +837,6 @@
     font-size: var(--font-size-sm);
     color: var(--color-text);
   }
-}
-
-.profileSummaryMetaId {
-  font-family: ui-monospace, monospace;
-  word-break: break-all;
 }
 
 .inlineLink {
