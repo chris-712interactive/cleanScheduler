@@ -16,6 +16,7 @@ export type QuoteListEmbedRow = Pick<
   | 'is_locked'
   | 'superseded_by_quote_id'
   | 'pipeline_stage_id'
+  | 'valid_until'
 > & {
   customers: {
     customer_identities: Pick<

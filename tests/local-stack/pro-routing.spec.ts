@@ -52,6 +52,14 @@ async function expectUpgrade(page: Page, heading: string, planName = 'Pro') {
   await expect(region).not.toContainText(/add-on/i);
 }
 
+async function openDayHelper(page: Page, name: string) {
+  const tab = page.getByRole('tab', { name, exact: true });
+  if ((await tab.count()) === 0) return;
+  if ((await tab.getAttribute('aria-selected')) !== 'true') {
+    await tab.click();
+  }
+}
+
 test('pro office can re-optimize, set a start, and read drive time', async ({ page }) => {
   await keepTrafficLocal(page);
   const day = workspaceDayKey(accounts.timeZone);
@@ -61,6 +69,7 @@ test('pro office can re-optimize, set a start, and read drive time', async ({ pa
   const totals = page.getByRole('region', { name: 'Schedule totals' });
   await expect(totals).toContainText('This day');
   await expect(totals).toContainText('$');
+  await openDayHelper(page, 'Re-optimize');
   await expect(page.getByRole('heading', { name: 'Re-optimize', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply re-optimize', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Re-optimize', exact: true }).click();
@@ -179,8 +188,10 @@ test('business and starter offices see a plan upgrade', async ({ page }) => {
   const day = workspaceDayKey(accounts.timeZone);
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
   await page.goto(`${residentialOrigin}/schedule?view=day&date=${day}`);
+  await openDayHelper(page, 'Re-optimize');
   await expectUpgrade(page, 'Re-optimize');
   await expect(page.getByRole('button', { name: 'Re-optimize', exact: true })).toHaveCount(0);
+  await openDayHelper(page, 'Suggest dispatch');
   await expect(page.getByRole('button', { name: 'Suggest dispatch', exact: true })).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Suggest dispatch', exact: true }),
@@ -196,7 +207,9 @@ test('business and starter offices see a plan upgrade', async ({ page }) => {
 
   await signIn(page, commercialOrigin, accounts.commercial.owner.email);
   await page.goto(`${commercialOrigin}/schedule?view=day&date=${day}`);
+  await openDayHelper(page, 'Re-optimize');
   await expectUpgrade(page, 'Re-optimize');
+  await openDayHelper(page, 'Suggest dispatch');
   const starterDispatch = page.getByRole('region', { name: 'Suggest dispatch', exact: true });
   await expect(starterDispatch).toBeVisible();
   await expect(starterDispatch).toContainText('included in the Business plan');
@@ -254,10 +267,13 @@ test('trial office keeps the day map and stop order and sees upgrade sentences',
   const cleanerId = accounts.trial.cleaner.userId;
   await signIn(page, trialOrigin, accounts.trial.owner.email);
   await page.goto(`${trialOrigin}/schedule?view=day&date=${day}&employee=${cleanerId}`);
+  await openDayHelper(page, 'Suggest dispatch');
   await expectUpgrade(page, 'Suggest dispatch', 'Business');
   await expect(page.getByRole('button', { name: 'Suggest dispatch', exact: true })).toHaveCount(0);
+  await openDayHelper(page, 'Re-optimize');
   await expectUpgrade(page, 'Re-optimize');
   await expect(page.getByRole('button', { name: 'Re-optimize', exact: true })).toHaveCount(0);
+  await openDayHelper(page, 'Suggest stop order');
   const stopOrder = page.getByRole('region', { name: 'Suggest stop order', exact: true });
   await expect(stopOrder).toBeVisible();
   await expect(stopOrder).not.toContainText('Upgrade your plan');
@@ -289,10 +305,12 @@ test('past_due pro office keeps paid routing tools', async ({ page }) => {
   await signIn(page, pastDueOrigin, accounts.pastDue.owner.email);
   const response = await page.goto(`${pastDueOrigin}/schedule?view=day&date=${day}`);
   expect(response?.status() ?? 500).toBeLessThan(500);
+  await openDayHelper(page, 'Suggest dispatch');
   await expect(page.getByRole('button', { name: 'Suggest dispatch', exact: true })).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Suggest dispatch', exact: true }),
   ).not.toContainText('Upgrade your plan');
+  await openDayHelper(page, 'Re-optimize');
   await expect(page.getByRole('heading', { name: 'Re-optimize', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Re-optimize', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Re-optimize', exact: true })).not.toContainText(
@@ -326,6 +344,7 @@ test('paused pro office locks routing and keeps the billing portal', async ({ pa
   await signIn(page, pausedOrigin, accounts.paused.owner.email);
   await page.goto(`${pausedOrigin}/schedule?view=day&date=${day}&employee=${cleanerId}`);
   for (const heading of ['Suggest dispatch', 'Re-optimize', 'Suggest stop order']) {
+    await openDayHelper(page, heading);
     const region = page.getByRole('region', { name: heading, exact: true });
     await expect(region).toBeVisible();
     await expect(region).toContainText(pausedCopy);
