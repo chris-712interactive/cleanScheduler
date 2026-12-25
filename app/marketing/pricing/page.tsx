@@ -60,20 +60,16 @@ export default async function PricingPage() {
               <h1 className={styles.title}>Plans that grow with your cleaning business</h1>
               <p className={styles.lead}>
                 Every plan includes quotes, scheduling, invoicing, and core reports. Starter,
-                Business, and Pro each include the features for that plan. There is no add-on
-                catalog to stack. Starter includes a day map and single-cleaner stop ordering.
-                Business adds multi-cleaner dispatch. Pro adds re-optimization, multiple start
-                locations, and drive-time reports. Upgrade your plan for customer portals,
-                campaigns, payroll exports, or advanced analytics. Text packs are the only prepaid
-                extra.{' '}
+                Business, and Pro each include that plan&apos;s features, with no add-on catalog.
+                Text packs are the only prepaid extra.
+              </p>
+              <p className={styles.leadLinks}>
                 <Link className={styles.inlineLink} href={NO_ADD_ONS_PATH}>
                   Compare plans with Jobber and Housecall Pro
                 </Link>
-                . Newly registered businesses can apply for six free months of Starter through the{' '}
                 <Link className={styles.inlineLink} href={NEW_BUSINESS_LAUNCH_PATH}>
                   {NEW_BUSINESS_LAUNCH_PROGRAM_NAME}
                 </Link>
-                .
               </p>
             </Stack>
           </Container>

@@ -82,6 +82,22 @@ export function SignInForm({
         </p>
       </form>
 
+      <div className={styles.divider}>
+        <span>or continue with</span>
+      </div>
+
+      <div className={styles.altMethods}>
+        {showPasskey ? <PasskeySignInButton nextPath={nextPath} /> : null}
+
+        <form className={styles.googleForm} action={signInWithGoogle}>
+          <input type="hidden" name="next" value={nextPath} />
+          <input type="hidden" name="return_origin" value={returnOrigin} />
+          <Button type="submit" variant="secondary" fullWidth>
+            Continue with Google
+          </Button>
+        </form>
+      </div>
+
       <p className={styles.trialPrompt}>
         New to Clean Scheduler?{' '}
         <Link href="/start-trial" className={styles.trialLink}>
@@ -90,27 +106,6 @@ export function SignInForm({
         to create a workspace — you&apos;ll be signed in right away (no confirmation email
         required).
       </p>
-
-      {showPasskey ? (
-        <>
-          <div className={styles.divider}>
-            <span>or</span>
-          </div>
-          <PasskeySignInButton nextPath={nextPath} />
-        </>
-      ) : null}
-
-      <div className={styles.divider}>
-        <span>or</span>
-      </div>
-
-      <form className={styles.googleForm} action={signInWithGoogle}>
-        <input type="hidden" name="next" value={nextPath} />
-        <input type="hidden" name="return_origin" value={returnOrigin} />
-        <Button type="submit" variant="secondary" fullWidth>
-          Continue with Google
-        </Button>
-      </form>
     </div>
   );
 }

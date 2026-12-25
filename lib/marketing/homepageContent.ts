@@ -1,19 +1,31 @@
 import type { PlatformPlanTier } from '@/lib/billing/platformPlanTier';
 import { OWNER_FAQ } from '@/lib/marketing/ownerFaq';
 
+export type MarketingFeatureBullet =
+  | string
+  | {
+      text: string;
+      tierLabel: string;
+    };
+
 export type MarketingFeatureShowcase = {
   id: string;
   eyebrow: string;
   title: string;
   description: string;
-  bullets: string[];
-  imageSrc: string;
+  bullets: MarketingFeatureBullet[];
+  imageSrc?: string;
   imageAlt: string;
+  visual?: 'screenshot' | 'sms';
   tierBadge?: {
     label: string;
     tier: PlatformPlanTier;
   };
 };
+
+export function marketingFeatureBulletText(bullet: MarketingFeatureBullet): string {
+  return typeof bullet === 'string' ? bullet : bullet.text;
+}
 
 export type MarketingPersona = {
   title: string;
@@ -139,8 +151,8 @@ export const MARKETING_FEATURE_SHOWCASES: MarketingFeatureShowcase[] = [
     bullets: [
       'Quality and profit by client and by cleaner for a date range you choose',
       'Log a complaint or a re-clean against a visit',
-      'Payroll export for ADP, Gusto, and QuickBooks (Business+)',
-      'Advanced analytics and forecasting on Pro',
+      { text: 'Payroll export for ADP, Gusto, and QuickBooks', tierLabel: 'Business+' },
+      { text: 'Advanced analytics and forecasting', tierLabel: 'Pro plan' },
     ],
     imageSrc: '/marketing/feature-reports.png',
     imageAlt: 'Clean Scheduler payment audits report for check and cash tracking',
@@ -157,8 +169,8 @@ export const MARKETING_FEATURE_SHOWCASES: MarketingFeatureShowcase[] = [
       'Visit reminders and on-my-way notifications',
       'Review request campaigns alongside email',
     ],
-    imageSrc: '/marketing/feature-schedule-mobile.png',
-    imageAlt: 'Clean Scheduler mobile schedule used for visit reminders and field updates',
+    imageAlt: 'Sample Pro SMS visit reminder, quote notice, and overdue invoice text',
+    visual: 'sms',
     tierBadge: { label: 'Pro plan', tier: 'pro' },
   },
 ];
@@ -204,7 +216,7 @@ export const MARKETING_THREE_PORTALS = [
   },
 ];
 
-export const MARKETING_FAQ: MarketingFaqItem[] = [
+const MARKETING_FAQ_CORE: MarketingFaqItem[] = [
   {
     question: 'Do you offer cleaning scheduling software?',
     answer:
@@ -272,6 +284,29 @@ export const MARKETING_FAQ: MarketingFaqItem[] = [
       'We use HTTPS, access controls, and Postgres row-level security. See our Security & Trust page and Privacy Policy for full details.',
   },
 ];
+
+/** Full marketing FAQ. Homepage shows a short subset; `/help/faq` keeps every question. */
+export const MARKETING_FAQ: MarketingFaqItem[] = MARKETING_FAQ_CORE;
+
+const HOME_FAQ_QUESTIONS = [
+  'Do I need a credit card to start the trial?',
+  'How much does Clean Scheduler cost?',
+  'Can I switch plans later?',
+  'Are features sold as add-ons?',
+  'What happens when my trial ends?',
+  'Do you offer cleaning scheduling software?',
+  'How do cleaning companies accept online payments?',
+  'What can customers do in the portal?',
+] as const;
+
+/** Short homepage FAQ. Remaining questions stay on `/help/faq`. */
+export const MARKETING_HOME_FAQ: MarketingFaqItem[] = HOME_FAQ_QUESTIONS.map((question) => {
+  const item = MARKETING_FAQ.find((entry) => entry.question === question);
+  if (!item) {
+    throw new Error(`Missing homepage FAQ question: ${question}`);
+  }
+  return item;
+});
 
 /** Extended FAQ for /help/faq — includes homepage questions plus help-center-specific answers. */
 export const HELP_CENTER_FAQ: MarketingFaqItem[] = [
