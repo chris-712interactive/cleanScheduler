@@ -9,8 +9,10 @@ import styles from './fieldOfflineBanner.module.scss';
 
 export function FieldScheduleOfflineBanner({
   snapshot,
+  compact = false,
 }: {
   snapshot: FieldOfflineSnapshot | null;
+  compact?: boolean;
 }) {
   const online = useOnlineStatus();
 
@@ -42,9 +44,10 @@ export function FieldScheduleOfflineBanner({
       role="status"
       data-offline={online ? 'false' : 'true'}
       data-tone={status.tone}
+      data-compact={compact && status.tone === 'saved' ? 'true' : undefined}
     >
       <strong>{status.title}</strong>
-      <span>{status.detail}</span>
+      {compact && status.tone === 'saved' ? null : <span>{status.detail}</span>}
     </p>
   );
 }

@@ -20,6 +20,7 @@ import {
 import { loadScheduleVisits } from '@/lib/tenant/loadScheduleVisits';
 import { loadFieldOfflineSnapshot } from '@/lib/schedule/loadFieldOfflineSnapshot';
 import { FieldScheduleOfflineBanner } from '@/components/schedule/FieldScheduleOfflineBanner';
+import { FieldEmployeeRestrictedNotice } from './FieldEmployeeRestrictedNotice';
 import type { TenantRole } from '@/lib/auth/types';
 import {
   FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE,
@@ -218,6 +219,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
   const mileageUserId = currentUserId;
   const showMileagePrompt =
     Boolean(mileageUserId) && tab === 'schedule' && (isFieldEmployee || view === 'day');
+  const fieldDayHasJobs = visits.some((visit) => visit.status !== 'cancelled');
   const mileageDay = showMileagePrompt
     ? await admin
         .from('tenant_mileage_days')
@@ -319,7 +321,10 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
       : null;
 
   const officeDayView = officeCanRoute && tab === 'schedule' && view === 'day';
-  const milesBanner = showMileagePrompt ? (
+  const showFieldMilesBanner =
+    showMileagePrompt &&
+    (!isFieldEmployee || fieldDayHasJobs || Boolean(mileageDay.data) || showYesterday);
+  const milesBanner = showFieldMilesBanner ? (
     <div className={styles.scheduleRenewalBanner} role="status">
       <p>
         {mileageDay.data
@@ -415,6 +420,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
           messages={[{ title: FIELD_EMPLOYEE_VISIT_DROPPED_MESSAGE, variant: 'success' }]}
         />
       ) : null}
+      {isFieldEmployee && sp.access === 'restricted' ? <FieldEmployeeRestrictedNotice /> : null}
       <PageHeader
         className={isFieldEmployee ? styles.schedulePageHeaderField : styles.schedulePageHeader}
         title={isFieldEmployee ? (view === 'today' ? 'My jobs' : 'My schedule') : 'Schedule'}
@@ -494,7 +500,9 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         <ScheduleIssuesList items={scheduleIssues} tenantTimezone={tenantTimezone} />
       ) : (
         <>
-          {isFieldEmployee ? <FieldScheduleOfflineBanner snapshot={offlineSnapshot} /> : null}
+          {isFieldEmployee ? (
+            <FieldScheduleOfflineBanner snapshot={offlineSnapshot} compact />
+          ) : null}
           <TenantScheduleClient
             tenantSlug={membership.tenantSlug}
             tenantTimezone={tenantTimezone}

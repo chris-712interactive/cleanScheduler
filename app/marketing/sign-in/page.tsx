@@ -7,6 +7,7 @@ import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
 import { signInQueryErrorMessage } from '@/lib/auth/signInQueryError';
 import { getAuthContext } from '@/lib/auth/session';
 import { getPortalContext } from '@/lib/portal';
+import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { inferPortalFromHost } from '@/lib/portal/inferPortalFromHost';
 import { publicEnv } from '@/lib/env';
 import {
@@ -58,17 +59,20 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   const portal = await getPortalContext();
   const showPasskey = !portal.whiteLabelHostname;
   const host = (await headers()).get('host');
+  const inferredHost = inferPortalFromHost(host, publicEnv.NEXT_PUBLIC_APP_DOMAIN);
   const customerPortalSignIn = isCustomerPortalSignInHost({
-    inferredKind: inferPortalFromHost(host, publicEnv.NEXT_PUBLIC_APP_DOMAIN).kind,
+    inferredKind: inferredHost.kind,
     whiteLabelHostname: portal.whiteLabelHostname,
   });
+  const showMarketingFooter = inferredHost.kind === 'marketing' && !portal.whiteLabelHostname;
+  const marketingHomeHref = showMarketingFooter ? '/' : getPublicOrigin(null);
 
   return (
     <>
       <main className={styles.page}>
         <Container size="sm">
           <div className={styles.brandBar}>
-            <MarketingLogo href="/" />
+            <MarketingLogo href={showMarketingFooter ? '/' : undefined} />
           </div>
           <Card
             title="Sign in to Clean Scheduler"
@@ -90,12 +94,18 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
               showTrialCta={!customerPortalSignIn}
             />
             <p className={styles.helpText}>
-              Need the public site instead? <Link href="/">Return to homepage</Link>.
+              Need the public site instead?{' '}
+              {showMarketingFooter ? (
+                <Link href="/">Return to homepage</Link>
+              ) : (
+                <a href={marketingHomeHref}>Return to homepage</a>
+              )}
+              .
             </p>
           </Card>
         </Container>
       </main>
-      <MarketingFooter />
+      {showMarketingFooter ? <MarketingFooter /> : null}
     </>
   );
 }

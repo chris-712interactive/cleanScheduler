@@ -1,14 +1,14 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { shouldAutoConfirmInvitedEmployeeEmail } from '@/lib/auth/emailConfirmMode';
 import { getAuthContext } from '@/lib/auth/session';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import type { TenantRole } from '@/lib/auth/types';
-import { fieldEmployeeHomePath, isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
 import { linkHiredApplicant } from '@/lib/hiring/linkHiredApplicant';
 import { resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import {
@@ -17,22 +17,57 @@ import {
   teamSeatGateErrorMessage,
 } from '@/lib/billing/teamSeats';
 import { appRoleForNewTenantMember, appRoleForTenantMember } from '@/lib/auth/tenantMemberAppRole';
+import { employeeInviteHandoffRedirectUrl } from '@/lib/auth/employeeInviteHandoff';
+import { postLoginUsesDocumentNavigation } from '@/lib/auth/postLoginNavigation';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 
-function tenantPortalLandingPath(tenantSlug: string, role: TenantRole): string {
-  const origin = getPublicOrigin(tenantSlug);
-  if (isFieldEmployeeRole(role)) {
-    return `${origin}${fieldEmployeeHomePath()}`;
-  }
-  return `${origin}/?welcome=1`;
+function requestOrigin(h: Headers): string {
+  const forwardedProto = h.get('x-forwarded-proto');
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  const protocol = forwardedProto ?? 'http';
+  if (!host) return getPublicOrigin(null);
+  return `${protocol}://${host}`;
 }
 
-const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function finishEmployeeInviteRedirect(input: {
+  user: User;
+  tenantSlug: string;
+  role: TenantRole;
+}): Promise<CompleteEmployeeInviteState> {
+  const session = await createClient();
+  const h = await headers();
+  const redirectUrl = await employeeInviteHandoffRedirectUrl({
+    user: input.user,
+    tenantSlug: input.tenantSlug,
+    role: input.role,
+    currentOrigin: requestOrigin(h),
+    signOutSourceSession: async () => {
+      await signOutLocalSession(session.auth);
+    },
+  });
+  const flightResponse = h.get('accept')?.includes('text/x-component') ?? false;
+  const currentOrigin = requestOrigin(h);
+  let crossHost = false;
+  try {
+    crossHost = new URL(redirectUrl).origin !== new URL(currentOrigin).origin;
+  } catch {
+    crossHost = false;
+  }
+  if (flightResponse && (postLoginUsesDocumentNavigation(redirectUrl) || crossHost)) {
+    return { redirectTo: redirectUrl };
+  }
+  redirect(redirectUrl);
+}
 
 export interface CompleteEmployeeInviteState {
   error?: string;
   success?: string;
   duplicateAccount?: boolean;
+  /** Absolute URL loaded with a document navigation after a client form submit. */
+  redirectTo?: string;
 }
+
+const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function loadActiveEmployeeInvite(admin: SupabaseClient<Database>, token: string) {
   const { data: invite, error } = await admin
@@ -138,7 +173,11 @@ export async function linkExistingEmployeeInviteAction(
       .update({ used_at: new Date().toISOString() })
       .eq('token', token);
     await linkHiredApplicant(admin, token, auth.user.id);
-    redirect(tenantPortalLandingPath(tenantSlugEarly, invitedRole));
+    return finishEmployeeInviteRedirect({
+      user: auth.user,
+      tenantSlug: tenantSlugEarly,
+      role: invitedRole,
+    });
   }
 
   const { data: other } = await admin
@@ -228,7 +267,23 @@ export async function linkExistingEmployeeInviteAction(
     .eq('token', token);
 
   await linkHiredApplicant(admin, token, auth.user.id);
-  redirect(tenantPortalLandingPath(tenantSlugEarly, invitedRole));
+  return finishEmployeeInviteRedirect({
+    user: auth.user,
+    tenantSlug: tenantSlugEarly,
+    role: invitedRole,
+  });
+}
+
+export async function signOutEmployeeInviteSessionAction(formData: FormData): Promise<void> {
+  const token = String(formData.get('token') ?? '')
+    .trim()
+    .toLowerCase();
+  const session = await createClient();
+  await signOutLocalSession(session.auth);
+  if (TOKEN_RE.test(token)) {
+    redirect(`/complete-employee-invite?token=${token}`);
+  }
+  redirect('/sign-in');
 }
 
 export async function acceptEmployeeInviteAction(
@@ -335,7 +390,10 @@ export async function acceptEmployeeInviteAction(
   }
 
   const session = await createClient();
-  const { error: signErr } = await session.auth.signInWithPassword({ email, password });
+  const { data: signedIn, error: signErr } = await session.auth.signInWithPassword({
+    email,
+    password,
+  });
   if (signErr) {
     await admin
       .from('tenant_memberships')
@@ -360,5 +418,15 @@ export async function acceptEmployeeInviteAction(
     { slug: string; name: string } | { slug: string; name: string }[] | null;
   const tenantRow = Array.isArray(tenantsRaw) ? tenantsRaw[0] : tenantsRaw;
   const tenantSlug = tenantRow?.slug ?? '';
-  redirect(tenantPortalLandingPath(tenantSlug, invitedRole));
+  const signedInUser = signedIn.user;
+  if (!signedInUser) {
+    return {
+      error: 'Account was created but sign-in failed. Try signing in at your workspace URL.',
+    };
+  }
+  return finishEmployeeInviteRedirect({
+    user: signedInUser,
+    tenantSlug,
+    role: invitedRole,
+  });
 }

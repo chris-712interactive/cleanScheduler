@@ -15,6 +15,11 @@ import {
   type MileageSettings,
   type MileageVehicle,
 } from '@/lib/mileage/model';
+import {
+  formatMileageWorkDate,
+  mileageDayStatusLabel,
+  mileagePayLabel,
+} from '@/lib/mileage/mileageDayDisplay';
 import type { MileagePlaceOption } from '@/lib/mileage/store';
 import { saveMileageDayAction, type MileageActionState } from './mileageActions';
 import styles from './mileage.module.scss';
@@ -83,10 +88,12 @@ export function MileageDayForm({
       <div className={styles.summary}>
         <p className={styles.miles}>{counted.toFixed(1)} mi</p>
         <p className={styles.meta}>
-          {personName} · {workDate} · {status}
-          {settings.reimbursementEnabled
-            ? ` · ${vehicle === 'company' ? 'Company van · $0.00' : money(amount)}`
-            : ' · Miles only'}
+          {personName} · {formatMileageWorkDate(workDate)} · {mileageDayStatusLabel(status)}
+          {` · ${mileagePayLabel({
+            reimbursementEnabled: settings.reimbursementEnabled,
+            vehicle,
+            amountLabel: money(amount),
+          })}`}
         </p>
         {settings.reimbursementEnabled && settings.rateCentsPerMile != null ? (
           <p className={styles.meta}>
@@ -241,9 +248,22 @@ export function MileageDayForm({
         <p className={styles.lead}>This day is approved. The office has the record.</p>
       ) : (
         <div className={styles.actions}>
-          <Button type="submit" name="intent" value="confirm" variant="primary" disabled={pending}>
-            {pending ? 'Saving…' : 'Looks right'}
-          </Button>
+          {legs.length === 0 ? (
+            <p className={styles.lead}>
+              Add a stop or a drive before you confirm this day. Looks right stays off until there
+              is at least one stop.
+            </p>
+          ) : (
+            <Button
+              type="submit"
+              name="intent"
+              value="confirm"
+              variant="primary"
+              disabled={pending}
+            >
+              {pending ? 'Saving…' : 'Looks right'}
+            </Button>
+          )}
           <Button type="submit" name="intent" value="save" variant="secondary" disabled={pending}>
             Save draft
           </Button>
@@ -260,8 +280,8 @@ export function MileageDayForm({
       )}
 
       {!locked ? (
-        <fieldset className={styles.stack}>
-          <legend className={styles.label}>Add a stop</legend>
+        <fieldset className={styles.addStop}>
+          <legend className={styles.legTitle}>Add a stop</legend>
           <div className={styles.row}>
             <label className={styles.field}>
               <span className={styles.label}>Name</span>

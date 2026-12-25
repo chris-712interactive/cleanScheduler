@@ -54,6 +54,10 @@ export interface PortalShellProps {
   hideThemeToggleOnNarrow?: boolean;
   /** Keep the product name from truncating beside the logo on narrow customer headers. */
   compactBrandOnNarrow?: boolean;
+  /** Field employees already have a bottom nav, so the hamburger drawer is redundant. */
+  hideMobileNav?: boolean;
+  /** Drop the logo mark on narrow headers so the workspace name can stay readable. */
+  hideBrandMarkOnNarrow?: boolean;
   children: ReactNode;
 }
 
@@ -78,6 +82,8 @@ export function PortalShell({
   searchSlot,
   hideThemeToggleOnNarrow = false,
   compactBrandOnNarrow = false,
+  hideMobileNav = false,
+  hideBrandMarkOnNarrow = false,
   children,
 }: PortalShellProps) {
   const hasBottomNav = Boolean(bottomNavItems && bottomNavItems.length > 0);
@@ -114,6 +120,8 @@ export function PortalShell({
           searchSlot={searchSlot}
           hideThemeToggleOnNarrow={hideThemeToggleOnNarrow}
           compactBrandOnNarrow={compactBrandOnNarrow}
+          hideMobileNav={hideMobileNav}
+          hideBrandMarkOnNarrow={hideBrandMarkOnNarrow}
         />
         <div className={styles.body}>
           {sidebarNav ? <Sidebar>{sidebarNav}</Sidebar> : <Sidebar items={navItems} />}

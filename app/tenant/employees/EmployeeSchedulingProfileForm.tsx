@@ -56,11 +56,18 @@ function placesSummary(
   pets: boolean,
   fragranceFree: boolean,
   zoneCount: number,
+  plainLanguage = false,
 ): string {
   const kindLabels = KINDS.filter((kind) => kinds.includes(kind.id)).map((kind) => kind.label);
-  const parts = [kindLabels.length > 0 ? kindLabels.join(', ') : 'Every property type'];
-  if (pets) parts.push('Pets');
-  if (fragranceFree) parts.push('Fragrance-free');
+  const parts = [
+    kindLabels.length > 0
+      ? kindLabels.join(', ')
+      : plainLanguage
+        ? 'Any type of home or business'
+        : 'Every property type',
+  ];
+  if (pets) parts.push(plainLanguage ? 'Homes with pets' : 'Pets');
+  if (fragranceFree) parts.push(plainLanguage ? 'Fragrance-free homes' : 'Fragrance-free');
   if (zoneCount > 0) parts.push(zoneCount === 1 ? '1 zone' : `${zoneCount} zones`);
   return parts.join(' · ');
 }
@@ -121,6 +128,7 @@ export function EmployeeSchedulingProfileForm({
   homeGeocode = null,
   canEditLimits,
   allowedPropertyKinds,
+  plainLanguage = false,
 }: {
   tenantSlug: string;
   targetUserId: string;
@@ -138,6 +146,8 @@ export function EmployeeSchedulingProfileForm({
     accuracy?: string | null;
   } | null;
   allowedPropertyKinds?: string[];
+  /** Field-employee account copy uses everyday wording instead of office labels. */
+  plainLanguage?: boolean;
 }) {
   const propertyKindChoices = allowedPropertyKinds
     ? KINDS.filter((kind) => allowedPropertyKinds.includes(kind.id))
@@ -243,7 +253,7 @@ export function EmployeeSchedulingProfileForm({
           onToggle={(event) => setLimitsOpen(event.currentTarget.open)}
         >
           <summary className={styles.sectionSummary}>
-            <span className={styles.sectionTitle}>Limits</span>
+            <span className={styles.sectionTitle}>{plainLanguage ? 'Daily limits' : 'Limits'}</span>
             <span className={styles.sectionHint}>
               {limitsSummary(experience, maxJobs, maxMinutes, maxDrive, jobLabel)}
             </span>
@@ -306,7 +316,7 @@ export function EmployeeSchedulingProfileForm({
                     />
                   </label>
                   <label className={styles.field}>
-                    Max drive between stops
+                    {plainLanguage ? 'Longest drive between jobs' : 'Max drive between stops'}
                     <input
                       type="number"
                       name="max_drive_minutes"
@@ -347,7 +357,7 @@ export function EmployeeSchedulingProfileForm({
                     <span className={styles.value}>{capLabel(maxMinutes, 'No cap')}</span>
                   </p>
                   <p className={styles.field}>
-                    Max drive between stops
+                    {plainLanguage ? 'Longest drive between jobs' : 'Max drive between stops'}
                     <span className={styles.value}>{capLabel(maxDrive, 'Company default')}</span>
                   </p>
                 </div>
@@ -471,9 +481,11 @@ export function EmployeeSchedulingProfileForm({
         <div className={styles.sectionWrap}>
           <details className={styles.section}>
             <summary className={styles.sectionSummary}>
-              <span className={styles.sectionTitle}>Places</span>
+              <span className={styles.sectionTitle}>
+                {plainLanguage ? 'Jobs I can take' : 'Places'}
+              </span>
               <span className={styles.sectionHint}>
-                {placesSummary(kinds, pets, fragranceFree, zoneIds.length)}
+                {placesSummary(kinds, pets, fragranceFree, zoneIds.length, plainLanguage)}
               </span>
             </summary>
             <div className={styles.sectionBody}>

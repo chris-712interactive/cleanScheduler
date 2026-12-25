@@ -14,6 +14,7 @@ import {
   resolveMembershipPermissions,
 } from '@/lib/tenant/resolveMembershipPermissions';
 import { MileageDayForm } from '../MileageDayForm';
+import { YearFileHashScroll } from './YearFileHashScroll';
 import { Button } from '@/components/ui/Button';
 import styles from '../mileage.module.scss';
 
@@ -70,6 +71,7 @@ export default async function MileageDayPage({
         backLabel="Schedule"
       />
       <div className={styles.stack}>
+        <YearFileHashScroll />
         <p className={styles.lead}>
           <Link href={`/schedule/miles?date=${prev}${userQuery}`}>Previous day</Link>
           {' · '}
@@ -81,7 +83,27 @@ export default async function MileageDayPage({
             </>
           ) : null}
         </p>
-        <form id="year-file" className={styles.summary} action="/schedule/miles/year" method="get">
+        <MileageDayForm
+          tenantSlug={membership.tenantSlug}
+          userId={userId}
+          workDate={workDate}
+          personName={day.personName}
+          status={day.status}
+          vehicle={day.vehicle}
+          odometerStart={day.odometerStart}
+          odometerEnd={day.odometerEnd}
+          legs={day.legs}
+          places={day.places}
+          settings={day.settings}
+          locked={day.locked}
+          timeZone={timeZone}
+        />
+        <form
+          id="year-file"
+          className={`${styles.summary} ${styles.yearFile}`}
+          action="/schedule/miles/year"
+          method="get"
+        >
           <p className={styles.legTitle}>Year file</p>
           <p className={styles.meta}>
             {userId === actorId
@@ -112,21 +134,6 @@ export default async function MileageDayPage({
             </Button>
           </div>
         </form>
-        <MileageDayForm
-          tenantSlug={membership.tenantSlug}
-          userId={userId}
-          workDate={workDate}
-          personName={day.personName}
-          status={day.status}
-          vehicle={day.vehicle}
-          odometerStart={day.odometerStart}
-          odometerEnd={day.odometerEnd}
-          legs={day.legs}
-          places={day.places}
-          settings={day.settings}
-          locked={day.locked}
-          timeZone={timeZone}
-        />
       </div>
     </>
   );

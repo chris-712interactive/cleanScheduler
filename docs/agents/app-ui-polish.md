@@ -24,6 +24,8 @@ The **Online payments** card keeps the uppercase label and the Connect status pi
 
 On viewports below `md`, `.brand` and `.brandLabel` use `min-width: 0` and single-line ellipsis so a long workspace slug stays on one line beside the theme toggle and avatar. The right-side controls do not shrink.
 
+The tenant header badge shows the request `Host` (for example `qa-residential.lvh.me:3000` or `acme.dev.cleanscheduler.com`), matching the customer portal. Field-employee phone chrome is in `docs/agents/cleaner-invite-handoff-and-ux.md`.
+
 ## Customer detail overflow
 
 Customer cards, contact values, instant-booking labels, and checklist help text wrap with `min-width: 0` and `overflow-wrap`. Long emails use `break-all` on the directory cards and `overflow-wrap: anywhere` on the detail contact card. The instant-booking save button is full width below `sm` and may wrap its label.

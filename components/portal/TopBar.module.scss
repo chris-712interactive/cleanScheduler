@@ -89,6 +89,12 @@
   height: 28px;
   max-width: min(28vw, 7.5rem);
 
+  &.brandMarkNarrowHidden {
+    @include mq.down(md) {
+      display: none;
+    }
+  }
+
   @include mq.up(md) {
     height: 32px;
     max-width: 180px;
@@ -191,11 +197,34 @@
   }
 }
 
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .drawerTitle {
   margin: 0;
   color: var(--color-text);
   font-size: var(--font-size-lg);
   font-weight: 600;
+}
+
+.drawerClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--color-text);
+  border-radius: var(--radius-md);
+
+  @include f.focus-ring;
+
+  &:hover {
+    background-color: var(--color-bg-muted);
+  }
 }
 
 @keyframes drawerOverlayIn {
