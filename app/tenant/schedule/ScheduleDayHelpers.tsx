@@ -7,13 +7,16 @@ export type ScheduleDayHelper = {
   id: string;
   label: string;
   content: ReactNode;
+  /** When false, hide the tab unless that helper is already open. Keep the panel mounted. */
+  available?: boolean;
 };
 
 export function ScheduleDayHelpers({ helpers }: { helpers: ScheduleDayHelper[] }) {
   const baseId = useId();
   const [openId, setOpenId] = useState<string | null>(null);
+  const tabHelpers = helpers.filter((helper) => helper.available !== false || openId === helper.id);
 
-  if (helpers.length === 0) return null;
+  if (tabHelpers.length === 0) return null;
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (
@@ -25,13 +28,13 @@ export function ScheduleDayHelpers({ helpers }: { helpers: ScheduleDayHelper[] }
       return;
     }
     event.preventDefault();
-    const last = helpers.length - 1;
+    const last = tabHelpers.length - 1;
     let next = index;
     if (event.key === 'ArrowRight') next = index === last ? 0 : index + 1;
     if (event.key === 'ArrowLeft') next = index === 0 ? last : index - 1;
     if (event.key === 'Home') next = 0;
     if (event.key === 'End') next = last;
-    const nextHelper = helpers[next];
+    const nextHelper = tabHelpers[next];
     if (!nextHelper) return;
     const tab = document.getElementById(`${baseId}-tab-${nextHelper.id}`);
     tab?.focus();
@@ -40,7 +43,7 @@ export function ScheduleDayHelpers({ helpers }: { helpers: ScheduleDayHelper[] }
   return (
     <div className={styles.scheduleDayHelpers}>
       <div className={styles.scheduleDayHelperTabs} role="tablist" aria-label="Day helpers">
-        {helpers.map((helper, index) => {
+        {tabHelpers.map((helper, index) => {
           const selected = openId === helper.id;
           return (
             <button

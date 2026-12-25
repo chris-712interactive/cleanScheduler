@@ -365,10 +365,11 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
       ),
     });
   }
-  if (officeDayView && (reoptimizeEnabled ? Boolean(reoptimizeOffer) : true)) {
+  if (officeDayView) {
     dayHelpers.push({
       id: 'reoptimize',
       label: 'Re-optimize',
+      available: reoptimizeEnabled ? Boolean(reoptimizeOffer) : true,
       content: (
         <ReoptimizePanel
           tenantSlug={membership.tenantSlug}

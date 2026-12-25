@@ -10,6 +10,8 @@ Office `/schedule` and `/quotes` layout. No migration.
 
 On office day view, **Suggest dispatch**, **Re-optimize**, **Suggest stop order**, and **Review miles** sit in `ScheduleDayHelpers`. The strip is collapsed by default. One tab expands that helper. Plan gates, paused copy, and apply actions stay on the existing panels. Field employees still see the miles banner and do not get the office helper strip. `/schedule/map` still stacks the routing panels.
 
+Keep `ReoptimizePanel` mounted on office day view even after apply clears the offer. The panel shows **Re-optimize saved.** from client action state. Unmounting it when `reoptimizeOffer` is null hides that confirmation. Hide the Re-optimize tab when there is no offer, unless that helper is already open.
+
 Local-stack specs open the matching tab before they look for a helper heading or apply control.
 
 ## Quotes board expiry
