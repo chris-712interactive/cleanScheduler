@@ -103,29 +103,37 @@ export function QuickBooksPanel({
         </p>
       ) : connection?.connected ? (
         <>
-          <p className={styles.meta}>
-            <span>{connection.companyName || 'QuickBooks company'}</span>
-            <span>Company id {connection.realmId}</span>
-            <span>{quickBooksEnvironmentLabel(connection.environment)}</span>
-            {connection.refreshFailedAt ? (
-              <span>QuickBooks rejected the saved connection. Disconnect and connect again.</span>
-            ) : null}
-            <span>
-              {connection.incomeItemName
-                ? `Income item: ${connection.incomeItemName}`
-                : 'Income item not chosen'}
-            </span>
-            <span>
-              {connection.taxableTaxCodeName
-                ? `Taxable code: ${connection.taxableTaxCodeName}`
-                : 'Taxable code not chosen'}
-            </span>
-            <span>
-              {connection.nontaxableTaxCodeName
-                ? `Non-taxable code: ${connection.nontaxableTaxCodeName}`
-                : 'Non-taxable code not chosen'}
-            </span>
-          </p>
+          <dl className={styles.meta}>
+            <div className={styles.metaItem}>
+              <dt>Company</dt>
+              <dd>{connection.companyName || 'QuickBooks company'}</dd>
+            </div>
+            <div className={styles.metaItem}>
+              <dt>Company id</dt>
+              <dd>{connection.realmId}</dd>
+            </div>
+            <div className={styles.metaItem}>
+              <dt>Environment</dt>
+              <dd>{quickBooksEnvironmentLabel(connection.environment)}</dd>
+            </div>
+            <div className={styles.metaItem}>
+              <dt>Income item</dt>
+              <dd>{connection.incomeItemName || 'Not chosen'}</dd>
+            </div>
+            <div className={styles.metaItem}>
+              <dt>Taxable code</dt>
+              <dd>{connection.taxableTaxCodeName || 'Not chosen'}</dd>
+            </div>
+            <div className={styles.metaItem}>
+              <dt>Non-taxable code</dt>
+              <dd>{connection.nontaxableTaxCodeName || 'Not chosen'}</dd>
+            </div>
+          </dl>
+          {connection.refreshFailedAt ? (
+            <p className={styles.notice} role="status">
+              QuickBooks rejected the saved connection. Disconnect and connect again.
+            </p>
+          ) : null}
           {canConnect ? (
             <form className={styles.form} action={saveQuickBooksItemAction}>
               <input type="hidden" name="tenant_slug" value={tenantSlug} />

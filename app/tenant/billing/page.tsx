@@ -537,7 +537,10 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
                 <span className={styles.snapshotMeta}>Recent customer payments</span>
               </Link>
 
-              <Link href="/billing/payment-setup" className={styles.snapshotCard}>
+              <Link
+                href="/billing/payment-setup"
+                className={`${styles.snapshotCard} ${styles.snapshotCardStatus}`}
+              >
                 <span className={styles.snapshotLabel}>Online payments</span>
                 <span className={styles.snapshotValueCompact}>
                   <StatusPill tone={connectTone}>{connectLabel}</StatusPill>
