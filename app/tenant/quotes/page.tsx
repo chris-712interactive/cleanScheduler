@@ -142,7 +142,7 @@ export default async function TenantQuotesPage({
         titleHint={
           view === 'archived'
             ? 'Accepted quotes move here after they are attached to scheduled work.'
-            : 'Drag cards between columns on desktop, or use Move to on smaller screens. When a customer accepts or declines, the card moves on its own.'
+            : 'Drag cards between columns on desktop, or pick a stage and use Move to on smaller screens. When a customer accepts or declines, the card moves on its own.'
         }
         actions={
           <div className={styles.quoteHeaderActions}>
