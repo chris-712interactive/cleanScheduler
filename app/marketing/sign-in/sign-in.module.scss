@@ -5,6 +5,12 @@
   padding: var(--space-6) 0;
 }
 
+.brandBar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-5);
+}
+
 .form {
   display: grid;
   gap: var(--space-3);

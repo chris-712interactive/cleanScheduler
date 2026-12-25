@@ -14,6 +14,10 @@ Keep `ReoptimizePanel` mounted on office day view even after apply clears the of
 
 Local-stack specs open the matching tab before they look for a helper heading or apply control.
 
+## Quotes board on phones
+
+Below `md`, `QuotesBoard` shows wrapping stage tabs with counts and one stage panel at a time. Cards still use **Move to**. The desktop kanban, drag-and-drop, and horizontal columns stay unchanged.
+
 ## Quotes board expiry
 
 `expire_sent_quotes_past_valid_until` writes `status = expired` and leaves `pipeline_stage_id` on Sent until something else moves it. `groupQuotesByStage` in `lib/tenant/quoteBoardGrouping.ts` puts a quote in the Expired column when status is `expired`, or when status is still `sent` and `valid_until` is before now. The card footnote and drag lock use the same check.

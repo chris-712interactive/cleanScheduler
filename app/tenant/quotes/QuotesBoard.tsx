@@ -374,6 +374,7 @@ export function QuotesBoard({
 
   const [isNarrow, setIsNarrow] = useState(false);
   const [narrowReady, setNarrowReady] = useState(false);
+  const [mobileStageId, setMobileStageId] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   const [pendingQuoteId, setPendingQuoteId] = useState<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -397,6 +398,11 @@ export function QuotesBoard({
   const grouped = useMemo(() => groupQuotesByStage(localQuotes, stages), [localQuotes, stages]);
   const quoteById = useMemo(() => new Map(localQuotes.map((q) => [q.id, q])), [localQuotes]);
   const stageById = useMemo(() => new Map(stages.map((s) => [s.id, s])), [stages]);
+  const selectedMobileStage =
+    stages.find((stage) => stage.id === mobileStageId) ??
+    stages.find((stage) => (grouped[stage.id] ?? []).length > 0) ??
+    stages[0] ??
+    null;
 
   const runMove = useCallback(
     (quoteId: string, stageId: string) => {
@@ -478,31 +484,17 @@ export function QuotesBoard({
 
   const narrow = narrowReady && isNarrow;
 
-  const columns = stages.map((stage) =>
-    narrow ? (
-      <MobileColumn
-        key={stage.id}
-        stage={stage}
-        quotes={grouped[stage.id] ?? []}
-        onMobileMove={runMove}
-        pendingQuoteId={pendingQuoteId}
-        needsSchedulingQuoteIds={needsSchedulingQuoteIds}
-        stages={stages}
-        tenantSlug={tenantSlug}
-        canManageQuotes={canManageQuotes}
-      />
-    ) : (
-      <BoardColumn
-        key={stage.id}
-        stage={stage}
-        quotes={grouped[stage.id] ?? []}
-        pendingQuoteId={pendingQuoteId}
-        needsSchedulingQuoteIds={needsSchedulingQuoteIds}
-        tenantSlug={tenantSlug}
-        canManageQuotes={canManageQuotes}
-      />
-    ),
-  );
+  const columns = stages.map((stage) => (
+    <BoardColumn
+      key={stage.id}
+      stage={stage}
+      quotes={grouped[stage.id] ?? []}
+      pendingQuoteId={pendingQuoteId}
+      needsSchedulingQuoteIds={needsSchedulingQuoteIds}
+      tenantSlug={tenantSlug}
+      canManageQuotes={canManageQuotes}
+    />
+  ));
 
   return (
     <div className={styles.boardWrap}>
@@ -514,7 +506,48 @@ export function QuotesBoard({
       ) : null}
 
       {narrow ? (
-        <div className={styles.board}>{columns}</div>
+        <div className={styles.mobileBoard}>
+          <div className={styles.mobileStageTabs} role="tablist" aria-label="Quote stages">
+            {stages.map((stage) => {
+              const count = (grouped[stage.id] ?? []).length;
+              const selected = selectedMobileStage?.id === stage.id;
+              return (
+                <button
+                  key={stage.id}
+                  type="button"
+                  role="tab"
+                  id={`quote-stage-tab-${stage.id}`}
+                  aria-selected={selected}
+                  aria-controls={`quote-stage-panel-${stage.id}`}
+                  className={styles.mobileStageTab}
+                  data-active={selected || undefined}
+                  onClick={() => setMobileStageId(stage.id)}
+                >
+                  <span className={styles.mobileStageTabLabel}>{stage.name}</span>
+                  <span className={styles.mobileStageTabCount}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {selectedMobileStage ? (
+            <div
+              role="tabpanel"
+              id={`quote-stage-panel-${selectedMobileStage.id}`}
+              aria-labelledby={`quote-stage-tab-${selectedMobileStage.id}`}
+            >
+              <MobileColumn
+                stage={selectedMobileStage}
+                quotes={grouped[selectedMobileStage.id] ?? []}
+                onMobileMove={runMove}
+                pendingQuoteId={pendingQuoteId}
+                needsSchedulingQuoteIds={needsSchedulingQuoteIds}
+                stages={stages}
+                tenantSlug={tenantSlug}
+                canManageQuotes={canManageQuotes}
+              />
+            </div>
+          ) : null}
+        </div>
       ) : (
         <DndContext
           sensors={sensors}

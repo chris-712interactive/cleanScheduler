@@ -45,7 +45,7 @@ function CustomerDirectoryCard({ row }: { row: CustomerDirectoryRow }) {
         )}
         {row.zoneName ? <p className={styles.customerZone}>{row.zoneName}</p> : null}
         <span className={styles.directoryCardMeta}>
-          {row.email ? <span>{row.email}</span> : null}
+          {row.email ? <span className={styles.directoryCardEmail}>{row.email}</span> : null}
           {phone ? <span>{phone}</span> : null}
           {!row.email && !phone ? (
             <span className={styles.contactMuted}>No contact info</span>

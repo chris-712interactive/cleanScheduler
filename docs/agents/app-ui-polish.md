@@ -21,3 +21,17 @@ The **Online payments** card keeps the uppercase label and the Connect status pi
 ## Portal header host
 
 `.tenantBadge` uses `--color-text` at 12px / 600. Light theme is `#00353a` on `#f8fbfb` (about 12.9:1). Dark theme is `#e0f5f3` on `#0f2727` (about 13.8:1). Both clear WCAG AA for that size.
+
+On viewports below `md`, `.brand` and `.brandLabel` use `min-width: 0` and single-line ellipsis so a long workspace slug stays on one line beside the theme toggle and avatar. The right-side controls do not shrink.
+
+## Customer detail overflow
+
+Customer cards, contact values, instant-booking labels, and checklist help text wrap with `min-width: 0` and `overflow-wrap`. Long emails use `break-all` on the directory cards and `overflow-wrap: anywhere` on the detail contact card. The instant-booking save button is full width below `sm` and may wrap its label.
+
+## Team list on phones
+
+Below `md`, `/employees` hides the team table and pending-invite table and shows stacked member cards with avatar, name, email, role, status, and Manage. Desktop keeps the existing table.
+
+## Integration actions
+
+QuickBooks `.actions` and API/webhook `.itemActions` stack full width below `sm`, then return to the wrapping row on larger screens.
