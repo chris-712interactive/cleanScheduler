@@ -1,3 +1,5 @@
+@use 'mixins/breakpoints' as mq;
+
 .panel {
   display: flex;
   flex-direction: column;
@@ -40,12 +42,40 @@
 }
 
 .meta {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--space-2);
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+}
+
+.metaItem {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+
+  dt {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+}
+
+@include mq.up(sm) {
+  .meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .form {

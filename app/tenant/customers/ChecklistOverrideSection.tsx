@@ -15,6 +15,10 @@ import {
   saveChecklistOverrideAction,
   type ChecklistOverrideActionState,
 } from './checklistOverrideActions';
+import {
+  emptyChecklistServiceToggleLabel,
+  partitionResolvedChecklistServices,
+} from './checklistPreview';
 import styles from './checklistOverride.module.scss';
 
 const initial: ChecklistOverrideActionState = {};
@@ -60,6 +64,7 @@ export function ChecklistOverrideSection({
   const savedKey = `${saved?.mode ?? 'add'}:${(saved?.items ?? []).map((item) => `${item.id}:${item.label}`).join('|')}`;
   const [mode, setMode] = useState<ChecklistOverrideMode>(saved?.mode ?? 'add');
   const [lines, setLines] = useState((saved?.items ?? []).map((item) => item.label).join('\n'));
+  const [showEmptyServices, setShowEmptyServices] = useState(false);
   const [state, formAction, pending] = useActionState(saveChecklistOverrideAction, initial);
   useFeedbackToast({
     error: state.error,
@@ -85,6 +90,23 @@ export function ChecklistOverrideSection({
   const propertyForPreview = propertyId ? previewLayer : null;
 
   const headingId = propertyId ? `property-checklist-${propertyId}` : 'customer-checklist-heading';
+  const resolvedServices = useMemo(
+    () =>
+      services.map((service) => {
+        const resolved = resolveChecklistLayers({
+          serviceItems: service.items,
+          customer: customerForPreview,
+          property: propertyForPreview,
+        });
+        return { ...service, resolved, resolvedCount: resolved.length };
+      }),
+    [customerForPreview, propertyForPreview, services],
+  );
+  const { withItems: filledServices, empty: emptyServices } =
+    partitionResolvedChecklistServices(resolvedServices);
+  const visibleServices = showEmptyServices
+    ? [...filledServices, ...emptyServices]
+    : filledServices;
 
   return (
     <section className={styles.section} aria-labelledby={title ? headingId : undefined}>
@@ -160,35 +182,44 @@ export function ChecklistOverrideSection({
           {services.length === 0 ? (
             <p className={styles.note}>No active service types yet.</p>
           ) : (
-            <ul className={styles.serviceList}>
-              {services.map((service) => {
-                const resolved = resolveChecklistLayers({
-                  serviceItems: service.items,
-                  customer: customerForPreview,
-                  property: propertyForPreview,
-                });
-                return (
-                  <li key={service.id} className={styles.service}>
-                    <p className={styles.serviceLabel}>{service.label}</p>
-                    {resolved.length === 0 ? (
-                      <p className={styles.note}>No checklist items.</p>
-                    ) : (
-                      <ul className={styles.itemList}>
-                        {resolved.map((item) => {
-                          const tag = sourceTag(item.source);
-                          return (
-                            <li key={`${service.id}:${item.id}`}>
-                              {item.label}
-                              {tag ? <span className={styles.tag}>{tag}</span> : null}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              {filledServices.length === 0 && !showEmptyServices ? (
+                <p className={styles.note}>No checklist items for these service types.</p>
+              ) : (
+                <ul className={styles.serviceList}>
+                  {visibleServices.map((service) => (
+                    <li key={service.id} className={styles.service}>
+                      <p className={styles.serviceLabel}>{service.label}</p>
+                      {service.resolved.length === 0 ? (
+                        <p className={styles.note}>No checklist items.</p>
+                      ) : (
+                        <ul className={styles.itemList}>
+                          {service.resolved.map((item) => {
+                            const tag = sourceTag(item.source);
+                            return (
+                              <li key={`${service.id}:${item.id}`}>
+                                {item.label}
+                                {tag ? <span className={styles.tag}>{tag}</span> : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {emptyServices.length > 0 ? (
+                <button
+                  type="button"
+                  className={styles.emptyToggle}
+                  aria-expanded={showEmptyServices}
+                  onClick={() => setShowEmptyServices((open) => !open)}
+                >
+                  {emptyChecklistServiceToggleLabel(emptyServices.length, showEmptyServices)}
+                </button>
+              ) : null}
+            </>
           )}
         </div>
       )}
