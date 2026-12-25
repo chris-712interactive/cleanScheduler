@@ -56,7 +56,7 @@
 }
 
 .shell[data-bottom-nav] .main {
-  padding-bottom: calc(var(--space-9) + 4.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--space-9) + 5.5rem + env(safe-area-inset-bottom, 0px));
 
   @include mq.up(md) {
     padding-bottom: var(--space-10);
@@ -92,7 +92,7 @@
 }
 
 .shell:has([data-fill-viewport])[data-bottom-nav] .main {
-  padding-bottom: calc(var(--space-4) + 4.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--space-6) + 5.5rem + env(safe-area-inset-bottom, 0px));
 
   @include mq.up(md) {
     padding-bottom: var(--space-4);

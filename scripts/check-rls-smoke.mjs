@@ -49,6 +49,7 @@ export const rlsSmokeSqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/campaign_audience_segments.sql'),
   path.join(repoRoot, 'supabase/tests/rls/tenant_api_writes.sql'),
   path.join(repoRoot, 'supabase/tests/rls/auth_handoff_tokens.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/customer_support_threads.sql'),
 ];
 
 function runRlsSmokeCheck() {

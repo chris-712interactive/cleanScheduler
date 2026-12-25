@@ -18,6 +18,8 @@ Two-way in-app messaging between customers and tenant staff. Uses the **`0013`**
 
 **Live alerts:** while either portal is open, a new message from the other side refreshes the page and shows a notice within a few seconds (immediately when Supabase Realtime is available). The check is `/api/messaging/inbound`. That path skips the portal rewrite, so the handler reads the host (`acme.…` vs `my.…`, or a white-label customer domain) instead of `x-portal`. Messages includes a control to allow browser notifications for that signed-in session. Staff replies also email the customer (`email_notify_staff_reply`, default on) so they hear about it when the portal is closed. Apply **`0104`** before relying on the customer email toggle or live database events.
 
+**Customer list load:** `/messages` reads threads with the service role after the portal resolves the signed-in customer's linked records. A failed load shows a short retry message. The database error stays in the server log. Apply **`0177`** so an authenticated customer can also SELECT their own threads under RLS.
+
 **Closed-tab push:** owners and admins can turn on Web Push from Messages and from Contact support. Platform admins can turn it on from Customer Service. Customers can turn it on from portal Messages. A staff reply opens `/messages/<id>` on the customer host. A click focuses that host and opens the thread. Apply **`0159`** and **`0172`** by hand, and set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`, or the control explains that alerts are off. `OUTBOUND_SUPPRESSED` skips the send. See `docs/agents/support-push.md`.
 
 **Public help:** [`/help/customers/message-your-provider`](/help/customers/message-your-provider) (hub: [`/help/customers`](/help/customers)).

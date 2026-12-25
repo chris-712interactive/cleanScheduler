@@ -97,8 +97,29 @@ export function parseSiteNoteFacts(raw: string | null | undefined): {
   };
 }
 
+function formatPreferredStart(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 function factsFor(facts: PropertyFact[], labels: readonly string[]): PropertyFact[] {
-  return labels.flatMap((label) => facts.filter((fact) => fact.label === label));
+  return labels.flatMap((label) =>
+    facts
+      .filter((fact) => fact.label === label)
+      .map((fact) =>
+        fact.label === 'Preferred start'
+          ? { ...fact, value: formatPreferredStart(fact.value) }
+          : fact,
+      ),
+  );
 }
 
 function withColumnFact(

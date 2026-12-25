@@ -133,7 +133,8 @@ export async function respondToCustomerQuote(
     });
 
     if (insSign.error) {
-      return { error: insSign.error.message };
+      console.error('[customer-portal] quotes.sign:', insSign.error.message);
+      return { error: 'Could not save your signature. Try again.' };
     }
   }
 

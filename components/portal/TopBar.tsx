@@ -37,6 +37,8 @@ export interface TopBarProps {
   /** Streamed nav tree for the mobile drawer (preferred over navItems). */
   mobileNav?: ReactNode;
   searchSlot?: React.ReactNode;
+  hideThemeToggleOnNarrow?: boolean;
+  compactBrandOnNarrow?: boolean;
 }
 
 export function TopBar({
@@ -52,6 +54,8 @@ export function TopBar({
   navItems,
   mobileNav,
   searchSlot,
+  hideThemeToggleOnNarrow = false,
+  compactBrandOnNarrow = false,
 }: TopBarProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const pathname = usePathname();
@@ -104,7 +108,15 @@ export function TopBar({
                 />
               </span>
             ) : null}
-            <span className={styles.brandLabel}>{brandLabel}</span>
+            <span
+              className={
+                compactBrandOnNarrow
+                  ? `${styles.brandLabel} ${styles.brandLabelCompact}`
+                  : styles.brandLabel
+              }
+            >
+              {brandLabel}
+            </span>
           </Link>
         )}
         {tenantBadge ? <div className={styles.tenantBadge}>{tenantBadge}</div> : null}
@@ -113,7 +125,9 @@ export function TopBar({
       <div className={styles.right}>
         {searchSlot}
         <AccountNoticesMenu />
-        <ThemeToggle />
+        <div className={hideThemeToggleOnNarrow ? styles.themeToggleNarrowHidden : undefined}>
+          <ThemeToggle />
+        </div>
         {identitySlot ??
           (identity ? <AccountMenu {...identity} settingsHref={settingsHref} /> : null)}
       </div>

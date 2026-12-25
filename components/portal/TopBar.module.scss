@@ -113,6 +113,26 @@
   white-space: nowrap;
 }
 
+.brandLabelCompact {
+  @media (max-width: 480px) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.themeToggleNarrowHidden {
+  @include mq.down(md) {
+    display: none;
+  }
+}
+
 .tenantBadge {
   display: none;
   align-items: center;

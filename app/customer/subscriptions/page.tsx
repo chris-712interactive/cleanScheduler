@@ -7,7 +7,12 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/server';
+import {
+  CUSTOMER_PORTAL_LOAD_ERROR,
+  logCustomerPortalError,
+} from '@/lib/customer/customerPortalErrors';
+import { customerInvoicePayGateMessage } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { redirect } from 'next/navigation';
 import { formatUsdFromCents } from '@/lib/format/money';
 import {
@@ -58,7 +63,7 @@ export default async function CustomerSubscriptionsPage({ searchParams }: PagePr
   const ctx = await getCustomerPortalContext(auth.user.id);
   if (!ctx) redirect('/access-denied?reason=no_customer_profile');
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const { data: subs, error } =
     ctx.customerIds.length > 0
       ? await supabase
@@ -79,6 +84,10 @@ export default async function CustomerSubscriptionsPage({ searchParams }: PagePr
           .order('created_at', { ascending: false })
       : { data: [] as SubRow[], error: null };
 
+  if (error) {
+    logCustomerPortalError('subscriptions.list', error);
+  }
+
   const list = (subs ?? []) as SubRow[];
 
   return (
@@ -90,7 +99,7 @@ export default async function CustomerSubscriptionsPage({ searchParams }: PagePr
 
       <FeedbackToasts
         messages={[
-          errMsg ? { title: errMsg, variant: 'danger' } : null,
+          errMsg ? { title: customerInvoicePayGateMessage(errMsg), variant: 'danger' } : null,
           cancelScheduled
             ? {
                 title:
@@ -103,7 +112,7 @@ export default async function CustomerSubscriptionsPage({ searchParams }: PagePr
 
       {error ? (
         <Card title="Could not load subscriptions">
-          <p className={styles.muted}>{error.message}</p>
+          <p className={styles.muted}>{CUSTOMER_PORTAL_LOAD_ERROR}</p>
         </Card>
       ) : !list.length ? (
         <EmptyState

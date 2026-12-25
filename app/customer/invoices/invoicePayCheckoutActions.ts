@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
+import { customerInvoicePayGateMessage } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
@@ -59,7 +60,9 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
 
   const gate = await requireConnectForOnlinePayments(admin, inv.tenant_id);
   if (!gate.ok) {
-    redirect(`/invoices/${invoiceId}?error=${encodeURIComponent(gate.message)}`);
+    redirect(
+      `/invoices/${invoiceId}?error=${encodeURIComponent(customerInvoicePayGateMessage(gate.message))}`,
+    );
   }
 
   const velocity = await assertConnectPaymentVelocityAllowed(admin, {
