@@ -44,10 +44,17 @@ export function CustomerInstantBookingPanel({
           defaultChecked={allowed}
           disabled={!canEdit || pending}
         />
-        Allow this customer to instant book when Online booking is Hybrid
+        <span className={styles.checkboxLabel}>
+          Allow this customer to instant book when Online booking is Hybrid
+        </span>
       </label>
       {canEdit ? (
-        <Button type="submit" variant="secondary" disabled={pending}>
+        <Button
+          type="submit"
+          variant="secondary"
+          disabled={pending}
+          className={styles.instantBookingSubmit}
+        >
           {pending ? 'Saving…' : 'Save instant booking permission'}
         </Button>
       ) : (
