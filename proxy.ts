@@ -65,6 +65,7 @@ const PUBLIC_MARKETING_PATHS = new Set([
   '/sign-in/mfa',
   '/auth/callback',
   '/auth/continue',
+  '/auth/handoff',
   '/access-denied',
   '/complete-employee-invite',
   '/start-trial',
@@ -107,6 +108,7 @@ const UNIFIED_SITE_RESERVED_PREFIXES = [
   '/sign-in',
   '/auth/callback',
   '/auth/continue',
+  '/auth/handoff',
   '/access-denied',
   '/complete-employee-invite',
 ];
@@ -464,8 +466,9 @@ export async function proxy(request: NextRequest) {
     const isProtectedPortal =
       kind !== 'marketing' && kind !== 'site' && !isPublicCustomerInvite && !isPublicCustomerJoin;
     const isMasqueradeHandoff = kind === 'tenant' && requestedPath === '/auth/masquerade-handoff';
+    const isAuthHandoff = requestedPath === '/auth/handoff';
     const strippedHandoffSearch = searchWithoutHandoffParam(request.nextUrl.search, {
-      handoffRoute: isMasqueradeHandoff,
+      handoffRoute: isMasqueradeHandoff || isAuthHandoff,
     });
     if (strippedHandoffSearch !== null) {
       const redirectUrl = request.nextUrl.clone();
@@ -503,7 +506,7 @@ export async function proxy(request: NextRequest) {
       return redirect;
     }
 
-    if (isProtectedPortal && !userId && !isMasqueradeHandoff) {
+    if (isProtectedPortal && !userId && !isMasqueradeHandoff && !isAuthHandoff) {
       const nextPath = pathnameWithSearchWithoutHandoff(
         request.nextUrl.pathname,
         request.nextUrl.search,

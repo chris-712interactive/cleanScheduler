@@ -11,7 +11,8 @@ import {
   sessionUsedPasskey,
   type MfaMethod,
 } from '@/lib/auth/tenantAuthPolicy';
-import { resolvePostLoginDestinationForUser } from '@/lib/auth/resolvePostLoginDestination';
+import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { createClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { getPortalContext } from '@/lib/portal';
 import { MfaChallengeForm } from './MfaChallengeForm';
@@ -48,11 +49,7 @@ export default async function SignInMfaPage({ searchParams }: PageProps) {
   }
 
   const h = await headers();
-  const destination = await resolvePostLoginDestinationForUser({
-    user: auth.user,
-    nextPath,
-    currentOrigin: getOriginFromHeaders(h),
-  });
+  const currentOrigin = getOriginFromHeaders(h);
 
   const rawFactors = sp.factors;
   const factorParam =
@@ -93,7 +90,16 @@ export default async function SignInMfaPage({ searchParams }: PageProps) {
     (methods.includes('passkey') && usedPasskey);
 
   if (satisfied) {
-    redirect(destination.url);
+    const redirectUrl = await resolvePostLoginRedirectUrl({
+      user: auth.user,
+      nextPath,
+      currentOrigin,
+      signOutSourceSession: async () => {
+        const supabase = await createClient();
+        await supabase.auth.signOut();
+      },
+    });
+    redirect(redirectUrl);
   }
 
   const description = methods.includes('passkey')
@@ -106,7 +112,7 @@ export default async function SignInMfaPage({ searchParams }: PageProps) {
     <main className={styles.page}>
       <Container size="sm">
         <PageHeader title="Two-factor verification" description={description} />
-        <MfaChallengeForm nextPath={destination.url} methods={methods} />
+        <MfaChallengeForm nextPath={nextPath} methods={methods} />
         <p className={styles.trialPrompt} style={{ marginTop: 'var(--space-4)' }}>
           <Link href="/sign-in">Back to sign in</Link>
         </p>
