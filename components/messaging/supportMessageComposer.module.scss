@@ -1,3 +1,5 @@
+@use 'mixins/breakpoints' as mq;
+
 .srOnly {
   position: absolute;
   width: 1px;
@@ -14,6 +16,14 @@
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+.hintDesktop {
+  display: none;
+
+  @include mq.up(sm) {
+    display: inline;
+  }
 }
 
 .error {

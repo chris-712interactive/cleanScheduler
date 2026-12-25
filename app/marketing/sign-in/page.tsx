@@ -7,6 +7,14 @@ import { sanitizeAuthenticationNext } from '@/lib/auth/allowedRedirectOrigin';
 import { signInQueryErrorMessage } from '@/lib/auth/signInQueryError';
 import { getAuthContext } from '@/lib/auth/session';
 import { getPortalContext } from '@/lib/portal';
+import { inferPortalFromHost } from '@/lib/portal/inferPortalFromHost';
+import { publicEnv } from '@/lib/env';
+import {
+  CUSTOMER_PORTAL_SIGN_IN_DESCRIPTION,
+  CUSTOMER_PORTAL_SIGN_IN_DESCRIPTION_NO_PASSKEY,
+  isCustomerPortalSignInHost,
+} from '@/lib/auth/customerPortalSignInCopy';
+import { headers } from 'next/headers';
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { MarketingLogo } from '@/components/marketing/MarketingLogo';
 import { SignInForm } from './SignInForm';
@@ -49,6 +57,11 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   const defaultEmail = firstParam(params.email)?.trim().toLowerCase() ?? '';
   const portal = await getPortalContext();
   const showPasskey = !portal.whiteLabelHostname;
+  const host = (await headers()).get('host');
+  const customerPortalSignIn = isCustomerPortalSignInHost({
+    inferredKind: inferPortalFromHost(host, publicEnv.NEXT_PUBLIC_APP_DOMAIN).kind,
+    whiteLabelHostname: portal.whiteLabelHostname,
+  });
 
   return (
     <>
@@ -60,9 +73,13 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
           <Card
             title="Sign in to Clean Scheduler"
             description={
-              showPasskey
-                ? 'Use your password, a passkey on this device, or Google. We’ll send you to your workspace, customer portal, or admin.'
-                : 'Use your password or Google. We’ll send you to your account.'
+              customerPortalSignIn
+                ? showPasskey
+                  ? CUSTOMER_PORTAL_SIGN_IN_DESCRIPTION
+                  : CUSTOMER_PORTAL_SIGN_IN_DESCRIPTION_NO_PASSKEY
+                : showPasskey
+                  ? 'Use your password, a passkey on this device, or Google. We’ll send you to your workspace, customer portal, or admin.'
+                  : 'Use your password or Google. We’ll send you to your account.'
             }
           >
             <SignInForm
@@ -70,6 +87,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
               urlError={signInUrlError}
               defaultEmail={defaultEmail}
               showPasskey={showPasskey}
+              showTrialCta={!customerPortalSignIn}
             />
             <p className={styles.helpText}>
               Need the public site instead? <Link href="/">Return to homepage</Link>.

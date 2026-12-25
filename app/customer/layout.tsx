@@ -54,6 +54,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
     const nonProdBanner = getNonProdPortalBanner();
     const portal = await getPortalContext();
     const whiteLabel = Boolean(portal.whiteLabelCustomerPortal && portal.tenantSlug);
+    const requestHost = h.get('host')?.trim() || null;
 
     return (
       <>
@@ -88,10 +89,12 @@ export default async function CustomerLayout({ children }: { children: React.Rea
           tenantBadge={
             portal.whiteLabelHostname ? (
               <span>{portal.whiteLabelHostname}</span>
-            ) : (
-              <span>my.cleanscheduler.com</span>
-            )
+            ) : requestHost ? (
+              <span>{requestHost}</span>
+            ) : null
           }
+          hideThemeToggleOnNarrow
+          compactBrandOnNarrow
           environmentBanner={nonProdBanner}
         >
           <RouteContentShell>

@@ -25,6 +25,11 @@ import {
   invoicePromotionDefaults,
 } from '@/lib/promotions/applyCustomerInvoicePromotions';
 import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
+import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
+import {
+  CUSTOMER_INVOICE_PAY_UNAVAILABLE,
+  customerInvoicePayGateMessage,
+} from '@/lib/billing/customerOnlinePaymentsCopy';
 import styles from '../invoices.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -144,12 +149,12 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
   const lineItems = parseInvoiceLineItems(row.line_items);
 
   const tenants = row.tenants;
-  const connectComplete = tenants?.stripe_connect_status === 'complete';
   const unpaid = row.amount_cents - row.amount_paid_cents;
   const promoDiscount = row.promo_discount_cents ?? 0;
   const walletCredit = row.wallet_credit_applied_cents ?? 0;
   const collectible = invoiceCollectibleCents(row);
-  const canPayOnline = connectComplete && collectible > 0 && row.status !== 'void';
+  const payGate = await requireConnectForOnlinePayments(admin, row.tenant_id);
+  const canPayOnline = payGate.ok && collectible > 0 && row.status !== 'void';
   const stripeHostedPay = Boolean(row.hosted_invoice_url?.trim());
   const showPromotions =
     !stripeHostedPay && row.status !== 'void' && row.status !== 'paid' && unpaid > 0;
@@ -163,7 +168,8 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
       : 0;
   const promotionDefaults = invoicePromotionDefaults(row);
 
-  const checkoutErr = firstParam(sp.error);
+  const checkoutErrRaw = firstParam(sp.error);
+  const checkoutErr = checkoutErrRaw ? customerInvoicePayGateMessage(checkoutErrRaw) : undefined;
   const checkoutOk = firstParam(sp.checkout) === 'success';
   const checkoutCanceled = firstParam(sp.checkout) === 'canceled';
 
@@ -294,8 +300,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
           </div>
         ) : collectible > 0 ? (
           <p className={styles.muted} style={{ marginTop: 'var(--space-3)' }}>
-            Online card payment becomes available when this provider finishes Stripe Connect setup.
-            You can pay them using the methods they accept outside the app.
+            {CUSTOMER_INVOICE_PAY_UNAVAILABLE}
           </p>
         ) : null}
         <p className={styles.meta} style={{ marginTop: 'var(--space-3)' }}>

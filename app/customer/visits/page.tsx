@@ -10,6 +10,10 @@ import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
 import { createAdminClient } from '@/lib/supabase/server';
+import {
+  CUSTOMER_PORTAL_LOAD_ERROR,
+  logCustomerPortalError,
+} from '@/lib/customer/customerPortalErrors';
 import { redirect } from 'next/navigation';
 import { getCustomerPendingRescheduleVisitIds } from '@/lib/customer/pendingRescheduleVisits';
 import { formatVisitWhenCompact } from '@/lib/datetime/formatInTimeZone';
@@ -86,6 +90,10 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
           .gte('starts_at', nowIso)
           .order('starts_at', { ascending: true })
       : { data: [], error: null };
+
+  if (error) {
+    logCustomerPortalError('visits.list', error);
+  }
 
   const pendingRescheduleVisitIds = await getCustomerPendingRescheduleVisitIds(ctx.customerIds);
 
@@ -203,7 +211,7 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
 
       {error ? (
         <Card title="Could not load visits">
-          <p className={styles.muted}>{error.message}</p>
+          <p className={styles.muted}>{CUSTOMER_PORTAL_LOAD_ERROR}</p>
         </Card>
       ) : !visits?.length ? (
         <EmptyState

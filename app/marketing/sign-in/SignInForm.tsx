@@ -18,6 +18,7 @@ export function SignInForm({
   urlError,
   defaultEmail,
   showPasskey = true,
+  showTrialCta = true,
 }: {
   nextPath: string;
   /** Auth failures only (wrong password, OAuth). Authorization issues use /access-denied. */
@@ -25,6 +26,8 @@ export function SignInForm({
   defaultEmail?: string;
   /** White-label customer portals cannot use a cleanscheduler.com passkey. */
   showPasskey?: boolean;
+  /** Customer portal hosts hide workspace trial signup. */
+  showTrialCta?: boolean;
 }) {
   const [returnOrigin, setReturnOrigin] = useState('');
   const [documentNavigation, setDocumentNavigation] = useState(false);
@@ -98,14 +101,21 @@ export function SignInForm({
         </form>
       </div>
 
-      <p className={styles.trialPrompt}>
-        New to Clean Scheduler?{' '}
-        <Link href="/start-trial" className={styles.trialLink}>
-          Start your free trial
-        </Link>{' '}
-        to create a workspace — you&apos;ll be signed in right away (no confirmation email
-        required).
-      </p>
+      {showTrialCta ? (
+        <p className={styles.trialPrompt}>
+          New to Clean Scheduler?{' '}
+          <Link href="/start-trial" className={styles.trialLink}>
+            Start your free trial
+          </Link>{' '}
+          to create a workspace — you&apos;ll be signed in right away (no confirmation email
+          required).
+        </p>
+      ) : (
+        <p className={styles.trialPrompt}>
+          Use the email your cleaning company has on file. If you need an invite, ask them to send
+          one.
+        </p>
+      )}
     </div>
   );
 }

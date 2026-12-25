@@ -16,6 +16,9 @@ describe('organizePropertyDetails', () => {
       'Crew estimate',
     ]);
     expect(details.service[0]?.value).toBe('Recurring maintenance');
+    expect(details.service.find((fact) => fact.label === 'Preferred start')?.value).toBe(
+      'Oct 12, 2026',
+    );
     expect(details.home.find((fact) => fact.label === 'Bedrooms')?.value).toBe('4');
     expect(details.home.find((fact) => fact.label === 'Bathrooms')?.value).toBe('2.5');
     expect(details.included.find((fact) => fact.label === 'In scope')?.value).toBe(

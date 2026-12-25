@@ -11,6 +11,7 @@ import {
   isMessagesSectionPath,
   isSafeMessagesHref,
   isViewingSupportThread,
+  stripUnifiedPortalPrefix,
   type InboundSupportAlert,
   type SupportAlertPortal,
 } from '@/lib/messaging/inboundSupportAlert';
@@ -204,7 +205,10 @@ export function SupportMessageLiveAlerts({ portal }: { portal: SupportAlertPorta
   }, [portal, router]);
 
   const showPrompt =
-    permission === 'default' && !promptDismissed && isMessagesSectionPath(pathname);
+    permission === 'default' &&
+    !promptDismissed &&
+    isMessagesSectionPath(pathname) &&
+    !(portal === 'customer' && stripUnifiedPortalPrefix(pathname) === '/messages');
 
   if (!banner && !showPrompt) return null;
 

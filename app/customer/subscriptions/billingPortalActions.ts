@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
+import { customerInvoicePayGateMessage } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import { customerPortalUrlFromRequest } from '@/lib/portal/customerPortalOrigin';
@@ -26,7 +27,9 @@ export async function openCustomerBillingPortalAction(formData: FormData): Promi
   const admin = createAdminClient();
   const gate = await requireConnectForOnlinePayments(admin, tenantId);
   if (!gate.ok) {
-    redirect(`/subscriptions?error=${encodeURIComponent(gate.message)}`);
+    redirect(
+      `/subscriptions?error=${encodeURIComponent(customerInvoicePayGateMessage(gate.message))}`,
+    );
   }
 
   const [{ data: link }, { data: conn }] = await Promise.all([
@@ -87,7 +90,9 @@ export async function cancelCustomerOwnSubscriptionAction(formData: FormData): P
   const admin = createAdminClient();
   const gate = await requireConnectForOnlinePayments(admin, tenantId);
   if (!gate.ok) {
-    redirect(`/subscriptions?error=${encodeURIComponent(gate.message)}`);
+    redirect(
+      `/subscriptions?error=${encodeURIComponent(customerInvoicePayGateMessage(gate.message))}`,
+    );
   }
 
   const { data: sub, error } = await admin
