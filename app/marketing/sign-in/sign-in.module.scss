@@ -121,6 +121,11 @@
   }
 }
 
+.altMethods {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .googleForm {
   margin: 0;
 }

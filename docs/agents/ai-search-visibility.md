@@ -24,7 +24,7 @@ Do not put customer counts, ratings, testimonials, or uncited competitor prices 
 
 ## Owner FAQ
 
-`lib/marketing/ownerFaq.ts` is the owner Q&A for recurring cleans, cancellations, failed card holds, crews, the portal, and pricing. Wording for series preview, cancellation notices, at-risk holds, and quality close rate follows `docs/agents/marketing-owner-pains.md`. Prices are read from entitlements. `components/marketing/OwnerFaq.tsx` renders those answers as HTML on `/help/faq`. The same items are in the homepage FAQ. Comparison pages stay the existing SEO content. They do not gain new claims about competitor features or prices.
+`lib/marketing/ownerFaq.ts` is the owner Q&A for recurring cleans, cancellations, failed card holds, crews, the portal, and pricing. Wording for series preview, cancellation notices, at-risk holds, and quality close rate follows `docs/agents/marketing-owner-pains.md`. Prices are read from entitlements. `components/marketing/OwnerFaq.tsx` renders those answers as HTML on `/help/faq`. The homepage FAQ is the short `MARKETING_HOME_FAQ` list and links to `/help/faq` for the remaining questions. Homepage JSON-LD uses that visible short list. Comparison pages stay the existing SEO content. They do not gain new claims about competitor features or prices.
 
 ## Accounts that are not in git
 
