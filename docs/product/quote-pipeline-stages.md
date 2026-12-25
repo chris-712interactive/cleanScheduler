@@ -10,6 +10,8 @@ Customizable Kanban columns for the tenant quotes board. Migration **0074**. Mig
 
 System stages map to `quote_status` enum values. Custom stages (e.g. Viewed, Follow-up) change board placement only unless `on_enter_status` is set.
 
+The hourly expire job sets a sent quote to `expired` when `valid_until` has passed. The board also places a quote in **Expired** when that timestamp has passed and the stored status is still `sent`, or when status is already `expired` but the card is still on another column.
+
 Settings at `/settings/quotes-pipeline` let an owner or admin choose that status for each custom stage, including a new stage. **None / leave unchanged** stores null. The server accepts only `draft`, `sent`, `accepted`, `declined`, `expired`, or none. Moving a quote onto a custom stage with a status set writes that system status, then puts the card back on the custom column. A stage with none only changes the column. Accepted still has to be signed by the customer, so a stage set to Accepted does not bypass that rule.
 
 ## Entitlement

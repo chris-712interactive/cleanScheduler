@@ -55,6 +55,10 @@ Completely blank rows (empty service, empty amount, no line discount) are **skip
 
 The UI implementation is `QuoteLineItemsEditor` (`app/tenant/quotes/QuoteLineItemsEditor.tsx`). For non-`custom` cadences, the cadence detail control stays in the DOM but is visually hidden and cleared so array indices stay aligned with `getAll()`.
 
+## New quote wizard
+
+**Back** appears from step 2 onward. Step 1 has no previous step.
+
 ## New quote customer list
 
 The existing-customer picker on `/quotes/new` lists active customers who were created by a customer-list import (`customers.imported_at`) or who have a non-cancelled consultation with saved `consultation_intake` or status `completed`. Creating a new customer on the same form is unchanged. Saving a quote for an existing customer enforces the same rule.

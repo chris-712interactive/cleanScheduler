@@ -1287,9 +1287,13 @@ export function QuoteCreateWizard({
           </section>
 
           <div className={styles.wizardActions}>
-            <Button type="button" variant="ghost" disabled={step === 'who'} onClick={goBack}>
-              Back
-            </Button>
+            {step === 'who' ? (
+              <span />
+            ) : (
+              <Button type="button" variant="ghost" onClick={goBack}>
+                Back
+              </Button>
+            )}
             <div className={styles.wizardActionsEnd}>
               {step !== 'terms' || !termsActionsReady ? (
                 <Button
