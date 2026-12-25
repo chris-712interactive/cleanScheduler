@@ -15,6 +15,11 @@ describe('postLoginUsesDocumentNavigation', () => {
       false,
     );
     expect(
+      postLoginUsesDocumentNavigation(
+        'https://qa-residential.lvh.me:3000/auth/handoff?handoff=token',
+      ),
+    ).toBe(true);
+    expect(
       postLoginUsesDocumentNavigation('http://lvh.me:3000/mcp/authorize?client_id=mcp_abc'),
     ).toBe(false);
   });

@@ -8,7 +8,8 @@ import {
   mcpAuthorizeDocumentReturn,
   postLoginUsesDocumentNavigation,
 } from '@/lib/auth/postLoginNavigation';
-import { resolvePostLoginDestinationForUser } from '@/lib/auth/resolvePostLoginDestination';
+import { resolvePostLoginRedirectUrl } from '@/lib/auth/postLoginHandoff';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { parseAllowedAuthRedirectOrigin } from '@/lib/auth/whiteLabelRedirectOrigin';
 import { createClient } from '@/lib/supabase/server';
@@ -80,25 +81,29 @@ export async function signInWithPassword(
     redirect(nextPath);
   }
 
-  const destination = await resolvePostLoginDestinationForUser({
+  const redirectUrl = await resolvePostLoginRedirectUrl({
     user,
     nextPath,
     currentOrigin,
+    signOutSourceSession: async () => {
+      await signOutLocalSession(supabase.auth);
+    },
   });
   // A server-action redirect() is a client navigation when JavaScript submitted
   // the form. On the admin host that reuses the marketing homepage for `/`.
   // The MCP consent screen has the same problem: the client push does not see
   // the session cookie that this response just set, so it sends the browser
   // back to sign-in. A document load sends the cookie on the first request.
-  // A no-JS submit still gets the HTTP redirect.
+  // A cross-host handoff URL must also be a document load so the browser
+  // leaves this host. A no-JS submit still gets the HTTP redirect.
   const flightResponse = h.get('accept')?.includes('text/x-component') ?? false;
   const documentReturn =
-    postLoginUsesDocumentNavigation(destination.url) ||
-    mcpAuthorizeDocumentReturn(destination.url, getPublicOrigin(null));
+    postLoginUsesDocumentNavigation(redirectUrl) ||
+    mcpAuthorizeDocumentReturn(redirectUrl, getPublicOrigin(null));
   if (flightResponse && documentReturn) {
-    return { redirectTo: destination.url };
+    return { redirectTo: redirectUrl };
   }
-  redirect(destination.url);
+  redirect(redirectUrl);
 }
 
 export async function signInWithGoogle(formData: FormData): Promise<void> {

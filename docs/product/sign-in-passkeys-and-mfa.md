@@ -1,8 +1,10 @@
 # Passkeys and workspace two-factor authentication
 
-**Last updated:** 2026-10-05
+**Last updated:** 2026-12-25
 
 People can sign in with a passkey instead of a password. A workspace owner or admin can turn that off, and can require a second step using an authenticator app, a passkey, or either.
+
+Signing in on the marketing site (`cleanscheduler.com/sign-in`) finishes on the workspace, customer portal, or admin host in one step. The session cookie stays on that host. If the account uses an authenticator app, that code is entered on the marketing host before the hop.
 
 ## What a member does
 

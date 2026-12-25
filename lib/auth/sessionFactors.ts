@@ -36,20 +36,31 @@ async function loadSessionFactors(): Promise<SessionFactors> {
   }
 
   let markedPasskey = false;
-  if (sessionId && !sessionUsedPasskey(amrMethods)) {
+  let markedAuthenticator = false;
+  if (sessionId && (!sessionUsedPasskey(amrMethods) || !authenticatorVerifiedThisSession)) {
     const admin = createAdminClient();
-    const { data } = await admin
-      .from('user_passkey_sessions')
-      .select('session_id')
-      .eq('session_id', sessionId)
-      .maybeSingle();
-    markedPasskey = Boolean(data);
+    if (!sessionUsedPasskey(amrMethods)) {
+      const { data } = await admin
+        .from('user_passkey_sessions')
+        .select('session_id')
+        .eq('session_id', sessionId)
+        .maybeSingle();
+      markedPasskey = Boolean(data);
+    }
+    if (!authenticatorVerifiedThisSession) {
+      const { data } = await admin
+        .from('user_authenticator_sessions')
+        .select('session_id')
+        .eq('session_id', sessionId)
+        .maybeSingle();
+      markedAuthenticator = Boolean(data);
+    }
   }
 
   return {
     amrMethods:
       markedPasskey && !amrMethods.includes('passkey') ? [...amrMethods, 'passkey'] : amrMethods,
-    authenticatorVerifiedThisSession,
+    authenticatorVerifiedThisSession: authenticatorVerifiedThisSession || markedAuthenticator,
     authenticatorEnrolled,
     passkeyEnrolled: false,
   };

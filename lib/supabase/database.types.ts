@@ -77,6 +77,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      auth_handoff_tokens: {
+        Row: {
+          id: string;
+          token_hash: string;
+          user_id: string;
+          target_origin: string;
+          next_path: string;
+          used_passkey: boolean;
+          mfa_verified: boolean;
+          expires_at: string;
+          consumed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          token_hash: string;
+          user_id: string;
+          target_origin: string;
+          next_path?: string;
+          used_passkey?: boolean;
+          mfa_verified?: boolean;
+          expires_at: string;
+          consumed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          token_hash?: string;
+          user_id?: string;
+          target_origin?: string;
+          next_path?: string;
+          used_passkey?: boolean;
+          mfa_verified?: boolean;
+          expires_at?: string;
+          consumed_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       tenant_payment_events: {
         Row: {
           id: string;
@@ -8196,6 +8235,24 @@ export type Database = {
           client_key?: string;
           window_started_at?: string;
           hit_count?: number;
+        };
+        Relationships: [];
+      };
+      user_authenticator_sessions: {
+        Row: {
+          session_id: string;
+          user_id: string;
+          created_at: string;
+        };
+        Insert: {
+          session_id: string;
+          user_id: string;
+          created_at?: string;
+        };
+        Update: {
+          session_id?: string;
+          user_id?: string;
+          created_at?: string;
         };
         Relationships: [];
       };
