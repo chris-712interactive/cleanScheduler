@@ -207,6 +207,91 @@
   white-space: nowrap;
 }
 
+.desktopTable {
+  @include mq.down(md) {
+    display: none;
+  }
+}
+
+.mobileList {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @include mq.down(md) {
+    display: grid;
+  }
+}
+
+.memberCard {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.memberCardTop {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.memberCardCopy {
+  flex: 1;
+  min-width: 0;
+}
+
+.memberCardMeta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.memberCardMetaItem {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+
+  dt {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+}
+
+.memberCardActions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.inviteEmail {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .memberEmail {
   color: var(--color-text-muted);
 }
@@ -453,10 +538,34 @@
   }
 }
 
-@include mq.down(sm) {
+@include mq.down(md) {
   .memberEmail,
   .memberEmailMuted {
+    overflow: visible;
     white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    text-overflow: unset;
+  }
+
+  .memberName {
+    flex-wrap: wrap;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: unset;
+  }
+
+  .inviteActions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .inviteActionForm {
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+
+  .inviteActionForm button {
+    width: 100%;
   }
 }
 
