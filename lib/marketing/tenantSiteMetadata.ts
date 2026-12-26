@@ -70,3 +70,13 @@ export function buildTenantSitePageMetadata({
     ...(icon ? { icons: { icon } } : {}),
   };
 }
+
+export const TENANT_SITE_NOT_FOUND_TITLE = 'Page not found';
+
+/** Used when `/site` calls `notFound()` so the layout default "Cleaning services" is not left in the tab. */
+export function tenantSiteNotFoundMetadata(): Metadata {
+  return {
+    title: { absolute: TENANT_SITE_NOT_FOUND_TITLE },
+    robots: { index: false, follow: false },
+  };
+}
