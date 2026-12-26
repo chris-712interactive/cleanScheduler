@@ -98,6 +98,7 @@ export default async function CompleteEmployeeInvitePage({ searchParams }: PageP
   const inviteEmail = invite.email_normalized;
   const auth = await getAuthContext();
   const hasSession = Boolean(auth?.user);
+  const signedInEmail = auth?.user.email?.trim() || null;
 
   const returnHere = `${getPublicOrigin(null)}/complete-employee-invite?token=${raw}`;
   const marketingSignInUrl = `${getPublicOrigin(null)}/sign-in?next=${encodeURIComponent(returnHere)}`;
@@ -113,6 +114,7 @@ export default async function CompleteEmployeeInvitePage({ searchParams }: PageP
           tenantName={tenantName}
           inviteEmail={inviteEmail}
           hasSession={hasSession}
+          signedInEmail={signedInEmail}
           marketingSignInUrl={marketingSignInUrl}
         />
       </Card>

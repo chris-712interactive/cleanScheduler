@@ -359,7 +359,7 @@ export function TenantScheduleClient({
     const anchor = new Date(`${dateKey}T12:00:00`);
     if (view === 'month') {
       return {
-        kicker: 'Month',
+        kicker: '',
         date: anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
       };
     }
@@ -529,7 +529,9 @@ export function TenantScheduleClient({
               <ChevronLeft size={22} aria-hidden="true" />
             </button>
             <div className={styles.fieldDayNavLabel} aria-live="polite">
-              <p className={styles.fieldDayNavKicker}>{fieldNav.kicker}</p>
+              {fieldNav.kicker ? (
+                <p className={styles.fieldDayNavKicker}>{fieldNav.kicker}</p>
+              ) : null}
               <p className={styles.fieldDayNavDate}>{fieldNav.date}</p>
               {!isLocalToday && view === 'today' ? (
                 <button

@@ -252,6 +252,7 @@ export default async function TenantAccountSettingsPage({
                 crewRow={crewRow}
                 scope={scheduleScope === 'consultation' ? 'consultation' : 'full'}
                 canEditLimits={canSetCrewSchedulingLimits(membership.role as TenantRole)}
+                plainLanguage
               />
             ) : null}
 
@@ -514,6 +515,7 @@ async function AccountSchedulingProfile({
   scope,
   canEditLimits,
   headless = false,
+  plainLanguage = false,
 }: {
   tenantSlug: string;
   tenantId: string;
@@ -522,6 +524,7 @@ async function AccountSchedulingProfile({
   scope: 'full' | 'consultation';
   canEditLimits: boolean;
   headless?: boolean;
+  plainLanguage?: boolean;
 }) {
   const admin = createAdminClient();
   const [{ data: zones }, { data: teammates }] = await Promise.all([
@@ -569,6 +572,7 @@ async function AccountSchedulingProfile({
           accuracy: crewRow?.home_geocode_accuracy ?? null,
         }}
         canEditLimits={canEditLimits}
+        plainLanguage={plainLanguage}
         allowedPropertyKinds={
           capabilitiesForSegment(await loadTenantServiceSegment(admin, tenantId)).propertyKinds
         }

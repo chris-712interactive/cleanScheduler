@@ -39,7 +39,7 @@ export function TimeOffRequestForm({ tenantSlug }: { tenantSlug: string }) {
           className={styles.textarea}
           name="request_note"
           rows={3}
-          placeholder="Vacation, appointment…"
+          placeholder="Vacation, doctor appointment, or other reason"
         />
       </label>
       <button type="submit" className={styles.submit} disabled={pending}>
