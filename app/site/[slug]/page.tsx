@@ -3,7 +3,10 @@ import { notFound } from 'next/navigation';
 import { Container } from '@/components/layout/Container';
 import { TenantSiteJsonLd } from '@/components/tenantSite/TenantSiteJsonLd';
 import { TenantSitePageView } from '@/components/tenantSite/TenantSitePage';
-import { buildTenantSitePageMetadata } from '@/lib/marketing/tenantSiteMetadata';
+import {
+  buildTenantSitePageMetadata,
+  tenantSiteNotFoundMetadata,
+} from '@/lib/marketing/tenantSiteMetadata';
 import { buildTenantSitePublicUrl } from '@/lib/tenantSite/publicPaths';
 import { publicBookingModeFromRow, publicBookingPageOpen } from '@/lib/booking/publicBookingMode';
 import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
@@ -88,15 +91,25 @@ export default async function TenantSiteSlugPage({ params }: PageProps) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const { tenantSlug } = await getPortalContext();
-  if (!tenantSlug) return {};
+  if (!tenantSlug) return tenantSiteNotFoundMetadata();
 
   const admin = createAdminClient();
   const unifiedDomain = await isUnifiedSiteRequest();
   const site = await loadTenantSiteContext(admin, tenantSlug, { unifiedDomain });
-  if (!site) return {};
+  if (!site) return tenantSiteNotFoundMetadata();
 
-  const page = await loadPublishedTenantSitePage(admin, site.tenantId, slug.trim().toLowerCase());
-  if (!page) return {};
+  const plan = await resolveTenantEntitlementPlan(admin, site.tenantId);
+  if (!isFeatureEnabled(plan, 'tenantMarketingSite')) return tenantSiteNotFoundMetadata();
+
+  const normalizedSlug = slug.trim().toLowerCase();
+  if (site.settings.isPublished && normalizedSlug === site.settings.homepageSlug) {
+    return tenantSiteNotFoundMetadata();
+  }
+
+  const page = await loadPublishedTenantSitePage(admin, site.tenantId, normalizedSlug);
+  if (!page) {
+    return site.settings.isPublished ? tenantSiteNotFoundMetadata() : {};
+  }
 
   return buildTenantSitePageMetadata({
     canonicalUrl: buildTenantSitePublicUrl(site.origin, page.slug, site.settings.homepageSlug),
