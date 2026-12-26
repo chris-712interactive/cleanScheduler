@@ -39,8 +39,21 @@
   color: var(--color-text-muted);
 }
 
+.brandBar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-5);
+}
+
 .lead {
   margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.deadEndLinks {
+  margin: var(--space-4) 0 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   line-height: 1.5;

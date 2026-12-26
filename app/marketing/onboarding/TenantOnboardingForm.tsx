@@ -217,24 +217,40 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
           signup.
         </p>
 
-        <FormField label="Business name" htmlFor="business_name">
+        <FormField
+          label={
+            <>
+              Business name <span className={styles.requiredMark}>*</span>
+            </>
+          }
+          htmlFor="business_name"
+        >
           <Input
             id="business_name"
             name="business_name"
             required
+            aria-required="true"
             placeholder="Acme Cleaning Co"
             value={businessName}
             onChange={(event) => setBusinessName(event.target.value)}
           />
         </FormField>
 
-        <FormField label="Workspace slug" htmlFor="workspace_slug">
+        <FormField
+          label={
+            <>
+              Workspace slug <span className={styles.requiredMark}>*</span>
+            </>
+          }
+          htmlFor="workspace_slug"
+        >
           <div className={styles.slugField} data-tone={slugStatus.tone}>
             <div className={styles.slugRow}>
               <Input
                 id="workspace_slug"
                 name="workspace_slug"
                 required
+                aria-required="true"
                 pattern="^[a-z0-9][a-z0-9\\-]{1,61}[a-z0-9]$"
                 placeholder="acme"
                 value={slug}
@@ -460,6 +476,12 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
         </label>
       </section>
 
+      {step === 0 && workspaceStepBlocked ? (
+        <p id="workspace-continue-hint" className={styles.stepHint}>
+          Continue stays off until you enter a business name and an available workspace slug.
+        </p>
+      ) : null}
+
       <div className={styles.actions}>
         {step > 0 ? (
           <Button type="button" variant="secondary" onClick={goBack}>
@@ -469,7 +491,14 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
           <span />
         )}
         {step < 2 ? (
-          <Button type="button" onClick={goNext} disabled={step === 0 && workspaceStepBlocked}>
+          <Button
+            type="button"
+            onClick={goNext}
+            disabled={step === 0 && workspaceStepBlocked}
+            aria-describedby={
+              step === 0 && workspaceStepBlocked ? 'workspace-continue-hint' : undefined
+            }
+          >
             Continue
           </Button>
         ) : (
