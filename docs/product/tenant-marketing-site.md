@@ -32,7 +32,7 @@ Published, paid sites are indexable. Trial and unpublished sites send `noindex` 
 - **Unified custom domain** allows `/`, disallows `/portal` and `/api/`, and lists root URLs such as `https://www.acme.com/services`.
 - **Any other custom hostname** does not advertise the platform sitemap.
 
-Canonical tags, Open Graph, and JSON-LD use that same public origin. Titles are absolute, so pages are not suffixed with “Clean Scheduler”. Share images are the tenant logo or page image only.
+Canonical tags, Open Graph, and JSON-LD use that same public origin. Titles are absolute, so pages are not suffixed with “Clean Scheduler”. Share images are the tenant logo or page image only. When `/site` returns not found, the document title is **Page not found** instead of the layout default **Cleaning services**.
 
 Structured data is `HouseCleaner` (name, NAP, hours, service area, and an offer catalog on home and services pages) plus `WebPage`, `BreadcrumbList`, and `FAQPage` when that content is on the page.
 

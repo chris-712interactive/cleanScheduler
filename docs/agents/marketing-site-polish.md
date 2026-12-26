@@ -26,7 +26,7 @@ Homepage feature bullets that name a plan (`Business+`, `Pro plan`) keep the fea
 
 `SignInForm` keeps password, passkey, and Google handlers. Layout only: one **or continue with** divider, then passkey (when shown) and Google, then the free-trial link at the bottom of the card.
 
-`/sign-in` shows `MarketingLogo` linked to `/` above the card so visitors can return to the public site without using the footer link.
+`/sign-in` shows `MarketingLogo` linked to `/` above the card so visitors can return to the public site without using the footer link. `/forgot-password` uses the same brand bar. See `docs/agents/public-conversion-flow-ux.md`.
 
 ## Help Center grids
 

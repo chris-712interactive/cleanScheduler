@@ -1,11 +1,13 @@
 import { Card } from '@/components/ui/Card';
 import { Container } from '@/components/layout/Container';
+import { MarketingLogo } from '@/components/marketing/MarketingLogo';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/server';
 import { captureReferralFromRequest } from '@/lib/referrals/referralCookie';
 import { loadReferralJoinLanding } from '@/lib/referrals/loadReferralJoinLanding';
 import { getPortalContext } from '@/lib/portal';
 import { getCustomerPortalOriginFromRequestHost } from '@/lib/portal/customerPortalOrigin';
+import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import { ReferralJoinClient } from './ReferralJoinClient';
 import styles from './join.module.scss';
 
@@ -26,11 +28,40 @@ export default async function ReferralJoinPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const refRaw = firstParam(sp.ref)?.trim();
   if (!refRaw) {
+    const portal = await getPortalContext();
+    const h = await headers();
+    const portalOrigin = getCustomerPortalOriginFromRequestHost(h.get('host'));
+    const signInUrl = `${portalOrigin}/sign-in?next=${encodeURIComponent('/')}`;
+    const marketingHomeHref = getPublicOrigin(null);
+    const showPlatformBrand = !portal.whiteLabelHostname;
+
     return (
       <Container size="sm">
+        {showPlatformBrand ? (
+          <div className={styles.brandBar}>
+            <MarketingLogo href={marketingHomeHref} />
+          </div>
+        ) : null}
         <Card title="Referral link required">
           <p className={styles.lead}>
             This page needs a referral code. Use the link your friend shared.
+          </p>
+          <p className={styles.deadEndLinks}>
+            Already have a portal account?{' '}
+            <a href={signInUrl} className={styles.link}>
+              Sign in
+            </a>
+            {showPlatformBrand ? (
+              <>
+                {' '}
+                or{' '}
+                <a href={marketingHomeHref} className={styles.link}>
+                  return to the Clean Scheduler homepage
+                </a>
+              </>
+            ) : (
+              '.'
+            )}
           </p>
         </Card>
       </Container>

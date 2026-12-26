@@ -17,6 +17,8 @@ Work to make Clean Scheduler feel less early-stage / “vibe coded” and more l
 - Root layout wraps the app in `ToastProvider`.
 - Save, send, and other action results show as toasts in the lower left (`useFeedbackToast` / `FeedbackToasts`). Standing notices (trial, subscription, setup instructions) stay inline.
 - Sign-in, forgot-password, and trial onboarding use the shared form/alert/button primitives.
+- `/forgot-password` shows the brand mark above the card and one Sign in link. When reset email is suppressed, the email field and **Send reset link** stay disabled.
+- `/start-trial` marks the workspace name and slug as required, explains why **Continue** is disabled, and shows the workspace domain suffix beside the slug.
 
 ### Product consistency
 

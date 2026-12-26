@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { submitBookingRequestAction, type BookingRequestActionState } from './actions';
 import type { BookingServiceOption } from '@/lib/tenant/serviceSegment';
+import { BOOKING_PREFERRED_TIME_OPTIONS } from '@/lib/booking/preferredTimeOptions';
 import { BookingTurnstile } from './BookingTurnstile';
 import styles from './book.module.scss';
 
@@ -86,11 +87,11 @@ export function BookingRequestForm({
       <label className={styles.field}>
         <span>Preferred time (optional)</span>
         <select name="preferred_time_window" defaultValue="" disabled={pending}>
-          <option value="">Flexible</option>
-          <option value="morning">Morning</option>
-          <option value="afternoon">Afternoon</option>
-          <option value="evening">Evening</option>
-          <option value="flexible">Flexible</option>
+          {BOOKING_PREFERRED_TIME_OPTIONS.map((option) => (
+            <option key={option.value || 'flexible'} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className={styles.field}>
