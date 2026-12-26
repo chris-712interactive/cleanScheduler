@@ -73,6 +73,7 @@ export default async function TenantLayout({ children }: { children: React.React
 
   try {
     const { tenantSlug } = await getPortalContext();
+    const requestHost = requestHeaders.get('host')?.trim() || null;
     const membership = await getTenantPortalMembership(tenantSlug ?? '', browserPath);
     const slug = membership.tenantSlug;
 
@@ -193,7 +194,7 @@ export default async function TenantLayout({ children }: { children: React.React
             </Suspense>
           }
           identity={identity}
-          tenantBadge={<span>{slug}.cleanscheduler.com</span>}
+          tenantBadge={requestHost ? <span>{requestHost}</span> : <span>{slug}</span>}
           environmentBanner={nonProdBanner}
           sessionNotice={sessionNotice}
           headerNotices={trialNotice ? [trialNotice] : undefined}
@@ -220,6 +221,8 @@ export default async function TenantLayout({ children }: { children: React.React
           }
           searchSlot={showGlobalSearch ? <GlobalSearchLazy /> : undefined}
           bottomNavItems={bottomNavItems}
+          hideMobileNav={isFieldEmployeeRole(membership.role)}
+          hideBrandMarkOnNarrow={isFieldEmployeeRole(membership.role)}
         >
           <RouteContentShell>
             {isFieldEmployeeRole(membership.role) ? null : (

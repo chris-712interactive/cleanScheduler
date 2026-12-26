@@ -41,6 +41,17 @@ describe('classifyPostLoginHost', () => {
 describe('resolvePostLoginDestination', () => {
   const memberships = [{ tenantId: 't1', slug: 'acme' }];
 
+  it('keeps employee invite acceptance on the apex', () => {
+    const result = resolvePostLoginDestination({
+      appRole: 'employee',
+      currentTenantId: 't1',
+      memberships,
+      nextPath: 'http://lvh.me:3000/complete-employee-invite?token=abc',
+      currentOrigin: 'http://lvh.me:3000',
+    });
+    expect(result.url).toBe('http://lvh.me:3000/complete-employee-invite?token=abc');
+  });
+
   it('keeps the MCP consent screen on the apex', () => {
     const result = resolvePostLoginDestination({
       appRole: 'employee',
