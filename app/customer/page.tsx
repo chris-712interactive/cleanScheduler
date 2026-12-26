@@ -21,6 +21,7 @@ import {
   openInvoiceBalanceCents,
 } from '@/lib/customer/combinedAmountDue';
 import { createAdminClient } from '@/lib/supabase/server';
+import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { headers } from 'next/headers';
 import { getPortalContext } from '@/lib/portal';
 import {
@@ -280,6 +281,11 @@ export default async function CustomerHomePage({
       })[0] ?? null;
   }
 
+  const openInvoicePayGate = openInvoice
+    ? await requireConnectForOnlinePayments(admin, openInvoice.tenant_id)
+    : null;
+  const openInvoicePayOnline = Boolean(openInvoicePayGate?.ok);
+
   let pendingQuote: CustomerQuoteListRow | null = null;
   if (ctx.customerIds.length > 0) {
     const { rows: quoteRows } = await fetchCustomerQuoteList(admin, ctx.customerIds);
@@ -462,7 +468,7 @@ export default async function CustomerHomePage({
                   </div>
                   {openInvoice ? (
                     <Button variant="primary" as="a" href={`/invoices/${openInvoice.id}`}>
-                      Pay now
+                      {openInvoicePayOnline ? 'Pay now' : 'View invoice'}
                     </Button>
                   ) : null}
                 </div>
@@ -595,9 +601,7 @@ export default async function CustomerHomePage({
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className={styles.emptyText}>No upcoming appointments on your calendar.</p>
-              )}
+              ) : null}
             </div>
           </section>
 

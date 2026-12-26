@@ -96,6 +96,7 @@ export default async function CustomerMessageThreadPage({ params, searchParams }
             label="Reply"
             placeholder="Write a reply…"
             submitLabel="Send"
+            hideSendHintOnNarrow
           />
         ) : (
           <>

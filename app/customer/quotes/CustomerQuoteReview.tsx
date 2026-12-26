@@ -175,9 +175,6 @@ export function CustomerQuoteReview({
     <div className={styles.reviewPage}>
       <header className={styles.reviewHeader}>
         <div className={styles.reviewHeaderMain}>
-          <p className={styles.reviewProvider}>
-            {tenantName} · Version {versionNumber}
-          </p>
           {propertyAddress ? <p className={styles.reviewAddress}>{propertyAddress}</p> : null}
         </div>
         <div className={styles.reviewHeaderStatus}>

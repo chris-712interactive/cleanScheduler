@@ -9,6 +9,11 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { formatUsdFromCents } from '@/lib/format/money';
+import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
+import {
+  CUSTOMER_PORTAL_LOAD_ERROR,
+  logCustomerPortalError,
+} from '@/lib/customer/customerPortalErrors';
 import styles from './invoices.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +55,10 @@ export default async function CustomerInvoicesPage() {
           .order('created_at', { ascending: false })
       : { data: [] as CustomerInvoiceRow[], error: null };
 
+  if (error) {
+    logCustomerPortalError('invoices.list', error);
+  }
+
   const list = (invoices ?? []) as CustomerInvoiceRow[];
 
   return (
@@ -66,7 +75,7 @@ export default async function CustomerInvoicesPage() {
 
       {error ? (
         <Card title="Could not load invoices">
-          <p className={styles.muted}>{error.message}</p>
+          <p className={styles.muted}>{CUSTOMER_PORTAL_LOAD_ERROR}</p>
         </Card>
       ) : !list.length ? (
         <EmptyState
@@ -86,7 +95,7 @@ export default async function CustomerInvoicesPage() {
                     {row.title}
                   </Link>
                 }
-                description={t?.name ?? 'Provider'}
+                description={`${formatInvoiceReference(row.id, row.title)} · ${t?.name ?? 'Provider'}`}
               >
                 <div className={styles.row}>
                   <StatusPill

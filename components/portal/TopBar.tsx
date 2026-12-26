@@ -10,7 +10,7 @@
  */
 import Link from 'next/link';
 import Image from 'next/image';
-import { Menu } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -37,6 +37,10 @@ export interface TopBarProps {
   /** Streamed nav tree for the mobile drawer (preferred over navItems). */
   mobileNav?: ReactNode;
   searchSlot?: React.ReactNode;
+  hideThemeToggleOnNarrow?: boolean;
+  compactBrandOnNarrow?: boolean;
+  hideMobileNav?: boolean;
+  hideBrandMarkOnNarrow?: boolean;
 }
 
 export function TopBar({
@@ -52,6 +56,10 @@ export function TopBar({
   navItems,
   mobileNav,
   searchSlot,
+  hideThemeToggleOnNarrow = false,
+  compactBrandOnNarrow = false,
+  hideMobileNav = false,
+  hideBrandMarkOnNarrow = false,
 }: TopBarProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const pathname = usePathname();
@@ -63,25 +71,44 @@ export function TopBar({
   return (
     <header className={styles.topBar}>
       <div className={styles.left}>
-        <Dialog.Root open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-          <Dialog.Trigger asChild>
-            <button type="button" aria-label="Open navigation menu" className={styles.menuButton}>
-              <Menu size={20} aria-hidden="true" />
-            </button>
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Overlay className={styles.drawerOverlay} />
-            <Dialog.Content className={styles.drawerContent} aria-describedby={undefined}>
-              <Dialog.Title className={styles.drawerTitle}>{brandLabel}</Dialog.Title>
-              {mobileNav ?? (navItems ? <NavList items={navItems} /> : null)}
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
+        {hideMobileNav ? null : (
+          <Dialog.Root open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+            <Dialog.Trigger asChild>
+              <button type="button" aria-label="Open navigation menu" className={styles.menuButton}>
+                <Menu size={20} aria-hidden="true" />
+              </button>
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className={styles.drawerOverlay} />
+              <Dialog.Content className={styles.drawerContent} aria-describedby={undefined}>
+                <div className={styles.drawerHeader}>
+                  <Dialog.Title className={styles.drawerTitle}>{brandLabel}</Dialog.Title>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className={styles.drawerClose}
+                      aria-label="Close navigation menu"
+                    >
+                      <X size={20} aria-hidden="true" />
+                    </button>
+                  </Dialog.Close>
+                </div>
+                {mobileNav ?? (navItems ? <NavList items={navItems} /> : null)}
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        )}
 
         {brandSlot ?? (
           <Link href={brandHref} className={styles.brand}>
             {!hidePlatformLogo ? (
-              <span className={styles.brandMark}>
+              <span
+                className={
+                  hideBrandMarkOnNarrow
+                    ? `${styles.brandMark} ${styles.brandMarkNarrowHidden}`
+                    : styles.brandMark
+                }
+              >
                 <Image
                   src="/brand/logo.svg"
                   alt=""
@@ -104,7 +131,15 @@ export function TopBar({
                 />
               </span>
             ) : null}
-            <span className={styles.brandLabel}>{brandLabel}</span>
+            <span
+              className={
+                compactBrandOnNarrow
+                  ? `${styles.brandLabel} ${styles.brandLabelCompact}`
+                  : styles.brandLabel
+              }
+            >
+              {brandLabel}
+            </span>
           </Link>
         )}
         {tenantBadge ? <div className={styles.tenantBadge}>{tenantBadge}</div> : null}
@@ -113,7 +148,9 @@ export function TopBar({
       <div className={styles.right}>
         {searchSlot}
         <AccountNoticesMenu />
-        <ThemeToggle />
+        <div className={hideThemeToggleOnNarrow ? styles.themeToggleNarrowHidden : undefined}>
+          <ThemeToggle />
+        </div>
         {identitySlot ??
           (identity ? <AccountMenu {...identity} settingsHref={settingsHref} /> : null)}
       </div>

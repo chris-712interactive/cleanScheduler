@@ -12,6 +12,7 @@ import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
+import { customerPaymentMethodsGateMessage } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { loadSavedCardsForCustomer } from '@/lib/billing/savedPaymentMethods';
 import { publicEnv } from '@/lib/env';
 import {
@@ -38,7 +39,8 @@ export default async function CustomerPaymentMethodsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const err = firstParam(sp.error);
+  const errRaw = firstParam(sp.error);
+  const err = errRaw ? customerPaymentMethodsGateMessage(errRaw) : undefined;
   const cardNotice = firstParam(sp.card);
   const auth = await requirePortalAccess('customer', '/payment-methods');
   const ctx = await getCustomerPortalContext(auth.user.id);
@@ -61,7 +63,7 @@ export default async function CustomerPaymentMethodsPage({
       return {
         ...link,
         canSave: gate.ok,
-        gateMessage: gate.ok ? null : gate.message,
+        gateMessage: gate.ok ? null : customerPaymentMethodsGateMessage(gate.message),
         portalReady: gate.ok && Boolean(stripeLink?.stripe_customer_id),
         cards: cards.ok ? cards.cards : [],
         cardError: cards.ok ? null : cards.error,
