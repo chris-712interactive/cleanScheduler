@@ -96,7 +96,7 @@ test('complete-employee-invite warns when a different email is signed in', async
   await expect(
     page.getByRole('heading', { name: 'A different account is signed in' }),
   ).toBeVisible();
-  await expect(page.getByText(accounts.residential.owner.email)).toBeVisible();
+  await expect(page.getByText(accounts.residential.owner.email).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Link my account to this workspace' })).toHaveCount(
     0,
   );
@@ -148,9 +148,10 @@ test('cleaner mobile chrome keeps the last controls above the bottom nav', async
   expect(addStopBox && milesNav && addStopBox.y + addStopBox.height <= milesNav.y + 1).toBeTruthy();
 
   await page.goto(`${residentialOrigin}/settings/account`);
-  await expect(page.getByText('Daily limits')).toBeVisible();
-  await expect(page.getByText('Longest drive between jobs')).toBeVisible();
-  const maxJobs = page.getByText('Max jobs per day');
+  const accountMain = page.locator('#main');
+  await expect(accountMain.getByText('Daily limits').first()).toBeVisible();
+  await expect(accountMain.getByText('Longest drive between jobs').first()).toBeVisible();
+  const maxJobs = accountMain.getByText('Max jobs per day').first();
   await maxJobs.scrollIntoViewIfNeeded();
   const jobsBox = await maxJobs.boundingBox();
   const accountNav = await page.getByRole('navigation', { name: 'Quick navigation' }).boundingBox();
