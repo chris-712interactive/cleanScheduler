@@ -73,7 +73,7 @@ test('a field employee cannot open customer import', async ({ page }) => {
   await page.goto(`${residentialOrigin}/customers/import`);
   await expect(page).toHaveURL(/access=restricted/);
   await expect(
-    page.getByText('That page is only available to workspace owners and admins.'),
+    page.getByText('That page is only available to workspace owners and admins.').first(),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Import customers' })).toHaveCount(0);
 });

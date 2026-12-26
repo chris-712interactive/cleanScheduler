@@ -107,9 +107,9 @@ test('a field employee sees a restricted-access notice on an admin route', async
   await page.goto(`${residentialOrigin}/employees`);
   await expect(page).toHaveURL(/access=restricted/);
   await expect(
-    page.getByText('That page is only available to workspace owners and admins.'),
+    page.getByText('That page is only available to workspace owners and admins.').first(),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await page.getByRole('button', { name: 'Dismiss' }).first().click();
   await expect(
     page.getByText('That page is only available to workspace owners and admins.'),
   ).toHaveCount(0);
