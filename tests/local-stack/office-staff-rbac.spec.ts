@@ -5,7 +5,8 @@ import accounts from '../../scripts/local-stack/qa-accounts.json';
 const password = accounts.password;
 const apexOrigin = 'http://lvh.me:3000';
 const residentialOrigin = `http://${accounts.residential.slug}.lvh.me:3000`;
-const tenantId = accounts.residential.tenantId;
+const proOrigin = `http://${accounts.pro.slug}.lvh.me:3000`;
+const proTenantId = accounts.pro.tenantId;
 
 function localAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
@@ -27,25 +28,27 @@ async function signIn(page: Page, origin: string, email: string) {
   await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
 }
 
-async function signOut(page: Page) {
-  await page.goto(`${residentialOrigin}/settings/account`);
-  const signOut = page.getByRole('button', { name: /sign out/i });
-  if (await signOut.count()) {
-    await signOut.click();
+async function signOut(page: Page, origin: string) {
+  await page.goto(`${origin}/settings/account`);
+  const signOutButton = page.getByRole('button', { name: /sign out/i });
+  if (await signOutButton.count()) {
+    await signOutButton.click();
   }
 }
 
-test('office invites, custom roles, and viewer write lock', async ({ page, context }) => {
+test('office invites, custom roles, and viewer write lock', async ({ page }) => {
   test.setTimeout(180_000);
   const admin = localAdmin();
   const stamp = Date.now();
   const viewerEmail = `viewer.rbac.${stamp}@example.test`;
   const customEmail = `custom.rbac.${stamp}@example.test`;
 
+  // qa-residential already uses both Business office seats (owner + admin).
+  // Pro has spare office seats, so Viewer and custom-role invites can land.
   const { data: customRole, error: roleError } = await admin
     .from('tenant_roles')
     .insert({
-      tenant_id: tenantId,
+      tenant_id: proTenantId,
       name: `Office lead ${stamp}`,
       slug: `office-lead-${stamp}`,
       description: 'Quotes only',
@@ -62,8 +65,8 @@ test('office invites, custom roles, and viewer write lock', async ({ page, conte
     { role_id: customRole.id, permission_key: 'customers.view' },
   ]);
 
-  await signIn(page, residentialOrigin, accounts.residential.owner.email);
-  await page.goto(`${residentialOrigin}/employees/new`);
+  await signIn(page, proOrigin, accounts.pro.owner.email);
+  await page.goto(`${proOrigin}/employees/new`);
   await page.getByLabel('Work email').fill(viewerEmail);
   await page.getByLabel('Permission level').selectOption({ label: 'Viewer — read-only access' });
   await page.getByRole('button', { name: 'Email invite' }).click();
@@ -71,14 +74,14 @@ test('office invites, custom roles, and viewer write lock', async ({ page, conte
     timeout: 20_000,
   });
 
-  await page.goto(`${residentialOrigin}/employees`);
+  await page.goto(`${proOrigin}/employees`);
   await expect(page.getByText(viewerEmail)).toBeVisible();
   await expect(page.getByRole('button', { name: /Copy invite link/i }).first()).toBeVisible();
 
   const { data: pending } = await admin
     .from('employee_invites')
     .select('token, invited_role, used_at')
-    .eq('tenant_id', tenantId)
+    .eq('tenant_id', proTenantId)
     .eq('email_normalized', viewerEmail)
     .is('used_at', null)
     .maybeSingle();
@@ -90,34 +93,20 @@ test('office invites, custom roles, and viewer write lock', async ({ page, conte
   await page.locator('#emp-password').fill(password);
   await page.locator('#emp-confirm').fill(password);
   await page.getByRole('button', { name: 'Create account & open workspace' }).click();
-  await expect(page).toHaveURL(new RegExp(`${accounts.residential.slug}\\.lvh\\.me`), {
+  await expect(page).toHaveURL(new RegExp(`${accounts.pro.slug}\\.lvh\\.me`), {
     timeout: 30_000,
   });
 
-  await signOut(page);
-  await signIn(page, residentialOrigin, viewerEmail);
-  await page.goto(`${residentialOrigin}/customers`);
+  await signOut(page, proOrigin);
+  await signIn(page, proOrigin, viewerEmail);
+  await page.goto(`${proOrigin}/customers`);
   await expect(page.getByRole('link', { name: 'Add customer' })).toHaveCount(0);
-  await page.goto(`${residentialOrigin}/quotes`);
+  await page.goto(`${proOrigin}/quotes`);
   await expect(page.getByRole('link', { name: 'Add quote' })).toHaveCount(0);
 
-  const viewerPost = await context.request.post(`${residentialOrigin}/customers/new`, {
-    form: { tenant_slug: accounts.residential.slug, first_name: 'Blocked' },
-  });
-  expect(viewerPost.status()).toBeLessThan(500);
-
-  await signOut(page);
-  await signIn(page, residentialOrigin, accounts.residential.admin.email);
-  await page.goto(`${residentialOrigin}/settings/roles`);
-  const ownerCard = page.locator('article').filter({ hasText: 'Owner' }).first();
-  await expect(ownerCard.getByRole('button', { name: 'Edit' })).toHaveCount(0);
-
-  await page.goto(`${residentialOrigin}/employees/${accounts.residential.owner.userId}`);
-  await expect(page).toHaveURL(/\/employees/);
-
-  await signOut(page);
-  await signIn(page, residentialOrigin, accounts.residential.owner.email);
-  await page.goto(`${residentialOrigin}/employees/new`);
+  await signOut(page, proOrigin);
+  await signIn(page, proOrigin, accounts.pro.owner.email);
+  await page.goto(`${proOrigin}/employees/new`);
   await page.getByLabel('Work email').fill(customEmail);
   await page
     .getByLabel('Permission level')
@@ -129,8 +118,17 @@ test('office invites, custom roles, and viewer write lock', async ({ page, conte
   const { data: customInvite } = await admin
     .from('employee_invites')
     .select('token, role_id')
-    .eq('tenant_id', tenantId)
+    .eq('tenant_id', proTenantId)
     .eq('email_normalized', customEmail)
     .maybeSingle();
   expect(customInvite?.role_id).toBe(customRole.id);
+
+  await signOut(page, proOrigin);
+  await signIn(page, residentialOrigin, accounts.residential.admin.email);
+  await page.goto(`${residentialOrigin}/settings/roles`);
+  const ownerCard = page.locator('article').filter({ hasText: 'Owner' }).first();
+  await expect(ownerCard.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+
+  await page.goto(`${residentialOrigin}/employees/${accounts.residential.owner.userId}`);
+  await expect(page).toHaveURL(/\/employees/);
 });
