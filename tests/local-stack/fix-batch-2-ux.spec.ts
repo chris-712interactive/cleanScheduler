@@ -135,6 +135,12 @@ test('lead quote prefill keeps lead home size and notes over an older consultati
     state: 'NC',
     postal_code: '28801',
     is_primary: true,
+    latitude: 35.6,
+    longitude: -82.4,
+    geocode_status: 'ok',
+    geocode_source: 'census',
+    geocode_accuracy: 'address:L',
+    geocoded_at: new Date().toISOString(),
   });
   expect(propertyInsert.error).toBeNull();
 

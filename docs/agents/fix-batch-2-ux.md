@@ -10,6 +10,8 @@ After accept, `/quotes/[id]` on `my.*` shows **What happens next**: the office c
 
 `/quotes/new?lead=` keeps the lead bedrooms, bathrooms, square feet, address, service interest, preferred date, and notes. An older consultation fills only the blanks. The first pricing line uses the lead service and a one-time cadence unless the request asked for recurring work.
 
+Local-stack coverage inserts a finished consultation and a matching lead. That extra service location is stored with `geocode_status` `ok` so the later geocode backfill smoke still looks up only the seeded retry row.
+
 ## Consultation warning
 
 When **Require a completed consultation before sending quotes** is on, `/quotes/new` shows the send-block warning only for a new customer or a selected customer who still needs a consultation.
