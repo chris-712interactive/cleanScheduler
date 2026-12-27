@@ -24,8 +24,10 @@ function statusPillTone(status: QuoteStatus, canRespond: boolean) {
   return 'neutral' as const;
 }
 
-function statusPillLabel(status: QuoteStatus, canRespond: boolean) {
-  if (status === 'sent' && canRespond) return 'Awaiting your response';
+function statusPillLabel(status: QuoteStatus, canRespond: boolean, signing: boolean) {
+  if (status === 'sent' && canRespond) {
+    return signing ? 'Signing to accept' : 'Awaiting your response';
+  }
   return QUOTE_STATUS_LABEL[status];
 }
 
@@ -71,7 +73,10 @@ export function CustomerQuoteDecisionPanel({
   cadence,
   totalLabel,
   userEmail,
+  userName,
   allowedPaymentMethods,
+  signing,
+  onSigningChange,
 }: {
   quoteId: string;
   tenantName: string;
@@ -84,7 +89,10 @@ export function CustomerQuoteDecisionPanel({
   cadence: string | null;
   totalLabel: string;
   userEmail: string | null;
+  userName: string | null;
   allowedPaymentMethods: TenantPaymentMethod[];
+  signing: boolean;
+  onSigningChange: (signing: boolean) => void;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [canRespond, setCanRespond] = useState(initialCanRespond);
@@ -104,7 +112,7 @@ export function CustomerQuoteDecisionPanel({
         <div className={styles.decisionPanelChrome}>
           <div className={styles.decisionPanelStatusRow}>
             <StatusPill tone={statusPillTone(status, canRespond)}>
-              {statusPillLabel(status, canRespond)}
+              {statusPillLabel(status, canRespond, signing)}
             </StatusPill>
           </div>
 
@@ -119,7 +127,9 @@ export function CustomerQuoteDecisionPanel({
           {statusMessage ? <p className={styles.decisionPanelMeta}>{statusMessage}</p> : null}
 
           {!canRespond && status === 'accepted' ? (
-            <p className={styles.decisionPanelHint}>This is your agreed record.</p>
+            <p className={styles.decisionPanelHint}>
+              See What happens next for visit and payment timing.
+            </p>
           ) : null}
           {!canRespond && status === 'declined' ? (
             <p className={styles.decisionPanelHint}>
@@ -139,9 +149,11 @@ export function CustomerQuoteDecisionPanel({
             tenantName={tenantName}
             totalLabel={totalLabel}
             userEmail={userEmail}
+            userName={userName}
             allowedPaymentMethods={allowedPaymentMethods}
             layout="panel"
             onQuoteResponse={onQuoteResponse}
+            onSigningChange={onSigningChange}
           />
         ) : null}
       </div>

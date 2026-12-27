@@ -12,9 +12,11 @@ Office and customer fixes from the booking-to-payment audit. No migration.
 
 When quote create posts `customer_source=new` with an email that already belongs to an active customer in the same tenant (case-insensitive), `findTenantCustomerByEmail` reuses that customer. A matching address reuses the service location; a different street adds a location. The wizard shows an inline warning when the typed email matches. After a quote is saved from a lead, the lead status becomes `converted` and `customer_id` is set.
 
+Lead home size, notes, and service interest stay ahead of an older consultation for that customer. Consultation values fill only the fields the lead left blank. The first pricing line follows the lead service and uses a one-time cadence unless the request asked for recurring work. See `docs/agents/fix-batch-2-ux.md`.
+
 ## Quote send, share, and time
 
-When **Require a completed consultation before sending quotes** is on, `/quotes/new` shows that rule before the wizard steps. **Send to customer** still saves the quote as a draft when the consultation is incomplete, then returns to the board with `quote-consultation-draft`. The sent quote page has **Copy customer link**, which copies the customer-portal `/quotes/[id]` URL. Summary **Created** and **Accepted at** use the workspace timezone.
+When **Require a completed consultation before sending quotes** is on, `/quotes/new` shows that rule only when the selected customer (or a new customer) still needs a completed consultation. **Send to customer** still saves the quote as a draft when the consultation is incomplete, then returns to the board with `quote-consultation-draft`. The sent quote page has **Copy customer link**, which copies the customer-portal `/quotes/[id]` URL. Summary **Created** and **Accepted at**, plus acceptance **Captured at** and e-signature **Signed at**, use the workspace timezone.
 
 ## Customer invoice detail
 

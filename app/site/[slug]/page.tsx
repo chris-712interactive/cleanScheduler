@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Container } from '@/components/layout/Container';
 import { TenantSiteJsonLd } from '@/components/tenantSite/TenantSiteJsonLd';
 import { TenantSitePageView } from '@/components/tenantSite/TenantSitePage';
+import { TenantSiteUnpublished } from '@/components/tenantSite/TenantSiteUnpublished';
+import { tenantSiteUnpublishedMetadata } from '@/lib/marketing/tenantSiteUnpublished';
 import {
   buildTenantSitePageMetadata,
   tenantSiteNotFoundMetadata,
@@ -19,7 +20,6 @@ import {
   mapTenantSiteNavLinks,
 } from '@/lib/tenantSite/loadTenantSiteData';
 import { isUnifiedSiteRequest } from '@/app/site/actions';
-import styles from '@/components/tenantSite/TenantSitePage.module.scss';
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -39,10 +39,16 @@ export default async function TenantSiteSlugPage({ params }: PageProps) {
   if (!isFeatureEnabled(plan, 'tenantMarketingSite')) notFound();
 
   if (!site.settings.isPublished) {
+    const { data: bookingOps } = await admin
+      .from('tenant_operational_settings')
+      .select('public_booking_mode, public_booking_request_enabled')
+      .eq('tenant_id', site.tenantId)
+      .maybeSingle();
     return (
-      <Container size="md">
-        <p className={styles.unpublished}>This website is not published yet.</p>
-      </Container>
+      <TenantSiteUnpublished
+        tenantName={site.branding.tenantName}
+        bookingOpen={publicBookingPageOpen(publicBookingModeFromRow(bookingOps))}
+      />
     );
   }
 
@@ -106,9 +112,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return tenantSiteNotFoundMetadata();
   }
 
+  if (!site.settings.isPublished) {
+    return tenantSiteUnpublishedMetadata(site.branding.tenantName);
+  }
+
   const page = await loadPublishedTenantSitePage(admin, site.tenantId, normalizedSlug);
   if (!page) {
-    return site.settings.isPublished ? tenantSiteNotFoundMetadata() : {};
+    return tenantSiteNotFoundMetadata();
   }
 
   return buildTenantSitePageMetadata({

@@ -92,7 +92,7 @@ The existing-customer picker on `/quotes/new` lists active customers who were cr
 
 ### Acceptance and versioning
 
-- **Freeze on acceptance**: When the customer **accepts** a quote, that revision is **frozen** (immutable snapshot) because the customer agreed to that version.
+- **Freeze on acceptance**: When the customer **accepts** a quote, that revision is **frozen** (immutable snapshot) because the customer agreed to that version. The customer quote page then shows **What happens next**, with links to Schedule and Messages and payment timing for the method they chose.
 - **Amendments**: If the quote must change after acceptance, create a **new version** instead of mutating the accepted snapshot. Both **customer and tenant** retain a **history** of quote versions.
 - **Version reason**: Creating a new version after acceptance (or whenever versioning is used for amendments) should require a **mandatory reason** (audit trail and clarity for both sides).
 
