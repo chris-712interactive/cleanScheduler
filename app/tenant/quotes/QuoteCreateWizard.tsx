@@ -96,6 +96,7 @@ export function QuoteCreateWizard({
   serviceSegment = 'both',
   requireConsultationBeforeQuote = false,
   existingCustomerEmails = [],
+  canManageSchedule = true,
 }: {
   tenantSlug: string;
   customerOptions: QuoteCustomerOption[];
@@ -106,6 +107,7 @@ export function QuoteCreateWizard({
   serviceSegment?: TenantServiceSegment;
   requireConsultationBeforeQuote?: boolean;
   existingCustomerEmails?: { customerId: string; displayName: string; email: string }[];
+  canManageSchedule?: boolean;
   defaults?: {
     customerId?: string;
     propertyId?: string;
@@ -747,6 +749,7 @@ export function QuoteCreateWizard({
           schedulePathOverride={state.schedulePath}
           errorMessage={state.error}
           returnTo="/quotes/new"
+          canManageSchedule={canManageSchedule}
         />
       ) : null}
 
@@ -856,6 +859,7 @@ export function QuoteCreateWizard({
                         propertyId={propertyId || null}
                         prompt={consultationByCustomerId[effectiveCustomerId]}
                         returnTo="/quotes/new"
+                        canManageSchedule={canManageSchedule}
                       />
                     ) : null}
                     <fieldset className={styles.propertySourceFieldset}>
@@ -1378,6 +1382,7 @@ export function QuoteCreateWizard({
                 propertyId={propertyId || null}
                 prompt={consultationByCustomerId[customerId]}
                 returnTo="/quotes/new"
+                canManageSchedule={canManageSchedule}
               />
             ) : null}
             <ul className={styles.completenessList}>

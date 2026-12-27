@@ -42,7 +42,9 @@ Wired paths:
 - Quote create, edit, send, and stage moves → `quotes.manage`
 - Customer create, edit, properties, and portal invites → `customers.manage`
 - Visit create, reschedule, and office checklist edits → `schedule.manage`
+- Quotes **Schedule consultation** / **Schedule visit** and Schedule **More** consultation → `schedule.manage`
 - Billing writes, refunds, Connect, and subscription resume → `billing.manage`
+- Invoice **New invoice**, send email, payment setup, and record payment → `billing.manage`
 - Operational settings → `settings.operations`
 - Customer message replies → `messages.reply`
 - Sidebar and mobile Billing nav → view permissions per route (`buildTenantNavItems.ts`)

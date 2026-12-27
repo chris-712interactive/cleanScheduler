@@ -1,11 +1,16 @@
+import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createTenantInvoiceAction } from '@/lib/admin/tenantInvoiceActions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { invoicePropertyLabel } from '@/lib/billing/invoiceProperty';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { InvoiceCustomerPropertyFields } from '../InvoiceCustomerPropertyFields';
@@ -34,6 +39,10 @@ export default async function NewTenantInvoicePage({ searchParams }: PageProps) 
 
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices/new');
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  if (!hasPermission(permissions, 'billing.manage')) {
+    redirect('/billing/invoices');
+  }
   const db = createTenantPortalDbClient();
 
   const { data: customers, error } = await db
