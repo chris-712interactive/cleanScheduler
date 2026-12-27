@@ -22,6 +22,7 @@ import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeL
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { seriesPreviewCleanerName } from '@/lib/schedule/seriesVisitPreview';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
 import { isMissingSeriesSavedCrewColumn } from '@/lib/schedule/seriesSavedCrew';
 import { deactivateRecurringVisitRuleAction } from './actions';
@@ -89,6 +90,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/schedule/recurring');
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
   const activeWorkflowCount = await countActiveAutomationWorkflows(admin, membership.tenantId);
   const db = createTenantPortalDbClient();
@@ -155,7 +157,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
         .order('created_at', { ascending: false });
   const rules = rulesResult.data;
   const savedCrewOptions =
-    seriesCrewReady && canManageScheduledVisit(membership.role)
+    seriesCrewReady && canManageScheduledVisit(membership.role, permissions)
       ? await loadAssignableSavedCrews(admin, membership.tenantId)
       : [];
   const tenantTimezone = tenantRow?.timezone ?? DEFAULT_TENANT_TIMEZONE;

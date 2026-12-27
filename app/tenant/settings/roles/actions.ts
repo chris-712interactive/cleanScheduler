@@ -5,11 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { assertTenantFeatureEnabled } from '@/lib/billing/tenantFeatureGate';
-import {
-  isPermissionKey,
-  PERMISSION_KEYS,
-  type PermissionKey,
-} from '@/lib/tenant/permissionCatalog';
+import { isPermissionKey, type PermissionKey } from '@/lib/tenant/permissionCatalog';
 import {
   assertPermission,
   permissionDeniedMessage,
@@ -75,6 +71,9 @@ export async function createTenantRoleAction(formData: FormData): Promise<void> 
   if (!tenantSlug || !name || !baseRole) {
     redirect(returnToWithError(returnTo, 'invalid'));
   }
+  if (permissionKeys.length === 0) {
+    redirect(returnToWithError(returnTo, 'permissions'));
+  }
 
   const { membership, admin } = await assertCanManageRoles(tenantSlug, returnTo);
 
@@ -110,15 +109,12 @@ export async function createTenantRoleAction(formData: FormData): Promise<void> 
     redirect(returnToWithError(returnTo, 'create'));
   }
 
-  const keys = permissionKeys.length > 0 ? permissionKeys : [...PERMISSION_KEYS];
-  if (keys.length > 0) {
-    await admin.from('tenant_role_permissions').insert(
-      keys.map((permission_key) => ({
-        role_id: role.id,
-        permission_key,
-      })),
-    );
-  }
+  await admin.from('tenant_role_permissions').insert(
+    permissionKeys.map((permission_key) => ({
+      role_id: role.id,
+      permission_key,
+    })),
+  );
 
   revalidatePath('/settings/roles');
   redirect(`${returnTo}?saved=1`);
@@ -144,13 +140,19 @@ export async function updateTenantRoleAction(formData: FormData): Promise<void> 
 
   const { data: existing, error: loadError } = await admin
     .from('tenant_roles')
-    .select('id, is_system, base_role')
+    .select('id, is_system, base_role, slug')
     .eq('id', roleId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
 
   if (loadError || !existing) {
     redirect(returnToWithError(returnTo, 'missing'));
+  }
+  if (existing.base_role === 'owner' || existing.slug === 'owner') {
+    redirect(returnToWithError(returnTo, 'owner_protected'));
+  }
+  if (permissionKeys.length === 0) {
+    redirect(returnToWithError(returnTo, 'permissions'));
   }
 
   const updatePayload: {
@@ -180,33 +182,24 @@ export async function updateTenantRoleAction(formData: FormData): Promise<void> 
     redirect(returnToWithError(returnTo, 'update'));
   }
 
-  const keys =
-    permissionKeys.length > 0 ? permissionKeys : existing.is_system ? [] : [...PERMISSION_KEYS];
-
-  if (keys.length > 0) {
-    const recoveryError = await assertTeamRecoveryAccessRemains(
-      admin,
-      membership.tenantId,
-      roleId,
-      keys,
-    );
-    if (recoveryError) {
-      redirect(returnToWithError(returnTo, 'recovery'));
-    }
+  const recoveryError = await assertTeamRecoveryAccessRemains(
+    admin,
+    membership.tenantId,
+    roleId,
+    permissionKeys,
+  );
+  if (recoveryError) {
+    redirect(returnToWithError(returnTo, 'recovery'));
   }
 
   await admin.from('tenant_role_permissions').delete().eq('role_id', roleId);
 
-  if (keys.length > 0) {
-    await admin.from('tenant_role_permissions').insert(
-      keys.map((permission_key) => ({
-        role_id: roleId,
-        permission_key,
-      })),
-    );
-  } else if (existing.is_system) {
-    redirect(returnToWithError(returnTo, 'permissions'));
-  }
+  await admin.from('tenant_role_permissions').insert(
+    permissionKeys.map((permission_key) => ({
+      role_id: roleId,
+      permission_key,
+    })),
+  );
 
   revalidatePath('/settings/roles');
   redirect(`${returnTo}?saved=1`);
@@ -228,7 +221,7 @@ export async function deleteTenantRoleAction(formData: FormData): Promise<void> 
 
   const { data: existing, error: loadError } = await admin
     .from('tenant_roles')
-    .select('id, is_system')
+    .select('id, is_system, base_role, slug')
     .eq('id', roleId)
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
@@ -236,7 +229,7 @@ export async function deleteTenantRoleAction(formData: FormData): Promise<void> 
   if (loadError || !existing) {
     redirect(returnToWithError(returnTo, 'missing'));
   }
-  if (existing.is_system) {
+  if (existing.is_system || existing.base_role === 'owner' || existing.slug === 'owner') {
     redirect(returnToWithError(returnTo, 'protected'));
   }
 

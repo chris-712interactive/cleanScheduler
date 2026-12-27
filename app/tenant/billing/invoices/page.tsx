@@ -3,7 +3,8 @@ import { PageHeader } from '@/components/portal/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusPill } from '@/components/ui/StatusPill';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
@@ -76,7 +77,8 @@ export default async function TenantCustomerInvoicesPage({
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices');
   const db = createTenantPortalDbClient();
-  const canExport = canExportReports(membership.role);
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  const canExport = canExportReports(membership.role, permissions);
 
   let searchError: string | null = null;
   let orFilter: string | null = null;

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import {
   schedulingFactsFromForm,
   schedulingFactsToOverride,
@@ -35,6 +36,8 @@ export async function updateCustomerSchedulingPreferencesAction(
   if (!slug || !customerId) return { error: 'Missing customer.' };
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const facts = schedulingFactsFromForm(formData, await memberIds(membership.tenantId));
   const admin = createAdminClient();
   const { error } = await admin.from('tenant_customer_scheduling_preferences').upsert({
@@ -61,6 +64,8 @@ export async function updatePropertySchedulingOverrideAction(
   if (!slug || !customerId || !propertyId) return { error: 'Missing property.' };
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
   const useCustom = formData.get('use_custom') === 'on';
   const override = useCustom

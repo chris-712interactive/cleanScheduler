@@ -1,7 +1,19 @@
 import type { TenantRole } from '@/lib/auth/types';
+import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
 
-export function canManageTeamInvitesAndRoles(role: TenantRole): boolean {
-  return role === 'owner' || role === 'admin';
+export function canManageTeamInvitesAndRoles(
+  role: TenantRole,
+  permissions?: ReadonlySet<PermissionKey>,
+): boolean {
+  if (role === 'owner') return true;
+  if (permissions) {
+    return (
+      permissions.has('team.invite') ||
+      permissions.has('team.manage_roles') ||
+      permissions.has('team.manage_members')
+    );
+  }
+  return role === 'admin';
 }
 
 /** Roles an inviter may assign when creating an employee invite. */
@@ -9,6 +21,18 @@ export function allowedInviteRolesForActor(actor: TenantRole): TenantRole[] {
   if (actor === 'owner') return ['admin', 'employee', 'viewer'];
   if (actor === 'admin') return ['employee', 'viewer'];
   return [];
+}
+
+/** Custom roles follow the same base-role grant rules as built-in invites. */
+export function actorCanAssignRoleRecord(
+  actor: TenantRole,
+  target: { baseRole: TenantRole; isSystem: boolean; slug: string },
+): boolean {
+  if (target.baseRole === 'owner' || target.slug === 'owner') return false;
+  if (target.isSystem) {
+    return actorCanAssignRole(actor, target.baseRole);
+  }
+  return allowedInviteRolesForActor(actor).includes(target.baseRole);
 }
 
 export function parseTenantRoleForInvite(raw: string): TenantRole | null {

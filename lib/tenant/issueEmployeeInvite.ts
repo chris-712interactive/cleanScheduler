@@ -13,18 +13,37 @@ import {
 } from '@/lib/billing/teamSeats';
 import { emailBrandForTenant } from '@/lib/email/emailBrand';
 import { isResendConfigured, sendEmployeeInviteEmail } from '@/lib/email/resend';
+import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import type { Database } from '@/lib/supabase/database.types';
-import { allowedInviteRolesForActor } from '@/lib/tenant/employeePermissions';
+import {
+  actorCanAssignRoleRecord,
+  allowedInviteRolesForActor,
+} from '@/lib/tenant/employeePermissions';
+import { findAuthUserByEmail } from '@/lib/tenant/findAuthUserByEmail';
 
 type Admin = SupabaseClient<Database>;
 
-function roleLabel(role: TenantRole): string {
+export type IssueEmployeeInviteResult =
+  | {
+      ok: true;
+      token: string;
+      inviteUrl: string;
+      emailSuppressed: boolean;
+    }
+  | { ok: false; error: string; limitExceeded?: boolean };
+
+function roleLabel(role: TenantRole, customName?: string | null): string {
+  if (customName?.trim()) return customName.trim();
   if (role === 'admin') return 'Admin';
   if (role === 'viewer') return 'Viewer';
   if (role === 'employee') return 'Field employee';
   if (role === 'owner') return 'Owner';
   return role;
+}
+
+export function employeeInviteAcceptUrl(token: string): string {
+  return `${getPublicOrigin(null)}/complete-employee-invite?token=${token}`;
 }
 
 export async function issueEmployeeInvite(params: {
@@ -35,13 +54,44 @@ export async function issueEmployeeInvite(params: {
   invitedByUserId: string;
   actorRole: TenantRole;
   plan: EntitlementPlanKey;
-}): Promise<{ ok: true; token: string } | { ok: false; error: string; limitExceeded?: boolean }> {
+  roleId?: string | null;
+}): Promise<IssueEmployeeInviteResult> {
   const emailRaw = params.email.trim().toLowerCase();
-  if (!allowedInviteRolesForActor(params.actorRole).includes(params.invitedRole)) {
+
+  let invitedRole = params.invitedRole;
+  const roleId = params.roleId?.trim() || null;
+  let customRoleName: string | null = null;
+
+  if (roleId) {
+    const { data: roleRow, error: roleError } = await params.admin
+      .from('tenant_roles')
+      .select('id, name, slug, base_role, is_system, tenant_id')
+      .eq('id', roleId)
+      .eq('tenant_id', params.tenantId)
+      .maybeSingle();
+    if (roleError || !roleRow) {
+      return { ok: false, error: 'That role is not available in this workspace.' };
+    }
+    if (
+      !actorCanAssignRoleRecord(params.actorRole, {
+        baseRole: roleRow.base_role as TenantRole,
+        isSystem: roleRow.is_system,
+        slug: roleRow.slug,
+      })
+    ) {
+      return { ok: false, error: 'You cannot assign that role.' };
+    }
+    invitedRole = roleRow.base_role as TenantRole;
+    customRoleName = roleRow.is_system ? null : roleRow.name;
+  } else if (!allowedInviteRolesForActor(params.actorRole).includes(invitedRole)) {
     return { ok: false, error: 'You cannot assign that role.' };
   }
 
-  if (params.invitedRole === 'admin' || params.invitedRole === 'viewer') {
+  if (invitedRole === 'owner') {
+    return { ok: false, error: 'You cannot assign that role.' };
+  }
+
+  if (invitedRole === 'admin' || invitedRole === 'viewer') {
     try {
       assertFeatureEnabledForPlan(params.plan, 'rolePermissions');
     } catch (error) {
@@ -51,23 +101,10 @@ export async function issueEmployeeInvite(params: {
     }
   }
 
-  const { data: existingUsers, error: listErr } = await params.admin.auth.admin.listUsers({
-    page: 1,
-    perPage: 200,
-  });
-  if (listErr) return { ok: false, error: listErr.message };
+  const lookup = await findAuthUserByEmail(params.admin, emailRaw);
+  if (lookup.error) return { ok: false, error: lookup.error };
 
-  if (!isResendConfigured()) {
-    return {
-      ok: false,
-      error:
-        'Configure RESEND_API_KEY and RESEND_FROM_EMAIL on the server to email employee invites.',
-    };
-  }
-
-  const existing = existingUsers.users.find(
-    (user) => (user.email ?? '').trim().toLowerCase() === emailRaw,
-  );
+  const existing = lookup.user;
   if (existing) {
     const { data: already } = await params.admin
       .from('tenant_memberships')
@@ -123,7 +160,7 @@ export async function issueEmployeeInvite(params: {
     const usage = await countTeamSeatUsage(params.admin, params.tenantId);
     assertCanAssignTeamSeat({
       plan: params.plan,
-      role: params.invitedRole,
+      role: invitedRole,
       usage,
       replaceRole: existingPendingInvite
         ? (existingPendingInvite.invited_role as TenantRole)
@@ -150,9 +187,10 @@ export async function issueEmployeeInvite(params: {
     .insert({
       tenant_id: params.tenantId,
       email_normalized: emailRaw,
-      invited_role: params.invitedRole,
+      invited_role: invitedRole,
       invited_by_user_id: params.invitedByUserId,
       expires_at: expires.toISOString(),
+      role_id: roleId,
     })
     .select('token')
     .single();
@@ -161,22 +199,27 @@ export async function issueEmployeeInvite(params: {
     return { ok: false, error: inviteError?.message ?? 'Could not create invite.' };
   }
 
+  const inviteUrl = employeeInviteAcceptUrl(invite.token);
   const tenantName = String(tenant.name ?? tenant.slug).trim() || tenant.slug;
-  const acceptUrl = `${getPublicOrigin(null)}/complete-employee-invite?token=${invite.token}`;
   const workspaceUrl = getPublicOrigin(tenant.slug);
   const brand = await emailBrandForTenant(params.admin, params.tenantId, tenant);
   const sent = await sendEmployeeInviteEmail({
     to: emailRaw,
     tenantName,
-    roleLabel: roleLabel(params.invitedRole),
-    acceptUrl,
+    roleLabel: roleLabel(invitedRole, customRoleName),
+    acceptUrl: inviteUrl,
     workspaceUrl,
     brand,
   });
   if (!sent.ok) {
+    // Keep the pending row when mail cannot leave this environment so the
+    // office can copy the accept link. Other send failures still roll back.
+    if (sent.suppressed || !isResendConfigured() || isOutboundSuppressed()) {
+      return { ok: true, token: invite.token, inviteUrl, emailSuppressed: true };
+    }
     await params.admin.from('employee_invites').delete().eq('token', invite.token);
     return { ok: false, error: sent.error };
   }
 
-  return { ok: true, token: invite.token };
+  return { ok: true, token: invite.token, inviteUrl, emailSuppressed: false };
 }

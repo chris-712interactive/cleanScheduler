@@ -1,6 +1,6 @@
 # Custom roles and permissions
 
-**Status:** Shipped (Bucket B3, migration `0075_tenant_custom_roles.sql`)
+**Status:** Shipped (Bucket B3, migration `0075_tenant_custom_roles.sql`; invite `role_id` in `0178_employee_invites_role_id.sql`)
 
 Business+ workspaces (`rolePermissions` entitlement) can define custom roles at `/settings/roles`. The UI groups permissions into product areas (Quotes, Billing, Team, etc.) with plain-language summaries — not raw keys like `quotes.manage`.
 
@@ -39,9 +39,14 @@ Wired paths:
 
 - Team invites / member changes → `team.invite`, `team.manage_members`
 - Hiring desk → `hiring.view`, `hiring.manage` (owner and admin system roles; migration `0115`)
-- Quote status moves → `quotes.manage`
+- Quote create, edit, send, and stage moves → `quotes.manage`
+- Customer create, edit, properties, and portal invites → `customers.manage`
+- Visit create, reschedule, and office checklist edits → `schedule.manage`
+- Billing writes, refunds, Connect, and subscription resume → `billing.manage`
+- Operational settings → `settings.operations`
 - Customer message replies → `messages.reply`
-- Sidebar nav visibility → view permissions per route (`buildTenantNavItems.ts`)
+- Sidebar and mobile Billing nav → view permissions per route (`buildTenantNavItems.ts`)
+- Invite and member editor can assign a custom `tenant_roles` row (`0178`)
 
 ## Entitlement
 

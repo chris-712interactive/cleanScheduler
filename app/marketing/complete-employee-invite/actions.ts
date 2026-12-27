@@ -19,6 +19,7 @@ import {
 import { appRoleForNewTenantMember, appRoleForTenantMember } from '@/lib/auth/tenantMemberAppRole';
 import { employeeInviteHandoffRedirectUrl } from '@/lib/auth/employeeInviteHandoff';
 import { signOutLocalSession } from '@/lib/auth/signOutLocal';
+import { resolveAcceptedInviteRoleId } from '@/lib/tenant/resolveInviteRoleId';
 
 function requestOrigin(h: Headers): string {
   const forwardedProto = h.get('x-forwarded-proto');
@@ -69,6 +70,7 @@ async function loadActiveEmployeeInvite(admin: SupabaseClient<Database>, token: 
       tenant_id,
       email_normalized,
       invited_role,
+      role_id,
       expires_at,
       used_at,
       tenants:tenants!inner ( name, slug )
@@ -141,6 +143,10 @@ export async function linkExistingEmployeeInviteAction(
   const tenantInfo = Array.isArray(tenantsEmbed) ? tenantsEmbed[0] : tenantsEmbed;
   const tenantSlugEarly = tenantInfo?.slug ?? '';
   const invitedRole = invite.invited_role as TenantRole;
+  const acceptedRole = await resolveAcceptedInviteRoleId(admin, invite);
+  if (!acceptedRole.ok) {
+    return { error: acceptedRole.error };
+  }
 
   const { data: existingRow } = await admin
     .from('tenant_memberships')
@@ -155,6 +161,7 @@ export async function linkExistingEmployeeInviteAction(
         .update({
           is_active: true,
           role: invitedRole,
+          role_id: acceptedRole.roleId,
           updated_at: new Date().toISOString(),
         })
         .eq('id', existingRow.id);
@@ -206,6 +213,7 @@ export async function linkExistingEmployeeInviteAction(
     tenant_id: invite.tenant_id,
     user_id: auth.user.id,
     role: invitedRole,
+    role_id: acceptedRole.roleId,
     is_active: true,
   });
   if (insErr) {
@@ -306,6 +314,10 @@ export async function acceptEmployeeInviteAction(
   const { invite } = loaded;
   const email = invite.email_normalized;
   const invitedRole = invite.invited_role as TenantRole;
+  const acceptedRole = await resolveAcceptedInviteRoleId(admin, invite);
+  if (!acceptedRole.ok) {
+    return { error: acceptedRole.error };
+  }
   const nextAppRole = appRoleForNewTenantMember();
   const displayName = email.split('@')[0] || 'Team member';
 
@@ -355,6 +367,7 @@ export async function acceptEmployeeInviteAction(
     tenant_id: invite.tenant_id,
     user_id: userId,
     role: invitedRole,
+    role_id: acceptedRole.roleId,
     is_active: true,
   });
   if (memErr) {

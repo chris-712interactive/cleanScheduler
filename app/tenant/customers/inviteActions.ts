@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { getAuthContext } from '@/lib/auth/session';
 import { ensureCustomerPortalInvite } from '@/lib/tenant/customerPortalInvite';
 
@@ -25,6 +26,8 @@ export async function sendCustomerPortalInviteAction(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const auth = await getAuthContext();
   if (!auth) {
     return { error: 'You must be signed in to send an invite.' };

@@ -3,6 +3,7 @@ import type { TenantMembership } from '@/lib/auth/tenantAccess';
 import {
   defaultPermissionsForSystemRole,
   isPermissionKey,
+  PERMISSION_KEYS,
   type PermissionKey,
 } from '@/lib/tenant/permissionCatalog';
 import type { Database } from '@/lib/supabase/database.types';
@@ -44,20 +45,22 @@ export async function resolveMembershipPermissions(
   admin: SupabaseClient<Database>,
   membership: Pick<TenantMembership, 'tenantId' | 'role' | 'roleId'>,
 ): Promise<Set<PermissionKey>> {
+  // Owner stays full-access even if someone stripped the built-in Owner role.
+  if (membership.role === 'owner') {
+    return new Set(PERMISSION_KEYS);
+  }
+
   if (membership.roleId) {
     const { data: permissionRows, error } = await admin
       .from('tenant_role_permissions')
       .select('permission_key')
       .eq('role_id', membership.roleId);
 
-    if (!error && permissionRows && permissionRows.length > 0) {
-      const keys = new Set<PermissionKey>();
-      for (const row of permissionRows) {
-        if (isPermissionKey(row.permission_key)) {
-          keys.add(row.permission_key);
-        }
-      }
-      return keys;
+    // A successful read is authoritative, including an empty grant list.
+    // Falling back to the base role would turn a zero-permission custom role
+    // into every permission on that base role (owner/admin = all keys).
+    if (!error && permissionRows) {
+      return permissionKeysFromRows(permissionRows);
     }
   }
 
@@ -75,16 +78,20 @@ export async function resolveMembershipPermissions(
       .select('permission_key')
       .eq('role_id', systemRole.id);
 
-    if (!error && permissionRows && permissionRows.length > 0) {
-      const keys = new Set<PermissionKey>();
-      for (const row of permissionRows) {
-        if (isPermissionKey(row.permission_key)) {
-          keys.add(row.permission_key);
-        }
-      }
-      return keys;
+    if (!error && permissionRows) {
+      return permissionKeysFromRows(permissionRows);
     }
   }
 
   return new Set(defaultPermissionsForSystemRole(membership.role));
+}
+
+function permissionKeysFromRows(rows: { permission_key: string }[]): Set<PermissionKey> {
+  const keys = new Set<PermissionKey>();
+  for (const row of rows) {
+    if (isPermissionKey(row.permission_key)) {
+      keys.add(row.permission_key);
+    }
+  }
+  return keys;
 }

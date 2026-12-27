@@ -10,6 +10,7 @@ import { applyVisitScheduleTime } from '@/lib/schedule/applyVisitScheduleTime';
 import { suggestionWindowIso } from '@/lib/schedule/optimizer/loadDay';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 
 export interface ApplySuggestionState {
   error?: string;
@@ -41,6 +42,8 @@ export async function applyDaySuggestionAction(
   if (isFieldEmployeeRole(membership.role)) {
     return { error: 'Only office staff can apply a suggestion.' };
   }
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) return { error: denied };
 
   const window = suggestionWindowIso({ dateKey, startMin, endMin, timeZone });
   if (!window) return { error: 'Could not place that time on the calendar.' };

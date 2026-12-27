@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import type { Json } from '@/lib/supabase/database.types';
@@ -45,6 +46,8 @@ export async function startStripeConnectOnboardingAction(formData: FormData): Pr
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const auth = await requirePortalAccess('tenant', '/billing/payment-setup');
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/payment-setup');
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) redirect(`${paymentSetupPath()}?error=${encodeURIComponent(denied)}`);
   await assertPaidSubscriptionForConnect(membership.tenantId);
   if (isOutboundSuppressed()) {
     redirect(`${paymentSetupPath()}?connect=suppressed`);
@@ -99,6 +102,8 @@ export async function refreshStripeConnectAccountAction(formData: FormData): Pro
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   await requirePortalAccess('tenant', '/billing/payment-setup');
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/payment-setup');
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) redirect(`${paymentSetupPath()}?error=${encodeURIComponent(denied)}`);
   await assertPaidSubscriptionForConnect(membership.tenantId);
   const admin = createAdminClient();
 

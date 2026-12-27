@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
@@ -16,6 +17,8 @@ export async function cancelCustomerSubscriptionAtPeriodEndAction(
   const customerId = String(formData.get('customer_id') ?? '').trim();
   const subscriptionRowId = String(formData.get('subscription_row_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) redirect(`/customers/${customerId}?error=${encodeURIComponent(denied)}`);
   const admin = createAdminClient();
 
   const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);
@@ -76,6 +79,8 @@ export async function openTenantCustomerBillingPortalAction(formData: FormData):
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const customerId = String(formData.get('customer_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) redirect(`/customers/${customerId}?error=${encodeURIComponent(denied)}`);
   const admin = createAdminClient();
 
   const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);
