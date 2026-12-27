@@ -20,6 +20,11 @@ import {
 } from '@/lib/tenant/quoteStructuredFields';
 import { parseAcceptanceSnapshotLines } from '@/lib/customer/quoteAcceptanceSnapshot';
 import { loadTenantOperationalSettings } from '@/lib/tenant/loadTenantOperationalSettings';
+import {
+  isTenantAutoScheduleEnabled,
+  type TenantPaymentMethod,
+} from '@/lib/tenant/operationalSettings';
+import { getCustomerShellIdentity } from '@/lib/customer/customerShell';
 import { CustomerQuoteReview } from '../CustomerQuoteReview';
 import type { CustomerQuoteLineView } from '../CustomerQuoteLineCards';
 import { breakdownFromStoredSqftBid } from '@/lib/tenant/sqftBid';
@@ -244,7 +249,7 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
   const tenantName = row.tenants?.name ?? 'Your provider';
   const currency = row.currency;
 
-  const [snapRes, versionsRes] = await Promise.all([
+  const [snapRes, versionsRes, eSignRes, shellIdentity] = await Promise.all([
     admin
       .from('tenant_quote_acceptance_snapshots')
       .select('captured_at, payload')
@@ -258,6 +263,12 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
       .eq('customer_id', customerId)
       .neq('status', 'draft')
       .order('version_number', { ascending: true }),
+    admin
+      .from('tenant_quote_acceptance_e_signatures')
+      .select('preferred_payment_method')
+      .eq('quote_id', id)
+      .maybeSingle(),
+    getCustomerShellIdentity(portalAuth.user.id),
   ]);
 
   const acceptanceSnapshot = snapRes.data;
@@ -370,9 +381,15 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
         versionReason={row.version_reason}
         versionNumber={row.version_number}
         userEmail={portalAuth.user.email?.trim() || null}
+        userName={shellIdentity?.name ?? null}
         allowedPaymentMethods={ops.allowedCustomerPaymentMethods}
         appliedPromoCode={row.applied_promo_code}
         walletCreditAppliedCents={walletCreditAppliedCents}
+        autoScheduleEnabled={isTenantAutoScheduleEnabled(ops.acceptedQuoteScheduleMode)}
+        invoiceExpectation={ops.invoiceExpectation}
+        preferredPaymentMethod={
+          (eSignRes.data?.preferred_payment_method as TenantPaymentMethod | null) ?? null
+        }
       />
     </>
   );

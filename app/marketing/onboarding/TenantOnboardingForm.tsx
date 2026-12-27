@@ -17,6 +17,8 @@ import {
   formatPasswordFeedback,
   passwordStrengthLabel,
   passwordStrengthTone,
+  TRIAL_PASSWORD_MIN_LENGTH,
+  TRIAL_PASSWORD_REQUIREMENTS,
 } from './passwordStrength';
 import styles from './onboarding.module.scss';
 
@@ -37,6 +39,8 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [passwordConfirmVisible, setPasswordConfirmVisible] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
   useFeedbackToast([{ error: state.error, pending }, { error: stepError }]);
   const { toast } = useToast();
@@ -126,13 +130,13 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
 
   const passwordsMismatch =
     passwordConfirm.length > 0 && password.length > 0 && password !== passwordConfirm;
-  const passwordTooShort = password.length > 0 && password.length < 8;
+  const passwordTooShort = password.length > 0 && password.length < TRIAL_PASSWORD_MIN_LENGTH;
   const canSubmit =
     acceptedTerms &&
     displayName.length > 0 &&
     email.trim().length > 0 &&
-    password.length >= 8 &&
-    passwordConfirm.length >= 8 &&
+    password.length >= TRIAL_PASSWORD_MIN_LENGTH &&
+    passwordConfirm.length >= TRIAL_PASSWORD_MIN_LENGTH &&
     !passwordsMismatch;
 
   const workspaceStepBlocked = !businessName.trim() || !slug.trim() || slugStatus.tone !== 'ok';
@@ -151,8 +155,8 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
   function validateFinalStep(): string | null {
     const accountError = validateAccountStep();
     if (accountError) return accountError;
-    if (password.length < 8) {
-      return 'Password must be at least 8 characters.';
+    if (password.length < TRIAL_PASSWORD_MIN_LENGTH) {
+      return `Password must be at least ${TRIAL_PASSWORD_MIN_LENGTH} characters.`;
     }
     if (password !== passwordConfirm) {
       return 'Passwords do not match.';
@@ -372,26 +376,45 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
           password to sign in to your workspace.
         </p>
 
+        <ul id="password-requirements" className={styles.passwordRequirements}>
+          {TRIAL_PASSWORD_REQUIREMENTS.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ul>
+
         <FormField label="Password" htmlFor="password">
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            invalid={passwordsMismatch || passwordTooShort}
-            aria-describedby={
-              [
-                passwordStrength ? 'password-strength-hint' : null,
-                passwordsMismatch ? 'password_confirm-error' : null,
-              ]
-                .filter(Boolean)
-                .join(' ') || undefined
-            }
-          />
+          <div className={styles.passwordRow}>
+            <Input
+              id="password"
+              name="password"
+              className={styles.passwordInput}
+              type={passwordVisible ? 'text' : 'password'}
+              autoComplete="new-password"
+              minLength={TRIAL_PASSWORD_MIN_LENGTH}
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              invalid={passwordsMismatch || passwordTooShort}
+              aria-describedby={
+                [
+                  'password-requirements',
+                  passwordStrength ? 'password-strength-hint' : null,
+                  passwordsMismatch ? 'password_confirm-error' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+            />
+            <button
+              type="button"
+              className={styles.passwordToggle}
+              onClick={() => setPasswordVisible((open) => !open)}
+              aria-pressed={passwordVisible}
+              aria-controls="password"
+            >
+              {passwordVisible ? 'Hide' : 'Show'}
+            </button>
+          </div>
         </FormField>
 
         {passwordStrength ? (
@@ -441,17 +464,30 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
           htmlFor="password_confirm"
           error={passwordsMismatch ? 'Passwords do not match.' : undefined}
         >
-          <Input
-            id="password_confirm"
-            name="password_confirm"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={passwordConfirm}
-            onChange={(event) => setPasswordConfirm(event.target.value)}
-            invalid={passwordsMismatch}
-          />
+          <div className={styles.passwordRow}>
+            <Input
+              id="password_confirm"
+              name="password_confirm"
+              className={styles.passwordInput}
+              type={passwordConfirmVisible ? 'text' : 'password'}
+              autoComplete="new-password"
+              minLength={TRIAL_PASSWORD_MIN_LENGTH}
+              required
+              value={passwordConfirm}
+              onChange={(event) => setPasswordConfirm(event.target.value)}
+              invalid={passwordsMismatch}
+              aria-describedby="password-requirements"
+            />
+            <button
+              type="button"
+              className={styles.passwordToggle}
+              onClick={() => setPasswordConfirmVisible((open) => !open)}
+              aria-pressed={passwordConfirmVisible}
+              aria-controls="password_confirm"
+            >
+              {passwordConfirmVisible ? 'Hide' : 'Show'}
+            </button>
+          </div>
         </FormField>
 
         <label className={styles.checkboxRow}>

@@ -75,6 +75,15 @@ async function expectNoOtherTenant(page: Page) {
   }
 }
 
+/** Dispatch lists in `#main`. Extra crew from earlier invite specs can take a stop. */
+function dispatchLists(page: Page) {
+  return page.locator('#main').getByRole('list', { name: /^Dispatch for / });
+}
+
+function dispatchListFor(page: Page, stopTitle: string) {
+  return dispatchLists(page).filter({ hasText: stopTitle });
+}
+
 test('office can suggest and apply dispatch across two cleaners', async ({ page }) => {
   const leaks = await keepTrafficLocal(page);
   const day = workspaceDayKey(accounts.timeZone);
@@ -87,16 +96,27 @@ test('office can suggest and apply dispatch across two cleaners', async ({ page 
   await expect(page.getByText('This is not driving miles.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Suggest dispatch' }).click();
-  const drew = page.getByRole('list', { name: 'Dispatch for Drew Cleaner' });
-  const avery = page.getByRole('list', { name: 'Dispatch for Avery Owner' });
-  const blake = page.getByRole('list', { name: 'Dispatch for Blake Admin' });
+  const drew = page.locator('#main').getByRole('list', { name: 'Dispatch for Drew Cleaner' });
+  const west = dispatchListFor(page, 'Route west');
+  const south = dispatchListFor(page, 'Route south');
   await expect(drew).toContainText('Route locked');
   await expect(drew).not.toContainText('Route west');
-  await expect(avery).toContainText('Route west');
-  await expect(blake).toContainText('Route south');
+  await expect(drew).not.toContainText('Route south');
+  // Casey's house and Route west share a point, so they stay on one cleaner.
+  // Route south is the other geocoded flexible stop and goes to a different person.
+  // An invited employee left on the crew can win the empty-cleaner id tie and
+  // take the west cluster, so the assertion follows the stops rather than Avery
+  // or Blake by name.
+  await expect(west).toHaveCount(1);
+  await expect(west.locator('li')).toHaveCount(2);
+  await expect(west).toContainText('QA local stack visit');
+  await expect(south).toHaveCount(1);
+  await expect(south.locator('li')).toHaveCount(1);
+  await expect(south).not.toContainText('Route west');
+  await expect(west).not.toContainText('Route south');
   await expect(page.getByText(/Total: .* mi straight-line estimate/)).toBeVisible();
 
-  const unassigned = page.getByRole('list', { name: 'Unassigned visits' });
+  const unassigned = page.locator('#main').getByRole('list', { name: 'Unassigned visits' });
   await expect(unassigned.getByText('Route cabin')).toBeVisible();
   await expect(unassigned.getByText("Couldn't locate this address", { exact: true })).toBeVisible();
   await expect(
@@ -111,12 +131,12 @@ test('office can suggest and apply dispatch across two cleaners', async ({ page 
   await page.reload();
   await openDayHelper(page, 'Suggest dispatch');
   await page.getByRole('button', { name: 'Suggest dispatch' }).click();
-  await expect(page.getByRole('list', { name: 'Dispatch for Avery Owner' })).toContainText(
-    'Route west',
-  );
-  await expect(page.getByRole('list', { name: 'Dispatch for Drew Cleaner' })).toContainText(
-    'Route locked',
-  );
+  await expect(dispatchListFor(page, 'Route west')).toHaveCount(1);
+  await expect(dispatchListFor(page, 'Route west').locator('li')).toHaveCount(2);
+  await expect(dispatchListFor(page, 'Route west')).toContainText('QA local stack visit');
+  await expect(
+    page.locator('#main').getByRole('list', { name: 'Dispatch for Drew Cleaner' }),
+  ).toContainText('Route locked');
   await expectNoOtherTenant(page);
   expect(leaks).toEqual([]);
   await shot(page, 'office-suggest-dispatch');
@@ -125,9 +145,8 @@ test('office can suggest and apply dispatch across two cleaners', async ({ page 
   expect(map?.status() ?? 500).toBeLessThan(500);
   await expect(page.getByRole('heading', { name: 'Suggest dispatch' })).toBeVisible();
   await page.getByRole('button', { name: 'Suggest dispatch' }).click();
-  await expect(page.getByRole('list', { name: 'Dispatch for Blake Admin' })).toContainText(
-    'Route south',
-  );
+  await expect(dispatchListFor(page, 'Route south')).toHaveCount(1);
+  await expect(dispatchListFor(page, 'Route south')).not.toContainText('Route west');
   await expectNoOtherTenant(page);
   expect(leaks).toEqual([]);
   await shot(page, 'office-day-map-dispatch');

@@ -27,9 +27,10 @@ import {
 import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import {
-  CUSTOMER_INVOICE_PAY_UNAVAILABLE,
   customerInvoicePayGateMessage,
+  customerInvoicePayUnavailableMessage,
 } from '@/lib/billing/customerOnlinePaymentsCopy';
+import { formatInvoiceDueDate } from '@/lib/billing/invoiceCalendarDate';
 import styles from '../invoices.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +54,13 @@ type InvoiceDetailRow = {
   applied_promo_code: string | null;
   promo_discount_cents: number;
   wallet_credit_applied_cents: number;
-  tenants: { name: string; stripe_connect_status: string } | null;
+  tenants: {
+    name: string;
+    stripe_connect_status: string;
+    timezone: string | null;
+    business_email: string | null;
+    business_phone: string | null;
+  } | null;
 };
 
 type PaymentRow = {
@@ -105,7 +112,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
       applied_promo_code,
       promo_discount_cents,
       wallet_credit_applied_cents,
-      tenants:tenants!inner ( name, stripe_connect_status )
+      tenants:tenants!inner ( name, stripe_connect_status, timezone, business_email, business_phone )
     `,
     )
     .eq('id', id)
@@ -135,7 +142,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
       applied_promo_code,
       promo_discount_cents,
       wallet_credit_applied_cents,
-      tenants:tenants!inner ( name, stripe_connect_status )
+      tenants:tenants!inner ( name, stripe_connect_status, timezone, business_email, business_phone )
     `,
       )
       .eq('id', id)
@@ -146,7 +153,17 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
   }
   if (!invoiceRow) notFound();
   const row = invoiceRow as InvoiceDetailRow;
-  const lineItems = parseInvoiceLineItems(row.line_items);
+  const parsedLineItems = parseInvoiceLineItems(row.line_items);
+  const lineItems =
+    parsedLineItems.length > 0
+      ? parsedLineItems
+      : [
+          {
+            label: row.title,
+            amountCents: row.amount_cents,
+            kind: 'base' as const,
+          },
+        ];
 
   const tenants = row.tenants;
   const unpaid = row.amount_cents - row.amount_paid_cents;
@@ -157,7 +174,17 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
   const canPayOnline = payGate.ok && collectible > 0 && row.status !== 'void';
   const stripeHostedPay = Boolean(row.hosted_invoice_url?.trim());
   const showPromotions =
-    !stripeHostedPay && row.status !== 'void' && row.status !== 'paid' && unpaid > 0;
+    canPayOnline &&
+    !stripeHostedPay &&
+    row.status !== 'void' &&
+    row.status !== 'paid' &&
+    unpaid > 0;
+  const dueDateLabel = formatInvoiceDueDate(row.due_date, tenants?.timezone);
+  const payUnavailableMessage = customerInvoicePayUnavailableMessage({
+    companyName: tenants?.name,
+    phone: tenants?.business_phone,
+    email: tenants?.business_email,
+  });
 
   const promotionsEnabled = showPromotions
     ? await customerPromotionsEnabledForTenant(admin, row.tenant_id)
@@ -214,15 +241,13 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
           Invoice total {formatUsdFromCents(row.amount_cents)} · Paid{' '}
           {formatUsdFromCents(row.amount_paid_cents)}
         </p>
-        {lineItems.length > 0 ? (
-          <ul className={styles.balanceBreakdown}>
-            {lineItems.map((item) => (
-              <li key={`${item.kind}-${item.quoteLineItemId ?? item.label}`}>
-                {item.label}: {formatUsdFromCents(item.amountCents)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <ul className={styles.balanceBreakdown}>
+          {lineItems.map((item) => (
+            <li key={`${item.kind}-${item.quoteLineItemId ?? item.label}`}>
+              {item.label}: {formatUsdFromCents(item.amountCents)}
+            </li>
+          ))}
+        </ul>
         {promoDiscount > 0 || walletCredit > 0 ? (
           <ul className={styles.balanceBreakdown}>
             {promoDiscount > 0 ? (
@@ -241,9 +266,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
           Balance due <strong>{formatUsdFromCents(Math.max(0, collectible))}</strong>
         </p>
         {propertyLabel ? <p className={styles.meta}>{propertyLabel}</p> : null}
-        {row.due_date ? (
-          <p className={styles.meta}>Due {new Date(String(row.due_date)).toLocaleDateString()}</p>
-        ) : null}
+        {dueDateLabel ? <p className={styles.meta}>Due {dueDateLabel}</p> : null}
 
         {promotionsEnabled && showPromotions ? (
           <div style={{ marginTop: 'var(--space-4)' }}>
@@ -300,7 +323,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
           </div>
         ) : collectible > 0 ? (
           <p className={styles.muted} style={{ marginTop: 'var(--space-3)' }}>
-            {CUSTOMER_INVOICE_PAY_UNAVAILABLE}
+            {payUnavailableMessage}
           </p>
         ) : null}
         <p className={styles.meta} style={{ marginTop: 'var(--space-3)' }}>

@@ -14,8 +14,19 @@ import { createAdminClient } from '@/lib/supabase/server';
 import {
   loadConsultationQuotePrefill,
   loadQuoteConsultationPromptsByCustomer,
+  loadRequireConsultationBeforeQuote,
 } from '@/lib/tenant/customerConsultation';
 import { loadQuotePickerEligibleCustomerIds } from '@/lib/tenant/quoteCustomerPicker';
+import {
+  findMatchingCustomerProperty,
+  findTenantCustomerByEmail,
+  listTenantCustomerEmailIndex,
+} from '@/lib/tenant/matchTenantCustomerByEmail';
+import {
+  formatHomeSizeLine,
+  parseBookingLeadMessage,
+  splitLeadName,
+} from '@/lib/booking/bookingRequestDetails';
 import { QuoteCreateWizard } from '../QuoteCreateWizard';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
 import type { CustomerPropertyGroup } from '../quoteFormTypes';
@@ -91,6 +102,11 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const requestedCustomerId = firstParam(sp.customer_id)?.trim() ?? '';
   const requestedPropertyId = firstParam(sp.property_id)?.trim() ?? '';
+  const requestedLeadId = firstParam(sp.lead)?.trim() ?? '';
+  const leadIdOk =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      requestedLeadId,
+    );
 
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug ?? '', '/quotes/new');
@@ -132,20 +148,58 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
   const defaultCustomerId = eligibleIds.has(requestedCustomerId) ? requestedCustomerId : '';
   const defaultPropertyId = defaultCustomerId ? requestedPropertyId : '';
 
+  const leadRow = leadIdOk
+    ? (
+        await admin
+          .from('tenant_marketing_leads')
+          .select(
+            'id, name, email, phone, message, service_address_line1, service_city, service_state, service_postal_code, service_interest, preferred_time_window, status',
+          )
+          .eq('id', requestedLeadId)
+          .eq('tenant_id', membership.tenantId)
+          .maybeSingle()
+      ).data
+    : null;
+  const parsedLead = leadRow ? parseBookingLeadMessage(leadRow.message) : null;
+  const leadName = leadRow ? splitLeadName(leadRow.name) : null;
+  const leadEmailMatch = leadRow?.email
+    ? await findTenantCustomerByEmail(admin, membership.tenantId, leadRow.email)
+    : null;
+  const leadCustomerId =
+    leadEmailMatch && eligibleIds.has(leadEmailMatch.customerId) ? leadEmailMatch.customerId : '';
+  const leadPropertyId =
+    leadCustomerId && leadRow
+      ? await findMatchingCustomerProperty(admin, membership.tenantId, leadCustomerId, {
+          line1: leadRow.service_address_line1,
+          city: leadRow.service_city,
+          state: leadRow.service_state,
+          postalCode: leadRow.service_postal_code,
+        })
+      : null;
+  const resolvedCustomerId = defaultCustomerId || leadCustomerId;
+  const resolvedPropertyId = defaultPropertyId || leadPropertyId || '';
+
   const customerOptions = customerRows.map((r) => ({
     id: r.id,
     label: r.customer_identities ? formatCustomerDisplayName(r.customer_identities) : 'Unnamed',
   }));
 
-  const consultationPrefill = defaultCustomerId
+  const consultationPrefill = resolvedCustomerId
     ? await loadConsultationQuotePrefill(
         admin,
         membership.tenantId,
-        defaultCustomerId,
-        defaultPropertyId || null,
+        resolvedCustomerId,
+        resolvedPropertyId || null,
       )
     : null;
-  const [jobTypeCatalog, ops, consultationByCustomerId, serviceSegment] = await Promise.all([
+  const [
+    jobTypeCatalog,
+    ops,
+    consultationByCustomerId,
+    serviceSegment,
+    emailIndex,
+    requireConsultation,
+  ] = await Promise.all([
     loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
     loadTenantOperationalSettings(admin, membership.tenantId),
     loadQuoteConsultationPromptsByCustomer(
@@ -154,6 +208,8 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
       customerRows.map((row) => row.id),
     ),
     loadTenantServiceSegment(admin, membership.tenantId),
+    listTenantCustomerEmailIndex(admin, membership.tenantId),
+    loadRequireConsultationBeforeQuote(admin, membership.tenantId),
   ]);
   const autoScheduleEnabled = isTenantAutoScheduleEnabled(ops.acceptedQuoteScheduleMode);
   const customerPropertyGroups = buildCustomerPropertyGroups(propertyRows);
@@ -185,10 +241,41 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
           autoScheduleEnabled={autoScheduleEnabled}
           consultationByCustomerId={consultationByCustomerId}
           serviceSegment={serviceSegment}
+          requireConsultationBeforeQuote={requireConsultation}
+          existingCustomerEmails={emailIndex}
           defaults={{
-            customerId: defaultCustomerId,
-            propertyId: defaultPropertyId,
+            customerId: resolvedCustomerId,
+            propertyId: resolvedPropertyId,
             consultationPrefill,
+            leadId: leadRow?.id,
+            customerSource: resolvedCustomerId ? 'existing' : leadRow ? 'new' : 'existing',
+            title: leadRow
+              ? `${leadRow.service_interest?.trim() || 'Quote request'} — ${leadRow.name}`
+              : undefined,
+            inlineFirstName: leadName?.firstName,
+            inlineLastName: leadName?.lastName,
+            inlineEmail: leadRow?.email ?? undefined,
+            inlinePhone: leadRow?.phone ?? undefined,
+            inlineAddress: leadRow?.service_address_line1 ?? undefined,
+            inlineCity: leadRow?.service_city ?? undefined,
+            inlineState: leadRow?.service_state ?? undefined,
+            inlinePostal: leadRow?.service_postal_code ?? undefined,
+            officeNotes: [
+              parsedLead?.customerNote,
+              leadRow?.service_interest ? `Service: ${leadRow.service_interest}` : null,
+              parsedLead?.preferredDate ? `Preferred date: ${parsedLead.preferredDate}` : null,
+              leadRow?.preferred_time_window
+                ? `Preferred time: ${leadRow.preferred_time_window}`
+                : null,
+              parsedLead ? formatHomeSizeLine(parsedLead.homeSize) : null,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+            bedrooms: parsedLead?.homeSize.bedrooms ?? undefined,
+            bathrooms: parsedLead?.homeSize.bathrooms ?? undefined,
+            sqft: parsedLead?.homeSize.sqft ?? undefined,
+            leadServiceInterest:
+              leadRow?.service_interest ?? parsedLead?.serviceInterest ?? undefined,
           }}
         />
       </Stack>
