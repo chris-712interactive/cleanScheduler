@@ -14,6 +14,7 @@ import {
   canManageScheduledVisit,
   isVisitAssignee,
 } from '@/lib/schedule/visitFieldWork';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { applyVisitCompletionBilling } from '@/lib/billing/completeVisitWithBilling';
 import { previewVisitCoverage } from '@/lib/billing/applySubscriptionCoverage';
 import { parseCentsFromDollars } from '@/lib/billing/parseMoney';
@@ -152,6 +153,7 @@ export async function notifyCustomerOnOurWayAction(
   if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
 
   const actorRole = membership.role as TenantRole;
+  const permissions = await resolveMembershipPermissions(admin, membership);
   if (
     !canCheckInToVisit({
       status: loaded.visit.status,
@@ -159,6 +161,7 @@ export async function notifyCustomerOnOurWayAction(
       actorUserId: auth.user.id,
       assigneeUserIds: loaded.assigneeIds,
       actorRole,
+      permissions,
     })
   ) {
     return { error: 'You cannot notify the customer for this visit.' };
@@ -297,8 +300,10 @@ export async function saveConsultationIntakeAction(
   }
 
   const actorRole = membership.role as TenantRole;
+  const permissions = await resolveMembershipPermissions(admin, membership);
   const canEdit =
-    canManageScheduledVisit(actorRole) || isVisitAssignee(loaded.assigneeIds, auth.user.id);
+    canManageScheduledVisit(actorRole, permissions) ||
+    isVisitAssignee(loaded.assigneeIds, auth.user.id);
   if (!canEdit) return { error: 'You cannot update this consultation.' };
 
   const propertyKind = await consultationPropertyKind(
@@ -369,6 +374,7 @@ export async function checkInToVisitAction(
   if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
 
   const actorRole = membership.role as TenantRole;
+  const permissions = await resolveMembershipPermissions(admin, membership);
   if (
     !canCheckInToVisit({
       status: loaded.visit.status,
@@ -376,6 +382,7 @@ export async function checkInToVisitAction(
       actorUserId: auth.user.id,
       assigneeUserIds: loaded.assigneeIds,
       actorRole,
+      permissions,
     })
   ) {
     return { error: 'You cannot check in to this visit.' };
@@ -468,6 +475,7 @@ export async function completeVisitWithPaymentAction(
   if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
 
   const actorRole = membership.role as TenantRole;
+  const permissions = await resolveMembershipPermissions(admin, membership);
   if (
     !canCompleteVisit({
       status: loaded.visit.status,
@@ -475,6 +483,7 @@ export async function completeVisitWithPaymentAction(
       actorUserId: auth.user.id,
       assigneeUserIds: loaded.assigneeIds,
       actorRole,
+      permissions,
     })
   ) {
     if (

@@ -18,28 +18,38 @@ const MORE_LINKS = [
 export function ScheduleHeaderActions({
   dateKey,
   showDayMap,
+  canManageSchedule,
 }: {
   dateKey: string;
   showDayMap: boolean;
+  canManageSchedule: boolean;
 }) {
+  const moreLinks = MORE_LINKS.filter(
+    (item) => canManageSchedule || item.href !== '/schedule/recurring',
+  );
+
   return (
     <div className={styles.scheduleHeaderActions}>
-      <Button
-        as="a"
-        href="/schedule/new"
-        variant="primary"
-        iconLeft={<Plus size={18} aria-hidden />}
-      >
-        New appointment
-      </Button>
+      {canManageSchedule ? (
+        <Button
+          as="a"
+          href="/schedule/new"
+          variant="primary"
+          iconLeft={<Plus size={18} aria-hidden />}
+        >
+          New appointment
+        </Button>
+      ) : null}
       {showDayMap ? (
         <Button as="a" href={`/schedule/map?date=${dateKey}`} variant="secondary">
           Day map
         </Button>
       ) : null}
-      <Button as="a" href={`/schedule/fill?date=${dateKey}`} variant="secondary">
-        Fill schedule
-      </Button>
+      {canManageSchedule ? (
+        <Button as="a" href={`/schedule/fill?date=${dateKey}`} variant="secondary">
+          Fill schedule
+        </Button>
+      ) : null}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
           <Button
@@ -59,7 +69,7 @@ export function ScheduleHeaderActions({
             align="end"
             collisionPadding={8}
           >
-            {MORE_LINKS.map((item) => (
+            {moreLinks.map((item) => (
               <DropdownMenu.Item key={item.href} asChild className={styles.scheduleMoreItem}>
                 <Link href={item.href} className={styles.scheduleMoreLink}>
                   {item.label}

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import type { Database } from '@/lib/supabase/database.types';
 import {
   parseAcceptedQuoteScheduleMode,
@@ -38,6 +39,8 @@ export async function updateTenantOperationalSettings(
   }
 
   const membership = await requireTenantPortalAccess(slug, '/settings');
+  const denied = await denyUnlessMembershipPermission(membership, 'settings.operations');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
   const [billing, tier] = await Promise.all([
     loadTextingBilling(admin, membership.tenantId),
@@ -203,6 +206,8 @@ export async function enableCustomerUpdateEmailsAction(
   if (!slug) return { error: 'Workspace is required.' };
 
   const membership = await requireTenantPortalAccess(slug, '/settings/operations');
+  const denied = await denyUnlessMembershipPermission(membership, 'settings.operations');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
   const plan = await resolveTenantPlanTier(admin, membership.tenantId);
 

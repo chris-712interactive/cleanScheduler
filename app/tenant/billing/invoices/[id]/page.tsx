@@ -224,13 +224,15 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                           amountLabel={formatUsdFromCents(collectible)}
                         />
                       ) : null}
-                      <form action={createInvoicePayCheckoutSessionAction}>
-                        <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                        <input type="hidden" name="invoice_id" value={inv.id} />
-                        <Button type="submit" variant="primary" fullWidth>
-                          Pay {formatUsdFromCents(remaining)} with card
-                        </Button>
-                      </form>
+                      {canChargeSavedCard ? (
+                        <form action={createInvoicePayCheckoutSessionAction}>
+                          <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
+                          <input type="hidden" name="invoice_id" value={inv.id} />
+                          <Button type="submit" variant="primary" fullWidth>
+                            Pay {formatUsdFromCents(remaining)} with card
+                          </Button>
+                        </form>
+                      ) : null}
                     </>
                   ) : (
                     <>

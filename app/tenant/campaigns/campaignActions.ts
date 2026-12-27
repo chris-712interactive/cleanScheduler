@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
 import { canManageEmailCampaigns } from '@/lib/tenant/campaignPermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import {
   assertCanCreateCampaignDraft,
   assertCampaignFeatureEnabled,
@@ -94,10 +95,11 @@ async function withResolvedAudience(
 
 async function requireCampaignManager(slug: string) {
   const membership = await requireTenantPortalAccess(slug, '/campaigns');
-  if (!canManageEmailCampaigns(membership.role)) {
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManageEmailCampaigns(membership.role, permissions)) {
     throw new Error('You do not have permission to manage campaigns.');
   }
-  const admin = createAdminClient();
   const tier = await resolveTenantCampaignTier(admin, membership.tenantId);
   assertCampaignFeatureEnabled(tier);
   return { membership, admin, tier };

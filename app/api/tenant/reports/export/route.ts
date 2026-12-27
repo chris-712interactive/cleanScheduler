@@ -11,6 +11,7 @@ import { isReportEnabled, isReportSlug } from '@/lib/reports/reportCatalog';
 import { getOrRunTenantReport } from '@/lib/reports/reportRunCache';
 import { isImplementedReportSlug } from '@/lib/reports/runReport';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 
 export async function GET(request: Request) {
   const rateLimited = assertReportExportRateLimit(request);
@@ -22,7 +23,8 @@ export async function GET(request: Request) {
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/reports');
-  if (!canExportReports(membership.role)) {
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  if (!canExportReports(membership.role, permissions)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 

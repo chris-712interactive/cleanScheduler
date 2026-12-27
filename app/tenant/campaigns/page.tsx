@@ -9,6 +9,7 @@ import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { canManageEmailCampaigns } from '@/lib/tenant/campaignPermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { listCampaignAudienceSegments } from '@/lib/campaigns/campaignAudience';
 import { formatCampaignRate } from '@/lib/campaigns/campaignDisplay';
 import { isCampaignAudiencePreset } from '@/lib/campaigns/types';
@@ -45,9 +46,9 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
 
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/campaigns');
-  const canManage = canManageEmailCampaigns(membership.role);
-
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManage = canManageEmailCampaigns(membership.role, permissions);
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
   const campaignsEnabled = isFeatureEnabled(tier, 'campaigns');
 

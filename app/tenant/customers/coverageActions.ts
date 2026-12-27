@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { sendTenantInvoiceEmailForInvoice } from '@/lib/billing/sendTenantInvoiceEmail';
 import { inferInvoicePropertyId } from '@/lib/billing/invoiceProperty';
 
@@ -19,6 +20,8 @@ export async function endCoverageOnDateAction(formData: FormData): Promise<void>
   const grantId = String(formData.get('grant_id') ?? '').trim();
   const date = String(formData.get('coverage_ends_on') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) redirect(customerPath(customerId, denied));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     redirect(customerPath(customerId, 'Choose the date coverage stops.'));
   }
@@ -39,6 +42,8 @@ export async function dismissMakeupAction(formData: FormData): Promise<void> {
   const customerId = String(formData.get('customer_id') ?? '').trim();
   const makeupId = String(formData.get('makeup_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) redirect(customerPath(customerId, denied));
   const admin = createAdminClient();
   const { error } = await admin
     .from('subscription_coverage_makeups')
@@ -56,6 +61,8 @@ export async function invoiceWaitingVisitAction(formData: FormData): Promise<voi
   const customerId = String(formData.get('customer_id') ?? '').trim();
   const visitId = String(formData.get('visit_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) redirect(customerPath(customerId, denied));
   const admin = createAdminClient();
   const { data: visit } = await admin
     .from('tenant_scheduled_visits')
@@ -127,6 +134,8 @@ export async function markVisitIncludedAction(formData: FormData): Promise<void>
   const visitId = String(formData.get('visit_id') ?? '').trim();
   const grantId = String(formData.get('grant_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) redirect(customerPath(customerId, denied));
   const admin = createAdminClient();
   const { data: grant } = await admin
     .from('subscription_coverage_grants')
@@ -188,6 +197,8 @@ export async function reopenCompletedVisitAction(formData: FormData): Promise<vo
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const visitId = String(formData.get('visit_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/schedule/${visitId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) redirect(`/schedule/${visitId}?error=${encodeURIComponent(denied)}`);
   const admin = createAdminClient();
   const { data: visit } = await admin
     .from('tenant_scheduled_visits')

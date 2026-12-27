@@ -6,7 +6,6 @@ import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import type { TenantRole } from '@/lib/auth/types';
 import type { Database } from '@/lib/supabase/database.types';
 
 import { parseTenantDatetimeLocalToIso } from '@/lib/datetime/parseTenantDatetimeLocal';
@@ -27,6 +26,8 @@ import type { RecurringSeriesEditInput } from '@/lib/schedule/applyRecurringSeri
 import { parseRecurringEditScope } from '@/lib/schedule/recurringSeriesSplit';
 import { recordRecurringOccurrenceSkip } from '@/lib/schedule/recurringOccurrenceSkips';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import {
   propertyHasCoverageSubscription,
   recordCoverageCancellation,
@@ -318,6 +319,8 @@ export async function createScheduledVisit(
   }
 
   const membership = await requireTenantPortalAccess(slug, '/schedule/new');
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
 
   const title = visitPurpose === 'consultation' ? CONSULTATION_VISIT_TITLE : titleRaw || 'Visit';
@@ -329,8 +332,11 @@ export async function createScheduledVisit(
         ? (statusRaw as Database['public']['Enums']['visit_status'])
         : 'scheduled';
 
-  if (status === 'cancelled' && !canManageScheduledVisit(membership.role)) {
-    return { error: 'Only owners and admins can cancel a visit.' };
+  if (status === 'cancelled') {
+    const permissions = await resolveMembershipPermissions(admin, membership);
+    if (!canManageScheduledVisit(membership.role, permissions)) {
+      return { error: 'Only owners and admins can cancel a visit.' };
+    }
   }
 
   if (visitPurpose !== 'consultation' && !endsRaw) {
@@ -596,11 +602,11 @@ export async function deleteScheduledVisit(
   }
 
   const membership = await requireTenantPortalAccess(slug, '/schedule');
-  if (!canManageScheduledVisit(membership.role)) {
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManageScheduledVisit(membership.role, permissions)) {
     return { error: 'Only owners and admins can delete a visit.' };
   }
-
-  const admin = createAdminClient();
 
   const { data: visit, error: loadErr } = await admin
     .from('tenant_scheduled_visits')
@@ -745,9 +751,9 @@ export async function clearVisitAtRiskAction(formData: FormData): Promise<void> 
   if (!slug || !visitIdOk) return;
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  if (!canManageScheduledVisit(membership.role)) return;
-
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManageScheduledVisit(membership.role, permissions)) return;
   await clearVisitPaymentRisk(admin, { tenantId: membership.tenantId, visitId });
   revalidatePath('/schedule');
   revalidatePath(`/schedule/${visitId}`);
@@ -769,11 +775,11 @@ export async function updateScheduledVisitTimes(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  if (!canManageScheduledVisit(membership.role)) {
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManageScheduledVisit(membership.role, permissions)) {
     return { error: 'Only owners and admins can change a visit time.' };
   }
-
-  const admin = createAdminClient();
 
   const { data: visit, error: vErr } = await admin
     .from('tenant_scheduled_visits')
@@ -933,6 +939,8 @@ export async function resolveVisitRescheduleRequest(
   }
 
   const membership = await requireTenantPortalAccess(slug, '/schedule/reschedule-requests');
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) return { error: denied };
   const auth = await getAuthContext();
   const actorId = auth?.user?.id ?? null;
 
@@ -1102,10 +1110,8 @@ export async function updateVisitJobPrice(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  const actorRole = membership.role as TenantRole;
-  if (actorRole !== 'owner' && actorRole !== 'admin') {
-    return { error: 'Only owners and admins can update job pricing.' };
-  }
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) return { error: denied };
 
   const cents = parseCentsFromDollars(jobPriceDollars);
   if (cents == null || cents <= 0) {
@@ -1178,10 +1184,8 @@ export async function updateVisitJobDetails(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  const actorRole = membership.role as TenantRole;
-  if (actorRole !== 'owner' && actorRole !== 'admin') {
-    return { error: 'Only owners and admins can update job notes.' };
-  }
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) return { error: denied };
 
   const title = titleRaw.slice(0, 160) || 'Visit';
 
@@ -1253,10 +1257,11 @@ export async function updateScheduledVisitAssignees(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  if (!canManageScheduledVisit(membership.role)) {
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManageScheduledVisit(membership.role, permissions)) {
     return { error: 'Only owners and admins can change visit crew.' };
   }
-  const admin = createAdminClient();
 
   const assigneeIds = formData
     .getAll('assignee_user_id')

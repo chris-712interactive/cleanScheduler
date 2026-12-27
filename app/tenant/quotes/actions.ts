@@ -400,6 +400,15 @@ export async function moveTenantQuoteToStage(
 
   const membership = await requireTenantPortalAccess(slug, `/quotes/${quoteId}`);
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return {
+      ok: false,
+      error: permissionDeniedMessage(error) ?? 'You cannot move this quote.',
+    };
+  }
 
   const stages = await loadTenantQuotePipelineStages(admin, membership.tenantId, {
     includeHidden: true,
@@ -1663,6 +1672,12 @@ export async function createTenantQuote(
 
   const membership = await requireTenantPortalAccess(slug, '/quotes/new');
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return { error: permissionDeniedMessage(error) ?? 'You cannot create quotes.' };
+  }
   const capabilities = await loadTenantSegmentCapabilities(admin, membership.tenantId);
   const structured = parseQuoteWizardStructuredFromForm(
     formData,
@@ -2085,6 +2100,12 @@ export async function updateTenantQuote(
 
   const membership = await requireTenantPortalAccess(slug, `/quotes/${quoteId}`);
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return { error: permissionDeniedMessage(error) ?? 'You cannot edit quotes.' };
+  }
   const capabilities = await loadTenantSegmentCapabilities(admin, membership.tenantId);
 
   const { data: existing, error: fetchError } = await admin
@@ -2437,6 +2458,12 @@ export async function createTenantQuoteAmendment(
 
   const membership = await requireTenantPortalAccess(slug, `/quotes/${priorQuoteId}`);
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return { error: permissionDeniedMessage(error) ?? 'You cannot amend quotes.' };
+  }
 
   const { data: prior, error: priorErr } = await admin
     .from('tenant_quotes')
@@ -2585,6 +2612,12 @@ export async function retryQuoteAutoSchedule(
 
   const membership = await requireTenantPortalAccess(slug, `/quotes/${quoteId}`);
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return { error: permissionDeniedMessage(error) ?? 'You cannot retry auto-schedule.' };
+  }
 
   const { data: quote, error: quoteErr } = await admin
     .from('tenant_quotes')

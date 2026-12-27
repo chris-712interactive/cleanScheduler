@@ -162,8 +162,9 @@ export function buildTenantNavItems(params: {
 export function buildTenantBottomNavItems(params: {
   role: TenantRole;
   subscriptionLocked: boolean;
+  permissions?: ReadonlySet<PermissionKey>;
 }): NavItem[] | undefined {
-  const { role, subscriptionLocked } = params;
+  const { role, subscriptionLocked, permissions } = params;
 
   if (subscriptionLocked) return undefined;
 
@@ -171,5 +172,10 @@ export function buildTenantBottomNavItems(params: {
     return buildFieldEmployeeBottomNavItems();
   }
 
-  return TENANT_BOTTOM_NAV;
+  return TENANT_BOTTOM_NAV.filter((item) => {
+    if (item.href === '/billing' && permissions && !hasPermission(permissions, 'billing.view')) {
+      return false;
+    }
+    return navItemAllowed(item, permissions);
+  });
 }

@@ -32,6 +32,7 @@ import { headers } from 'next/headers';
 import nextDynamic from 'next/dynamic';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { PortalNavSkeleton } from '@/components/portal/portalNav/PortalNavSkeleton';
 import { TenantNavList } from '@/components/portal/portalNav/TenantNavList';
 import { TenantDeferredSessionNotices } from '@/components/portal/portalNav/TenantDeferredSessionNotices';
@@ -139,9 +140,14 @@ export default async function TenantLayout({ children }: { children: React.React
       billingSnapshot,
     };
 
+    const bottomNavPermissions = await resolveMembershipPermissions(
+      createAdminClient(),
+      membership,
+    );
     const bottomNavItems = buildTenantBottomNavItems({
       role: membership.role,
       subscriptionLocked,
+      permissions: bottomNavPermissions,
     });
 
     const showGlobalSearch = !subscriptionLocked && !isFieldEmployeeRole(membership.role);

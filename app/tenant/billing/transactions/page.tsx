@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
@@ -85,7 +86,8 @@ export default async function TenantBillingTransactionsPage({
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/transactions');
   const db = createTenantPortalDbClient();
-  const canExport = canExportReports(membership.role);
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  const canExport = canExportReports(membership.role, permissions);
 
   const {
     data: payments,

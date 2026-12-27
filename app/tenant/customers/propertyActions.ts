@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import type { Database } from '@/lib/supabase/database.types';
 import {
   CUSTOMER_PROPERTY_SELECT,
@@ -88,6 +89,8 @@ export async function addCustomerProperty(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
   const capabilities = await loadTenantSegmentCapabilities(admin, membership.tenantId);
   const kind = normalizeKind(postedKind, defaultPropertyKind(capabilities));
@@ -222,6 +225,8 @@ export async function updateCustomerProperty(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
 
   const { data: row, error: fe } = await admin
@@ -347,6 +352,8 @@ export async function setPrimaryCustomerProperty(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
 
   const { data: row, error: fe } = await admin
@@ -399,6 +406,8 @@ export async function deleteCustomerProperty(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
   const admin = createAdminClient();
 
   const { data: victim, error: fe } = await admin

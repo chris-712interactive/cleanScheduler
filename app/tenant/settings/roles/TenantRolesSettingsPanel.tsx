@@ -270,9 +270,13 @@ export function TenantRolesSettingsPanel({
               ? 'A role with that name already exists.'
               : errorCode === 'recovery'
                 ? 'At least one active member must keep team management access.'
-                : errorCode
-                  ? 'Could not save role changes. Try again.'
-                  : null;
+                : errorCode === 'owner_protected'
+                  ? 'The built-in Owner role cannot be changed.'
+                  : errorCode === 'permissions'
+                    ? 'Choose at least one permission for this role.'
+                    : errorCode
+                      ? 'Could not save role changes. Try again.'
+                      : null;
 
   return (
     <div className={styles.stack}>
@@ -381,7 +385,7 @@ export function TenantRolesSettingsPanel({
                           <span className={styles.customBadge}>Custom</span>
                         )}
                       </h3>
-                      {canManageRoles ? (
+                      {canManageRoles && role.slug !== 'owner' && role.baseRole !== 'owner' ? (
                         <div className={styles.roleCardActions}>
                           <Button
                             type="button"
