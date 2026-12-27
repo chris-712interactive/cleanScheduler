@@ -9,6 +9,12 @@ import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/en
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { ensureTenantMarketingSiteSeeded } from '@/lib/tenantSite/seedTenantSite';
 import { loadTenantMarketingLeads } from '@/lib/tenantSite/loadTenantSiteData';
+import {
+  formatHomeSizeLine,
+  formatLeadAddress,
+  formatLeadPreferredDate,
+  parseBookingLeadMessage,
+} from '@/lib/booking/bookingRequestDetails';
 import { WebsiteLeadsPanel } from '../WebsiteLeadsPanel';
 import styles from '../website-settings.module.scss';
 
@@ -74,16 +80,23 @@ export default async function TenantWebsiteLeadsPage() {
         ) : (
           <WebsiteLeadsPanel
             tenantSlug={membership.tenantSlug}
-            leads={leads.map((lead) => ({
-              id: lead.id,
-              name: lead.name,
-              email: lead.email,
-              phone: lead.phone,
-              city: lead.service_city,
-              message: lead.message,
-              status: lead.status,
-              createdAt: lead.created_at,
-            }))}
+            leads={leads.map((lead) => {
+              const parsed = parseBookingLeadMessage(lead.message);
+              return {
+                id: lead.id,
+                name: lead.name,
+                email: lead.email,
+                phone: lead.phone,
+                address: formatLeadAddress(lead),
+                serviceInterest: lead.service_interest ?? parsed.serviceInterest,
+                preferredDate: formatLeadPreferredDate(parsed.preferredDate),
+                preferredTime: lead.preferred_time_window ?? parsed.preferredTime,
+                homeSize: formatHomeSizeLine(parsed.homeSize),
+                message: parsed.customerNote || null,
+                status: lead.status,
+                createdAt: lead.created_at,
+              };
+            })}
           />
         )}
       </Stack>

@@ -26,6 +26,7 @@ import {
   ENTRY_CODE_NOTICE,
   LOCATION_FACT_NOTICE,
   QUOTE_FOLLOW_UP_NOTICE,
+  QUOTE_CONSULTATION_DRAFT_NOTICE,
   QUOTE_IN_FLIGHT_NOTICE,
   QUOTE_NOTIFY_NOTICE,
   inlinePropertyDeferringLocationFacts,
@@ -45,6 +46,10 @@ import {
 } from '@/lib/tenant/serviceSegment';
 import { assertCustomerEligibleForQuoteSend } from '@/lib/tenant/customerConsultation';
 import { customerQualifiesForNewQuote } from '@/lib/tenant/quoteCustomerPicker';
+import {
+  findMatchingCustomerProperty,
+  findTenantCustomerByEmail,
+} from '@/lib/tenant/matchTenantCustomerByEmail';
 import { sendQuoteNotificationEmail } from '@/lib/tenant/quoteNotifications';
 import { ensureCustomerPortalInvite } from '@/lib/tenant/customerPortalInvite';
 import { sendQuoteNotificationSms } from '@/lib/sms/quoteNotificationSms';
@@ -1626,8 +1631,10 @@ export async function createTenantQuote(
   const customerSource = String(formData.get('customer_source') ?? 'existing').trim();
   const propertySource = String(formData.get('property_source') ?? 'existing').trim();
   const saveIntent = String(formData.get('save_intent') ?? 'draft').trim();
-  const initialStatus: Database['public']['Enums']['quote_status'] =
+  let initialStatus: Database['public']['Enums']['quote_status'] =
     saveIntent === 'send' ? 'sent' : 'draft';
+  let consultationSavedAsDraft = false;
+  const leadId = String(formData.get('lead_id') ?? '').trim();
   const customerRaw = String(formData.get('customer_id') ?? '').trim();
   const propertyRaw = String(formData.get('property_id') ?? '').trim();
   const amountRaw = String(formData.get('amount_dollars') ?? '');
@@ -1676,43 +1683,88 @@ export async function createTenantQuote(
   let customerId: string;
   let defaultPropertyId: string | null = null;
   if (customerSource === 'new') {
-    const created = await createTenantCustomerInlineForQuote({
-      admin,
-      tenantId: membership.tenantId,
-      firstName: inlineFirstName,
-      lastName: inlineLastName,
-      email: inlineEmail,
-      phone: inlinePhone,
-      property: inlinePropertyDeferringLocationFacts({
-        address_line1: inlinePropertyAddress || undefined,
-        city: inlinePropertyCity || undefined,
-        state: inlinePropertyState || undefined,
-        postal_code: inlinePropertyPostal || undefined,
-        property_kind: inlinePropertyKind,
-        site_notes: structured.propertySnapshot.access_notes ?? undefined,
-        bedrooms: structured.propertySnapshot.bedrooms ?? undefined,
-        bathrooms: structured.propertySnapshot.bathrooms ?? undefined,
-        sqft: structured.propertySnapshot.sqft ?? undefined,
-        stories: structured.propertySnapshot.stories ?? undefined,
-      }),
-    });
-    if (!created.ok) {
-      return { error: created.error };
-    }
-    customerId = created.customerId;
-    defaultPropertyId = created.propertyId;
-    revalidatePath('/tenant/customers', 'page');
+    const existingMatch = inlineEmail
+      ? await findTenantCustomerByEmail(admin, membership.tenantId, inlineEmail)
+      : null;
+    if (existingMatch) {
+      customerId = existingMatch.customerId;
+      const matchedPropertyId = await findMatchingCustomerProperty(
+        admin,
+        membership.tenantId,
+        customerId,
+        {
+          line1: inlinePropertyAddress,
+          city: inlinePropertyCity,
+          state: inlinePropertyState,
+          postalCode: inlinePropertyPostal,
+        },
+      );
+      if (matchedPropertyId) {
+        defaultPropertyId = matchedPropertyId;
+      } else if (inlinePropertyAddress) {
+        const createdProperty = await createTenantPropertyInlineForQuote({
+          admin,
+          tenantId: membership.tenantId,
+          customerId,
+          property: inlinePropertyDeferringLocationFacts({
+            address_line1: inlinePropertyAddress || undefined,
+            city: inlinePropertyCity || undefined,
+            state: inlinePropertyState || undefined,
+            postal_code: inlinePropertyPostal || undefined,
+            property_kind: inlinePropertyKind,
+            site_notes: structured.propertySnapshot.access_notes ?? undefined,
+            bedrooms: structured.propertySnapshot.bedrooms ?? undefined,
+            bathrooms: structured.propertySnapshot.bathrooms ?? undefined,
+            sqft: structured.propertySnapshot.sqft ?? undefined,
+            stories: structured.propertySnapshot.stories ?? undefined,
+          }),
+        });
+        if (!createdProperty.ok) {
+          return { error: createdProperty.error };
+        }
+        defaultPropertyId = createdProperty.propertyId;
+      }
+      revalidatePath('/tenant/customers', 'page');
+      revalidatePath(`/tenant/customers/${customerId}`, 'page');
+    } else {
+      const created = await createTenantCustomerInlineForQuote({
+        admin,
+        tenantId: membership.tenantId,
+        firstName: inlineFirstName,
+        lastName: inlineLastName,
+        email: inlineEmail,
+        phone: inlinePhone,
+        property: inlinePropertyDeferringLocationFacts({
+          address_line1: inlinePropertyAddress || undefined,
+          city: inlinePropertyCity || undefined,
+          state: inlinePropertyState || undefined,
+          postal_code: inlinePropertyPostal || undefined,
+          property_kind: inlinePropertyKind,
+          site_notes: structured.propertySnapshot.access_notes ?? undefined,
+          bedrooms: structured.propertySnapshot.bedrooms ?? undefined,
+          bathrooms: structured.propertySnapshot.bathrooms ?? undefined,
+          sqft: structured.propertySnapshot.sqft ?? undefined,
+          stories: structured.propertySnapshot.stories ?? undefined,
+        }),
+      });
+      if (!created.ok) {
+        return { error: created.error };
+      }
+      customerId = created.customerId;
+      defaultPropertyId = created.propertyId;
+      revalidatePath('/tenant/customers', 'page');
 
-    const auth = await getAuthContext();
-    const invite = await ensureCustomerPortalInvite({
-      admin,
-      tenantId: membership.tenantId,
-      customerId,
-      invitedByUserId: auth?.user.id ?? null,
-      sendEmail: true,
-    });
-    if (!invite.ok) {
-      console.warn('[createTenantQuote] Portal invite not sent:', invite.error);
+      const auth = await getAuthContext();
+      const invite = await ensureCustomerPortalInvite({
+        admin,
+        tenantId: membership.tenantId,
+        customerId,
+        invitedByUserId: auth?.user.id ?? null,
+        sendEmail: true,
+      });
+      if (!invite.ok) {
+        console.warn('[createTenantQuote] Portal invite not sent:', invite.error);
+      }
     }
   } else {
     if (!customerRaw) {
@@ -1811,10 +1863,8 @@ export async function createTenantQuote(
       propertyId,
     );
     if (!consultationGate.ok) {
-      return {
-        error: consultationGate.error,
-        schedulePath: consultationGate.schedulePath,
-      };
+      initialStatus = 'draft';
+      consultationSavedAsDraft = true;
     }
   }
 
@@ -1923,41 +1973,63 @@ export async function createTenantQuote(
     followUps,
   });
 
+  if (QUOTE_ID_RE.test(leadId)) {
+    const { error: leadError } = await admin
+      .from('tenant_marketing_leads')
+      .update({ status: 'converted', customer_id: customerId })
+      .eq('id', leadId)
+      .eq('tenant_id', membership.tenantId);
+    if (leadError) {
+      console.warn('[createTenantQuote] Lead status was not updated:', leadError.message);
+    } else {
+      revalidatePath('/tenant/settings/website/leads', 'page');
+    }
+  }
+
   const sending = initialStatus === 'sent';
+  const withConsultationNotice = (form: QuoteFormState): QuoteFormState =>
+    consultationSavedAsDraft
+      ? {
+          ...form,
+          warning: joinQuoteNotices([form.warning, QUOTE_CONSULTATION_DRAFT_NOTICE]),
+        }
+      : form;
   try {
-    return await finishCreatedQuote({
-      admin,
-      tenantId: membership.tenantId,
-      idempotencyKey,
-      quoteId: newId,
-      customerId,
-      propertyId,
-      title,
-      formData,
-      propertySnapshot: structured.propertySnapshot,
-      locationKindToWrite: locationKindPlan.kindToWrite,
-      crewSize: crewSize.size,
-      statusToApply: initialStatus,
-      promotionSave: {
+    return withConsultationNotice(
+      await finishCreatedQuote({
+        admin,
         tenantId: membership.tenantId,
+        idempotencyKey,
         quoteId: newId,
         customerId,
-        promotionFields: priced.promotionFields,
-        quoteDiscountCents: priced.totalsBeforeWallet.quote_discount_cents,
-      },
-      followUps,
-      ownerToken,
-      run: {
-        entryCodes: true,
-        locationFacts: true,
-        locationKind: true,
-        crew: true,
-        promotions: true,
-        email: sending,
-        sms: sending,
-        webhook: sending,
-      },
-    });
+        propertyId,
+        title,
+        formData,
+        propertySnapshot: structured.propertySnapshot,
+        locationKindToWrite: locationKindPlan.kindToWrite,
+        crewSize: crewSize.size,
+        statusToApply: initialStatus,
+        promotionSave: {
+          tenantId: membership.tenantId,
+          quoteId: newId,
+          customerId,
+          promotionFields: priced.promotionFields,
+          quoteDiscountCents: priced.totalsBeforeWallet.quote_discount_cents,
+        },
+        followUps,
+        ownerToken,
+        run: {
+          entryCodes: true,
+          locationFacts: true,
+          locationKind: true,
+          crew: true,
+          promotions: true,
+          email: sending,
+          sms: sending,
+          webhook: sending,
+        },
+      }),
+    );
   } catch {
     console.error('[createTenantQuote] follow-up after save failed');
     for (const step of FOLLOW_UP_KEYS) {
@@ -1972,11 +2044,11 @@ export async function createTenantQuote(
       });
     }
     revalidateQuoteSurfaces(customerId, sending);
-    return {
+    return withConsultationNotice({
       success: true,
       quoteId: newId,
       warning: QUOTE_FOLLOW_UP_NOTICE,
-    };
+    });
   }
 }
 

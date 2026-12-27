@@ -54,6 +54,9 @@ import {
   formatPropertyAccessCodes,
 } from '@/lib/tenant/propertyAccessCodes';
 import { quoteHeaderPricingDefaultsFromQuote } from '@/lib/tenant/quoteHeaderPricingDefaults';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
+import { customerPortalUrlForTenant } from '@/lib/portal/customerPortalOrigin';
+import { QuoteCopyCustomerLink } from '../QuoteCopyCustomerLink';
 import styles from '../quotes.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -219,6 +222,10 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
     .eq('id', membership.tenantId)
     .maybeSingle();
   const tenantTimezone = tenantTzRow?.timezone?.trim() || 'America/New_York';
+  const customerQuoteUrl =
+    row.status === 'sent' || row.status === 'accepted'
+      ? await customerPortalUrlForTenant(admin, membership.tenantId, `/quotes/${row.id}`)
+      : null;
 
   const [customersRes, propertiesRes, snapRes, eSignRes, versionsRes, visitsRes] =
     await Promise.all([
@@ -329,10 +336,27 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
     { key: 'Version', value: String(row.version_number) },
     {
       key: 'Created',
-      value: new Date(row.created_at).toLocaleString(),
+      value: formatDateTimeInTimeZone(row.created_at, tenantTimezone, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }),
     },
     ...(row.accepted_at
-      ? [{ key: 'Accepted at', value: new Date(row.accepted_at).toLocaleString() }]
+      ? [
+          {
+            key: 'Accepted at',
+            value: formatDateTimeInTimeZone(row.accepted_at, tenantTimezone, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            }),
+          },
+        ]
       : []),
     ...(row.version_reason ? [{ key: 'Reason for this version', value: row.version_reason }] : []),
     ...(row.superseded_by_quote_id
@@ -419,6 +443,7 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
                 returnToBoardOnSuccess
               />
             ) : null}
+            {customerQuoteUrl ? <QuoteCopyCustomerLink url={customerQuoteUrl} /> : null}
             {showWorkflowActions ? (
               <>
                 <Button

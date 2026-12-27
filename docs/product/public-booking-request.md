@@ -12,12 +12,12 @@ This is **not** the only public booking mode. Settings → Online booking can tu
 
 A honeypot field drops bot posts. The same email can send 5 requests an hour, and the same IP address can send 5 an hour. When `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are both set, the form also requires a Cloudflare Turnstile check.
 
-City, State, and ZIP sit in one row on a wide screen and stack on a phone. Preferred time offers Morning, Afternoon, Evening, and a single Flexible choice.
+City, State, and ZIP sit in one row on a wide screen and stack on a phone. Preferred time offers Morning, Afternoon, Evening, and a single Flexible choice. Name, email, and the help message are required and marked with `*`. Optional bedrooms, bathrooms, and approximate square feet help the office quote. After a successful submit the page shows a confirmation summary and **Submit another request** instead of a blank form.
 
 ## Tenant setup
 
 1. Settings → **Online booking** — choose Off, Request only, Instant booking, or Hybrid
-2. Settings → **Leads** — review submissions (same inbox as CMS contact forms)
+2. Settings → **Leads** — review submissions (same inbox as CMS contact forms). Each lead shows the full street address. **Create quote** opens a prefilled quote.
 
 ## Key files
 
