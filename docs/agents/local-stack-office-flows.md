@@ -6,4 +6,6 @@ Authenticated Playwright under `tests/local-stack/` now covers three office path
 - `campaign-schedule.spec.ts` saves a rebooking audience, drafts a campaign, schedules a future send, edits that time, cancels back to draft, and duplicates the campaign. It never clicks **Send now**. The schedule field is the visible `#campaign_scheduled_at` inside `#main`, because a leftover hidden streaming copy can share that id. The **Sends** value is the visible `dt`/`dd` pair inside `#main` for the same reason: a hidden streaming holder can repeat that row and fail Playwright strict mode.
 - `hiring-desk.spec.ts` creates and publishes an opening, publishes a slot, submits `/apply/[slug]`, then marks the applicant **Showed**. The public form waits more than two seconds because `submitTooFast` rejects a quicker post.
 
+`booking-to-payment-ux.spec.ts` submits `/book`, checks the confirmation panel, opens the lead with the street address, follows **Create quote**, saves a quote for an existing customer email without adding a second customer, checks **Copy customer link** on a sent quote, and opens the customer invoice for line items, due date, hidden promotions, and the office contact fallback.
+
 These specs stay on loopback and `*.lvh.me`. They do not call Stripe, Resend, Sent, QuickBooks, or Plaid.

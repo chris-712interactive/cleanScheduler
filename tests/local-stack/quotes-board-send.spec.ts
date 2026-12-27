@@ -89,13 +89,22 @@ test('saving or sending a quote returns to the quotes board', async ({ page }) =
   await expect(page.getByRole('link', { name: customerName(`${stamp}d`) })).toBeVisible();
 
   await fillNewQuoteWizard(page, `Sent board ${stamp}`, `${stamp}s`);
+  await expect(
+    page.getByText('This workspace requires a completed consultation before a quote can be sent.'),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Send to customer' }).click();
-  await expect(consultationBlocked(page)).toBeVisible();
-  await expect(page).toHaveURL(/\/quotes\/new/);
+  await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
+  await expect(
+    page.getByText(
+      'This customer needs a completed consultation before the quote can be sent. The quote was saved as a draft so you can send it after the consultation.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: customerName(`${stamp}s`) })).toBeVisible();
 
+  await openQuoteFromBoard(page, `${stamp}s`);
   await setConsultationRequired(false);
   try {
-    await page.getByRole('button', { name: 'Send to customer' }).click();
+    await page.getByRole('button', { name: 'Send to customer', exact: true }).click();
     await expect(page).toHaveURL(quotesBoardUrl, { timeout: 30_000 });
     await expect(page.getByRole('link', { name: customerName(`${stamp}s`) })).toBeVisible();
   } finally {

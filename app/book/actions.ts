@@ -5,6 +5,11 @@ import { headers } from 'next/headers';
 import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
 import { bookingChallengeError } from '@/lib/booking/bookingChallenge';
 import {
+  composeBookingLeadMessage,
+  formatHomeSizeLine,
+  parseHomeSizeFromForm,
+} from '@/lib/booking/bookingRequestDetails';
+import {
   instantBookingPlacesVisit,
   rateLimitAllows,
   trustedClientIp,
@@ -19,9 +24,19 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { loadTenantSegmentCapabilities } from '@/lib/tenant/loadTenantServiceSegment';
 import { bookingServiceAllowed, bookingServiceDeniedMessage } from '@/lib/tenant/serviceSegment';
 
+export type BookingRequestConfirmation = {
+  name: string;
+  email: string;
+  phone: string | null;
+  serviceInterest: string | null;
+  preferredDate: string | null;
+  homeSize: string | null;
+};
+
 export type BookingRequestActionState = {
   error?: string;
   success?: boolean;
+  confirmation?: BookingRequestConfirmation;
 };
 
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
@@ -62,6 +77,7 @@ export async function submitBookingRequestAction(
   const city = String(formData.get('city') ?? '').trim() || null;
   const state = String(formData.get('state') ?? '').trim() || null;
   const postalCode = String(formData.get('postal_code') ?? '').trim() || null;
+  const homeSize = parseHomeSizeFromForm(formData);
 
   if (!tenantSlug || !name || !email || !message) {
     return { error: 'Name, email, and message are required.' };
@@ -136,10 +152,11 @@ export async function submitBookingRequestAction(
     return { error: 'Too many requests. Please try again later.' };
   }
 
-  const preferredNote = preferredDate ? `Preferred date: ${preferredDate}` : null;
-  const timeNote = preferredTimeWindow ? `Preferred time: ${preferredTimeWindow}` : null;
-  const serviceNote = serviceInterest ? `Service interest: ${serviceInterest}` : null;
-  const fullMessage = [message, serviceNote, preferredNote, timeNote].filter(Boolean).join('\n\n');
+  const storedMessage = composeBookingLeadMessage({
+    message,
+    preferredDate,
+    homeSize,
+  });
 
   const { error: insertError } = await admin.from('tenant_marketing_leads').insert({
     tenant_id: tenant.id,
@@ -148,7 +165,7 @@ export async function submitBookingRequestAction(
     name,
     email,
     phone,
-    message: fullMessage,
+    message: storedMessage,
     service_address_line1: addressLine1,
     service_city: city,
     service_state: state,
@@ -180,9 +197,19 @@ export async function submitBookingRequestAction(
       leadName: name,
       leadEmail: email,
       leadPhone: phone,
-      message: fullMessage,
+      message: storedMessage,
     });
   }
 
-  return { success: true };
+  return {
+    success: true,
+    confirmation: {
+      name,
+      email,
+      phone,
+      serviceInterest,
+      preferredDate,
+      homeSize: formatHomeSizeLine(homeSize),
+    },
+  };
 }

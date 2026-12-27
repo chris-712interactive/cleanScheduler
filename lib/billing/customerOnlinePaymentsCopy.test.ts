@@ -3,6 +3,7 @@ import {
   CUSTOMER_INVOICE_PAY_UNAVAILABLE,
   CUSTOMER_PAYMENT_METHODS_UNAVAILABLE,
   customerInvoicePayGateMessage,
+  customerInvoicePayUnavailableMessage,
   customerPaymentMethodsGateMessage,
 } from '@/lib/billing/customerOnlinePaymentsCopy';
 import {
@@ -33,5 +34,16 @@ describe('customerOnlinePaymentsCopy', () => {
     expect(customerInvoicePayGateMessage(CONNECT_CHARGES_FROZEN_MESSAGE)).toBe(
       CONNECT_CHARGES_FROZEN_MESSAGE,
     );
+  });
+
+  it('adds company contact details when online payment is unavailable', () => {
+    expect(
+      customerInvoicePayUnavailableMessage({
+        companyName: 'QA Residential Cleaning',
+        phone: '555-0100',
+        email: 'office@example.test',
+      }),
+    ).toContain('555-0100');
+    expect(customerInvoicePayUnavailableMessage({})).toBe(CUSTOMER_INVOICE_PAY_UNAVAILABLE);
   });
 });
