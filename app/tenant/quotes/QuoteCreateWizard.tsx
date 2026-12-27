@@ -89,6 +89,8 @@ export function QuoteCreateWizard({
   consultationByCustomerId = {},
   defaults,
   serviceSegment = 'both',
+  requireConsultationBeforeQuote = false,
+  existingCustomerEmails = [],
 }: {
   tenantSlug: string;
   customerOptions: QuoteCustomerOption[];
@@ -97,10 +99,27 @@ export function QuoteCreateWizard({
   autoScheduleEnabled?: boolean;
   consultationByCustomerId?: Record<string, QuoteConsultationPromptInfo>;
   serviceSegment?: TenantServiceSegment;
+  requireConsultationBeforeQuote?: boolean;
+  existingCustomerEmails?: { customerId: string; displayName: string; email: string }[];
   defaults?: {
     customerId?: string;
     propertyId?: string;
     consultationPrefill?: ConsultationQuotePrefill | null;
+    leadId?: string;
+    customerSource?: 'existing' | 'new';
+    title?: string;
+    inlineFirstName?: string;
+    inlineLastName?: string;
+    inlineEmail?: string;
+    inlinePhone?: string;
+    inlineAddress?: string;
+    inlineCity?: string;
+    inlineState?: string;
+    inlinePostal?: string;
+    officeNotes?: string;
+    bedrooms?: string;
+    bathrooms?: string;
+    sqft?: string;
   };
 }) {
   const consultationPrefill = defaults?.consultationPrefill ?? null;
@@ -164,23 +183,33 @@ export function QuoteCreateWizard({
     return () => window.clearTimeout(timer);
   }, [step]);
 
-  const [customerSource, setCustomerSource] = useState<'existing' | 'new'>('existing');
+  const [customerSource, setCustomerSource] = useState<'existing' | 'new'>(
+    defaults?.customerSource ?? (defaults?.customerId ? 'existing' : 'existing'),
+  );
   const [propertySource, setPropertySource] = useState<'existing' | 'new'>(
-    defaults?.propertyId ? 'existing' : 'existing',
+    defaults?.customerId && !defaults?.propertyId && defaults?.inlineAddress
+      ? 'new'
+      : defaults?.propertyId
+        ? 'existing'
+        : defaults?.customerSource === 'new'
+          ? 'new'
+          : 'existing',
   );
   const [customerId, setCustomerId] = useState(defaults?.customerId ?? '');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(defaults?.title ?? '');
   const [propertyId, setPropertyId] = useState(defaults?.propertyId ?? '');
   const saveIntentRef = useRef<'draft' | 'send'>('draft');
   const saveIntentInputRef = useRef<HTMLInputElement>(null);
   const [pendingIntent, setPendingIntent] = useState<'draft' | 'send' | null>(null);
 
-  const [inlineFirstName, setInlineFirstName] = useState('');
-  const [inlineEmail, setInlineEmail] = useState('');
-  const [inlineAddress, setInlineAddress] = useState('');
-  const [inlineCity, setInlineCity] = useState('');
-  const [inlineState, setInlineState] = useState('');
-  const [inlinePostal, setInlinePostal] = useState('');
+  const [inlineFirstName, setInlineFirstName] = useState(defaults?.inlineFirstName ?? '');
+  const [inlineLastName, setInlineLastName] = useState(defaults?.inlineLastName ?? '');
+  const [inlineEmail, setInlineEmail] = useState(defaults?.inlineEmail ?? '');
+  const [inlinePhone, setInlinePhone] = useState(defaults?.inlinePhone ?? '');
+  const [inlineAddress, setInlineAddress] = useState(defaults?.inlineAddress ?? '');
+  const [inlineCity, setInlineCity] = useState(defaults?.inlineCity ?? '');
+  const [inlineState, setInlineState] = useState(defaults?.inlineState ?? '');
+  const [inlinePostal, setInlinePostal] = useState(defaults?.inlinePostal ?? '');
   const capabilities = useTenantSegmentCapabilities(serviceSegment);
   const propertyKindOptions = PROPERTY_KIND_OPTIONS.filter((option) =>
     capabilities.propertyKinds.includes(option.value),
@@ -194,12 +223,14 @@ export function QuoteCreateWizard({
     consultationPrefill?.propertyKind ??
       defaultPropertyKind(capabilitiesForSegment(serviceSegment)),
   );
-  const [quotePropertySqft, setQuotePropertySqft] = useState(consultationPrefill?.sqft ?? '');
+  const [quotePropertySqft, setQuotePropertySqft] = useState(
+    consultationPrefill?.sqft ?? defaults?.sqft ?? '',
+  );
   const [quotePropertyBedrooms, setQuotePropertyBedrooms] = useState(
-    consultationPrefill?.bedrooms ?? '',
+    consultationPrefill?.bedrooms ?? defaults?.bedrooms ?? '',
   );
   const [quotePropertyBathrooms, setQuotePropertyBathrooms] = useState(
-    consultationPrefill?.bathrooms ?? '',
+    consultationPrefill?.bathrooms ?? defaults?.bathrooms ?? '',
   );
   const [quotePropertyStories, setQuotePropertyStories] = useState(
     consultationPrefill?.stories ?? '',
@@ -279,7 +310,12 @@ export function QuoteCreateWizard({
   );
 
   const [validUntil, setValidUntil] = useState(defaultValidUntil);
-  const [officeNotes, setOfficeNotes] = useState(consultationPrefill?.officeNotes ?? '');
+  const [officeNotes, setOfficeNotes] = useState(
+    consultationPrefill?.officeNotes ?? defaults?.officeNotes ?? '',
+  );
+  const matchedExistingCustomer = existingCustomerEmails.find(
+    (row) => row.email === inlineEmail.trim().toLowerCase(),
+  );
   const formRef = useRef<HTMLFormElement>(null);
 
   const propertyOptions = useMemo(() => {
@@ -634,6 +670,7 @@ export function QuoteCreateWizard({
       <input type="hidden" name="tenant_slug" value={tenantSlug} />
       <input type="hidden" name="create_idempotency_key" value={idempotencyKey} />
       <input type="hidden" name="customer_source" value={customerSource} />
+      {defaults?.leadId ? <input type="hidden" name="lead_id" value={defaults.leadId} /> : null}
       <input type="hidden" name="property_source" value={propertySource} />
       <input ref={saveIntentInputRef} type="hidden" name="save_intent" defaultValue="draft" />
       <input type="hidden" name="scope_inclusions" value={JSON.stringify(scopeInclusions)} />
@@ -647,6 +684,19 @@ export function QuoteCreateWizard({
         <p className={styles.error} role="status">
           {savedQuoteMessage}
         </p>
+      ) : null}
+
+      {requireConsultationBeforeQuote ? (
+        <div className={styles.consultationPrompt} role="status">
+          <div className={styles.consultationPromptCopy}>
+            <strong>Consultation required before sending</strong>
+            <p>
+              This workspace requires a completed consultation before a quote can be sent. You can
+              still save a draft. If you choose Send to customer before the consultation is
+              complete, the quote is saved as a draft so this form is not lost.
+            </p>
+          </div>
+        </div>
       ) : null}
 
       {state.error && state.schedulePath ? (
@@ -858,6 +908,8 @@ export function QuoteCreateWizard({
                       id="inline_customer_last_name"
                       name="inline_customer_last_name"
                       className={styles.input}
+                      value={inlineLastName}
+                      onChange={(e) => setInlineLastName(e.target.value)}
                       autoComplete="family-name"
                       placeholder="Customer"
                     />
@@ -888,11 +940,20 @@ export function QuoteCreateWizard({
                       name="inline_customer_phone"
                       type="tel"
                       className={styles.input}
+                      value={inlinePhone}
+                      onChange={(e) => setInlinePhone(e.target.value)}
                       autoComplete="tel"
                       placeholder="555-0100"
                     />
                   </div>
                 </div>
+                {matchedExistingCustomer ? (
+                  <p className={styles.error} role="status">
+                    {matchedExistingCustomer.displayName} already uses this email. Saving will reuse
+                    that customer and keep the quote on their portal account. A new service location
+                    is added when the address is different.
+                  </p>
+                ) : null}
                 {renderInlinePropertyFields('new')}
               </>
             )}

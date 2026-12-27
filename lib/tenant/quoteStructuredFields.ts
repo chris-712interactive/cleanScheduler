@@ -94,6 +94,7 @@ export const QUOTE_FOLLOW_UP_NOTICE = 'quote-follow-up';
 export const QUOTE_NOTIFY_NOTICE = 'quote-notify';
 export const QUOTE_REVISION_NOTIFY_NOTICE = 'quote-revision-notify';
 export const QUOTE_IN_FLIGHT_NOTICE = 'quote-in-flight';
+export const QUOTE_CONSULTATION_DRAFT_NOTICE = 'quote-consultation-draft';
 
 export const LOCATION_FACT_SYNC_WARNING =
   'The quote was saved, but bedrooms, bathrooms, square feet, stories, or site notes could not be copied onto the location.';
@@ -113,6 +114,9 @@ export const QUOTE_REVISION_NOTIFY_WARNING =
 export const QUOTE_IN_FLIGHT_WARNING =
   'Some of this quote is still being saved. Open the quote, or return to the quote form and save again to finish it. Refreshing this page does not retry the save.';
 
+export const QUOTE_CONSULTATION_DRAFT_WARNING =
+  'This customer needs a completed consultation before the quote can be sent. The quote was saved as a draft so you can send it after the consultation.';
+
 const QUOTE_SAVE_NOTICES: Record<string, string> = {
   [LOCATION_FACT_NOTICE]: LOCATION_FACT_SYNC_WARNING,
   [ENTRY_CODE_NOTICE]: ENTRY_CODE_SAVE_WARNING,
@@ -120,6 +124,7 @@ const QUOTE_SAVE_NOTICES: Record<string, string> = {
   [QUOTE_NOTIFY_NOTICE]: QUOTE_NOTIFY_WARNING,
   [QUOTE_REVISION_NOTIFY_NOTICE]: QUOTE_REVISION_NOTIFY_WARNING,
   [QUOTE_IN_FLIGHT_NOTICE]: QUOTE_IN_FLIGHT_WARNING,
+  [QUOTE_CONSULTATION_DRAFT_NOTICE]: QUOTE_CONSULTATION_DRAFT_WARNING,
 };
 
 /** Maps one or more notice codes (comma-separated) to fixed copy. Unknown codes are dropped. */

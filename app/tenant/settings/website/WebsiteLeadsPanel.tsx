@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
@@ -12,7 +13,11 @@ type LeadItem = {
   name: string;
   email: string;
   phone: string | null;
-  city: string | null;
+  address: string | null;
+  serviceInterest: string | null;
+  preferredDate: string | null;
+  preferredTime: string | null;
+  homeSize: string | null;
   message: string | null;
   status: string;
   createdAt: string;
@@ -54,7 +59,7 @@ export function WebsiteLeadsPanel({
         <thead>
           <tr>
             <th scope="col">Contact</th>
-            <th scope="col">Message</th>
+            <th scope="col">Request</th>
             <th scope="col">Status</th>
             <th scope="col">Actions</th>
           </tr>
@@ -72,14 +77,28 @@ export function WebsiteLeadsPanel({
                     {lead.phone}
                   </>
                 ) : null}
-                {lead.city ? (
+                {lead.address ? (
                   <>
                     <br />
-                    {lead.city}
+                    {lead.address}
                   </>
                 ) : null}
               </td>
-              <td>{lead.message ?? '—'}</td>
+              <td>
+                {lead.serviceInterest ? (
+                  <p className={styles.leadMeta}>Service: {lead.serviceInterest}</p>
+                ) : null}
+                {lead.preferredDate ? (
+                  <p className={styles.leadMeta}>Preferred date: {lead.preferredDate}</p>
+                ) : null}
+                {lead.preferredTime ? (
+                  <p className={styles.leadMeta}>Preferred time: {lead.preferredTime}</p>
+                ) : null}
+                {lead.homeSize ? (
+                  <p className={styles.leadMeta}>Home size: {lead.homeSize}</p>
+                ) : null}
+                <p className={styles.leadNote}>{lead.message ?? '—'}</p>
+              </td>
               <td>
                 <StatusPill
                   tone={
@@ -94,16 +113,23 @@ export function WebsiteLeadsPanel({
                 </StatusPill>
               </td>
               <td>
-                {lead.status === 'new' ? (
-                  <form action={formAction}>
-                    <input type="hidden" name="tenant_slug" value={tenantSlug} />
-                    <input type="hidden" name="lead_id" value={lead.id} />
-                    <input type="hidden" name="status" value="contacted" />
-                    <Button type="submit" size="sm" disabled={pending}>
-                      Mark contacted
+                <div className={styles.leadActions}>
+                  {lead.status !== 'converted' && lead.status !== 'closed' ? (
+                    <Button as={Link} href={`/quotes/new?lead=${lead.id}`} size="sm">
+                      Create quote
                     </Button>
-                  </form>
-                ) : null}
+                  ) : null}
+                  {lead.status === 'new' ? (
+                    <form action={formAction}>
+                      <input type="hidden" name="tenant_slug" value={tenantSlug} />
+                      <input type="hidden" name="lead_id" value={lead.id} />
+                      <input type="hidden" name="status" value="contacted" />
+                      <Button type="submit" size="sm" variant="secondary" disabled={pending}>
+                        Mark contacted
+                      </Button>
+                    </form>
+                  ) : null}
+                </div>
               </td>
             </tr>
           ))}
