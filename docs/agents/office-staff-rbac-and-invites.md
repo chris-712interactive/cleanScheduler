@@ -22,4 +22,4 @@ Campaign, report, schedule-manage, team, and platform-billing guards read permis
 
 `issueEmployeeInvite` pages Auth `listUsers` until the email matches. When Resend returns `{ suppressed: true }`, or mail is otherwise unavailable in this environment, the pending `employee_invites` row stays and the UI shows **Copy invite link**. `/employees` always offers that button next to Resend and Cancel.
 
-Local-stack coverage: `tests/local-stack/office-staff-rbac.spec.ts` on `qa-pro`, because `qa-residential` already fills both Business office seats.
+Local-stack coverage: `tests/local-stack/office-staff-rbac.spec.ts` on `qa-pro`, because `qa-residential` already fills both Business office seats. The invite form is filled from the visible `#main` fields so a hidden streaming copy does not fail Playwright strict mode.
