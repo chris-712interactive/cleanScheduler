@@ -517,7 +517,13 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
               items={[
                 {
                   key: 'Captured at',
-                  value: new Date(acceptanceSnapshot.captured_at).toLocaleString(),
+                  value: formatDateTimeInTimeZone(acceptanceSnapshot.captured_at, tenantTimezone, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  }),
                 },
                 {
                   key: 'Service lines in record',
@@ -537,7 +543,13 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
               items={[
                 {
                   key: 'Signed at',
-                  value: new Date(eSign.created_at).toLocaleString(),
+                  value: formatDateTimeInTimeZone(eSign.created_at, tenantTimezone, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  }),
                 },
                 {
                   key: 'Method',

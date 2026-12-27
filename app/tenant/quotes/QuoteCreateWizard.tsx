@@ -53,6 +53,11 @@ import type { JobTypeCatalogEntry } from '@/lib/tenant/jobTypeCatalog';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import type { ConsultationQuotePrefill } from '@/lib/visits/consultationIntake';
 import {
+  leadQuoteLinePrefill,
+  mergeLeadAndConsultationQuotePrefill,
+} from '@/lib/booking/leadQuotePrefill';
+import { quoteCreateShowsConsultationSendWarning } from '@/lib/tenant/quoteCreateConsultationWarning';
+import {
   QuoteConsultationPrompt,
   type QuoteConsultationPromptInfo,
 } from './QuoteConsultationPrompt';
@@ -120,9 +125,26 @@ export function QuoteCreateWizard({
     bedrooms?: string;
     bathrooms?: string;
     sqft?: string;
+    leadServiceInterest?: string;
   };
 }) {
   const consultationPrefill = defaults?.consultationPrefill ?? null;
+  const fromLead = Boolean(defaults?.leadId);
+  const mergedLeadPrefill = fromLead
+    ? mergeLeadAndConsultationQuotePrefill({
+        leadBedrooms: defaults?.bedrooms,
+        leadBathrooms: defaults?.bathrooms,
+        leadSqft: defaults?.sqft,
+        leadOfficeNotes: defaults?.officeNotes,
+        consultationPrefill,
+      })
+    : null;
+  const leadLinePrefill = fromLead
+    ? leadQuoteLinePrefill({
+        serviceInterest: defaults?.leadServiceInterest,
+        consultationPrefill,
+      })
+    : null;
   const router = useRouter();
   const [state, formAction, pending] = useActionState(createTenantQuote, initial);
   const navigatedToQuoteRef = useRef(false);
@@ -224,13 +246,13 @@ export function QuoteCreateWizard({
       defaultPropertyKind(capabilitiesForSegment(serviceSegment)),
   );
   const [quotePropertySqft, setQuotePropertySqft] = useState(
-    consultationPrefill?.sqft ?? defaults?.sqft ?? '',
+    mergedLeadPrefill?.sqft || consultationPrefill?.sqft || defaults?.sqft || '',
   );
   const [quotePropertyBedrooms, setQuotePropertyBedrooms] = useState(
-    consultationPrefill?.bedrooms ?? defaults?.bedrooms ?? '',
+    mergedLeadPrefill?.bedrooms || consultationPrefill?.bedrooms || defaults?.bedrooms || '',
   );
   const [quotePropertyBathrooms, setQuotePropertyBathrooms] = useState(
-    consultationPrefill?.bathrooms ?? defaults?.bathrooms ?? '',
+    mergedLeadPrefill?.bathrooms || consultationPrefill?.bathrooms || defaults?.bathrooms || '',
   );
   const [quotePropertyStories, setQuotePropertyStories] = useState(
     consultationPrefill?.stories ?? '',
@@ -294,6 +316,17 @@ export function QuoteCreateWizard({
 
   const [lineRows, setLineRows] = useState<QuoteLineItemDraft[]>(() => {
     const row = createEmptyQuoteLineDraft();
+    if (leadLinePrefill) {
+      return [
+        {
+          ...row,
+          service_label: leadLinePrefill.serviceLabel,
+          frequency: leadLinePrefill.frequency,
+          frequency_detail: leadLinePrefill.frequencyDetail,
+          estimated_hours: leadLinePrefill.estimatedHours,
+        },
+      ];
+    }
     if (!consultationPrefill) return [row];
     return [
       {
@@ -311,7 +344,10 @@ export function QuoteCreateWizard({
 
   const [validUntil, setValidUntil] = useState(defaultValidUntil);
   const [officeNotes, setOfficeNotes] = useState(
-    consultationPrefill?.officeNotes ?? defaults?.officeNotes ?? '',
+    mergedLeadPrefill?.officeNotes ||
+      consultationPrefill?.officeNotes ||
+      defaults?.officeNotes ||
+      '',
   );
   const matchedExistingCustomer = existingCustomerEmails.find(
     (row) => row.email === inlineEmail.trim().toLowerCase(),
@@ -686,7 +722,12 @@ export function QuoteCreateWizard({
         </p>
       ) : null}
 
-      {requireConsultationBeforeQuote ? (
+      {quoteCreateShowsConsultationSendWarning({
+        requireConsultationBeforeQuote,
+        customerSource,
+        customerId,
+        customersNeedingConsultation: consultationByCustomerId,
+      }) ? (
         <div className={styles.consultationPrompt} role="status">
           <div className={styles.consultationPromptCopy}>
             <strong>Consultation required before sending</strong>
@@ -965,9 +1006,11 @@ export function QuoteCreateWizard({
           >
             <h2 className={styles.wizardStepTitle}>Property details</h2>
             <p className={styles.hint}>
-              {consultationPrefill
-                ? 'Filled from the saved consultation. Adjust anything before you price the quote.'
-                : 'Pricing inputs for this quote. Stored on the quote notes until dedicated property snapshot fields ship.'}
+              {fromLead
+                ? 'Filled from the website request. Consultation details fill any fields the request left blank.'
+                : consultationPrefill
+                  ? 'Filled from the saved consultation. Adjust anything before you price the quote.'
+                  : 'Pricing inputs for this quote. Stored on the quote notes until dedicated property snapshot fields ship.'}
             </p>
             <div className={styles.wizardGridFour}>
               <div>
@@ -1030,6 +1073,8 @@ export function QuoteCreateWizard({
                     placeholder="2400"
                   />
                 </div>
+              ) : quotePropertySqft ? (
+                <input type="hidden" name="quote_property_sqft" value={quotePropertySqft} />
               ) : null}
               {capabilities.showBedsBaths &&
               propertyKindFamily(effectivePropertyKind) === 'residential' ? (

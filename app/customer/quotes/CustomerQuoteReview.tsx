@@ -1,3 +1,6 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { formatQuoteMoney } from '@/lib/tenant/quoteMoney';
@@ -12,6 +15,8 @@ import {
   type CustomerQuoteVersionRow,
 } from './CustomerQuoteVersionHistory';
 import { CustomerQuoteDecisionPanel } from './CustomerQuoteDecisionPanel';
+import { CustomerQuoteAcceptedNextSteps } from './CustomerQuoteAcceptedNextSteps';
+import type { TenantInvoiceExpectation } from '@/lib/tenant/operationalSettings';
 import styles from './quotes.module.scss';
 
 function formatDate(iso: string | null): string | null {
@@ -56,9 +61,7 @@ function FullWidthStatusBanner({
     const when = formatDate(acceptedAt);
     return (
       <p className={`${styles.bannerOk} ${styles.reviewBanner}`} role="status">
-        {when
-          ? `You accepted this quote on ${when}. This is your agreed record.`
-          : 'You accepted this quote. This is your agreed record.'}
+        {when ? `You accepted this quote on ${when}.` : 'You accepted this quote.'}
       </p>
     );
   }
@@ -108,9 +111,13 @@ export function CustomerQuoteReview({
   versionReason,
   versionNumber,
   userEmail,
+  userName,
   allowedPaymentMethods,
   appliedPromoCode = null,
   walletCreditAppliedCents = 0,
+  autoScheduleEnabled = false,
+  invoiceExpectation = 'pay_after_service',
+  preferredPaymentMethod = null,
 }: {
   quoteId: string;
   tenantName: string;
@@ -134,10 +141,15 @@ export function CustomerQuoteReview({
   versionReason: string | null;
   versionNumber: number;
   userEmail: string | null;
+  userName: string | null;
   allowedPaymentMethods: TenantPaymentMethod[];
   appliedPromoCode?: string | null;
   walletCreditAppliedCents?: number;
+  autoScheduleEnabled?: boolean;
+  invoiceExpectation?: TenantInvoiceExpectation;
+  preferredPaymentMethod?: TenantPaymentMethod | null;
 }) {
+  const [signing, setSigning] = useState(false);
   const cadence = primaryCadenceLabel(lines);
   const totalLabel = formatQuoteMoney(amountCents, currency);
   const showScopeSection =
@@ -190,7 +202,9 @@ export function CustomerQuoteReview({
             }
           >
             {status === 'sent' && canRespond
-              ? 'Awaiting your response'
+              ? signing
+                ? 'Signing to accept'
+                : 'Awaiting your response'
               : QUOTE_STATUS_LABEL[status]}
           </StatusPill>
         </div>
@@ -271,6 +285,14 @@ export function CustomerQuoteReview({
           ) : null}
 
           <CustomerQuoteVersionHistory versions={versions} currentQuoteId={quoteId} />
+
+          {status === 'accepted' ? (
+            <CustomerQuoteAcceptedNextSteps
+              autoScheduleEnabled={autoScheduleEnabled}
+              invoiceExpectation={invoiceExpectation}
+              preferredPaymentMethod={preferredPaymentMethod}
+            />
+          ) : null}
         </div>
 
         <CustomerQuoteDecisionPanel
@@ -285,7 +307,10 @@ export function CustomerQuoteReview({
           cadence={cadence}
           totalLabel={totalLabel}
           userEmail={userEmail}
+          userName={userName}
           allowedPaymentMethods={allowedPaymentMethods}
+          signing={signing}
+          onSigningChange={setSigning}
         />
       </div>
     </div>
