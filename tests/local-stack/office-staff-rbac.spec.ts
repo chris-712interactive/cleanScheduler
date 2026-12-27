@@ -75,8 +75,13 @@ test('office invites, custom roles, and viewer write lock', async ({ page }) => 
   });
 
   await page.goto(`${proOrigin}/employees`);
-  await expect(page.getByText(viewerEmail)).toBeVisible();
-  await expect(page.getByRole('button', { name: /Copy invite link/i }).first()).toBeVisible();
+  await expect(page.locator('#main').getByRole('cell', { name: viewerEmail })).toBeVisible();
+  await expect(
+    page
+      .locator('#main')
+      .getByRole('button', { name: /Copy invite link/i })
+      .first(),
+  ).toBeVisible();
 
   const { data: pending } = await admin
     .from('employee_invites')
@@ -126,7 +131,7 @@ test('office invites, custom roles, and viewer write lock', async ({ page }) => 
   await signOut(page, proOrigin);
   await signIn(page, residentialOrigin, accounts.residential.admin.email);
   await page.goto(`${residentialOrigin}/settings/roles`);
-  const ownerCard = page.locator('article').filter({ hasText: 'Owner' }).first();
+  const ownerCard = page.locator('#main article').filter({ hasText: 'Owner' }).first();
   await expect(ownerCard.getByRole('button', { name: 'Edit' })).toHaveCount(0);
 
   await page.goto(`${residentialOrigin}/employees/${accounts.residential.owner.userId}`);
