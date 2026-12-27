@@ -92,14 +92,17 @@ test('booking confirmation, lead quote handoff, sent quote link, and invoice det
 
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
   await page.goto(`${residentialOrigin}/settings/website/leads`);
-  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible({ timeout: 30_000 });
-  const leadRow = page.getByRole('row').filter({ hasText: leadEmail });
+  const leadsMain = page.locator('#main');
+  await expect(leadsMain.getByRole('heading', { name: 'Leads', exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  const leadRow = leadsMain.getByRole('row').filter({ hasText: leadEmail });
   await expect(leadRow.getByText(street)).toBeVisible();
   await expect(leadRow.getByText('Service: Standard clean')).toBeVisible();
   await expect(leadRow.getByText('Please quote a standard clean.')).toBeVisible();
   await leadRow.getByRole('link', { name: 'Create quote' }).click();
   await expect(page).toHaveURL(/\/quotes\/new\?lead=/, { timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: 'New quote' })).toBeVisible();
+  await expect(page.locator('#main').getByRole('heading', { name: 'New quote' })).toBeVisible();
   await expect(visibleMainField(page, '#inline_customer_email')).toHaveValue(leadEmail);
   await expect(visibleMainField(page, '#new_inline_property_address_line1')).toHaveValue(street);
 
@@ -170,9 +173,12 @@ test('booking confirmation, lead quote handoff, sent quote link, and invoice det
     .single();
   expect(quoteInsert.error).toBeNull();
   await page.goto(`${residentialOrigin}/quotes/${quoteInsert.data!.id}`);
-  await expect(page.getByRole('heading', { name: sentTitle })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Copy customer link' })).toBeVisible();
-  await expect(page.getByText('Created')).toBeVisible();
+  const quoteMain = page.locator('#main');
+  await expect(quoteMain.getByRole('heading', { name: sentTitle })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(quoteMain.getByRole('button', { name: 'Copy customer link' })).toBeVisible();
+  await expect(quoteMain.getByText('Created')).toBeVisible();
 
   const invoiceId = randomUUID();
   const invoiceInsert = await admin.from('tenant_invoices').insert({
@@ -189,14 +195,15 @@ test('booking confirmation, lead quote handoff, sent quote link, and invoice det
 
   await signIn(page, customerOrigin, accounts.residential.portalUser.email);
   await page.goto(`${customerOrigin}/invoices/${invoiceId}`);
-  await expect(page.getByRole('heading', { name: `Portal invoice ${stamp}` })).toBeVisible({
+  const invoiceMain = page.locator('#main');
+  await expect(invoiceMain.getByRole('heading', { name: `Portal invoice ${stamp}` })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText('Standard clean: $150.00')).toBeVisible();
-  await expect(page.getByText(/Due /)).toBeVisible();
-  await expect(page.getByText('Promotions & credit')).toHaveCount(0);
+  await expect(invoiceMain.getByText('Standard clean: $150.00')).toBeVisible();
+  await expect(invoiceMain.getByText(/Due /)).toBeVisible();
+  await expect(invoiceMain.getByText('Promotions & credit')).toHaveCount(0);
   await expect(
-    page.getByText(/Online card payments aren't available for this invoice/),
+    invoiceMain.getByText(/Online card payments aren't available for this invoice/),
   ).toBeVisible();
-  await expect(page.getByText(/555-0148|office.residential@example.test/)).toBeVisible();
+  await expect(invoiceMain.getByText(/555-0148|office.residential@example.test/)).toBeVisible();
 });
