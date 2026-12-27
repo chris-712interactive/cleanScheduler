@@ -22,7 +22,7 @@ When `isOutboundSuppressed()` is true, the page still explains that reset email 
 
 ## Start trial
 
-Step 1 marks **Business name** and **Workspace slug** as required. **Continue** stays disabled until both are filled and the slug is available, and a hint explains that. The workspace domain suffix sits inline beside the slug input on desktop and wraps under the field on small screens.
+Step 1 marks **Business name** and **Workspace slug** as required. **Continue** stays disabled until both are filled and the slug is available, and a hint explains that. The workspace domain suffix sits inline beside the slug input on desktop and wraps under the field on small screens. Step 3 lists the 8-character and match password rules and adds **Show** / **Hide** on each password field.
 
 ## Tenant `/site` 404 title
 

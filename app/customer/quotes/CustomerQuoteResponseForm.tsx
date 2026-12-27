@@ -35,17 +35,21 @@ export function CustomerQuoteResponseForm({
   tenantName,
   totalLabel,
   userEmail,
+  userName,
   allowedPaymentMethods,
   layout = 'default',
   onQuoteResponse,
+  onSigningChange,
 }: {
   quoteId: string;
   tenantName: string;
   totalLabel: string;
   userEmail: string | null;
+  userName?: string | null;
   allowedPaymentMethods: TenantPaymentMethod[];
   layout?: 'default' | 'panel';
   onQuoteResponse?: (patch: CustomerQuoteResponsePatch) => void;
+  onSigningChange?: (signing: boolean) => void;
 }) {
   const [state, action, pending] = useActionState(respondToCustomerQuote, initial);
   useFeedbackToast({
@@ -172,8 +176,14 @@ export function CustomerQuoteResponseForm({
 
   const beginSignStep = useCallback(() => {
     setStep('sign');
+    onSigningChange?.(true);
     scrollQuoteResponseIntoView(quoteId);
-  }, [quoteId]);
+  }, [onSigningChange, quoteId]);
+
+  const leaveSignStep = useCallback(() => {
+    setStep('decision');
+    onSigningChange?.(false);
+  }, [onSigningChange]);
 
   const isPanel = layout === 'panel';
   const desktopActionsClass = isPanel ? styles.panelActions : styles.responseActions;
@@ -281,17 +291,12 @@ export function CustomerQuoteResponseForm({
         <input type="hidden" name="quote_id" value={quoteId} />
         <input type="hidden" name="decision" value="accept" />
 
-        {userEmail ? (
-          <label className={styles.signatureLabel}>
-            Signing as
-            <input
-              className={styles.inputReadOnly}
-              value={userEmail}
-              readOnly
-              tabIndex={-1}
-              aria-readonly="true"
-            />
-          </label>
+        {userEmail || userName ? (
+          <div className={styles.signingAs} aria-readonly="true">
+            <p className={styles.signatureLabel}>Signing as</p>
+            {userName ? <p className={styles.signingAsName}>{userName}</p> : null}
+            {userEmail ? <p className={styles.signingAsEmail}>{userEmail}</p> : null}
+          </div>
         ) : null}
 
         {showPaymentMethodChoice ? (
@@ -404,12 +409,7 @@ export function CustomerQuoteResponseForm({
         </details>
 
         <div className={desktopActionsClass}>
-          <Button
-            type="button"
-            variant="ghost"
-            fullWidth={isPanel}
-            onClick={() => setStep('decision')}
-          >
+          <Button type="button" variant="ghost" fullWidth={isPanel} onClick={leaveSignStep}>
             Back
           </Button>
           <Button
@@ -425,7 +425,7 @@ export function CustomerQuoteResponseForm({
       </form>
 
       <div className={styles.stickyActionBar}>
-        <Button type="button" variant="ghost" fullWidth onClick={() => setStep('decision')}>
+        <Button type="button" variant="ghost" fullWidth onClick={leaveSignStep}>
           Back
         </Button>
         <Button

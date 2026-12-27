@@ -274,6 +274,8 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
             bedrooms: parsedLead?.homeSize.bedrooms ?? undefined,
             bathrooms: parsedLead?.homeSize.bathrooms ?? undefined,
             sqft: parsedLead?.homeSize.sqft ?? undefined,
+            leadServiceInterest:
+              leadRow?.service_interest ?? parsedLead?.serviceInterest ?? undefined,
           }}
         />
       </Stack>

@@ -1032,3 +1032,32 @@
   text-align: center;
   color: var(--color-text-muted);
 }
+
+.unpublishedTitle {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.unpublishedCopy {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.unpublishedCta {
+  margin: 0;
+}
+
+.unpublishedCtaLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-primary);
+  color: var(--color-text-on-brand);
+  font-weight: 700;
+  text-decoration: none;
+}

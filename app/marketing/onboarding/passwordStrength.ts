@@ -22,3 +22,11 @@ export function formatPasswordFeedback(result: ZXCVBNResult): string {
   const suggestions = result.feedback.suggestions?.filter(Boolean).join(' ') ?? '';
   return [warning, suggestions].filter(Boolean).join(' ');
 }
+
+/** Matches `createTenantAndOwner` and the trial form client checks. */
+export const TRIAL_PASSWORD_MIN_LENGTH = 8;
+
+export const TRIAL_PASSWORD_REQUIREMENTS = [
+  `Use at least ${TRIAL_PASSWORD_MIN_LENGTH} characters.`,
+  'Password and confirmation must match.',
+] as const;
