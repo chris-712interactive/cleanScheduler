@@ -13,8 +13,7 @@ import type { VisitChecklistItem } from '@/lib/visits/visitChecklist';
 import { getAuthContext } from '@/lib/auth/session';
 import { saveVisitProofPhotosFromForm } from '@/lib/visits/visitProofPhotos';
 import { uploadFailureMessage } from '@/lib/images/imageFiles';
-import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
-import type { TenantRole } from '@/lib/auth/types';
+import { membershipHasPermission } from '@/lib/tenant/assertMembershipPermission';
 
 export type VisitChecklistActionState = {
   error?: string;
@@ -36,6 +35,21 @@ export async function toggleVisitChecklistItemAction(
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
   const admin = createAdminClient();
+  const auth = await getAuthContext();
+  if (!auth) return { error: 'Not signed in.' };
+
+  const canManage = await membershipHasPermission(membership, 'schedule.manage');
+  if (!canManage) {
+    const { data: assignee } = await admin
+      .from('tenant_scheduled_visit_assignees')
+      .select('user_id')
+      .eq('visit_id', visitId)
+      .eq('user_id', auth.user.id)
+      .maybeSingle();
+    if (!assignee) {
+      return { error: 'You cannot update this checklist.' };
+    }
+  }
 
   try {
     await assertTenantFeatureEnabled(admin, membership.tenantId, 'visitChecklists');
@@ -103,7 +117,8 @@ async function uploadChecklistProofPhoto(
     .maybeSingle();
   if (!visit || visit.status === 'cancelled') return { error: 'Visit not found.' };
 
-  if (isFieldEmployeeRole(membership.role as TenantRole)) {
+  const canManage = await membershipHasPermission(membership, 'schedule.manage');
+  if (!canManage) {
     const { data: assignee } = await admin
       .from('tenant_scheduled_visit_assignees')
       .select('user_id')

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import {
@@ -12,7 +12,15 @@ import styles from './employees.module.scss';
 
 const initial: EmployeeInviteFormState = {};
 
-export function PendingInviteActions({ tenantSlug, token }: { tenantSlug: string; token: string }) {
+export function PendingInviteActions({
+  tenantSlug,
+  token,
+  inviteUrl,
+}: {
+  tenantSlug: string;
+  token: string;
+  inviteUrl: string;
+}) {
   const [resendState, resendAction, resendPending] = useActionState(
     resendEmployeeInviteAction,
     initial,
@@ -21,6 +29,7 @@ export function PendingInviteActions({ tenantSlug, token }: { tenantSlug: string
     revokeEmployeeInviteAction,
     initial,
   );
+  const [copied, setCopied] = useState(false);
   useFeedbackToast([
     { error: resendState.error, success: resendState.success, pending: resendPending },
     { error: revokeState.error, success: revokeState.success, pending: revokePending },
@@ -28,6 +37,16 @@ export function PendingInviteActions({ tenantSlug, token }: { tenantSlug: string
 
   return (
     <div className={styles.inviteActions}>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={async () => {
+          await navigator.clipboard.writeText(inviteUrl);
+          setCopied(true);
+        }}
+      >
+        {copied ? 'Copied' : 'Copy invite link'}
+      </Button>
       <form action={resendAction} className={styles.inviteActionForm}>
         <input type="hidden" name="tenant_slug" value={tenantSlug} />
         <input type="hidden" name="token" value={token} />

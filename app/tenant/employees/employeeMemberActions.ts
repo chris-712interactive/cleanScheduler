@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
 import {
+  actorCanAssignRoleRecord,
   canChangeMemberRole,
   canEditTeamMember,
   canToggleMemberActive,
@@ -133,12 +134,13 @@ export async function updateTenantMemberRoleAction(
     .toLowerCase();
   const targetUserId = String(formData.get('target_user_id') ?? '').trim();
   const raw = String(formData.get('next_role') ?? '').trim();
+  const nextRoleIdRaw = String(formData.get('next_role_id') ?? '').trim();
   const nextRole: MemberRoleUpdate | null =
     raw === 'admin' || raw === 'employee' || raw === 'viewer' ? raw : null;
   if (!slug || !targetUserId) {
     return { error: 'Missing fields.' };
   }
-  if (!nextRole) {
+  if (!nextRole && !nextRoleIdRaw) {
     return { error: 'Invalid role.' };
   }
 
@@ -166,13 +168,42 @@ export async function updateTenantMemberRoleAction(
   }
 
   const targetCurrentRole = targetRow.role as TenantRole;
+  let resolvedNextRole: MemberRoleUpdate | null = nextRole;
+  const resolvedRoleId: string | null = nextRoleIdRaw || null;
+
+  if (resolvedRoleId) {
+    const { data: roleRow } = await admin
+      .from('tenant_roles')
+      .select('id, slug, base_role, is_system')
+      .eq('id', resolvedRoleId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    if (!roleRow || roleRow.base_role === 'owner' || roleRow.slug === 'owner') {
+      return { error: 'Invalid role.' };
+    }
+    resolvedNextRole = roleRow.base_role as MemberRoleUpdate;
+    if (
+      !actorCanAssignRoleRecord(membership.role, {
+        baseRole: roleRow.base_role as TenantRole,
+        isSystem: roleRow.is_system,
+        slug: roleRow.slug,
+      })
+    ) {
+      return { error: 'You cannot assign that role change.' };
+    }
+  }
+
+  if (!resolvedNextRole) {
+    return { error: 'Invalid role.' };
+  }
+
   if (
     !canChangeMemberRole({
       actor: membership.role,
       actorUserId: auth.user.id,
       targetUserId,
       targetCurrentRole,
-      nextRole,
+      nextRole: resolvedNextRole,
     })
   ) {
     return { error: 'You cannot assign that role change.' };
@@ -180,13 +211,13 @@ export async function updateTenantMemberRoleAction(
 
   try {
     const tier = await resolveTenantPlanTier(admin, membership.tenantId);
-    if (nextRole === 'admin' || nextRole === 'viewer') {
+    if (resolvedNextRole === 'admin' || resolvedNextRole === 'viewer') {
       assertFeatureEnabledForTier(tier, 'rolePermissions');
     }
     const usage = await countTeamSeatUsage(admin, membership.tenantId);
     assertCanAssignTeamSeat({
       plan: tier,
-      role: nextRole,
+      role: resolvedNextRole,
       usage,
       replaceRole: targetCurrentRole,
     });
@@ -212,7 +243,7 @@ export async function updateTenantMemberRoleAction(
     }
   }
 
-  if (targetCurrentRole === 'admin' && nextRole !== 'admin') {
+  if (targetCurrentRole === 'admin' && resolvedNextRole !== 'admin') {
     const lastAdminError = await assertActiveAdministratorRemains(
       admin,
       membership.tenantId,
@@ -224,7 +255,11 @@ export async function updateTenantMemberRoleAction(
 
   const { error: upErr } = await admin
     .from('tenant_memberships')
-    .update({ role: nextRole, updated_at: new Date().toISOString() })
+    .update({
+      role: resolvedNextRole,
+      role_id: resolvedRoleId,
+      updated_at: new Date().toISOString(),
+    })
     .eq('tenant_id', membership.tenantId)
     .eq('user_id', targetUserId);
   if (upErr) return { error: upErr.message };
@@ -254,7 +289,8 @@ export async function updateTenantMemberRoleAction(
     payload: {
       target_user_id: targetUserId,
       previous_role: targetCurrentRole,
-      next_role: nextRole,
+      next_role: resolvedNextRole,
+      next_role_id: resolvedRoleId,
     },
   });
 
@@ -432,6 +468,24 @@ export async function uploadTeamMemberAvatarAction(
 
     if (!(await assertTargetInTenant(admin, membership.tenantId, targetUserId))) {
       return { error: 'Member not in this workspace.' };
+    }
+
+    const { data: targetRow } = await admin
+      .from('tenant_memberships')
+      .select('role')
+      .eq('tenant_id', membership.tenantId)
+      .eq('user_id', targetUserId)
+      .maybeSingle();
+    if (
+      !targetRow ||
+      !canEditTeamMember({
+        actor: membership.role,
+        actorUserId: auth.user.id,
+        targetUserId,
+        targetRole: targetRow.role as TenantRole,
+      })
+    ) {
+      return { error: 'You cannot update this member’s photo.' };
     }
 
     const file = formData.get('avatar') as File | null;

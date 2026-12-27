@@ -69,6 +69,7 @@ async function loadActiveEmployeeInvite(admin: SupabaseClient<Database>, token: 
       tenant_id,
       email_normalized,
       invited_role,
+      role_id,
       expires_at,
       used_at,
       tenants:tenants!inner ( name, slug )
@@ -155,6 +156,7 @@ export async function linkExistingEmployeeInviteAction(
         .update({
           is_active: true,
           role: invitedRole,
+          role_id: invite.role_id,
           updated_at: new Date().toISOString(),
         })
         .eq('id', existingRow.id);
@@ -206,6 +208,7 @@ export async function linkExistingEmployeeInviteAction(
     tenant_id: invite.tenant_id,
     user_id: auth.user.id,
     role: invitedRole,
+    role_id: invite.role_id,
     is_active: true,
   });
   if (insErr) {
@@ -355,6 +358,7 @@ export async function acceptEmployeeInviteAction(
     tenant_id: invite.tenant_id,
     user_id: userId,
     role: invitedRole,
+    role_id: invite.role_id,
     is_active: true,
   });
   if (memErr) {

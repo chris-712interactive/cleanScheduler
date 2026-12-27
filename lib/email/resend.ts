@@ -160,7 +160,7 @@ export interface SendEmployeeInviteEmailParams {
 /** Team invite. The header is the cleaning company; the account lives on Clean Scheduler. */
 export async function sendEmployeeInviteEmail(
   params: SendEmployeeInviteEmailParams,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; suppressed?: true }> {
   const brand = params.brand ?? tenantEmailBrand({ name: params.tenantName });
   const subject = `You're invited to ${brand.name} on Clean Scheduler`;
   const text = [

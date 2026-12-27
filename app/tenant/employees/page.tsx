@@ -10,6 +10,8 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { canEditTeamMember, canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { employeeInviteAcceptUrl } from '@/lib/tenant/issueEmployeeInvite';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { resolveTenantEntitlements } from '@/lib/billing/entitlements';
 import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import { countTeamSeatUsage, formatTeamSeatUsageSummary } from '@/lib/billing/teamSeats';
@@ -69,7 +71,8 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   const auth = await getAuthContext();
   const currentUserId = auth?.user.id ?? '';
   const actorRole = membership.role as TenantRole;
-  const canManage = canManageTeamInvitesAndRoles(actorRole);
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManage = canManageTeamInvitesAndRoles(actorRole, permissions);
 
   const entitlements = canManage
     ? await resolveTenantEntitlements(admin, membership.tenantId)
@@ -88,7 +91,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   const { data: pendingInvites } = canManage
     ? await admin
         .from('employee_invites')
-        .select('token, email_normalized, invited_role, expires_at, created_at')
+        .select('token, email_normalized, invited_role, expires_at, created_at, role_id')
         .eq('tenant_id', membership.tenantId)
         .is('used_at', null)
         .gt('expires_at', new Date().toISOString())
@@ -100,6 +103,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
           invited_role: TenantRole;
           expires_at: string;
           created_at: string;
+          role_id: string | null;
         }[],
       };
 
@@ -238,6 +242,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                           <PendingInviteActions
                             tenantSlug={membership.tenantSlug}
                             token={invite.token}
+                            inviteUrl={employeeInviteAcceptUrl(invite.token)}
                           />
                         </td>
                       </tr>
@@ -263,6 +268,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                       <PendingInviteActions
                         tenantSlug={membership.tenantSlug}
                         token={invite.token}
+                        inviteUrl={employeeInviteAcceptUrl(invite.token)}
                       />
                     </div>
                   </li>

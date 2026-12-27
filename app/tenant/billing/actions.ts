@@ -53,6 +53,13 @@ export async function resumePlatformSubscriptionCheckout(formData: FormData): Pr
   const requestOrigin = resolveRequestOrigin(requestHeaders);
   const tenantOrigin = buildTenantOrigin(membership.tenantSlug, requestOrigin);
   const billingPath = `${tenantOrigin.replace(/\/$/, '')}/billing`;
+  const resumeAdmin = createAdminClient();
+  const resumePermissions = await resolveMembershipPermissions(resumeAdmin, membership);
+  if (!canManagePlatformBilling({ role: membership.role, permissions: resumePermissions })) {
+    redirect(
+      `${billingPath}?resume=error&message=${encodeURIComponent(PLATFORM_BILLING_PORTAL_DENIED)}`,
+    );
+  }
 
   const auth = await getAuthContext();
   const email = auth?.user.email?.trim().toLowerCase();

@@ -1,4 +1,5 @@
 import type { TenantRole } from '@/lib/auth/types';
+import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
 
 export type VisitFieldStatus = 'scheduled' | 'completed' | 'cancelled';
 
@@ -6,8 +7,13 @@ export function isVisitAssignee(assigneeUserIds: string[], userId: string): bool
   return assigneeUserIds.includes(userId);
 }
 
-export function canManageScheduledVisit(role: TenantRole): boolean {
-  return role === 'owner' || role === 'admin';
+export function canManageScheduledVisit(
+  role: TenantRole,
+  permissions?: ReadonlySet<PermissionKey>,
+): boolean {
+  if (role === 'owner') return true;
+  if (permissions) return permissions.has('schedule.manage');
+  return role === 'admin';
 }
 
 export function canCheckInToVisit(params: {

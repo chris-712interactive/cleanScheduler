@@ -34,6 +34,8 @@ export interface EmployeeInviteFormState {
   error?: string;
   success?: string;
   limitExceeded?: boolean;
+  inviteUrl?: string;
+  emailSuppressed?: boolean;
 }
 
 export async function sendEmployeeInviteAction(
@@ -47,6 +49,7 @@ export async function sendEmployeeInviteAction(
     .trim()
     .toLowerCase();
   const roleRaw = String(formData.get('invited_role') ?? '').trim();
+  const roleIdRaw = String(formData.get('invited_role_id') ?? '').trim();
 
   if (!slug || !emailRaw) {
     return { error: 'Email and workspace are required.' };
@@ -56,7 +59,7 @@ export async function sendEmployeeInviteAction(
   }
 
   const invitedRole = parseTenantRoleForInvite(roleRaw);
-  if (!invitedRole) {
+  if (!invitedRole && !roleIdRaw) {
     return { error: 'Pick a permission level for this invite.' };
   }
 
@@ -69,7 +72,7 @@ export async function sendEmployeeInviteAction(
     const message = permissionDeniedMessage(error);
     return { error: message ?? 'You cannot invite team members.' };
   }
-  if (!allowedInviteRolesForActor(membership.role).includes(invitedRole)) {
+  if (invitedRole && !allowedInviteRolesForActor(membership.role).includes(invitedRole)) {
     return { error: 'You cannot assign that role.' };
   }
 
@@ -83,10 +86,11 @@ export async function sendEmployeeInviteAction(
     admin,
     tenantId: membership.tenantId,
     email: emailRaw,
-    invitedRole,
+    invitedRole: invitedRole ?? 'viewer',
     invitedByUserId: auth.user.id,
     actorRole: membership.role,
     plan,
+    roleId: roleIdRaw || null,
   });
   if (!issued.ok) {
     return { error: issued.error, limitExceeded: issued.limitExceeded };
@@ -94,7 +98,14 @@ export async function sendEmployeeInviteAction(
 
   revalidatePath('/employees');
   revalidatePath('/employees/new');
-  return { success: `Invite sent to ${emailRaw}.` };
+  if (issued.emailSuppressed) {
+    return {
+      success: 'Invite created, email suppressed in this environment — share this invite link:',
+      inviteUrl: issued.inviteUrl,
+      emailSuppressed: true,
+    };
+  }
+  return { success: `Invite sent to ${emailRaw}.`, inviteUrl: issued.inviteUrl };
 }
 
 async function sendInviteEmailForToken(
@@ -151,10 +162,17 @@ async function sendInviteEmailForToken(
     brand,
   });
   if (!sent.ok) {
+    if (sent.suppressed) {
+      return {
+        success: 'Invite created, email suppressed in this environment — share this invite link:',
+        inviteUrl: acceptUrl,
+        emailSuppressed: true,
+      };
+    }
     return { error: sent.error };
   }
 
-  return { success: `Invite resent to ${invite.email_normalized}.` };
+  return { success: `Invite resent to ${invite.email_normalized}.`, inviteUrl: acceptUrl };
 }
 
 export async function resendEmployeeInviteAction(

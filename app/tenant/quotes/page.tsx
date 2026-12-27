@@ -149,9 +149,11 @@ export default async function TenantQuotesPage({
             <Button as="a" href="/schedule/new?purpose=consultation" variant="secondary">
               Schedule consultation
             </Button>
-            <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
-              Add quote
-            </Button>
+            {canManageQuotes ? (
+              <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
+                Add quote
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -191,9 +193,11 @@ export default async function TenantQuotesPage({
               title="No quotes yet"
               description="Create a quote to start the scheduling and invoicing workflow."
               action={
-                <Button as={Link} href="/quotes/new" iconLeft={<Plus size={16} />}>
-                  Add your first quote
-                </Button>
+                canManageQuotes ? (
+                  <Button as={Link} href="/quotes/new" iconLeft={<Plus size={16} />}>
+                    Add your first quote
+                  </Button>
+                ) : undefined
               }
             />
           </Card>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { assertReportExportRateLimit } from '@/lib/reports/assertReportExportRateLimit';
@@ -16,7 +17,8 @@ export async function GET(request: Request) {
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing');
-  if (!canExportReports(membership.role)) {
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  if (!canExportReports(membership.role, permissions)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
