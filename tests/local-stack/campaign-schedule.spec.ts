@@ -24,9 +24,21 @@ async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
 }
 
+/** Visible campaign UI. Streaming can leave a hidden copy of the page outside `#main`. */
+function campaignMain(page: Page) {
+  return page.locator('#main');
+}
+
 /** The compose form renders one schedule field. Streaming can leave a hidden copy with the same id. */
 function visibleScheduledAt(page: Page) {
-  return page.locator('#main').locator('#campaign_scheduled_at').filter({ visible: true });
+  return campaignMain(page).locator('#campaign_scheduled_at').filter({ visible: true });
+}
+
+function visibleSendsValue(page: Page) {
+  return campaignMain(page)
+    .locator('dt', { hasText: /^Sends$/ })
+    .locator('xpath=following-sibling::dd[1]')
+    .filter({ visible: true });
 }
 
 function localDatetime(hoursAhead: number) {
@@ -65,52 +77,50 @@ test('owner drafts, schedules, reschedules, and cancels a campaign without sendi
   const name = `QA schedule ${stamp}`;
   const firstSend = localDatetime(48);
   const secondSend = localDatetime(72);
+  const main = campaignMain(page);
 
   await signIn(page, accounts.residential.owner.email);
   await page.goto(`${residentialOrigin}/campaigns/new`);
-  await expect(page.getByRole('heading', { name: 'New campaign' })).toBeVisible({
+  await expect(main.getByRole('heading', { name: 'New campaign' })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByLabel('Campaign name').fill(name);
-  await page.getByLabel('Subject line').fill(`Spring note ${stamp}`);
-  await expect(page.getByLabel('Audience', { exact: true })).toContainText(
+  await main.getByLabel('Campaign name').fill(name);
+  await main.getByLabel('Subject line').fill(`Spring note ${stamp}`);
+  await expect(main.getByLabel('Audience', { exact: true })).toContainText(
     'Rebooking — one visit 30–60 days ago',
   );
-  await page.getByLabel('Audience', { exact: true }).selectOption('rebooking');
+  await main.getByLabel('Audience', { exact: true }).selectOption('rebooking');
   await expect(
-    page.getByText('One-time clients whose only service visit was 30–60 days ago'),
+    main.getByText('One-time clients whose only service visit was 30–60 days ago'),
   ).toBeVisible();
-  await page.getByLabel('Audience name').fill(`QA rebooking ${stamp}`);
-  await page.getByRole('button', { name: 'Save audience' }).click();
-  await expect(page.getByLabel('Audience', { exact: true })).toContainText(`QA rebooking ${stamp}`);
-  await page.getByRole('button', { name: 'Save draft' }).click();
+  await main.getByLabel('Audience name').fill(`QA rebooking ${stamp}`);
+  await main.getByRole('button', { name: 'Save audience' }).click();
+  await expect(main.getByLabel('Audience', { exact: true })).toContainText(`QA rebooking ${stamp}`);
+  await main.getByRole('button', { name: 'Save draft' }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/, { timeout: 30_000 });
-  await expect(page.getByRole('heading', { name })).toBeVisible();
-  await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name })).toBeVisible();
+  await expect(main.getByText('Draft', { exact: true })).toBeVisible();
 
   await visibleScheduledAt(page).fill(firstSend.value);
-  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await main.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page).toHaveURL(/scheduled=1/, { timeout: 30_000 });
-  await expect(page.locator('#main').getByText('Scheduled', { exact: true })).toBeVisible();
-  const sendsValue = page
-    .locator('dt', { hasText: /^Sends$/ })
-    .locator('xpath=following-sibling::dd[1]');
-  await expect(sendsValue).toHaveText(firstSend.display);
+  await expect(main.getByText('Scheduled', { exact: true })).toBeVisible();
+  await expect(visibleSendsValue(page)).toHaveText(firstSend.display);
 
   await visibleScheduledAt(page).fill(secondSend.value);
   await expect(visibleScheduledAt(page)).toHaveValue(secondSend.value);
-  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
-  await expect(sendsValue).toHaveText(secondSend.display, { timeout: 30_000 });
-  await expect(page.locator('#main').getByText('Scheduled', { exact: true })).toBeVisible();
+  await main.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(visibleSendsValue(page)).toHaveText(secondSend.display, { timeout: 30_000 });
+  await expect(main.getByText('Scheduled', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Cancel schedule' }).click();
+  await main.getByRole('button', { name: 'Cancel schedule' }).click();
   await expect(page).toHaveURL(/cancelled=1/, { timeout: 30_000 });
-  await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Cancel schedule' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Send now' })).toBeVisible();
+  await expect(main.getByText('Draft', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Cancel schedule' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Send now' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Duplicate' }).click();
+  await main.getByRole('button', { name: 'Duplicate' }).click();
   await expect(page).toHaveURL(/duplicated=1/, { timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: `${name} (copy)` })).toBeVisible();
-  await expect(page.locator('#main').getByText('Draft', { exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: `${name} (copy)` })).toBeVisible();
+  await expect(main.getByText('Draft', { exact: true })).toBeVisible();
 });
