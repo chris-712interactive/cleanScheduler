@@ -26,6 +26,8 @@ import {
 } from '@/lib/schedule/recentRecurringSeries';
 import { replaceFutureRecurringSeriesCrew } from '@/lib/schedule/replaceRecurringSeriesCrew';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import {
   assignSavedCrewToSeries,
@@ -115,7 +117,10 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
   }
 
   const membership = await requireTenantPortalAccess(slug, '/schedule/recurring');
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) redirect(seriesPath(`error=${encodeURIComponent(denied)}`));
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
   const tzOffset = Number(tzOffsetRaw);
   if (!Number.isFinite(tzOffset)) {
     redirect(seriesPath('error=timezone'));
@@ -221,7 +226,7 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
   let savedCrewId: string | null = null;
   let savedCrewNames: string[] = [];
   if (crewChoice.action === 'assign') {
-    if (!canManageScheduledVisit(membership.role)) {
+    if (!canManageScheduledVisit(membership.role, permissions)) {
       redirect(seriesPath('error=Only%20owners%20and%20admins%20can%20assign%20a%20saved%20crew.'));
     }
     const gate = await readSavedCrewsGate(admin, membership.tenantId);
@@ -302,7 +307,10 @@ export async function updateRecurringVisitRuleAction(formData: FormData): Promis
   }
 
   const membership = await requireTenantPortalAccess(slug, '/schedule/recurring');
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) redirect(seriesPath(`error=${encodeURIComponent(denied)}`));
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
   const { data: existing, error: loadError } = await admin
     .from('recurring_appointment_rules')
     .select('id, customer_id, title, rrule_definition, anchor_starts_at, is_active')
@@ -357,7 +365,7 @@ export async function updateRecurringVisitRuleAction(formData: FormData): Promis
   let beforeVisits: Awaited<ReturnType<typeof loadCleanerScheduleVisitSnapshots>> | null = null;
 
   if (crewChoice.action !== 'unchanged') {
-    if (!canManageScheduledVisit(membership.role)) {
+    if (!canManageScheduledVisit(membership.role, permissions)) {
       redirect(seriesPath('error=Only%20owners%20and%20admins%20can%20assign%20a%20saved%20crew.'));
     }
     if (crewChoice.action === 'assign') {
@@ -490,6 +498,8 @@ export async function deactivateRecurringVisitRuleAction(formData: FormData): Pr
   const slug = String(formData.get('tenant_slug') ?? '').trim();
   const ruleId = String(formData.get('rule_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(slug, '/schedule/recurring');
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) redirect(seriesPath(`error=${encodeURIComponent(denied)}`));
   const admin = createAdminClient();
   const cleaners = await currentSeriesCrew(admin, membership.tenantId, ruleId);
   const { data: updated, error } = await admin

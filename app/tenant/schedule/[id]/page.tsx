@@ -12,6 +12,7 @@ import {
 import { formatPropertyAddressLine, formatVisitSiteLine } from '@/lib/tenant/formatPropertyAddress';
 import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
 import { canManageScheduledVisit, isVisitAssignee } from '@/lib/schedule/visitFieldWork';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { clearVisitAtRiskAction } from '../actions';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import type { TenantRole } from '@/lib/auth/types';
@@ -91,6 +92,9 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
   const actorUserId = auth?.user.id ?? '';
   const actorRole = membership.role as TenantRole;
   const isFieldEmployee = isFieldEmployeeRole(actorRole);
+  const actorPermissions = [
+    ...(await resolveMembershipPermissions(createAdminClient(), membership)),
+  ];
 
   const supabase = createTenantPortalDbClient();
   const { data: tenantRow } = await supabase
@@ -461,7 +465,8 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
         />
       ) : null}
 
-      {scheduleRisk === 'payment_failed' && canManageScheduledVisit(actorRole) ? (
+      {scheduleRisk === 'payment_failed' &&
+      canManageScheduledVisit(actorRole, new Set(actorPermissions)) ? (
         <form action={clearVisitAtRiskAction}>
           <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
           <input type="hidden" name="visit_id" value={visitId} />
@@ -538,6 +543,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           assigneeUserIds,
           actorUserId,
           actorRole,
+          actorPermissions,
           isFieldEmployee,
           canUseProofPhotos,
           canUseGpsCheckIn,

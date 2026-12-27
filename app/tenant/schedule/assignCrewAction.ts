@@ -16,6 +16,7 @@ import { assignSavedCrewToSeries } from '@/lib/schedule/seriesSavedCrew';
 import { loadCleanerScheduleVisitSnapshots } from '@/lib/schedule/loadCleanerScheduleVisits';
 import { loadTenantTimezone } from '@/lib/schedule/memberScheduleProfile';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { createAdminClient } from '@/lib/supabase/server';
 import type { ScheduleFormState } from './actions';
 
@@ -47,12 +48,13 @@ export async function assignSavedCrewAction(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  if (!canManageScheduledVisit(membership.role)) {
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canManageScheduledVisit(membership.role, permissions)) {
     return { error: 'Only owners and admins can change visit crew.' };
   }
 
   const scope = String(formData.get('edit_scope') ?? '').trim();
-  const admin = createAdminClient();
   const gate = await readSavedCrewsGate(admin, membership.tenantId);
   if (!gate.enabled) return { error: gate.message };
 

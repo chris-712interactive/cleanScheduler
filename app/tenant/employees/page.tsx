@@ -17,6 +17,7 @@ import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import { countTeamSeatUsage, formatTeamSeatUsageSummary } from '@/lib/billing/teamSeats';
 import type { TenantRole } from '@/lib/auth/types';
 import { teamMemberStatusLabel, teamRoleLabel } from '@/lib/tenant/teamMemberDisplay';
+import { pendingInviteRoleLabel } from '@/lib/tenant/pendingInviteRoleLabel';
 import { parseTeamPage, TEAM_PAGE_SIZE } from '@/lib/tenant/teamListPaging';
 import { TeamMemberManageMenu } from './TeamMemberManageMenu';
 import { TeamMemberCards } from './TeamMemberCards';
@@ -126,6 +127,22 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   );
 
   const emailsByUser = await fetchEmailsByUserId(admin, userIds);
+  const inviteRoleIds = [
+    ...new Set(
+      (pendingInvites ?? [])
+        .map((invite) => invite.role_id)
+        .filter((roleId): roleId is string => Boolean(roleId)),
+    ),
+  ];
+  const { data: inviteRoles } =
+    inviteRoleIds.length > 0
+      ? await admin
+          .from('tenant_roles')
+          .select('id, name')
+          .eq('tenant_id', membership.tenantId)
+          .in('id', inviteRoleIds)
+      : { data: [] as { id: string; name: string }[] };
+  const inviteRoleNameById = new Map((inviteRoles ?? []).map((role) => [role.id, role.name]));
 
   const members = (rows ?? [])
     .map((row) => {
@@ -236,7 +253,13 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                     {(pendingInvites ?? []).map((invite) => (
                       <tr key={invite.token}>
                         <td>{invite.email_normalized}</td>
-                        <td>{teamRoleLabel(invite.invited_role)}</td>
+                        <td>
+                          {pendingInviteRoleLabel({
+                            invitedRole: invite.invited_role,
+                            roleId: invite.role_id,
+                            roleNameById: inviteRoleNameById,
+                          })}
+                        </td>
                         <td>{new Date(invite.expires_at).toLocaleDateString()}</td>
                         <td className={styles.manageCell}>
                           <PendingInviteActions
@@ -257,7 +280,13 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                     <dl className={styles.memberCardMeta}>
                       <div className={styles.memberCardMetaItem}>
                         <dt>Role</dt>
-                        <dd>{teamRoleLabel(invite.invited_role)}</dd>
+                        <dd>
+                          {pendingInviteRoleLabel({
+                            invitedRole: invite.invited_role,
+                            roleId: invite.role_id,
+                            roleNameById: inviteRoleNameById,
+                          })}
+                        </dd>
                       </div>
                       <div className={styles.memberCardMetaItem}>
                         <dt>Expires</dt>

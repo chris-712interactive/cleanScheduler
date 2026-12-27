@@ -88,7 +88,7 @@ export async function deleteVisit(
 ): Promise<WriteOutcome> {
   const input = parseDeleteVisit(args);
   if ('error' in input) return { ok: false, error: input.error };
-  if (!canManageScheduledVisit(actor.role)) {
+  if (!canManageScheduledVisit(actor.role, actor.permissions)) {
     return { ok: false, error: 'Only owners and admins can delete a visit.' };
   }
   const claim = await claimWrite(admin, actor, 'delete_visit', input.idempotencyKey, args);

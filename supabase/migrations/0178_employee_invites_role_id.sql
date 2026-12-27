@@ -64,11 +64,19 @@ create policy "tenant_roles_admin_write"
   for all
   using (
     (public.is_platform_admin() and public.has_live_support_session(tenant_id))
-    or public.can_manage_tenant_roles(tenant_id)
+    or (
+      public.can_manage_tenant_roles(tenant_id)
+      and slug <> 'owner'
+      and base_role <> 'owner'::public.tenant_role
+    )
   )
   with check (
     (public.is_platform_admin() and public.has_live_support_session(tenant_id))
-    or public.can_manage_tenant_roles(tenant_id)
+    or (
+      public.can_manage_tenant_roles(tenant_id)
+      and slug <> 'owner'
+      and base_role <> 'owner'::public.tenant_role
+    )
   );
 
 drop policy if exists "tenant_role_permissions_admin_write" on public.tenant_role_permissions;
@@ -91,6 +99,8 @@ create policy "tenant_role_permissions_admin_write"
       from public.tenant_roles tr
       where tr.id = role_id
         and public.can_manage_tenant_roles(tr.tenant_id)
+        and tr.slug <> 'owner'
+        and tr.base_role <> 'owner'::public.tenant_role
     )
   )
   with check (
@@ -108,5 +118,7 @@ create policy "tenant_role_permissions_admin_write"
       from public.tenant_roles tr
       where tr.id = role_id
         and public.can_manage_tenant_roles(tr.tenant_id)
+        and tr.slug <> 'owner'
+        and tr.base_role <> 'owner'::public.tenant_role
     )
   );

@@ -4,7 +4,7 @@ Fix Batch 3. Migration `0178_employee_invites_role_id.sql` adds nullable `employ
 
 ## Viewer writes
 
-Read-only Viewers keep view keys only. Server actions that mutate customers, quotes, schedule, billing, or operational settings now call `denyUnlessMembershipPermission` (or the matching `quotes.manage` / `schedule.manage` / `billing.manage` / `settings.operations` assert). Field employees can still toggle a checklist or upload proof on a visit they are assigned to. The customers and quotes boards hide **Add customer** and **Add quote** without the manage key. The mobile bottom nav hides Billing without `billing.view`.
+Read-only Viewers keep view keys only. Server actions that mutate customers, quotes, schedule, billing, or operational settings now call `denyUnlessMembershipPermission` (or the matching `quotes.manage` / `schedule.manage` / `billing.manage` / `settings.operations` assert). Recurring series writes, fill/undo, invoice Checkout, and subscription Checkout use the same keys. Field employees can still toggle a checklist or upload proof on a visit they are assigned to. The customers and quotes boards hide **Add customer** and **Add quote** without the manage key. Schedule header write actions hide without `schedule.manage`. Invoice **Pay … with card** hides without `billing.manage`. The mobile bottom nav hides Billing without `billing.view`. `0178` RLS also blocks PostgREST writes to the built-in Owner role and its permission rows.
 
 ## Owner role
 
@@ -14,7 +14,7 @@ The built-in Owner role cannot be edited, renamed, or deleted. `/settings/roles`
 
 Saving a custom role with no checked permissions is rejected. `resolveMembershipPermissions` treats a successful empty grant list as zero permissions. It does not fall back to the base role, which previously turned an empty admin-based role into every key.
 
-Invite and member-editor assignment accept a `tenant_roles` id. Admins still cannot assign Owner or an admin-base role. Acceptance writes `tenant_memberships.role_id`.
+Invite and member-editor assignment accept a `tenant_roles` id. Admins still cannot assign Owner or an admin-base role. Acceptance writes `tenant_memberships.role_id` only after the role row is confirmed to belong to the invite tenant and is not Owner. Pending invites show the custom role name when `role_id` matches.
 
 Campaign, report, schedule-manage, team, and platform-billing guards read permission keys when they are loaded. Owner stays full-access.
 

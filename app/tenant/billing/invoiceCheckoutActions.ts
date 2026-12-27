@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
 import { getStripe } from '@/lib/stripe/server';
@@ -22,6 +23,10 @@ export async function createInvoicePayCheckoutSessionAction(formData: FormData):
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const invoiceId = String(formData.get('invoice_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/billing/invoices/${invoiceId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) {
+    redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(denied)}`);
+  }
   const admin = createAdminClient();
 
   const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);

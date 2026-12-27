@@ -52,6 +52,7 @@ import { ScheduleIssuesList } from './ScheduleIssuesList';
 import { loadOpenVisitAlerts } from '@/lib/schedule/visitAlerts';
 import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import styles from './schedule.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -111,6 +112,8 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
   const locationFilter = typeof sp.location === 'string' ? sp.location.trim() : '';
 
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManageSchedule = canManageScheduledVisit(membership.role as TenantRole, permissions);
   const [tier, routingPlan] = await Promise.all([
     resolveTenantPlanTier(admin, membership.tenantId),
     resolveTenantRoutingPlan(admin, membership.tenantId),
@@ -429,7 +432,11 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         }
         actions={
           isFieldEmployee ? undefined : (
-            <ScheduleHeaderActions dateKey={dateKey} showDayMap={dayMapEnabled || routingPaused} />
+            <ScheduleHeaderActions
+              dateKey={dateKey}
+              showDayMap={dayMapEnabled || routingPaused}
+              canManageSchedule={canManageSchedule}
+            />
           )
         }
       />
@@ -522,7 +529,7 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
               capabilitiesForSegment(await loadTenantServiceSegment(admin, membership.tenantId))
                 .offersBoth
             }
-            canManageVisits={canManageScheduledVisit(membership.role as TenantRole)}
+            canManageVisits={canManageSchedule}
           />
         </>
       )}
