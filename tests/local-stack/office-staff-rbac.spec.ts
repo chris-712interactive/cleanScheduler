@@ -36,6 +36,15 @@ async function signOut(page: Page, origin: string) {
   }
 }
 
+/** Invite form renders one field. Streaming can leave a hidden copy with the same label. */
+function visibleInviteField(page: Page, label: string) {
+  return page.locator('#main').getByLabel(label).filter({ visible: true });
+}
+
+function visibleInviteButton(page: Page, name: string | RegExp) {
+  return page.locator('#main').getByRole('button', { name }).filter({ visible: true });
+}
+
 test('office invites, custom roles, and viewer write lock', async ({ page }) => {
   test.setTimeout(180_000);
   const admin = localAdmin();
@@ -67,10 +76,12 @@ test('office invites, custom roles, and viewer write lock', async ({ page }) => 
 
   await signIn(page, proOrigin, accounts.pro.owner.email);
   await page.goto(`${proOrigin}/employees/new`);
-  await page.getByLabel('Work email').fill(viewerEmail);
-  await page.getByLabel('Permission level').selectOption({ label: 'Viewer — read-only access' });
-  await page.getByRole('button', { name: 'Email invite' }).click();
-  await expect(page.getByRole('button', { name: /Copy invite link/i })).toBeVisible({
+  await visibleInviteField(page, 'Work email').fill(viewerEmail);
+  await visibleInviteField(page, 'Permission level').selectOption({
+    label: 'Viewer — read-only access',
+  });
+  await visibleInviteButton(page, 'Email invite').click();
+  await expect(visibleInviteButton(page, /Copy invite link/i)).toBeVisible({
     timeout: 20_000,
   });
 
@@ -112,12 +123,12 @@ test('office invites, custom roles, and viewer write lock', async ({ page }) => 
   await signOut(page, proOrigin);
   await signIn(page, proOrigin, accounts.pro.owner.email);
   await page.goto(`${proOrigin}/employees/new`);
-  await page.getByLabel('Work email').fill(customEmail);
-  await page
-    .getByLabel('Permission level')
-    .selectOption({ label: `Office lead ${stamp} (custom)` });
-  await page.getByRole('button', { name: 'Email invite' }).click();
-  await expect(page.getByRole('button', { name: /Copy invite link/i })).toBeVisible({
+  await visibleInviteField(page, 'Work email').fill(customEmail);
+  await visibleInviteField(page, 'Permission level').selectOption({
+    label: `Office lead ${stamp} (custom)`,
+  });
+  await visibleInviteButton(page, 'Email invite').click();
+  await expect(visibleInviteButton(page, /Copy invite link/i)).toBeVisible({
     timeout: 20_000,
   });
   const { data: customInvite } = await admin

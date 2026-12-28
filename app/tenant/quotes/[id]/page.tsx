@@ -203,6 +203,7 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
   const canManageQuotes = hasPermission(permissions, 'quotes.manage');
+  const canManageSchedule = hasPermission(permissions, 'schedule.manage');
   const quotePropertyKind = (row.job_type as CustomerPropertyKind | null) ?? null;
   const [jobTypeCatalog, ops, serviceSegment] = await Promise.all([
     loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
@@ -446,13 +447,15 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
             {customerQuoteUrl ? <QuoteCopyCustomerLink url={customerQuoteUrl} /> : null}
             {showWorkflowActions ? (
               <>
-                <Button
-                  as="a"
-                  href={`/schedule/new?${schedulePrefill.toString()}`}
-                  iconLeft={<Calendar size={16} />}
-                >
-                  Schedule visit
-                </Button>
+                {canManageSchedule ? (
+                  <Button
+                    as="a"
+                    href={`/schedule/new?${schedulePrefill.toString()}`}
+                    iconLeft={<Calendar size={16} />}
+                  >
+                    Schedule visit
+                  </Button>
+                ) : null}
                 <Button
                   as="a"
                   href={`/billing/invoices/new?${invoicePrefill.toString()}`}
@@ -501,6 +504,7 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
                 : null
             }
             returnTo={`/quotes/${row.id}`}
+            canManageSchedule={canManageSchedule}
           />
         ) : null}
 
@@ -683,6 +687,7 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
             jobTypeCatalog={jobTypeCatalog}
             quotePropertyKind={quotePropertyKind}
             autoScheduleEnabled={autoScheduleEnabled}
+            canManageSchedule={canManageSchedule}
             serviceSegment={serviceSegment}
             sqftBidsEnabled={capabilitiesForSegment(serviceSegment).sqftBids}
             defaultSqft={parseQuotePropertySnapshot(row.property_snapshot).sqft ?? null}

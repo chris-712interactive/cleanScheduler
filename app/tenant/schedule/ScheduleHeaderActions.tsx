@@ -24,9 +24,12 @@ export function ScheduleHeaderActions({
   showDayMap: boolean;
   canManageSchedule: boolean;
 }) {
-  const moreLinks = MORE_LINKS.filter(
-    (item) => canManageSchedule || item.href !== '/schedule/recurring',
-  );
+  const moreLinks = MORE_LINKS.filter((item) => {
+    if (canManageSchedule) return true;
+    return (
+      item.href !== '/schedule/recurring' && item.href !== '/schedule/new?purpose=consultation'
+    );
+  });
 
   return (
     <div className={styles.scheduleHeaderActions}>

@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { tenantRoleError } from '@/lib/auth/tenantRoleAccess';
 import { getAuthContext } from '@/lib/auth/session';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { recordTenantPaymentEvent } from '@/lib/audit/recordTenantPaymentEvent';
 import { inferInvoicePropertyId } from '@/lib/billing/invoiceProperty';
 import { afterInvoicePaymentRecorded } from '@/lib/integrations/emitInvoiceWebhook';
@@ -31,9 +31,9 @@ function parseCentsFromDollars(raw: string): number | null {
 export async function createTenantInvoiceAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices/new');
-  const roleErr = tenantRoleError(membership.role, 'employee');
-  if (roleErr) {
-    redirect(`/billing/invoices/new?error=${encodeURIComponent(roleErr)}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) {
+    redirect(`/billing/invoices/new?error=${encodeURIComponent(denied)}`);
   }
 
   const customerId = String(formData.get('customer_id') ?? '').trim();

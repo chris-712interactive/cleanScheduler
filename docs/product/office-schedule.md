@@ -4,7 +4,7 @@ Implementation notes: [schedule day book](../agents/schedule-day-book.md).
 
 The office calendar is `/schedule` on the workspace host.
 
-The header keeps **New appointment**, **Day map**, and **Fill schedule**. **Time off requests**, **Hour changes**, **Recurring visits**, **Start locations**, **Drive time**, and **Schedule consultation** are under **More**. On day view, **Suggest dispatch**, **Re-optimize**, **Suggest stop order**, and **Review miles** sit in a compact strip above the calendar. The strip starts collapsed; open one helper to use it. Plan gates and apply actions are unchanged.
+The header keeps **New appointment**, **Day map**, and **Fill schedule**. **Time off requests**, **Hour changes**, **Recurring visits**, **Start locations**, **Drive time**, and **Schedule consultation** are under **More**. Members without schedule manage do not see **New appointment**, **Fill schedule**, **Recurring visits**, or **Schedule consultation**. On day view, **Suggest dispatch**, **Re-optimize**, **Suggest stop order**, and **Review miles** sit in a compact strip above the calendar. The strip starts collapsed; open one helper to use it. Plan gates and apply actions are unchanged.
 
 ## Adding or moving a visit
 
