@@ -4,6 +4,17 @@
   gap: var(--space-3);
   align-items: center;
   justify-content: center;
+  width: 100%;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--color-warning);
+}
+
+.copy {
+  color: var(--color-text);
+  font-weight: 600;
 }
 
 .error {

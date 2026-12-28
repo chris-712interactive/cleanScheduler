@@ -13,6 +13,10 @@ import {
 } from '@/lib/tenantSite/businessProfile';
 import { formatTenantSitePhoneDisplay } from '@/lib/tenantSite/navLabels';
 import { publicPathForSitePage, resolveTenantSiteHref } from '@/lib/tenantSite/publicPaths';
+import {
+  tenantSiteSecondaryHeroCta,
+  tenantSiteSectionBulletsWithoutStripRepeat,
+} from '@/lib/tenantSite/sitePresentation';
 import { isPublicBookingHref } from '@/lib/booking/isPublicBookingHref';
 import { resolveTenantSiteThemeStyle } from '@/lib/tenantSite/siteTheme';
 import type {
@@ -88,6 +92,12 @@ export function TenantSitePageView({
   const visibleFooterNav = footerNavLinks.filter((link) => allowPublicHref(link.href));
   const showBookingCta = allowPublicHref(site.settings.defaultCtaHref);
   const showTrustPanel = isHomePage && site.settings.siteTemplate === 'modern';
+  const secondaryHeroCta = tenantSiteSecondaryHeroCta({
+    primaryHref: site.settings.defaultCtaHref || '/contact',
+    hasPhone: Boolean(phoneDisplay),
+    bookingOpen,
+  });
+  const showHighlightStrip = isHomePage && site.settings.siteTemplate !== 'modern';
 
   return (
     <div
@@ -140,7 +150,7 @@ export function TenantSitePageView({
                         {site.settings.defaultCtaLabel}
                       </Button>
                     ) : null}
-                    {phoneDisplay ? (
+                    {secondaryHeroCta.kind === 'call' ? (
                       <Button
                         size="lg"
                         variant="secondary"
@@ -149,11 +159,19 @@ export function TenantSitePageView({
                       >
                         Call {phoneDisplay}
                       </Button>
-                    ) : (
+                    ) : secondaryHeroCta.kind === 'contact' ? (
                       <Button size="lg" variant="secondary" href={hrefFor('/contact')} as="a">
                         Contact
                       </Button>
-                    )}
+                    ) : secondaryHeroCta.kind === 'book' ? (
+                      <Button size="lg" variant="secondary" href="/book" as="a">
+                        Book online
+                      </Button>
+                    ) : secondaryHeroCta.kind === 'services' ? (
+                      <Button size="lg" variant="secondary" href={hrefFor('/services')} as="a">
+                        View services
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -186,7 +204,7 @@ export function TenantSitePageView({
           </Container>
         </section>
 
-        {isHomePage ? (
+        {showHighlightStrip ? (
           <section className={styles.trustBar} aria-label="Service highlights">
             <Container size="lg">
               <ul className={styles.trustBarList}>
@@ -211,8 +229,12 @@ export function TenantSitePageView({
               </div>
               <div className={styles.sections}>
                 {page.sections.map((section, index) => {
-                  const bullets =
+                  const rawBullets =
                     showTrustPanel && section === trustSection ? null : section.bullets;
+                  const bullets =
+                    showHighlightStrip && section === trustSection
+                      ? tenantSiteSectionBulletsWithoutStripRepeat(rawBullets, trustBullets)
+                      : rawBullets;
                   const steps = !section.paragraphs?.length && (bullets?.length ?? 0) >= 3;
                   return (
                     <article key={`${section.title}-${index}`} className={styles.sectionCard}>

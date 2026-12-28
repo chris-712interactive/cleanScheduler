@@ -26,6 +26,18 @@ export function formatDateTimeInTimeZone(
   }).format(d);
 }
 
+/** e.g. Dec 28, 2026, 8:11 PM EST */
+export function formatWorkspaceDateTime(iso: string, timeZone: string | null | undefined): string {
+  return formatDateTimeInTimeZone(iso, timeZone, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+}
+
 /** e.g. Tuesday, May 12 at 9:00 AM */
 export function formatNextAppointmentWhen(
   startsAt: string,
