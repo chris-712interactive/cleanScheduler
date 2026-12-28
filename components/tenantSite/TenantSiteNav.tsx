@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { tenantSiteTelHref } from '@/lib/tenantSite/businessProfile';
 import { formatTenantSitePhoneDisplay } from '@/lib/tenantSite/navLabels';
 import type { TenantSiteBranding, TenantSiteNavLink } from '@/lib/tenantSite/types';
+import { tenantSiteFooterShowsContact } from '@/lib/tenantSite/sitePresentation';
 import styles from './TenantSitePage.module.scss';
 
 export function TenantSiteMobileNav({
@@ -214,6 +215,11 @@ export function TenantSiteFooter({
   showPoweredBy: boolean;
 }) {
   const phoneDisplay = contactPhone ? formatTenantSitePhoneDisplay(contactPhone) : null;
+  const showContactColumn = tenantSiteFooterShowsContact({
+    email: contactEmail,
+    phone: contactPhone,
+    serviceArea: serviceAreaSummary,
+  });
 
   return (
     <footer className={styles.footer}>
@@ -242,23 +248,28 @@ export function TenantSiteFooter({
             </div>
           ) : null}
 
-          <div className={styles.footerColumn}>
-            <h3 className={styles.footerHeading}>Contact</h3>
-            {contactEmail ? (
-              <p className={styles.footerMeta}>
-                <a href={`mailto:${contactEmail}`} className={styles.footerLink}>
-                  {contactEmail}
-                </a>
-              </p>
-            ) : null}
-            {phoneDisplay ? (
-              <p className={styles.footerMeta}>
-                <a href={tenantSiteTelHref(contactPhone!)} className={styles.footerLink}>
-                  {phoneDisplay}
-                </a>
-              </p>
-            ) : null}
-          </div>
+          {showContactColumn ? (
+            <div className={styles.footerColumn}>
+              <h3 className={styles.footerHeading}>Contact</h3>
+              {contactEmail ? (
+                <p className={styles.footerMeta}>
+                  <a href={`mailto:${contactEmail}`} className={styles.footerLink}>
+                    {contactEmail}
+                  </a>
+                </p>
+              ) : null}
+              {phoneDisplay ? (
+                <p className={styles.footerMeta}>
+                  <a href={tenantSiteTelHref(contactPhone!)} className={styles.footerLink}>
+                    {phoneDisplay}
+                  </a>
+                </p>
+              ) : null}
+              {serviceAreaSummary && !contactEmail && !phoneDisplay ? (
+                <p className={styles.footerMeta}>Serving {serviceAreaSummary}</p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <p className={styles.copyright}>

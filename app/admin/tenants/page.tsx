@@ -22,6 +22,8 @@ import {
 } from '@/lib/admin/searchAdminTenants';
 import styles from './tenants.module.scss';
 import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
+import { billingStatusShowsTrialEnd } from '@/lib/billing/trialCopy';
+import { adminBillingStatusLabel, adminTenantStatusLabel } from '@/lib/admin/adminTenantDisplay';
 
 export const dynamic = 'force-dynamic';
 
@@ -360,9 +362,10 @@ export default async function AdminTenantsPage({ searchParams }: PageProps) {
               <ul className={styles.list}>
                 {tenants.map((t) => {
                   const billing = t.tenant_billing_accounts;
-                  const trialEnd = billing?.trial_ends_at
-                    ? new Date(billing.trial_ends_at).toLocaleDateString()
-                    : null;
+                  const trialEnd =
+                    billingStatusShowsTrialEnd(billing?.status) && billing?.trial_ends_at
+                      ? new Date(billing.trial_ends_at).toLocaleDateString()
+                      : null;
                   const planKey = billing?.platform_plan as PlatformPlanTier | null;
                   const planLabel =
                     planKey && planKey in PLATFORM_PLAN_LABELS
@@ -383,7 +386,7 @@ export default async function AdminTenantsPage({ searchParams }: PageProps) {
                       </div>
                       <div className={styles.meta}>
                         <StatusPill tone={t.is_active ? 'brand' : 'neutral'}>
-                          {t.is_active ? 'active' : 'inactive'}
+                          {adminTenantStatusLabel(t.is_active)}
                         </StatusPill>
                         {t.admin_access_suspended_at ? (
                           <StatusPill tone="danger">suspended</StatusPill>
@@ -393,8 +396,10 @@ export default async function AdminTenantsPage({ searchParams }: PageProps) {
                         ) : null}
                         {planLabel ? <span className={styles.badge}>{planLabel}</span> : null}
                         {planPrice ? <span className={styles.badge}>${planPrice}/mo</span> : null}
-                        {billing?.status ? (
-                          <span className={styles.badge}>{billing.status}</span>
+                        {adminBillingStatusLabel(billing?.status) ? (
+                          <span className={styles.badge}>
+                            {adminBillingStatusLabel(billing?.status)}
+                          </span>
                         ) : null}
                         {trialEnd ? (
                           <span className={styles.hint}>trial ends {trialEnd}</span>

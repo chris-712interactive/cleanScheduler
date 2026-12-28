@@ -30,10 +30,27 @@ vi.mock('@/lib/portal/publicOrigin', () => ({
   getPublicOrigin: () => 'http://admin.lvh.me:3000',
 }));
 
+const signOut = vi.fn(async () => undefined);
+
 vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    auth: { signOut },
+  }),
   createAdminClient: () => ({
     from(table: string) {
       return {
+        select() {
+          return {
+            eq() {
+              return {
+                maybeSingle: async () => ({
+                  data: table === 'tenants' ? { slug: 'acme-clean' } : null,
+                  error: null,
+                }),
+              };
+            },
+          };
+        },
         update() {
           return {
             eq() {
@@ -75,6 +92,7 @@ describe('endMasqueradeAction', () => {
     auditError = null;
     inserts.length = 0;
     redirect.mockClear();
+    signOut.mockClear();
     getUserById.mockReset();
     updateUserById.mockReset();
     getUserById.mockResolvedValue({
@@ -117,5 +135,12 @@ describe('endMasqueradeAction', () => {
     expect(redirect).not.toHaveBeenCalled();
     expect(errorLog).toHaveBeenCalled();
     errorLog.mockRestore();
+  });
+
+  it('signs out the tenant host and returns to the tenant admin page', async () => {
+    await expect(endMasqueradeAction({}, new FormData())).rejects.toThrow(
+      'REDIRECT:http://admin.lvh.me:3000/tenants/acme-clean',
+    );
+    expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 });

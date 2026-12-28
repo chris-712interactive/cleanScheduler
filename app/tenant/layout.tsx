@@ -154,7 +154,15 @@ export default async function TenantLayout({ children }: { children: React.React
     const brandHref = isFieldEmployeeRole(membership.role) ? fieldEmployeeHomePath() : '/';
 
     const sessionNotices: ReactNode[] = [];
-    if (masquerading) sessionNotices.push(<MasqueradeExitBanner key="masq" />);
+    if (masquerading) {
+      sessionNotices.push(
+        <MasqueradeExitBanner
+          key="masq"
+          tenantName={membership.tenantName}
+          endsAt={membership.masqueradeEndsAt}
+        />,
+      );
+    }
     const showTrialNotice =
       shouldShowTrialPurchaseBanner(subscriptionAccess) &&
       !subscriptionLocked &&
