@@ -117,10 +117,10 @@ BEGIN
     RAISE EXCEPTION 'saved crew trigger functions must be security definer with search_path=public';
   END IF;
 
-  IF NOT has_function_privilege('authenticated', 'public.enforce_saved_crew_member_scope()', 'EXECUTE')
+  IF has_function_privilege('authenticated', 'public.enforce_saved_crew_member_scope()', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.enforce_saved_crew_member_scope()', 'EXECUTE')
      OR has_function_privilege('anon', 'public.enforce_saved_crew_member_scope()', 'EXECUTE')
-     OR NOT has_function_privilege('authenticated', 'public.enforce_saved_crew_tenant()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.enforce_saved_crew_tenant()', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.enforce_saved_crew_tenant()', 'EXECUTE')
      OR has_function_privilege('anon', 'public.enforce_saved_crew_tenant()', 'EXECUTE')
   THEN
