@@ -18,6 +18,10 @@ Disallow prefixes: `/api/`, `/admin/`, `/tenant/`, `/customer/`, `/portal`, and 
 
 Do not put customer counts, ratings, testimonials, or uncited competitor prices in that file. The no-add-ons disclaimer is the only competitor pricing sentence, and it points at the dated public-page note in `lib/marketing/noAddOnComparison.ts`.
 
+## Document titles and Open Graph
+
+The root layout template appends `| Clean Scheduler`. Public page metadata must pass the title segment only. `platformTitleSegment()` strips a trailing brand suffix if one is present. Help guide pages use `buildHelpPageMetadata()`, which includes the default OG image. Details: `docs/agents/prelaunch-security-seo.md`.
+
 ## JSON-LD
 
 `lib/marketing/seoJsonLd.ts` builds Organization and SoftwareApplication offers with `buildSubscriptionOffers()`. Homepage and pricing pass the tiers already loaded for the price table (`getPlatformPricingDisplay()`). Other marketing JSON-LD uses `entitlementPlanOffers()` so the numbers are not retyped. `/help/faq` uses `buildMarketingFaqPageJsonLd()` (WebPage on that URL, FAQPage, and the same offers). Do not add `aggregateRating`.

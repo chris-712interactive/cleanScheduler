@@ -2,6 +2,7 @@ import { ALL_SEO_MARKETING_PAGES, WHY_CLEANSCHEDULER_PAGE } from './marketingPag
 import { CLEANING_BUSINESS_ARTICLES, CLEANING_BUSINESS_HUB } from './helpArticles';
 import { CUSTOMER_HELP_ARTICLES, CUSTOMER_HELP_HUB } from './customerHelpArticles';
 import { DEFAULT_OG_IMAGE } from '@/lib/marketing/marketingPageMetadata';
+import { platformTitleSegment } from '@/lib/marketing/platformPageTitle';
 import type { SeoMarketingPage } from './types';
 
 export { ALL_SEO_MARKETING_PAGES, WHY_CLEANSCHEDULER_PAGE };
@@ -40,19 +41,20 @@ export function getAllPublicSeoPaths(): Array<{
 }
 
 export function buildPageMetadata(page: SeoMarketingPage) {
+  const title = platformTitleSegment(page.metaTitle);
   return {
-    title: page.metaTitle,
+    title,
     description: page.metaDescription,
     alternates: { canonical: page.path },
     openGraph: {
-      title: page.metaTitle,
+      title,
       description: page.metaDescription,
       type: 'article' as const,
       images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: 'summary_large_image' as const,
-      title: page.metaTitle,
+      title,
       description: page.metaDescription,
       images: [DEFAULT_OG_IMAGE.url],
     },
