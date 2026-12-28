@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { HelpGuideArticle } from '@/components/marketing/HelpGuideArticle';
+import { buildHelpPageMetadata } from '@/lib/help/metadata';
 import { NOINDEX_PAGE_METADATA } from '@/lib/marketing/marketingPageMetadata';
 import { PRODUCT_NAME } from '@/lib/legal/site';
 import {
@@ -20,17 +21,10 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const article = getCustomerHelpArticle(slug);
-  if (!article) return { title: PRODUCT_NAME };
+  if (!article) return { title: { absolute: PRODUCT_NAME } };
 
   return {
-    title: `${article.title} | ${PRODUCT_NAME}`,
-    description: article.description,
-    alternates: { canonical: article.path },
-    openGraph: {
-      title: article.title,
-      description: article.description,
-      type: 'article',
-    },
+    ...buildHelpPageMetadata(article),
     ...NOINDEX_PAGE_METADATA,
   };
 }

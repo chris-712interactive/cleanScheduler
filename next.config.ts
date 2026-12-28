@@ -1,6 +1,12 @@
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import path from 'node:path';
+import { buildSecurityHeaders } from './lib/security/responseHeaders';
+
+const securityHeaders = buildSecurityHeaders({
+  appEnv: process.env.NEXT_PUBLIC_APP_ENV,
+  vercelEnv: process.env.VERCEL_ENV,
+});
 
 const config: NextConfig = {
   reactStrictMode: true,
@@ -29,6 +35,14 @@ const config: NextConfig = {
   serverExternalPackages: ['web-push'],
   async headers() {
     return [
+      {
+        source: '/:path*',
+        headers: securityHeaders,
+      },
+      {
+        source: '/',
+        headers: securityHeaders,
+      },
       {
         source: '/support-push-sw.js',
         headers: [
