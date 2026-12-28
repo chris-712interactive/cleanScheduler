@@ -17,6 +17,7 @@ import { getOrRunTenantReport } from '@/lib/reports/reportRunCache';
 import { countReportRows, isReportPaginated } from '@/lib/reports/reportRowCount';
 import { isImplementedReportSlug, type ReportRunResult } from '@/lib/reports/runReport';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import type { TenantRole } from '@/lib/auth/types';
 import { CleanerPayPeriodActions } from '../CleanerPayPeriodActions';
@@ -51,7 +52,8 @@ export default async function TenantReportRunPage({ params, searchParams }: Page
   const admin = createAdminClient();
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
   const enabled = isReportEnabled(tier, slug);
-  const canExport = canExportReports(membership.role);
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canExport = canExportReports(membership.role, permissions);
 
   const defaults = defaultReportRange(slug);
   const fromRaw = firstParam(sp?.from) ?? defaults.from;

@@ -2,6 +2,7 @@ import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import type { TenantRole } from '@/lib/auth/types';
 import { PENDING_PROPERTY_GEOCODE } from '@/lib/geo/propertyGeocodePatch';
 import { savePropertyGeocode } from '@/lib/geo/savePropertyGeocode';
@@ -574,6 +575,11 @@ export async function runFillSchedule(
     emit({ type: 'error', message });
     return { error: message };
   }
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) {
+    emit({ type: 'error', message: denied });
+    return { error: denied };
+  }
 
   const scope = parseScope(String(formData.get('scope') ?? ''));
   if (!scope) {
@@ -1029,6 +1035,10 @@ export async function undoFillRun(tenantSlug: string, runId: string): Promise<Fi
   const membership = await requireTenantPortalAccess(slug, '/schedule/fill');
   if (isFieldEmployeeRole(membership.role as TenantRole)) {
     return { ...empty, error: 'Only the office can undo a scheduling run.' };
+  }
+  const denied = await denyUnlessMembershipPermission(membership, 'schedule.manage');
+  if (denied) {
+    return { ...empty, error: denied };
   }
 
   const admin = createAdminClient();

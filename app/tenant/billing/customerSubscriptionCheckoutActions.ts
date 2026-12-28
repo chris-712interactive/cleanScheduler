@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
 import { getStripe } from '@/lib/stripe/server';
@@ -23,6 +24,10 @@ export async function createCustomerSubscriptionCheckoutSessionAction(
   const customerId = String(formData.get('customer_id') ?? '').trim();
   const servicePlanId = String(formData.get('service_plan_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) {
+    redirect(`/customers/${customerId}?error=${encodeURIComponent(denied)}`);
+  }
   const admin = createAdminClient();
 
   const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);

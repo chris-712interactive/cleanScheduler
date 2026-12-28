@@ -4,7 +4,7 @@ Office `/schedule` and `/quotes` layout. No migration.
 
 ## Schedule toolbar
 
-`ScheduleHeaderActions` keeps **New appointment**, **Day map**, and **Fill schedule** on the header. Day map still follows `dayMap` or a paused routing plan. **Time off requests**, **Hour changes**, **Recurring visits**, **Start locations**, **Drive time**, and **Schedule consultation** sit in a Radix **More** menu. The menu is keyboard-accessible and closes on Escape or an outside click. Those links keep the same routes as the old buttons.
+`ScheduleHeaderActions` keeps **New appointment**, **Day map**, and **Fill schedule** on the header. Day map still follows `dayMap` or a paused routing plan. **Time off requests**, **Hour changes**, **Recurring visits**, **Start locations**, **Drive time**, and **Schedule consultation** sit in a Radix **More** menu. **Recurring visits** and **Schedule consultation** hide without `schedule.manage`. The menu is keyboard-accessible and closes on Escape or an outside click. Those links keep the same routes as the old buttons.
 
 ## Day helpers
 

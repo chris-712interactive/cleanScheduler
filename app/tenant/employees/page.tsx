@@ -10,11 +10,14 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { canEditTeamMember, canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { employeeInviteAcceptUrl } from '@/lib/tenant/issueEmployeeInvite';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { resolveTenantEntitlements } from '@/lib/billing/entitlements';
 import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import { countTeamSeatUsage, formatTeamSeatUsageSummary } from '@/lib/billing/teamSeats';
 import type { TenantRole } from '@/lib/auth/types';
 import { teamMemberStatusLabel, teamRoleLabel } from '@/lib/tenant/teamMemberDisplay';
+import { pendingInviteRoleLabel } from '@/lib/tenant/pendingInviteRoleLabel';
 import { parseTeamPage, TEAM_PAGE_SIZE } from '@/lib/tenant/teamListPaging';
 import { TeamMemberManageMenu } from './TeamMemberManageMenu';
 import { TeamMemberCards } from './TeamMemberCards';
@@ -69,7 +72,8 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   const auth = await getAuthContext();
   const currentUserId = auth?.user.id ?? '';
   const actorRole = membership.role as TenantRole;
-  const canManage = canManageTeamInvitesAndRoles(actorRole);
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManage = canManageTeamInvitesAndRoles(actorRole, permissions);
 
   const entitlements = canManage
     ? await resolveTenantEntitlements(admin, membership.tenantId)
@@ -88,7 +92,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   const { data: pendingInvites } = canManage
     ? await admin
         .from('employee_invites')
-        .select('token, email_normalized, invited_role, expires_at, created_at')
+        .select('token, email_normalized, invited_role, expires_at, created_at, role_id')
         .eq('tenant_id', membership.tenantId)
         .is('used_at', null)
         .gt('expires_at', new Date().toISOString())
@@ -100,6 +104,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
           invited_role: TenantRole;
           expires_at: string;
           created_at: string;
+          role_id: string | null;
         }[],
       };
 
@@ -122,6 +127,22 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   );
 
   const emailsByUser = await fetchEmailsByUserId(admin, userIds);
+  const inviteRoleIds = [
+    ...new Set(
+      (pendingInvites ?? [])
+        .map((invite) => invite.role_id)
+        .filter((roleId): roleId is string => Boolean(roleId)),
+    ),
+  ];
+  const { data: inviteRoles } =
+    inviteRoleIds.length > 0
+      ? await admin
+          .from('tenant_roles')
+          .select('id, name')
+          .eq('tenant_id', membership.tenantId)
+          .in('id', inviteRoleIds)
+      : { data: [] as { id: string; name: string }[] };
+  const inviteRoleNameById = new Map((inviteRoles ?? []).map((role) => [role.id, role.name]));
 
   const members = (rows ?? [])
     .map((row) => {
@@ -232,12 +253,19 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                     {(pendingInvites ?? []).map((invite) => (
                       <tr key={invite.token}>
                         <td>{invite.email_normalized}</td>
-                        <td>{teamRoleLabel(invite.invited_role)}</td>
+                        <td>
+                          {pendingInviteRoleLabel({
+                            invitedRole: invite.invited_role,
+                            roleId: invite.role_id,
+                            roleNameById: inviteRoleNameById,
+                          })}
+                        </td>
                         <td>{new Date(invite.expires_at).toLocaleDateString()}</td>
                         <td className={styles.manageCell}>
                           <PendingInviteActions
                             tenantSlug={membership.tenantSlug}
                             token={invite.token}
+                            inviteUrl={employeeInviteAcceptUrl(invite.token)}
                           />
                         </td>
                       </tr>
@@ -252,7 +280,13 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                     <dl className={styles.memberCardMeta}>
                       <div className={styles.memberCardMetaItem}>
                         <dt>Role</dt>
-                        <dd>{teamRoleLabel(invite.invited_role)}</dd>
+                        <dd>
+                          {pendingInviteRoleLabel({
+                            invitedRole: invite.invited_role,
+                            roleId: invite.role_id,
+                            roleNameById: inviteRoleNameById,
+                          })}
+                        </dd>
                       </div>
                       <div className={styles.memberCardMetaItem}>
                         <dt>Expires</dt>
@@ -263,6 +297,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                       <PendingInviteActions
                         tenantSlug={membership.tenantSlug}
                         token={invite.token}
+                        inviteUrl={employeeInviteAcceptUrl(invite.token)}
                       />
                     </div>
                   </li>

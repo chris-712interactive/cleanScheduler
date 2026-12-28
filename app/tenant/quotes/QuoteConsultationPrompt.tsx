@@ -24,6 +24,7 @@ export function QuoteConsultationPrompt({
   returnTo,
   schedulePathOverride,
   errorMessage,
+  canManageSchedule = true,
 }: {
   customerId: string;
   propertyId?: string | null;
@@ -32,6 +33,7 @@ export function QuoteConsultationPrompt({
   /** From server action when send is blocked — preferred over prompt-derived path. */
   schedulePathOverride?: string | null;
   errorMessage?: string | null;
+  canManageSchedule?: boolean;
 }) {
   const derivedPath =
     prompt?.status === 'scheduled' && prompt.nextConsultationId
@@ -70,7 +72,7 @@ export function QuoteConsultationPrompt({
         <strong>{title}</strong>
         <p>{detail}</p>
       </div>
-      {href ? (
+      {href && (isOpenVisit || canManageSchedule) ? (
         <Button as={Link} href={href} variant="primary">
           {ctaLabel}
         </Button>

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import type { Database } from '@/lib/supabase/database.types';
 
 type Interval = Database['public']['Enums']['service_plan_billing_interval'];
@@ -34,6 +35,8 @@ function parseIncludedCleans(raw: string): number | null {
 export async function createServicePlanAction(formData: FormData): Promise<void> {
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/service-plans');
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) redirect(`/billing/service-plans?error=${encodeURIComponent(denied)}`);
   const name = String(formData.get('name') ?? '').trim();
   const amountCents = parseAmountCents(String(formData.get('amount_dollars') ?? ''));
   const interval = parseInterval(String(formData.get('billing_interval') ?? ''));
@@ -65,6 +68,8 @@ export async function createServicePlanAction(formData: FormData): Promise<void>
 export async function deactivateServicePlanAction(formData: FormData): Promise<void> {
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/service-plans');
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) redirect(`/billing/service-plans?error=${encodeURIComponent(denied)}`);
   const planId = String(formData.get('plan_id') ?? '').trim();
   if (!planId) redirect('/billing/service-plans?error=missing_plan');
 

@@ -18,6 +18,8 @@ import { EmployeeMemberEditForm } from '../EmployeeMemberEditForm';
 import { EmployeeAvailabilityForm } from '../EmployeeAvailabilityForm';
 import { EmployeeSchedulingProfileForm } from '../EmployeeSchedulingProfileForm';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
+import { loadTenantRoles } from '@/lib/tenant/loadTenantRoles';
+import { actorCanAssignRoleRecord } from '@/lib/tenant/employeePermissions';
 import { capabilitiesForSegment } from '@/lib/tenant/serviceSegment';
 import { OfficeScheduleEligibilityForm } from '../OfficeScheduleEligibilityForm';
 import { officeRoleCanOptOut, schedulingProfileScope } from '@/lib/schedule/scheduleEligibility';
@@ -85,7 +87,9 @@ export default async function TenantEmployeeEditPage({ params, searchParams }: P
   const admin = createAdminClient();
   const { data: memberRow, error: memberErr } = await admin
     .from('tenant_memberships')
-    .select('role, is_active, exclude_from_job_schedule, exclude_from_consultation_schedule')
+    .select(
+      'role, role_id, is_active, exclude_from_job_schedule, exclude_from_consultation_schedule',
+    )
     .eq('tenant_id', membership.tenantId)
     .eq('user_id', targetUserId)
     .maybeSingle();
@@ -118,17 +122,32 @@ export default async function TenantEmployeeEditPage({ params, searchParams }: P
   const email = authUser?.user?.email ?? null;
   const displayName = profile?.display_name?.trim() || email?.split('@')[0] || 'Team member';
 
-  const roleOptions = roleOptionsForMemberEditor(actorRole);
+  const builtInRoleOptions = roleOptionsForMemberEditor(actorRole);
+  const tenantRoles = await loadTenantRoles(admin, membership.tenantId);
+  const roleOptions = tenantRoles
+    .filter((role) =>
+      actorCanAssignRoleRecord(actorRole, {
+        baseRole: role.baseRole,
+        isSystem: role.isSystem,
+        slug: role.slug,
+      }),
+    )
+    .map((role) => ({
+      value: role.id,
+      label: role.isSystem ? role.name : `${role.name} (custom)`,
+      baseRole: role.baseRole,
+    }));
   const canChangeRole =
     targetRole !== 'owner' &&
     roleOptions.length > 0 &&
+    builtInRoleOptions.length > 0 &&
     roleOptions.some((o) =>
       canChangeMemberRole({
         actor: actorRole,
         actorUserId: auth.user.id,
         targetUserId,
         targetCurrentRole: targetRole,
-        nextRole: o.value,
+        nextRole: o.baseRole as Exclude<TenantRole, 'owner'>,
       }),
     );
   const canToggleActive = canToggleMemberActive({
@@ -378,6 +397,7 @@ export default async function TenantEmployeeEditPage({ params, searchParams }: P
             avatarUrl={profile?.avatar_url ?? null}
             email={email}
             role={targetRole}
+            currentRoleId={memberRow.role_id}
             isActive={memberRow.is_active}
             roleOptions={roleOptions}
             canChangeRole={canChangeRole}

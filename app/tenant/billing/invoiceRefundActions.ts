@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
@@ -13,6 +14,10 @@ export async function refundStripeInvoicePaymentAction(formData: FormData): Prom
   const invoiceId = String(formData.get('invoice_id') ?? '').trim();
   const paymentId = String(formData.get('payment_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/billing/invoices/${invoiceId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  if (denied) {
+    redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(denied)}`);
+  }
   const admin = createAdminClient();
 
   const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);

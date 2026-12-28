@@ -32,6 +32,7 @@ import {
   canManageScheduledVisit,
 } from '@/lib/schedule/visitFieldWork';
 import type { TenantRole } from '@/lib/auth/types';
+import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
 import type { VisitProofPhotoRow } from '@/lib/visits/visitProofPhotos';
 import type { VisitChecklistItem } from '@/lib/visits/visitChecklist';
 import type { RelatedRecordsSnapshot } from '@/lib/tenant/relatedRecordsTypes';
@@ -105,6 +106,7 @@ export type VisitDetailSnapshot = {
   assigneeUserIds: string[];
   actorUserId: string;
   actorRole: TenantRole;
+  actorPermissions?: PermissionKey[];
   isFieldEmployee: boolean;
   canUseProofPhotos: boolean;
   canUseGpsCheckIn: boolean;
@@ -209,17 +211,19 @@ export function VisitDetailCard({
       quoteAmountCents: visit.quoteAmountCents,
     });
 
+  const actorPermissions = visit.actorPermissions ? new Set(visit.actorPermissions) : undefined;
   const fieldParams = {
     status: visit.status,
     checkedInAt: visit.checkedInAt,
     actorUserId: visit.actorUserId,
     assigneeUserIds: visit.assigneeUserIds,
     actorRole: visit.actorRole,
+    permissions: actorPermissions,
   };
 
   const showCheckIn = canCheckInToVisit(fieldParams);
   const showComplete = canCompleteVisit(fieldParams);
-  const canManage = canManageScheduledVisit(visit.actorRole);
+  const canManage = canManageScheduledVisit(visit.actorRole, actorPermissions);
   const canDelete = canManage;
   const canEditJobDetails = canManage && !visit.isFieldEmployee && visit.status === 'scheduled';
   const showScheduleEdit =

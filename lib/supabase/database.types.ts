@@ -1103,6 +1103,7 @@ export type Database = {
           expires_at: string;
           used_at: string | null;
           created_at: string;
+          role_id: string | null;
         };
         Insert: {
           token?: string;
@@ -1113,6 +1114,7 @@ export type Database = {
           expires_at: string;
           used_at?: string | null;
           created_at?: string;
+          role_id?: string | null;
         };
         Update: {
           token?: string;
@@ -1123,6 +1125,7 @@ export type Database = {
           expires_at?: string;
           used_at?: string | null;
           created_at?: string;
+          role_id?: string | null;
         };
         Relationships: [
           {
@@ -1130,6 +1133,13 @@ export type Database = {
             columns: ['tenant_id'];
             isOneToOne: false;
             referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'employee_invites_role_id_fkey';
+            columns: ['role_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_roles';
             referencedColumns: ['id'];
           },
         ];

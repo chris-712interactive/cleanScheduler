@@ -10,20 +10,30 @@ import styles from './employees.module.scss';
 
 const initial: EmployeeInviteFormState = {};
 
-function roleLabel(r: TenantRole): string {
-  if (r === 'admin') return 'Admin — billing, settings, and team management';
-  if (r === 'employee') return 'Field employee — assigned schedule, check-in, and job completion';
-  if (r === 'viewer') return 'Viewer — read-only access';
-  return r;
+export interface InviteRoleOption {
+  id: string;
+  name: string;
+  baseRole: TenantRole;
+  isSystem: boolean;
+}
+
+function roleLabel(option: InviteRoleOption): string {
+  if (!option.isSystem) return `${option.name} (custom)`;
+  if (option.baseRole === 'admin') return 'Admin — billing, settings, and team management';
+  if (option.baseRole === 'employee') {
+    return 'Field employee — assigned schedule, check-in, and job completion';
+  }
+  if (option.baseRole === 'viewer') return 'Viewer — read-only access';
+  return option.name;
 }
 
 export function EmployeeInviteForm({
   tenantSlug,
-  allowedRoles,
+  roleOptions,
   emailReady,
 }: {
   tenantSlug: string;
-  allowedRoles: TenantRole[];
+  roleOptions: InviteRoleOption[];
   emailReady: boolean;
 }) {
   const [state, action, pending] = useActionState(sendEmployeeInviteAction, initial);
@@ -33,6 +43,7 @@ export function EmployeeInviteForm({
     pending,
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (state.limitExceeded) {
@@ -40,7 +51,7 @@ export function EmployeeInviteForm({
     }
   }, [state.limitExceeded]);
 
-  if (allowedRoles.length === 0) {
+  if (roleOptions.length === 0) {
     return <p className={styles.muted}>Only workspace owners and admins can send invites.</p>;
   }
 
@@ -63,25 +74,45 @@ export function EmployeeInviteForm({
         </label>
         <label className={styles.field}>
           <span>Permission level</span>
-          <select name="invited_role" className={styles.select} required defaultValue="">
+          <select name="invited_role_id" className={styles.select} required defaultValue="">
             <option value="" disabled>
               Select…
             </option>
-            {allowedRoles.map((r) => (
-              <option key={r} value={r}>
-                {roleLabel(r)}
+            {roleOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {roleLabel(option)}
               </option>
             ))}
           </select>
         </label>
-        <Button type="submit" variant="primary" disabled={pending || !emailReady}>
+        <Button type="submit" variant="primary" disabled={pending}>
           {pending ? 'Sending…' : 'Email invite'}
         </Button>
       </form>
+      {state.inviteUrl ? (
+        <div className={styles.inviteLinkBox}>
+          <p className={styles.muted}>
+            {state.emailSuppressed
+              ? 'Invite created, email suppressed in this environment — share this invite link:'
+              : 'Share this invite link if the email does not arrive:'}
+          </p>
+          <code className={styles.inviteLinkValue}>{state.inviteUrl}</code>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={async () => {
+              await navigator.clipboard.writeText(state.inviteUrl ?? '');
+              setCopied(true);
+            }}
+          >
+            {copied ? 'Copied' : 'Copy invite link'}
+          </Button>
+        </div>
+      ) : null}
       {!emailReady ? (
         <p className={styles.muted}>
-          Set <strong>RESEND_API_KEY</strong> and <strong>RESEND_FROM_EMAIL</strong> on the server.
-          Invites use the same sender as quote mail.
+          Email is not configured on this server. The invite is still created so you can copy the
+          link.
         </p>
       ) : (
         <p className={styles.muted}>

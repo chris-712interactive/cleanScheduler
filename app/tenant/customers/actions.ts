@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { addressHasText } from '@/lib/geo/censusGeocode';
 import { BLANK_PROPERTY_GEOCODE, PENDING_PROPERTY_GEOCODE } from '@/lib/geo/propertyGeocodePatch';
 import { savePropertyGeocode } from '@/lib/geo/savePropertyGeocode';
@@ -83,6 +84,8 @@ export async function createTenantCustomer(
   const fullNameSynced = syncedFullNameFromParts(firstName, lastName);
 
   const membership = await requireTenantPortalAccess(slug, '/customers/new');
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
 
   const admin = createAdminClient();
 
@@ -296,6 +299,8 @@ export async function updateTenantCustomer(
   const fullNameSynced = syncedFullNameFromParts(firstName, lastName);
 
   const membership = await requireTenantPortalAccess(slug, `/customers/${customerId}`);
+  const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+  if (denied) return { error: denied };
 
   const admin = createAdminClient();
   const { data: row, error: fetchError } = await admin

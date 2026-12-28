@@ -115,7 +115,8 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
 
   const connectComplete = tenantRow?.stripe_connect_status === 'complete';
   const permissions = await resolveMembershipPermissions(db, membership);
-  const canChargeSavedCard = hasPermission(permissions, 'billing.manage');
+  const canManageBilling = hasPermission(permissions, 'billing.manage');
+  const canChargeSavedCard = canManageBilling;
 
   const remaining = inv.amount_cents - inv.amount_paid_cents;
   const lineItems = parseInvoiceLineItems(inv.line_items);
@@ -185,27 +186,29 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 <strong>{formatUsdFromCents(Math.max(0, remaining))}</strong>
               </p>
 
-              <div className={styles.invoiceActionGroup}>
-                <p className={styles.invoiceActionLabel}>Resend invoice</p>
-                {isResendConfigured() ? (
-                  <>
+              {canManageBilling ? (
+                <div className={styles.invoiceActionGroup}>
+                  <p className={styles.invoiceActionLabel}>Resend invoice</p>
+                  {isResendConfigured() ? (
+                    <>
+                      <p className={styles.invoiceActionHint}>
+                        Emails a summary and a link to the customer portal invoice.
+                      </p>
+                      <form action={sendTenantInvoiceEmailAction}>
+                        <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
+                        <input type="hidden" name="invoice_id" value={inv.id} />
+                        <Button type="submit" variant="secondary" fullWidth>
+                          Send invoice email
+                        </Button>
+                      </form>
+                    </>
+                  ) : (
                     <p className={styles.invoiceActionHint}>
-                      Emails a summary and a link to the customer portal invoice.
+                      Set RESEND_API_KEY and RESEND_FROM_EMAIL to send invoice email from the app.
                     </p>
-                    <form action={sendTenantInvoiceEmailAction}>
-                      <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                      <input type="hidden" name="invoice_id" value={inv.id} />
-                      <Button type="submit" variant="secondary" fullWidth>
-                        Send invoice email
-                      </Button>
-                    </form>
-                  </>
-                ) : (
-                  <p className={styles.invoiceActionHint}>
-                    Set RESEND_API_KEY and RESEND_FROM_EMAIL to send invoice email from the app.
-                  </p>
-                )}
-              </div>
+                  )}
+                </div>
+              ) : null}
 
               {remaining > 0 ? (
                 <div className={styles.invoiceActionGroup}>
@@ -224,28 +227,32 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                           amountLabel={formatUsdFromCents(collectible)}
                         />
                       ) : null}
-                      <form action={createInvoicePayCheckoutSessionAction}>
-                        <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
-                        <input type="hidden" name="invoice_id" value={inv.id} />
-                        <Button type="submit" variant="primary" fullWidth>
-                          Pay {formatUsdFromCents(remaining)} with card
-                        </Button>
-                      </form>
+                      {canChargeSavedCard ? (
+                        <form action={createInvoicePayCheckoutSessionAction}>
+                          <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
+                          <input type="hidden" name="invoice_id" value={inv.id} />
+                          <Button type="submit" variant="primary" fullWidth>
+                            Pay {formatUsdFromCents(remaining)} with card
+                          </Button>
+                        </form>
+                      ) : null}
                     </>
                   ) : (
                     <>
                       <p className={styles.invoiceActionHint}>
                         Finish Stripe Connect before customers can pay this invoice by card.
                       </p>
-                      <Button variant="primary" as="a" href="/billing/payment-setup" fullWidth>
-                        Open payment setup
-                      </Button>
+                      {canManageBilling ? (
+                        <Button variant="primary" as="a" href="/billing/payment-setup" fullWidth>
+                          Open payment setup
+                        </Button>
+                      ) : null}
                     </>
                   )}
                 </div>
               ) : null}
 
-              {remaining > 0 ? (
+              {remaining > 0 && canManageBilling ? (
                 <div className={styles.invoiceActionGroup}>
                   <p className={styles.invoiceActionLabel}>Record a payment</p>
                   <p className={styles.invoiceActionHint}>
@@ -257,7 +264,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                     remainingCents={remaining}
                   />
                 </div>
-              ) : (
+              ) : remaining > 0 ? null : (
                 <div className={styles.invoiceActionGroup}>
                   <p className={styles.invoiceActionHint}>This invoice is paid in full.</p>
                 </div>

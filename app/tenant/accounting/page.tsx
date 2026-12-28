@@ -5,7 +5,8 @@ import { Card } from '@/components/ui/Card';
 import { Grid } from '@/components/layout/Grid';
 import { Stack } from '@/components/layout/Stack';
 import { KeyValueList } from '@/components/ui/KeyValueList';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
@@ -53,7 +54,8 @@ export default async function TenantAccountingPage({ searchParams }: PageProps) 
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/accounting');
 
-  if (!canExportReports(membership.role)) {
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  if (!canExportReports(membership.role, permissions)) {
     redirect('/');
   }
 

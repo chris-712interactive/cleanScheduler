@@ -13,6 +13,7 @@ export function CustomerConsultationBanner({
   tenantTimezone,
   nextConsultation,
   returnTo,
+  canManageSchedule = true,
 }: {
   status: ConsultationStatus;
   customerId: string;
@@ -21,6 +22,7 @@ export function CustomerConsultationBanner({
   nextConsultation: { id: string; startsAt: string; endsAt: string } | null;
   /** After scheduling, send staff back here (e.g. quote detail). */
   returnTo?: string | null;
+  canManageSchedule?: boolean;
 }) {
   if (status === 'not_required' || status === 'completed') return null;
 
@@ -35,9 +37,11 @@ export function CustomerConsultationBanner({
           <strong>Consultation required</strong>
           <p>Schedule a consultation and mark it complete before sending this customer a quote.</p>
         </div>
-        <Button as={Link} href={scheduleHref} variant="primary">
-          Schedule consultation
-        </Button>
+        {canManageSchedule ? (
+          <Button as={Link} href={scheduleHref} variant="primary">
+            Schedule consultation
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -56,11 +60,11 @@ export function CustomerConsultationBanner({
         <Button as={Link} href={`/schedule/${nextConsultation.id}`} variant="secondary">
           Open consultation
         </Button>
-      ) : (
+      ) : canManageSchedule ? (
         <Button as={Link} href={scheduleHref} variant="secondary">
           Schedule consultation
         </Button>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -121,6 +121,7 @@ export default async function TenantQuotesPage({
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
   const canManageQuotes = hasPermission(permissions, 'quotes.manage');
+  const canManageSchedule = hasPermission(permissions, 'schedule.manage');
   const ops = await loadTenantOperationalSettings(admin, membership.tenantId);
   const pipelineStages = await loadTenantQuotePipelineStages(admin, membership.tenantId);
   const needsSchedulingQuoteIds =
@@ -146,12 +147,16 @@ export default async function TenantQuotesPage({
         }
         actions={
           <div className={styles.quoteHeaderActions}>
-            <Button as="a" href="/schedule/new?purpose=consultation" variant="secondary">
-              Schedule consultation
-            </Button>
-            <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
-              Add quote
-            </Button>
+            {canManageSchedule ? (
+              <Button as="a" href="/schedule/new?purpose=consultation" variant="secondary">
+                Schedule consultation
+              </Button>
+            ) : null}
+            {canManageQuotes ? (
+              <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
+                Add quote
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -191,9 +196,11 @@ export default async function TenantQuotesPage({
               title="No quotes yet"
               description="Create a quote to start the scheduling and invoicing workflow."
               action={
-                <Button as={Link} href="/quotes/new" iconLeft={<Plus size={16} />}>
-                  Add your first quote
-                </Button>
+                canManageQuotes ? (
+                  <Button as={Link} href="/quotes/new" iconLeft={<Plus size={16} />}>
+                    Add your first quote
+                  </Button>
+                ) : undefined
               }
             />
           </Card>

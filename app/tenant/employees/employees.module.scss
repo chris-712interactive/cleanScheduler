@@ -157,6 +157,18 @@
   margin: 0;
 }
 
+.inviteLinkBox {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.inviteLinkValue {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+}
+
 .nameCell {
   display: flex;
   align-items: center;

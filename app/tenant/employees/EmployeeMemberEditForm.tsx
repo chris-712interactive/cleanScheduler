@@ -32,6 +32,7 @@ export function EmployeeMemberEditForm({
   avatarUrl,
   email,
   role,
+  currentRoleId,
   isActive,
   roleOptions,
   canChangeRole,
@@ -43,8 +44,9 @@ export function EmployeeMemberEditForm({
   avatarUrl: string | null;
   email: string | null;
   role: TenantRole;
+  currentRoleId: string | null;
   isActive: boolean;
-  roleOptions: { value: Exclude<TenantRole, 'owner'>; label: string }[];
+  roleOptions: { value: string; label: string; baseRole: TenantRole }[];
   canChangeRole: boolean;
   canToggleActive: boolean;
 }) {
@@ -203,10 +205,10 @@ export function EmployeeMemberEditForm({
                 <label className={styles.fieldLabel} htmlFor="next_role">
                   Permission level
                   <select
-                    id="next_role"
-                    name="next_role"
+                    id="next_role_id"
+                    name="next_role_id"
                     className={styles.select}
-                    defaultValue={role}
+                    defaultValue={currentRoleId ?? ''}
                   >
                     {roleOptions.map((option) => (
                       <option key={option.value} value={option.value}>

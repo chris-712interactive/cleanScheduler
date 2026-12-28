@@ -7,7 +7,7 @@ export function canManagePlatformBilling(input: {
   role: TenantRole;
   permissions: ReadonlySet<PermissionKey>;
 }): boolean {
-  if (input.role === 'owner' || input.role === 'admin') return true;
+  if (input.role === 'owner') return true;
   return hasPermission(input.permissions, 'billing.manage');
 }
 

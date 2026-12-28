@@ -2,7 +2,10 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Button } from '@/components/ui/Button';
-import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { canImportTenantCustomers } from '@/lib/tenant/customerImport/access';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
@@ -100,7 +103,7 @@ function toDirectoryRow(
   };
 }
 
-function customerDirectoryActions(canImport: boolean) {
+function customerDirectoryActions(canImport: boolean, canManage: boolean) {
   return (
     <>
       {canImport ? (
@@ -108,14 +111,16 @@ function customerDirectoryActions(canImport: boolean) {
           Import
         </Button>
       ) : null}
-      <Button
-        variant="primary"
-        as="a"
-        href="/customers/new"
-        iconLeft={<Plus size={18} aria-hidden />}
-      >
-        Add customer
-      </Button>
+      {canManage ? (
+        <Button
+          variant="primary"
+          as="a"
+          href="/customers/new"
+          iconLeft={<Plus size={18} aria-hidden />}
+        >
+          Add customer
+        </Button>
+      ) : null}
     </>
   );
 }
@@ -151,6 +156,7 @@ export default async function TenantCustomersPage({ searchParams }: PageProps) {
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
   const canImport = canImportTenantCustomers(membership.role, permissions);
+  const canManageCustomers = hasPermission(permissions, 'customers.manage');
   const serviceZones = await loadServiceZonesForAssignment(admin, membership.tenantId);
   const capabilities = capabilitiesForSegment(
     await loadTenantServiceSegment(admin, membership.tenantId),
@@ -215,7 +221,7 @@ export default async function TenantCustomersPage({ searchParams }: PageProps) {
           <PageHeader
             title="Customers"
             titleHint="Residential and commercial accounts you serve under this workspace."
-            actions={customerDirectoryActions(canImport)}
+            actions={customerDirectoryActions(canImport, canManageCustomers)}
           />
           <div className={styles.errorPanel}>
             <p className={styles.empty} role="alert">
@@ -245,7 +251,7 @@ export default async function TenantCustomersPage({ searchParams }: PageProps) {
       <PageHeader
         title="Customers"
         titleHint={segmentCustomersTitleHint(capabilities)}
-        actions={customerDirectoryActions(canImport)}
+        actions={customerDirectoryActions(canImport, canManageCustomers)}
       />
 
       {showEmptyWorkspace ? (
@@ -259,9 +265,11 @@ export default async function TenantCustomersPage({ searchParams }: PageProps) {
                   Import from Jobber
                 </Button>
               ) : null}
-              <Button as={Link} href="/customers/new" variant="primary">
-                Add customer
-              </Button>
+              {canManageCustomers ? (
+                <Button as={Link} href="/customers/new" variant="primary">
+                  Add customer
+                </Button>
+              ) : null}
             </div>
           }
         />
