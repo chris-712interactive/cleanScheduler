@@ -40,7 +40,6 @@ type EntitlementLimitKey =
   | 'includedOfficeSeats'
   | 'includedFieldSeats'
   | 'maxActiveCustomers'
-  | 'maxAutomationWorkflows'
   | 'includedSmsCreditsMonthly'
   | 'includedEmailCreditsMonthly'
   | 'includedIntegrations'
@@ -387,8 +386,8 @@ Current implementation:
   - `clientVisitRatings` — every plan, including trial. Per-cleaner averages use the quality report, which is also every tier for owners and admins.
   - `publicBookingRequest` — `/book` page + Settings → Online booking
   - `proofOfServicePortalShare` — customer portal completed-visit photos (`app/customer/visits/page.tsx`)
-- `lib/billing/automationWorkflows.ts`
-  - enforces `maxAutomationWorkflows` when creating recurring visit rules
+
+Recurring visit series are not a plan limit. Starter, Business, Pro, and the free trial can keep any number of active `recurring_appointment_rules`. Office create, this-and-future series splits, and repeating instant booking do not count those rows against a cap.
 
 Next checks to add:
 

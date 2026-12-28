@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  assertTenantCanCreateAutomationWorkflow,
-  automationWorkflowGateErrorMessage,
-} from '@/lib/billing/automationWorkflows';
-import {
   checkEmployeeAvailability,
   UNAVAILABILITY_LABEL,
 } from '@/lib/schedule/employeeAvailability';
@@ -367,17 +363,6 @@ export async function applyRecurringSeriesEdit(
     visitPurpose: visit.visit_purpose,
   });
   if (blocked) return blocked;
-
-  if (!plan.deactivateOldSeries) {
-    try {
-      await assertTenantCanCreateAutomationWorkflow(admin, input.tenantId);
-    } catch (error) {
-      return {
-        ok: false,
-        error: automationWorkflowGateErrorMessage(error) ?? 'Could not update the series.',
-      };
-    }
-  }
 
   const slotError = await activeSeriesSlotConflict(admin, {
     tenantId: input.tenantId,
