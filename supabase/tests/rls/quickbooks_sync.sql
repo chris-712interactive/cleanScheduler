@@ -1,7 +1,8 @@
 -- QuickBooks sync RLS. Owners and admins read mappings, the sync log, and the
--- safe connection view. Tokens are not on that view, and authenticated cannot
--- select the connection or OAuth state tables. Employees, viewers, and other
--- tenants read nothing. The script rolls back.
+-- safe connection view. The view is security_invoker. Tokens are not on that
+-- view, and authenticated cannot select token columns on the connection table
+-- or the OAuth state table. Employees, viewers, anon, and other tenants read
+-- nothing. The script rolls back.
 --
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls/quickbooks_sync.sql
 
@@ -69,6 +70,7 @@ DECLARE
   exempt_code text;
   link_id uuid := gen_random_uuid();
   local_id uuid := gen_random_uuid();
+  view_options text[];
 BEGIN
   IF to_regclass('public.tenant_quickbooks_connections') IS NULL THEN
     RAISE EXCEPTION 'quickbooks connection table is missing';
@@ -82,6 +84,58 @@ BEGIN
       AND column_name IN ('access_token_ciphertext', 'refresh_token_ciphertext')
   ) THEN
     RAISE EXCEPTION 'safe QuickBooks view exposes tokens';
+  END IF;
+
+  SELECT c.reloptions INTO view_options
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relname = 'tenant_quickbooks_connections_safe';
+  IF view_options IS NULL
+    OR NOT ('security_invoker=true' = ANY (view_options)) THEN
+    RAISE EXCEPTION 'safe QuickBooks view is not security_invoker (%)', view_options;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.table_privileges
+    WHERE table_schema = 'public'
+      AND table_name = 'tenant_quickbooks_connections'
+      AND grantee IN ('authenticated', 'anon', 'PUBLIC')
+      AND privilege_type = 'SELECT'
+  ) THEN
+    RAISE EXCEPTION 'authenticated, anon, or PUBLIC has table-level SELECT on QuickBooks connections';
+  END IF;
+  IF has_column_privilege(
+    'authenticated',
+    'public.tenant_quickbooks_connections',
+    'access_token_ciphertext',
+    'SELECT'
+  ) OR has_column_privilege(
+    'authenticated',
+    'public.tenant_quickbooks_connections',
+    'refresh_token_ciphertext',
+    'SELECT'
+  ) OR has_column_privilege(
+    'anon',
+    'public.tenant_quickbooks_connections',
+    'access_token_ciphertext',
+    'SELECT'
+  ) OR has_column_privilege(
+    'anon',
+    'public.tenant_quickbooks_connections',
+    'refresh_token_ciphertext',
+    'SELECT'
+  ) THEN
+    RAISE EXCEPTION 'authenticated or anon can select QuickBooks token columns';
+  END IF;
+  IF NOT has_column_privilege(
+    'authenticated',
+    'public.tenant_quickbooks_connections',
+    'realm_id',
+    'SELECT'
+  ) THEN
+    RAISE EXCEPTION 'authenticated cannot select safe QuickBooks connection columns';
   END IF;
 
   PERFORM pg_temp.insert_auth_user(owner_id, 'rls-qbo-owner-' || owner_id || '@example.test');
@@ -172,6 +226,14 @@ BEGIN
   END;
 
   BEGIN
+    PERFORM refresh_token_ciphertext FROM public.tenant_quickbooks_connections WHERE tenant_id = tenant_a;
+    RAISE EXCEPTION 'owner selected QuickBooks refresh tokens';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
     PERFORM state_hash FROM public.tenant_quickbooks_oauth_states LIMIT 1;
     RAISE EXCEPTION 'owner selected QuickBooks oauth state';
   EXCEPTION
@@ -210,6 +272,13 @@ BEGIN
     RAISE EXCEPTION 'admin sync read leaked (log %, other links %)', own_count, cross_count;
   END IF;
 
+  SELECT count(*) INTO own_count
+  FROM public.tenant_quickbooks_connections_safe
+  WHERE tenant_id = tenant_a;
+  IF own_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'admin safe connection read count %', own_count;
+  END IF;
+
   PERFORM set_config('request.jwt.claim.sub', employee_id::text, true);
   PERFORM set_config(
     'request.jwt.claims',
@@ -229,9 +298,31 @@ BEGIN
     true
   );
   SELECT count(*) INTO own_count FROM public.tenant_quickbooks_sync_log WHERE tenant_id = tenant_a;
-  IF own_count IS DISTINCT FROM 0 THEN
-    RAISE EXCEPTION 'viewer QuickBooks log read leaked %', own_count;
+  SELECT count(*) INTO cross_count FROM public.tenant_quickbooks_connections_safe WHERE tenant_id = tenant_a;
+  IF own_count IS DISTINCT FROM 0 OR cross_count IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'viewer QuickBooks read leaked (log %, connection %)', own_count, cross_count;
   END IF;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.role', 'anon', true);
+  PERFORM set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+
+  BEGIN
+    SELECT count(*) INTO own_count FROM public.tenant_quickbooks_connections_safe;
+    RAISE EXCEPTION 'anon selected the safe QuickBooks view (% rows)', own_count;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    PERFORM access_token_ciphertext FROM public.tenant_quickbooks_connections LIMIT 1;
+    RAISE EXCEPTION 'anon selected QuickBooks tokens';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
 END;
 $$;
 
