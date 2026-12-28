@@ -1,0 +1,265 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { canImportTenantSchedule } from '@/lib/tenant/scheduleImport/access';
+import { commitScheduleImport } from '@/lib/tenant/scheduleImport/commit';
+import { buildScheduleImportErrorCsv } from '@/lib/tenant/scheduleImport/errorCsv';
+import { disposeScheduleImportDrafts } from '@/lib/tenant/scheduleImport/matchExisting';
+import { parseScheduleImportCsv } from '@/lib/tenant/scheduleImport/parseScheduleImportCsv';
+import { rruleFromFrequency } from '@/lib/tenant/scheduleImport/parseValues';
+import { describeRecurringRrule } from '@/lib/schedule/describeRecurringRrule';
+import type {
+  ExistingScheduleCustomer,
+  ExistingScheduleSeries,
+  ExistingScheduleVisit,
+} from '@/lib/tenant/scheduleImport/types';
+
+const fixture = (name: string) =>
+  readFileSync(join(process.cwd(), 'lib/tenant/scheduleImport/fixtures', name), 'utf8');
+
+const riley: ExistingScheduleCustomer = {
+  customerId: 'cust-riley',
+  externalRef: 'jobber:11',
+  email: 'customer.residential@example.test',
+  phone: '+18285550101',
+  firstName: 'Riley',
+  lastName: 'Example',
+  properties: [
+    {
+      propertyId: 'prop-home',
+      addressLine1: '1 Home Street',
+      postalCode: '28801',
+      isPrimary: true,
+    },
+  ],
+};
+
+const casey: ExistingScheduleCustomer = {
+  customerId: 'cust-casey',
+  externalRef: null,
+  email: 'casey.residential@example.test',
+  phone: null,
+  firstName: 'Casey',
+  lastName: 'Example',
+  properties: [
+    {
+      propertyId: 'prop-casey',
+      addressLine1: '8 Market Street',
+      postalCode: '28801',
+      isPrimary: true,
+    },
+  ],
+};
+
+const now = new Date('2027-01-01T12:00:00.000Z');
+
+function plan(
+  csv: string,
+  extras?: { visits?: ExistingScheduleVisit[]; series?: ExistingScheduleSeries[] },
+) {
+  const parsed = parseScheduleImportCsv(csv);
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return disposeScheduleImportDrafts({
+    drafts: parsed.parsed.drafts,
+    customers: [riley, casey],
+    visits: extras?.visits ?? [],
+    series: extras?.series ?? [],
+    timeZone: 'America/New_York',
+    jobTypeMinutes: new Map([['standard clean', 120]]),
+    now,
+  });
+}
+
+describe('schedule CSV import presets', () => {
+  it('detects a Jobber Visits report and creates upcoming one-off visits', () => {
+    const parsed = parseScheduleImportCsv(fixture('jobber-visits.sample.csv'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.source).toBe('jobber_visits');
+    const rows = plan(fixture('jobber-visits.sample.csv'));
+    expect(rows.find((row) => row.draft.externalRef === '1001')?.action).toBe('create');
+    expect(rows.find((row) => row.draft.externalRef === '1002')?.skipReason).toBe('completed');
+    expect(rows.find((row) => row.draft.externalRef === '1003')?.skipReason).toBe(
+      'unmatched_customer',
+    );
+  });
+
+  it('detects a Jobber Recurring jobs report and skips unrecognized frequency', () => {
+    const parsed = parseScheduleImportCsv(fixture('jobber-recurring.sample.csv'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.source).toBe('jobber_recurring');
+    const rows = plan(fixture('jobber-recurring.sample.csv'));
+    const weekly = rows.find((row) => row.draft.externalRef === '2001');
+    expect(weekly?.action).toBe('create');
+    expect(weekly?.draft.kind).toBe('series');
+    expect(weekly?.draft.defaultedStartTime).toBe(true);
+    expect(weekly?.rruleDefinition).toMatch(/^FREQ=WEEKLY;BYDAY=MO;INTERVAL=1;UNTIL=/);
+    expect(rows.find((row) => row.draft.externalRef === '2002')?.skipReason).toBe(
+      'unrecognized_frequency',
+    );
+    expect(rows.find((row) => row.draft.externalRef === '2003')?.skipReason).toBe(
+      'unrecognized_frequency',
+    );
+  });
+
+  it('detects a Housecall Pro jobs export and skips completed, cancelled, and past rows', () => {
+    const parsed = parseScheduleImportCsv(fixture('housecall-jobs.sample.csv'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.source).toBe('housecall_jobs');
+    const rows = plan(fixture('housecall-jobs.sample.csv'));
+    expect(rows.find((row) => row.draft.externalRef === 'hcp-501')?.action).toBe('create');
+    expect(rows.find((row) => row.draft.externalRef === 'hcp-502')?.skipReason).toBe('completed');
+    expect(rows.find((row) => row.draft.externalRef === 'hcp-503')?.skipReason).toBe('cancelled');
+  });
+
+  it('creates a series from a generic row that has a frequency and appointment date', () => {
+    const parsed = parseScheduleImportCsv(fixture('generic-zenmaid.sample.csv'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.source).toBe('generic');
+    const rows = plan(fixture('generic-zenmaid.sample.csv'));
+    expect(rows[0]?.action).toBe('create');
+    expect(rows[0]?.draft.kind).toBe('series');
+    expect(rows[0]?.rruleDefinition).toBe('FREQ=WEEKLY;BYDAY=MO;INTERVAL=1');
+  });
+});
+
+describe('schedule CSV import matching and dedupe', () => {
+  it('matches by email, then phone and last name, then name and street', () => {
+    const byEmail = plan(
+      'Client name,Client email,Date,Service Street,Service Zip\nSomeone Else,customer.residential@example.test,01/15/2027 10:00 AM,1 Home Street,28801\n',
+    );
+    expect(byEmail[0]?.matchedCustomerId).toBe('cust-riley');
+
+    const byPhone = plan(
+      'First Name,Last Name,Client phone,Date,Service Street,Service Zip\nRiley,Example,8285550101,01/15/2027 10:00 AM,1 Home Street,28801\n',
+    );
+    expect(byPhone[0]?.matchedCustomerId).toBe('cust-riley');
+
+    const byName = plan(
+      'Client name,Date,Service Street,Service Zip\nRiley Example,01/15/2027 10:00 AM,1 Home Street,28801\n',
+    );
+    expect(byName[0]?.matchedCustomerId).toBe('cust-riley');
+  });
+
+  it('skips a re-upload of the same visit and a one-off on a date covered by an imported series', () => {
+    const first = plan(fixture('jobber-visits.sample.csv'));
+    const created = first.find((row) => row.action === 'create');
+    expect(created?.startsAt).toBeTruthy();
+    const again = plan(fixture('jobber-visits.sample.csv'), {
+      visits: [
+        {
+          visitId: 'visit-1',
+          customerId: 'cust-riley',
+          propertyId: 'prop-home',
+          startsAt: created!.startsAt!,
+          externalRef: '1001',
+          recurringRuleId: null,
+          status: 'scheduled',
+        },
+      ],
+    });
+    expect(again.find((row) => row.draft.externalRef === '1001')?.skipReason).toBe('duplicate');
+
+    const covered = plan(
+      'Client name,Client email,Date,Service Street,Service Zip\nRiley Example,customer.residential@example.test,01/18/2027 10:00 AM,1 Home Street,28801\n',
+      {
+        series: [
+          {
+            ruleId: 'rule-1',
+            customerId: 'cust-riley',
+            propertyId: 'prop-home',
+            rruleDefinition: 'FREQ=WEEKLY;BYDAY=MO;INTERVAL=1',
+            anchorStartsAt: '2027-01-18T15:00:00.000Z',
+            externalRef: '2001',
+            importedAt: '2027-01-01T00:00:00.000Z',
+            isActive: true,
+          },
+        ],
+      },
+    );
+    expect(covered[0]?.skipReason).toBe('series_covers_date');
+  });
+
+  it('uses the only property when the row has no street', () => {
+    const rows = plan(
+      'Client name,Client email,Date\nCasey Example,casey.residential@example.test,01/19/2027 9:00 AM\n',
+    );
+    expect(rows[0]?.matchedPropertyId).toBe('prop-casey');
+  });
+});
+
+describe('schedule CSV import permissions, isolation, and side effects', () => {
+  it('requires owner or admin with both schedule.manage and customers.manage', () => {
+    expect(canImportTenantSchedule('admin', new Set(['schedule.manage', 'customers.manage']))).toBe(
+      true,
+    );
+    expect(canImportTenantSchedule('owner', new Set(['schedule.manage', 'customers.manage']))).toBe(
+      true,
+    );
+    expect(canImportTenantSchedule('admin', new Set(['schedule.manage']))).toBe(false);
+    expect(
+      canImportTenantSchedule('employee', new Set(['schedule.manage', 'customers.manage'])),
+    ).toBe(false);
+  });
+
+  it('does not call visit emails, series emails, or visit.scheduled webhooks', () => {
+    const source = readFileSync(join(process.cwd(), 'lib/tenant/scheduleImport/commit.ts'), 'utf8');
+    const actions = readFileSync(
+      join(process.cwd(), 'app/tenant/schedule/importActions.ts'),
+      'utf8',
+    );
+    for (const text of [source, actions]) {
+      expect(text).not.toContain('notifyCustomerOfficeVisitCreated');
+      expect(text).not.toContain('notifyCustomerRecurringSeries');
+      expect(text).not.toContain('emitVisitWebhookEvent');
+      expect(text).not.toContain('queueCleanerScheduleNotice');
+    }
+  });
+
+  it('loads existing customers only for the membership tenant id', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'lib/tenant/scheduleImport/loadExisting.ts'),
+      'utf8',
+    );
+    expect(source).toContain(".eq('tenant_id', tenantId)");
+    const actions = readFileSync(
+      join(process.cwd(), 'app/tenant/schedule/importActions.ts'),
+      'utf8',
+    );
+    expect(actions).toContain('membership.tenantId');
+    expect(actions).not.toContain('user_metadata');
+  });
+
+  it('prefixes formula cells in the error CSV', () => {
+    const csv = buildScheduleImportErrorCsv([
+      { sourceRow: 2, customer: '=CMD', title: '+Visit', reason: '@skip' },
+    ]);
+    expect(csv).toContain("'=CMD");
+    expect(csv).toContain("'+Visit");
+    expect(csv).toContain("'@skip");
+  });
+});
+
+describe('imported series cadence display', () => {
+  it('labels a Saturday weekly series without rewriting it to a weekday preset', () => {
+    expect(describeRecurringRrule('FREQ=WEEKLY;BYDAY=SA;INTERVAL=1')).toBe('Weekly · Saturday');
+    const parsed = rruleFromFrequency(
+      'Weekly',
+      '2027-01-16T14:00:00.000Z',
+      'America/New_York',
+      null,
+    );
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.rrule).toBe('FREQ=WEEKLY;BYDAY=SA;INTERVAL=1');
+  });
+});
+
+describe('commitScheduleImport', () => {
+  it('is exported for the server action', () => {
+    expect(typeof commitScheduleImport).toBe('function');
+  });
+});

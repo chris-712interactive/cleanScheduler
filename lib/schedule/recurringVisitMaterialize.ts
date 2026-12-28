@@ -1,4 +1,5 @@
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
+import { calendarDateKeyInTimeZone } from '@/lib/datetime/tenantCalendarDay';
 import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import { createAdminClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/database.types';
@@ -41,6 +42,29 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
   skippedDuplicates: number;
   errors: string[];
 }> {
+  return materializeRecurringVisitRules();
+}
+
+/** Generate visits for the imported series only. Does not walk every tenant. */
+export async function materializeRecurringVisitsForRuleIds(ruleIds: string[]): Promise<{
+  rules: number;
+  inserted: number;
+  skippedDuplicates: number;
+  errors: string[];
+}> {
+  const ids = [...new Set(ruleIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) {
+    return { rules: 0, inserted: 0, skippedDuplicates: 0, errors: [] };
+  }
+  return materializeRecurringVisitRules(ids);
+}
+
+async function materializeRecurringVisitRules(ruleIds?: string[]): Promise<{
+  rules: number;
+  inserted: number;
+  skippedDuplicates: number;
+  errors: string[];
+}> {
   const admin = createAdminClient();
   const errors: string[] = [];
   let inserted = 0;
@@ -52,6 +76,7 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
   const savedCrewEnabledByTenant = new Map<string, boolean>();
   const timeZoneByTenant = new Map<string, string>();
   const crewAssigneesByKey = new Map<string, string[]>();
+  const allowedIds = ruleIds ? new Set(ruleIds) : null;
 
   let afterId: string | null = null;
   for (;;) {
@@ -62,14 +87,23 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
       .order('id', { ascending: true })
       .limit(RECURRING_MATERIALIZE_PAGE_SIZE);
     if (afterId) query = query.gt('id', afterId);
+    if (ruleIds && ruleIds.length > 0 && ruleIds.length <= IN_FILTER_CHUNK) {
+      query = query.in('id', ruleIds);
+    }
     const { data, error } = await query;
     if (error) {
       throw new Error(error.message);
     }
-    const ruleRows = (data ?? []) as RuleRow[];
-    if (ruleRows.length === 0) break;
+    const ruleRows = ((data ?? []) as RuleRow[]).filter((rule) =>
+      allowedIds ? allowedIds.has(rule.id) : true,
+    );
+    if ((data ?? []).length === 0) break;
+    afterId = (data ?? [])[(data ?? []).length - 1]!.id;
+    if (ruleRows.length === 0) {
+      if ((data ?? []).length < RECURRING_MATERIALIZE_PAGE_SIZE) break;
+      continue;
+    }
     ruleCount += ruleRows.length;
-    afterId = ruleRows[ruleRows.length - 1]!.id;
 
     await loadMissingTenantTimeZones(admin, ruleRows, timeZoneByTenant);
     const related = await loadRelatedStarts(admin, ruleRows, from);
@@ -274,6 +308,14 @@ async function materializeOneRule(params: {
     skippedStartsAt,
   });
 
+  const occupiedDates = await occupiedDatesForImportedRule(params.admin, raw, timeZone);
+  const insertStartsAt = plan.insertStartsAt.filter((startsAt) => {
+    if (occupiedDates.size === 0) return true;
+    const key = `${raw.customer_id}|${raw.property_id ?? ''}|${calendarDateKeyInTimeZone(timeZone, new Date(startsAt))}`;
+    return !occupiedDates.has(key);
+  });
+  const skippedOccupied = plan.insertStartsAt.length - insertStartsAt.length;
+
   const durMs = (raw.visit_duration_minutes ?? 120) * 60 * 1000;
   const assigneeUserIds = await savedCrewAssigneesForRule(
     params.admin,
@@ -284,8 +326,8 @@ async function materializeOneRule(params: {
   );
 
   let inserted = 0;
-  let skippedDuplicates = plan.skippedDuplicates;
-  const pending = plan.insertStartsAt.map((startsAt) =>
+  let skippedDuplicates = plan.skippedDuplicates + skippedOccupied;
+  const pending = insertStartsAt.map((startsAt) =>
     visitInsertRow(raw, startsAt, durMs, assigneeUserIds),
   );
 
@@ -321,10 +363,68 @@ function visitInsertRow(
     starts_at: startsAt,
     ends_at: endsAt,
     status: 'scheduled',
-    notes: 'Generated from recurring rule',
+    notes: importedNotes(raw) ?? 'Generated from recurring rule',
     recurring_rule_id: raw.id,
     ...(assigneeUserIds.length > 0 ? { staffing_status: 'assigned' as const } : {}),
+    ...importedVisitMarkers(raw),
   };
+}
+
+function importedNotes(raw: RuleRow): string | null {
+  if (!('import_notes' in raw)) return null;
+  const notes = raw.import_notes?.trim();
+  return notes || null;
+}
+
+function importedVisitMarkers(
+  raw: RuleRow,
+): Partial<Database['public']['Tables']['tenant_scheduled_visits']['Insert']> {
+  if (!('imported_at' in raw) && !('visit_reminders_enabled' in raw)) return {};
+  const importedAt = 'imported_at' in raw ? raw.imported_at : null;
+  const reminders = 'visit_reminders_enabled' in raw ? raw.visit_reminders_enabled !== false : true;
+  return {
+    ...(importedAt ? { imported_at: importedAt } : {}),
+    visit_reminders_enabled: importedAt ? reminders : true,
+  };
+}
+
+async function occupiedDatesForImportedRule(
+  admin: Admin,
+  raw: RuleRow,
+  timeZone: string,
+): Promise<Set<string>> {
+  const importedAt = 'imported_at' in raw ? raw.imported_at : null;
+  if (!importedAt) return new Set();
+  const window = ruleWindow(raw, new Date());
+  try {
+    const rows = await fetchPagedRows<{
+      customer_id: string;
+      property_id: string | null;
+      starts_at: string;
+      status: string;
+    }>((pageFrom, pageTo) =>
+      admin
+        .from('tenant_scheduled_visits')
+        .select('customer_id, property_id, starts_at, status')
+        .eq('tenant_id', raw.tenant_id)
+        .eq('customer_id', raw.customer_id)
+        .gte('starts_at', window.windowStart)
+        .lte('starts_at', window.windowEnd)
+        .order('id', { ascending: true })
+        .range(pageFrom, pageTo),
+    );
+    const keys = new Set<string>();
+    for (const row of rows) {
+      if (row.status === 'cancelled') continue;
+      if ((row.property_id ?? null) !== (raw.property_id ?? null)) continue;
+      keys.add(
+        `${row.customer_id}|${row.property_id ?? ''}|${calendarDateKeyInTimeZone(timeZone, new Date(row.starts_at))}`,
+      );
+    }
+    return keys;
+  } catch {
+    return new Set();
+  }
 }
 
 async function insertVisitBatch(

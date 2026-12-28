@@ -18,6 +18,8 @@ New visits for one rule insert in batches of 50. A unique `(recurring_rule_id, s
 
 Per-rule `try/catch` is unchanged. An empty `rrule_definition` still records an error and continues. The job still does not send email and still does not update existing visits.
 
+Schedule import calls `materializeRecurringVisitsForRuleIds` for the series that import just created. That path uses the same occurrence planner, insert batches, and saved-crew copy. For an imported series it also skips a local date that already has a visit for that customer and property, and it copies `imported_at`, `import_notes`, and `visit_reminders_enabled` onto the generated visits.
+
 ## Cap removal
 
 `maxAutomationWorkflows` is gone from `lib/billing/entitlements.ts`. Office create, this-and-future splits, and repeating instant booking no longer count active series. No database function enforced that cap. No migration.

@@ -1,0 +1,19 @@
+# Schedule CSV import
+
+Owners and admins import upcoming visits and recurring series at `/schedule/import`. The page is linked from Schedule → More and from the customer import result. Field employees are redirected by `enforceFieldEmployeeRouteAccess`. The server action checks the membership role (`admin` or higher), `schedule.manage`, and `customers.manage`. The tenant id always comes from that membership.
+
+Writes use `createAdminClient()` after that check. Every insert filters `tenant_id` from the membership. Import does not call `notifyCustomerOfficeVisitCreated`, `notifyCustomerRecurringSeries`, cleaner schedule mail, or `emitVisitWebhookEvent`. It does not create customers, properties, invoices, or portal invites.
+
+Customer match order is `customers.external_ref`, then email, then phone plus last name, then full name plus service street. Property match is street plus ZIP. If the row has no street and the customer has exactly one property, that property is used. Unmatched rows are skipped. Past, completed, and cancelled rows are skipped.
+
+A visits file creates one-off visits. A recurring file builds an RRULE from frequency and the start date, stores `UNTIL` when a schedule end date is present, and calls `materializeRecurringVisitsForRuleIds` for those new series only. Unrecognized frequency values are skipped. A date with no start time uses 9:00 AM in the workspace timezone and is flagged in preview. Cleaner names go into visit notes. Visits stay unassigned. Notes go through `createAdminClient()`, so `COLUMN_ENCRYPTION_KEY` still encrypts them.
+
+Dedupe: a one-off matches an existing visit with the same customer, property, and start. A series matches an active series with the same customer, property, and RRULE. A one-off is skipped when an imported series already covers that local date. Source job or visit ids go in `external_ref`. Re-uploading the same file creates nothing.
+
+Reminders default off for imported visits (`visit_reminders_enabled`). The import checkbox turns them on. The nightly materializer copies `imported_at`, `import_notes`, and `visit_reminders_enabled` onto later visits for an imported series. Visit reminders skip rows with `visit_reminders_enabled = false`. Until `0181` is applied, reminder reads fall back to the old query, and import writes fail closed.
+
+Imported Saturday or other non-preset RRULEs stay on **Keep current pattern** in the series editor. The recurring list shows `describeRecurringRrule` so the cadence is readable. Recurring series are not a plan limit.
+
+`/schedule/import` renders one `#schedule-import-file`. The local-stack spec uses the visible input inside `#main`.
+
+Apply `0181_schedule_csv_import.sql` by hand. Do not apply it from an agent.

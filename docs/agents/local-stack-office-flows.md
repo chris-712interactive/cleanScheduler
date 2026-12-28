@@ -8,6 +8,8 @@ Authenticated Playwright under `tests/local-stack/` now covers three office path
 
 `booking-to-payment-ux.spec.ts` submits `/book`, checks the confirmation panel, opens the lead with the street address, follows **Create quote**, saves a quote for an existing customer email without adding a second customer, checks **Copy customer link** on a sent quote, and opens the customer invoice for line items, due date, hidden promotions, and the office contact fallback.
 
+`schedule-import.spec.ts` signs in as the residential owner, imports one upcoming visit for Riley Example at `/schedule/import`, checks the day calendar, re-uploads the same file, and confirms a second workspace cannot see that visit. The file input is the visible `#schedule-import-file` inside `#main`. A field employee is redirected away from `/schedule/import`.
+
 `office-staff-rbac.spec.ts` invites a Viewer and a custom role on `qa-pro` (Business `qa-residential` already uses both office seats), checks the pending row and **Copy invite link**, accepts the Viewer invite, and confirms the Viewer cannot see **Add customer** or **Add quote**. On `qa-residential`, an Admin cannot open the Owner member editor, and the Owner role card has no Edit button.
 
 These specs stay on loopback and `*.lvh.me`. They do not call Stripe, Resend, Sent, QuickBooks, or Plaid.

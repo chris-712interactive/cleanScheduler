@@ -12,6 +12,8 @@ describe('ScheduleHeaderActions', () => {
     expect(source).toContain('New appointment');
     expect(source).toContain('Fill schedule');
     expect(source).toContain("item.href !== '/schedule/recurring'");
+    expect(source).toContain("item.href !== '/schedule/import'");
+    expect(source).toContain('Import schedule');
     expect(source).toContain("item.href !== '/schedule/new?purpose=consultation'");
     expect(source).toContain('Schedule consultation');
   });
