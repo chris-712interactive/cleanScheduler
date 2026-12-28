@@ -28,10 +28,12 @@ type InsertedVisitRow = { id: string; starts_at: string };
  * occurrence stays silent. When the series stores a saved crew and that
  * feature is enabled, each new visit copies the crew's current active members.
  *
- * Active rules, tenant timezones, visits, and skips are read in pages of
- * {@link RECURRING_MATERIALIZE_PAGE_SIZE} ordered by `id`. Related reads and
- * inserts for a page of rules are batched. A unique conflict falls back to
- * one insert at a time so a duplicate does not drop the rest of that series.
+ * Active rules use keyset paging on `id` and stop only on an empty page, so a
+ * server row limit below {@link RECURRING_MATERIALIZE_PAGE_SIZE} cannot truncate
+ * the run. Tenant timezones, visits, and skips are read in pages of that size
+ * ordered by `id`. Related reads and inserts for a page of rules are batched.
+ * A unique conflict falls back to one insert at a time so a duplicate does not
+ * drop the rest of that series.
  */
 export async function materializeRecurringVisitsForAllTenants(): Promise<{
   rules: number;
@@ -51,20 +53,23 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
   const timeZoneByTenant = new Map<string, string>();
   const crewAssigneesByKey = new Map<string, string[]>();
 
-  let offset = 0;
+  let afterId: string | null = null;
   for (;;) {
-    const { data, error } = await admin
+    let query = admin
       .from('recurring_appointment_rules')
       .select('*')
       .eq('is_active', true)
       .order('id', { ascending: true })
-      .range(offset, offset + RECURRING_MATERIALIZE_PAGE_SIZE - 1);
+      .limit(RECURRING_MATERIALIZE_PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    const { data, error } = await query;
     if (error) {
       throw new Error(error.message);
     }
     const ruleRows = (data ?? []) as RuleRow[];
     if (ruleRows.length === 0) break;
     ruleCount += ruleRows.length;
+    afterId = ruleRows[ruleRows.length - 1]!.id;
 
     await loadMissingTenantTimeZones(admin, ruleRows, timeZoneByTenant);
     const related = await loadRelatedStarts(admin, ruleRows, from);
@@ -89,9 +94,6 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
         errors.push(`${raw.id}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-
-    if (ruleRows.length < RECURRING_MATERIALIZE_PAGE_SIZE) break;
-    offset += RECURRING_MATERIALIZE_PAGE_SIZE;
   }
 
   return { rules: ruleCount, inserted, skippedDuplicates, errors };
@@ -441,7 +443,6 @@ async function savedCrewAssigneesForRule(
   const loaded = await loadActiveSavedCrewUserIds(admin, rule.tenant_id, crewId);
   if (!loaded.ok) {
     if (!loaded.skip) errors.push(`${rule.id}: ${loaded.error}`);
-    crewAssigneesByKey.set(cacheKey, []);
     return [];
   }
   crewAssigneesByKey.set(cacheKey, loaded.userIds);
@@ -474,7 +475,11 @@ function unionWindow(rules: RuleRow[], from: Date): { windowStart: string; windo
 }
 
 function inWindow(startsAt: string, windowStart: string, windowEnd: string): boolean {
-  return startsAt >= windowStart && startsAt <= windowEnd;
+  const startMs = Date.parse(startsAt);
+  const fromMs = Date.parse(windowStart);
+  const toMs = Date.parse(windowEnd);
+  if (![startMs, fromMs, toMs].every(Number.isFinite)) return false;
+  return startMs >= fromMs && startMs <= toMs;
 }
 
 function pushStart(map: Map<string, string[]>, ruleId: string, startsAt: string): void {

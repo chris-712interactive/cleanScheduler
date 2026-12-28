@@ -56,13 +56,36 @@ const harness = vi.hoisted(() => ({
   skips: [] as Array<{ id: string; recurring_rule_id: string; starts_at: string }>,
   assigneeInserts: [] as Array<Array<{ visit_id: string; user_id: string }>>,
   visitInserts: [] as Array<{
+    id: string;
     staffing_status?: string;
     recurring_rule_id: string;
     starts_at: string;
   }>,
-  ruleRanges: [] as Array<[number, number]>,
+  ruleQueries: [] as Array<{ afterId: string | null; limit: number | null }>,
+  visitInsertCalls: [] as Array<{ batch: boolean; count: number }>,
   visitInsertShouldConflict: false,
+  visitInsertBatchError: null as { code?: string; message: string } | null,
+  crewLookupFailures: 0,
+  crewLookups: 0,
+  ruleServerLimit: null as number | null,
+  plannerExistingStarts: [] as string[][],
 }));
+
+vi.mock('@/lib/schedule/recurringOccurrencePlan', async (importOriginal) => {
+  const actual = (await importOriginal()) as {
+    recurringOccurrencesToInsert: (params: { existingStartsAt: readonly string[] }) => {
+      insertStartsAt: string[];
+      skippedDuplicates: number;
+    };
+  };
+  return {
+    ...actual,
+    recurringOccurrencesToInsert: (params: { existingStartsAt: readonly string[] }) => {
+      harness.plannerExistingStarts.push([...params.existingStartsAt]);
+      return actual.recurringOccurrencesToInsert(params);
+    },
+  };
+});
 
 vi.mock('@/lib/crews/savedCrewGate', () => ({
   readSavedCrewsGate: async () =>
@@ -86,7 +109,8 @@ vi.mock('@/lib/supabase/server', () => ({
       let lteStarts: string | undefined;
       let rangeFrom = 0;
       let rangeTo = Number.POSITIVE_INFINITY;
-      let ordered = false;
+      let limitCount: number | null = null;
+      let afterId: string | null = null;
       const builder = {
         select() {
           return builder;
@@ -99,6 +123,10 @@ vi.mock('@/lib/supabase/server', () => ({
           inFilters[column] = values;
           return builder;
         },
+        gt(column: string, value: string) {
+          if (column === 'id') afterId = value;
+          return builder;
+        },
         gte(column: string, value: string) {
           if (column === 'starts_at') gteStarts = value;
           return builder;
@@ -108,15 +136,15 @@ vi.mock('@/lib/supabase/server', () => ({
           return builder;
         },
         order() {
-          ordered = true;
+          return builder;
+        },
+        limit(count: number) {
+          limitCount = count;
           return builder;
         },
         range(from: number, to: number) {
           rangeFrom = from;
           rangeTo = to;
-          if (table === 'recurring_appointment_rules') {
-            harness.ruleRanges.push([from, to]);
-          }
           return builder;
         },
         insert(row: unknown) {
@@ -131,22 +159,31 @@ vi.mock('@/lib/supabase/server', () => ({
       };
 
       function inWindow(startsAt: string): boolean {
-        if (gteStarts && startsAt < gteStarts) return false;
-        if (lteStarts && startsAt > lteStarts) return false;
+        const startMs = Date.parse(startsAt);
+        if (gteStarts && startMs < Date.parse(gteStarts)) return false;
+        if (lteStarts && startMs > Date.parse(lteStarts)) return false;
         return true;
       }
 
       function page<T>(rows: T[]): T[] {
-        const sorted = ordered ? rows : rows;
-        return sorted.slice(rangeFrom, rangeTo + 1);
+        let sliced = rows.slice(rangeFrom, rangeTo + 1);
+        const cap = limitCount ?? harness.ruleServerLimit;
+        if (table === 'recurring_appointment_rules' && harness.ruleServerLimit != null) {
+          sliced = sliced.slice(0, harness.ruleServerLimit);
+        } else if (cap != null) {
+          sliced = sliced.slice(0, cap);
+        }
+        return sliced;
       }
 
       function run(single: boolean) {
         if (table === 'recurring_appointment_rules') {
+          harness.ruleQueries.push({ afterId, limit: limitCount });
           const rows = [...harness.rules]
             .filter((rule) =>
               filters.is_active == null ? true : rule.is_active === filters.is_active,
             )
+            .filter((rule) => (afterId ? rule.id > afterId : true))
             .sort((a, b) => a.id.localeCompare(b.id));
           return { data: page(rows), error: null };
         }
@@ -163,13 +200,23 @@ vi.mock('@/lib/supabase/server', () => ({
             recurring_rule_id: string;
             starts_at: string;
           }>;
+          harness.visitInsertCalls.push({ batch: rows.length > 1, count: rows.length });
+          if (rows.length > 1 && harness.visitInsertBatchError) {
+            return { data: null, error: harness.visitInsertBatchError };
+          }
           if (harness.visitInsertShouldConflict && rows.length > 1) {
             return { data: null, error: { code: '23505', message: 'duplicate' } };
           }
           const inserted = rows.map((row) => {
-            harness.visitInserts.push(row);
+            const saved = {
+              id: `visit-${harness.visitInserts.length + 1}`,
+              staffing_status: row.staffing_status,
+              recurring_rule_id: row.recurring_rule_id,
+              starts_at: row.starts_at,
+            };
+            harness.visitInserts.push(saved);
             return {
-              id: `visit-${harness.visitInserts.length}`,
+              id: saved.id,
               starts_at: row.starts_at,
               recurring_rule_id: row.recurring_rule_id,
             };
@@ -211,6 +258,11 @@ vi.mock('@/lib/supabase/server', () => ({
           return { data: page(rows), error: null };
         }
         if (table === 'tenant_crews') {
+          harness.crewLookups += 1;
+          if (harness.crewLookupFailures > 0) {
+            harness.crewLookupFailures -= 1;
+            return { data: null, error: { message: 'crew lookup failed' } };
+          }
           return {
             data: filters.id === CREW ? { id: CREW, is_active: true } : null,
             error: null,
@@ -258,8 +310,14 @@ describe('materializeRecurringVisitsForAllTenants saved crew', () => {
     harness.visitInserts = [];
     harness.existingVisits = [];
     harness.skips = [];
-    harness.ruleRanges = [];
+    harness.ruleQueries = [];
+    harness.visitInsertCalls = [];
     harness.visitInsertShouldConflict = false;
+    harness.visitInsertBatchError = null;
+    harness.crewLookupFailures = 0;
+    harness.crewLookups = 0;
+    harness.ruleServerLimit = null;
+    harness.plannerExistingStarts = [];
     harness.rules = [
       ruleFixture({ id: 'rule-crew', saved_crew_id: CREW }),
       ruleFixture({ id: 'rule-open', title: 'Open', saved_crew_id: null }),
@@ -275,8 +333,13 @@ describe('materializeRecurringVisitsForAllTenants saved crew', () => {
     expect(open.length).toBeGreaterThan(0);
     expect(crewed.every((row) => row.staffing_status === 'assigned')).toBe(true);
     expect(open.every((row) => row.staffing_status === undefined)).toBe(true);
+    const crewedIds = new Set(crewed.map((row) => row.id));
+    const openIds = new Set(open.map((row) => row.id));
+    const assignedVisitIds = harness.assigneeInserts.flat().map((row) => row.visit_id);
+    expect(assignedVisitIds.every((visitId) => crewedIds.has(visitId))).toBe(true);
+    expect(assignedVisitIds.some((visitId) => openIds.has(visitId))).toBe(false);
     expect(harness.assigneeInserts.flat().every((row) => row.user_id === 'maria')).toBe(true);
-    expect(harness.assigneeInserts.flat()).toHaveLength(crewed.length);
+    expect(assignedVisitIds).toHaveLength(crewed.length);
   });
 
   it('does not copy a saved crew while the plan gate is off', async () => {
@@ -296,8 +359,14 @@ describe('materializeRecurringVisitsForAllTenants paging and isolation', () => {
     harness.visitInserts = [];
     harness.existingVisits = [];
     harness.skips = [];
-    harness.ruleRanges = [];
+    harness.ruleQueries = [];
+    harness.visitInsertCalls = [];
     harness.visitInsertShouldConflict = false;
+    harness.visitInsertBatchError = null;
+    harness.crewLookupFailures = 0;
+    harness.crewLookups = 0;
+    harness.ruleServerLimit = null;
+    harness.plannerExistingStarts = [];
     harness.rules = [];
   });
 
@@ -331,8 +400,9 @@ describe('materializeRecurringVisitsForAllTenants paging and isolation', () => {
     expect(result.errors).toEqual([]);
     expect(result.rules).toBe(PAGE + 1);
     expect(RECURRING_MATERIALIZE_PAGE_SIZE).toBe(PAGE);
-    expect(harness.ruleRanges[0]).toEqual([0, PAGE - 1]);
-    expect(harness.ruleRanges[1]).toEqual([PAGE, PAGE * 2 - 1]);
+    expect(harness.ruleQueries[0]).toEqual({ afterId: null, limit: PAGE });
+    expect(harness.ruleQueries[1]).toEqual({ afterId: 'rule-0999', limit: PAGE });
+    expect(harness.ruleQueries.at(-1)?.afterId).toBe('rule-1000');
     expect(harness.visitInserts).toHaveLength(expected.insertStartsAt.length * (PAGE + 1));
     const firstRuleStarts = harness.visitInserts
       .filter((row) => row.recurring_rule_id === 'rule-0000')
@@ -400,5 +470,100 @@ describe('materializeRecurringVisitsForAllTenants paging and isolation', () => {
     expect(insertedStarts.sort()).toEqual(
       planned.insertStartsAt.filter((iso) => iso !== existingStart && iso !== skippedStart).sort(),
     );
+  });
+
+  it('keeps a +00:00 visit that sits exactly on the lower window bound', async () => {
+    const frozen = new Date('2026-12-28T15:04:05.000Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(frozen);
+    try {
+      const from = new Date(Date.UTC(2026, 11, 28));
+      const windowStart = new Date(from.getTime() - 2 * 86_400_000).toISOString();
+      const postgresBound = windowStart.replace('.000Z', '+00:00');
+      expect(postgresBound.endsWith('+00:00')).toBe(true);
+      harness.rules = [
+        ruleFixture({
+          id: 'rule-bound',
+          rrule_definition: 'FREQ=DAILY;INTERVAL=1',
+          anchor_starts_at: '2026-12-28T14:00:00.000Z',
+          horizon_days: 2,
+        }),
+      ];
+      harness.existingVisits = [
+        {
+          id: 'visit-bound',
+          tenant_id: 'tenant-a',
+          recurring_rule_id: 'rule-bound',
+          starts_at: postgresBound,
+        },
+      ];
+
+      const result = await materializeRecurringVisitsForAllTenants();
+      expect(result.errors).toEqual([]);
+      expect(harness.plannerExistingStarts.some((starts) => starts.includes(postgresBound))).toBe(
+        true,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('continues keyset paging when the server returns fewer rows than the page size', async () => {
+    harness.ruleServerLimit = 2;
+    harness.rules = [
+      ruleFixture({ id: 'rule-a', horizon_days: 3 }),
+      ruleFixture({ id: 'rule-b', horizon_days: 3 }),
+      ruleFixture({ id: 'rule-c', horizon_days: 3 }),
+    ];
+
+    const result = await materializeRecurringVisitsForAllTenants();
+    expect(result.errors).toEqual([]);
+    expect(result.rules).toBe(3);
+    expect(new Set(harness.visitInserts.map((row) => row.recurring_rule_id))).toEqual(
+      new Set(['rule-a', 'rule-b', 'rule-c']),
+    );
+    expect(harness.ruleQueries.map((query) => query.afterId)).toEqual([null, 'rule-b', 'rule-c']);
+  });
+
+  it('falls back to one-row inserts after a conflicting batch insert', async () => {
+    harness.visitInsertShouldConflict = true;
+    harness.rules = [ruleFixture({ id: 'rule-conflict', horizon_days: 3 })];
+
+    const result = await materializeRecurringVisitsForAllTenants();
+    expect(result.errors).toEqual([]);
+    expect(harness.visitInsertCalls.some((call) => call.batch)).toBe(true);
+    expect(harness.visitInsertCalls.some((call) => !call.batch)).toBe(true);
+    expect(harness.visitInserts.length).toBeGreaterThan(0);
+    expect(result.inserted).toBe(harness.visitInserts.length);
+  });
+
+  it('falls back to one-row inserts after a failed batch insert', async () => {
+    harness.visitInsertBatchError = { message: 'batch insert failed' };
+    harness.rules = [ruleFixture({ id: 'rule-batch-fail', horizon_days: 3 })];
+
+    const result = await materializeRecurringVisitsForAllTenants();
+    expect(result.errors).toEqual([]);
+    expect(harness.visitInsertCalls.some((call) => call.batch)).toBe(true);
+    expect(harness.visitInsertCalls.filter((call) => !call.batch).length).toBe(
+      harness.visitInserts.length,
+    );
+    expect(result.inserted).toBe(harness.visitInserts.length);
+  });
+
+  it('retries a failed saved-crew lookup on the next rule and records each error', async () => {
+    harness.crewLookupFailures = 2;
+    harness.rules = [
+      ruleFixture({ id: 'rule-crew-1', saved_crew_id: CREW, horizon_days: 3 }),
+      ruleFixture({ id: 'rule-crew-2', saved_crew_id: CREW, horizon_days: 3 }),
+    ];
+
+    const result = await materializeRecurringVisitsForAllTenants();
+    expect(harness.crewLookups).toBe(2);
+    expect(result.errors).toEqual([
+      'rule-crew-1: crew lookup failed',
+      'rule-crew-2: crew lookup failed',
+    ]);
+    expect(harness.visitInserts.length).toBeGreaterThan(0);
+    expect(harness.assigneeInserts).toEqual([]);
   });
 });
