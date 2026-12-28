@@ -7,18 +7,24 @@ import {
   type SupportAccessKind,
 } from '@/lib/auth/supportConsent';
 import type { SupportAccessSnapshot } from '@/lib/auth/loadSupportAccess';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import { grantTenantSupportAccessAction } from './supportAccessActions';
 import { SupportAccessRevokeButton } from './SupportAccessRevokeButton';
 import styles from './support-settings.module.scss';
 
-function statusCopy(snapshot: SupportAccessSnapshot): { title: string; body: string } {
+function statusCopy(
+  snapshot: SupportAccessSnapshot,
+  timeZone: string | null,
+): { title: string; body: string } {
   if (!snapshot.schemaReady || snapshot.status === 'unavailable') {
     return {
       title: 'Support access is not ready',
       body: 'This workspace cannot allow support entry until the database update is applied.',
     };
   }
-  const until = snapshot.grant ? new Date(snapshot.grant.expires_at).toLocaleString() : null;
+  const until = snapshot.grant
+    ? formatWorkspaceDateTime(snapshot.grant.expires_at, timeZone)
+    : null;
   const who = snapshot.grantedByName ? ` Allowed by ${snapshot.grantedByName}.` : '';
   switch (snapshot.status as SupportAccessKind) {
     case 'in_session':
@@ -53,12 +59,14 @@ export function SupportAccessSection({
   tenantSlug,
   snapshot,
   notice,
+  timeZone,
 }: {
   tenantSlug: string;
   snapshot: SupportAccessSnapshot;
   notice: string | null;
+  timeZone: string | null;
 }) {
-  const copy = statusCopy(snapshot);
+  const copy = statusCopy(snapshot, timeZone);
   const showGrant = snapshot.schemaReady && !snapshot.canRevoke && snapshot.status !== 'in_session';
 
   return (
@@ -95,7 +103,7 @@ export function SupportAccessSection({
                   <li key={action.id} className={styles.session}>
                     <strong>{supportAuditActionLabel(action.action)}</strong>
                     <span className={styles.ticketMeta}>
-                      {new Date(action.createdAt).toLocaleString()}
+                      {formatWorkspaceDateTime(action.createdAt, timeZone)}
                       {action.detail ? ` · ${action.detail}` : ''}
                     </span>
                   </li>
@@ -104,9 +112,9 @@ export function SupportAccessSection({
                   <li key={session.id} className={styles.session}>
                     <strong>{session.endedAt ? 'Support session ended' : 'Support session'}</strong>
                     <span className={styles.ticketMeta}>
-                      Started {new Date(session.startedAt).toLocaleString()}
+                      Started {formatWorkspaceDateTime(session.startedAt, timeZone)}
                       {session.endedAt
-                        ? ` · Ended ${new Date(session.endedAt).toLocaleString()}`
+                        ? ` · Ended ${formatWorkspaceDateTime(session.endedAt, timeZone)}`
                         : ' · Open'}
                     </span>
                     {session.actions.length > 0 ? (
@@ -116,7 +124,7 @@ export function SupportAccessSection({
                             {supportAuditActionLabel(action.action)}
                             {action.detail ? ` — ${action.detail}` : ''}
                             <span className={styles.ticketMeta}>
-                              {new Date(action.createdAt).toLocaleString()}
+                              {formatWorkspaceDateTime(action.createdAt, timeZone)}
                             </span>
                           </li>
                         ))}

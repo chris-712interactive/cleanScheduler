@@ -40,6 +40,9 @@ import { AdminGrantSubscriptionPanel } from '../AdminGrantSubscriptionPanel';
 import { AdminTenantRiskPanel } from '../AdminTenantRiskPanel';
 import { CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION } from '@/lib/billing/connectPaymentVelocity';
 import { trialExtensionBlockReason } from '@/lib/billing/extendTenantTrial';
+import { billingStatusShowsTrialEnd } from '@/lib/billing/trialCopy';
+import { displayOrDash } from '@/lib/admin/adminTenantDisplay';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import { isSignupEmailBlocked } from '@/lib/admin/platformSignupEmailBlocks';
 import { loadTenantFraudPhase2State, refreshTenantFraudSignals } from '@/lib/admin/fraudPhase2';
 import styles from '../tenants.module.scss';
@@ -231,8 +234,11 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
   const consentLive =
     !consentError &&
     supportConsentGrantIsLive(consentGrant, { tenantId: tenant.id, nowMs: Date.now() });
+  const workspaceTimeZone = tenant.timezone ? String(tenant.timezone) : null;
   const consentUntil =
-    consentLive && consentGrant ? new Date(consentGrant.expires_at).toLocaleString() : null;
+    consentLive && consentGrant
+      ? formatWorkspaceDateTime(consentGrant.expires_at, workspaceTimeZone)
+      : null;
 
   return (
     <>
@@ -295,32 +301,6 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
             ]}
           />
 
-          <Card title="Fraud & risk controls">
-            <AdminTenantRiskPanel
-              tenantId={tenant.id}
-              tenantSlug={tenant.slug}
-              ownerEmail={ownerEmail || null}
-              ownerEmailBlocked={ownerEmailBlocked}
-              adminAccessSuspendedAt={tenant.admin_access_suspended_at}
-              adminAccessSuspendedReason={tenant.admin_access_suspended_reason}
-              connectChargesFrozenAt={tenant.connect_charges_frozen_at}
-              connectChargesFrozenReason={tenant.connect_charges_frozen_reason}
-              stripeConnectStatus={tenant.stripe_connect_status}
-              stripeConnectAccountId={connectAcct?.stripe_account_id ?? null}
-              chargesEnabled={connectAcct?.charges_enabled ?? null}
-              payoutsEnabled={connectAcct?.payouts_enabled ?? null}
-              recentDisputeCount={recentDisputeCount ?? 0}
-              recentVelocityBlockCount={recentVelocityBlockCount ?? 0}
-              phase2Ready={phase2.ready}
-              fraudHighRiskAt={phase2.fraudHighRiskAt}
-              fraudHighRiskReason={phase2.fraudHighRiskReason}
-              connectEnforcementStatus={phase2.connectEnforcementStatus}
-              connectEnforcementAt={phase2.connectEnforcementAt}
-              connectEnforcementError={phase2.connectEnforcementError}
-              openSignalScore={phase2.openSignalScore}
-            />
-          </Card>
-
           <Card title="Support masquerade">
             <p className={styles.empty}>
               {consentUnavailable
@@ -370,8 +350,11 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
             <KeyValueList
               items={[
                 { key: 'Tenant ID', value: tenant.id },
-                { key: 'Timezone', value: String(tenant.timezone ?? '') },
-                { key: 'Created', value: new Date(tenant.created_at).toLocaleString() },
+                { key: 'Timezone', value: displayOrDash(tenant.timezone) },
+                {
+                  key: 'Created',
+                  value: formatWorkspaceDateTime(tenant.created_at, workspaceTimeZone),
+                },
                 { key: 'Portal URL', value: portalUrl },
               ]}
             />
@@ -383,12 +366,13 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                 <KeyValueList
                   items={[
                     { key: 'Plan', value: planLabel ?? '—' },
-                    { key: 'Status', value: String(billing.status ?? '') },
+                    { key: 'Status', value: displayOrDash(billing.status) },
                     {
                       key: 'Trial',
-                      value: billing.trial_ends_at
-                        ? `ends ${new Date(String(billing.trial_ends_at)).toLocaleString()}`
-                        : '—',
+                      value:
+                        billingStatusShowsTrialEnd(billing.status) && billing.trial_ends_at
+                          ? `ends ${formatWorkspaceDateTime(String(billing.trial_ends_at), workspaceTimeZone)}`
+                          : '—',
                     },
                     {
                       key: 'Activated',
@@ -540,21 +524,47 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
             {onboarding ? (
               <KeyValueList
                 items={[
-                  { key: 'Owner', value: String(onboarding.owner_name ?? '') },
-                  { key: 'Owner email', value: String(onboarding.owner_email ?? '') },
-                  { key: 'Owner phone', value: String(onboarding.owner_phone ?? '') || '—' },
-                  { key: 'Service area', value: String(onboarding.service_area ?? '') },
-                  { key: 'Team size', value: String(onboarding.team_size ?? '') },
-                  { key: 'Business type', value: String(onboarding.business_type ?? '') },
-                  { key: 'Company email', value: String(onboarding.company_email ?? '') || '—' },
-                  { key: 'Company phone', value: String(onboarding.company_phone ?? '') || '—' },
-                  { key: 'Website', value: String(onboarding.company_website ?? '') || '—' },
-                  { key: 'Referral', value: String(onboarding.referral_source ?? '') || '—' },
+                  { key: 'Owner', value: displayOrDash(onboarding.owner_name) },
+                  { key: 'Owner email', value: displayOrDash(onboarding.owner_email) },
+                  { key: 'Owner phone', value: displayOrDash(onboarding.owner_phone) },
+                  { key: 'Service area', value: displayOrDash(onboarding.service_area) },
+                  { key: 'Team size', value: displayOrDash(onboarding.team_size) },
+                  { key: 'Business type', value: displayOrDash(onboarding.business_type) },
+                  { key: 'Company email', value: displayOrDash(onboarding.company_email) },
+                  { key: 'Company phone', value: displayOrDash(onboarding.company_phone) },
+                  { key: 'Website', value: displayOrDash(onboarding.company_website) },
+                  { key: 'Referral', value: displayOrDash(onboarding.referral_source) },
                 ]}
               />
             ) : (
               <p className={styles.empty}>No onboarding profile (pre-migration tenant).</p>
             )}
+          </Card>
+
+          <Card title="Fraud & risk controls">
+            <AdminTenantRiskPanel
+              tenantId={tenant.id}
+              tenantSlug={tenant.slug}
+              ownerEmail={ownerEmail || null}
+              ownerEmailBlocked={ownerEmailBlocked}
+              adminAccessSuspendedAt={tenant.admin_access_suspended_at}
+              adminAccessSuspendedReason={tenant.admin_access_suspended_reason}
+              connectChargesFrozenAt={tenant.connect_charges_frozen_at}
+              connectChargesFrozenReason={tenant.connect_charges_frozen_reason}
+              stripeConnectStatus={tenant.stripe_connect_status}
+              stripeConnectAccountId={connectAcct?.stripe_account_id ?? null}
+              chargesEnabled={connectAcct?.charges_enabled ?? null}
+              payoutsEnabled={connectAcct?.payouts_enabled ?? null}
+              recentDisputeCount={recentDisputeCount ?? 0}
+              recentVelocityBlockCount={recentVelocityBlockCount ?? 0}
+              phase2Ready={phase2.ready}
+              fraudHighRiskAt={phase2.fraudHighRiskAt}
+              fraudHighRiskReason={phase2.fraudHighRiskReason}
+              connectEnforcementStatus={phase2.connectEnforcementStatus}
+              connectEnforcementAt={phase2.connectEnforcementAt}
+              connectEnforcementError={phase2.connectEnforcementError}
+              openSignalScore={phase2.openSignalScore}
+            />
           </Card>
 
           {canAdminPurge ? (

@@ -8,6 +8,7 @@ import { Stack } from '@/components/layout/Stack';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { loadSeoTaskChecklist } from '@/lib/admin/seoTasks';
 import { getPlatformDashboardStats, formatPlatformMrrLabel } from '@/lib/admin/platformStats';
+import { founderTenantCountCopy } from '@/lib/admin/adminTenantDisplay';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { isPlatformSalesRole } from '@/lib/auth/platformRoles';
 import { completeSalesTaskAction } from '@/lib/admin/salesActions';
@@ -129,8 +130,8 @@ export default async function AdminDashboardPage() {
             title="Active tenants"
             description={
               stats.newTenantsLast7Days > 0
-                ? `${stats.newTenantsLast7Days} new in the last 7 days · ${stats.tenantsOnTrial} on trial`
-                : `${stats.tenantsOnTrial} on trial · signups from marketing onboarding`
+                ? `${stats.newTenantsLast7Days} new in the last 7 days · ${founderTenantCountCopy(stats)}`
+                : founderTenantCountCopy(stats)
             }
           >
             <div className={styles.metric}>
@@ -225,8 +226,9 @@ export default async function AdminDashboardPage() {
           }
         >
           <p>
-            This portal is served from <code>admin.&lt;apex&gt;</code> and rewritten internally to{' '}
-            <code>/admin</code> by the subdomain middleware.
+            Open Tenants to review a workspace, billing, and consented support entry. Counts above
+            refresh from the live database on each load. Active tenants counts workspaces that can
+            sign in; on trial counts billing rows still in a free trial.
           </p>
         </Card>
       </Stack>

@@ -35,6 +35,7 @@ import {
 export type WebsiteActionState = {
   error?: string;
   success?: string;
+  isPublished?: boolean;
 };
 
 function revalidateWebsiteSurfaces() {
@@ -106,7 +107,11 @@ export async function toggleWebsitePublishAction(
     }
 
     revalidateWebsiteSurfaces();
-    return { success: publish ? 'Website published.' : 'Website unpublished.' };
+    revalidatePath('/tenant/settings/website', 'page');
+    return {
+      success: publish ? 'Website published.' : 'Website unpublished.',
+      isPublished: publish,
+    };
   } catch (error) {
     return { error: featureGateErrorMessage(error) ?? 'Could not update publish state.' };
   }

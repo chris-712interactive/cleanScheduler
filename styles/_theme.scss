@@ -96,6 +96,8 @@
 // visitor's app theme is dark. The class is set on the site layout and shell.
 .tenant-site-canvas {
   @include semantic-light-theme;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--color-bg);
   color: var(--color-text);
 
