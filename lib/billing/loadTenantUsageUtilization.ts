@@ -13,7 +13,6 @@ const DEFAULT_METER_KEYS: MeteredLimitKey[] = [
   'includedOfficeSeats',
   'includedFieldSeats',
   'maxActiveCustomers',
-  'maxAutomationWorkflows',
 ];
 
 export async function loadTenantUsageUtilizationAlert(

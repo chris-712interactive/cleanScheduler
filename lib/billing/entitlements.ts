@@ -62,7 +62,6 @@ export type EntitlementLimitKey =
   | 'includedOfficeSeats'
   | 'includedFieldSeats'
   | 'maxActiveCustomers'
-  | 'maxAutomationWorkflows'
   | 'includedSmsCreditsMonthly'
   | 'includedApplicantSmsCreditsMonthly'
   | 'includedEmailCreditsMonthly'
@@ -145,7 +144,6 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       includedOfficeSeats: 2,
       includedFieldSeats: 6,
       maxActiveCustomers: 500,
-      maxAutomationWorkflows: 3,
       includedSmsCreditsMonthly: 0,
       includedApplicantSmsCreditsMonthly: 0,
       includedEmailCreditsMonthly: 2500,
@@ -209,7 +207,6 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       includedOfficeSeats: 2,
       includedFieldSeats: 10,
       maxActiveCustomers: 5000,
-      maxAutomationWorkflows: 20,
       includedSmsCreditsMonthly: 0,
       includedApplicantSmsCreditsMonthly: 100,
       includedEmailCreditsMonthly: 25000,
@@ -273,7 +270,6 @@ export const PLATFORM_TIER_ENTITLEMENTS: Record<PlatformPlanTier, PlanEntitlemen
       includedOfficeSeats: 10,
       includedFieldSeats: null,
       maxActiveCustomers: 25000,
-      maxAutomationWorkflows: 100,
       includedSmsCreditsMonthly: 25000,
       includedApplicantSmsCreditsMonthly: 0,
       includedEmailCreditsMonthly: 100000,
@@ -343,7 +339,6 @@ export const TRIAL_ENTITLEMENTS: PlanEntitlements = {
     includedOfficeSeats: 2,
     includedFieldSeats: 8,
     maxActiveCustomers: 2000,
-    maxAutomationWorkflows: 10,
     includedSmsCreditsMonthly: 0,
     includedApplicantSmsCreditsMonthly: 0,
     includedEmailCreditsMonthly: 0,
@@ -380,7 +375,6 @@ export function minimumPaidTierForFeature(feature: EntitlementFeature): Platform
 const LIMIT_DISPLAY_LABEL: Record<NumericEntitlementLimitKey, string> = {
   includedOfficeSeats: 'office seats',
   maxActiveCustomers: 'active customers',
-  maxAutomationWorkflows: 'recurring visit rules',
   includedSmsCreditsMonthly: 'SMS segments',
   includedApplicantSmsCreditsMonthly: 'applicant SMS segments',
   includedEmailCreditsMonthly: 'email sends',
