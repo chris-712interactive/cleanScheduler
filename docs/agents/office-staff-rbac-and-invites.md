@@ -4,7 +4,7 @@ Fix Batch 3. Migration `0178_employee_invites_role_id.sql` adds nullable `employ
 
 ## Viewer writes
 
-Read-only Viewers keep view keys only. Server actions that mutate customers, quotes, schedule, billing, or operational settings now call `denyUnlessMembershipPermission` (or the matching `quotes.manage` / `schedule.manage` / `billing.manage` / `settings.operations` assert). Recurring series writes, fill/undo, invoice Checkout, and subscription Checkout use the same keys. Field employees can still toggle a checklist or upload proof on a visit they are assigned to. The customers and quotes boards hide **Add customer** and **Add quote** without the manage key. Schedule header write actions hide without `schedule.manage`. Invoice **Pay … with card** hides without `billing.manage`. The mobile bottom nav hides Billing without `billing.view`. `0178` RLS also blocks PostgREST writes to the built-in Owner role and its permission rows.
+Read-only Viewers keep view keys only. Server actions that mutate customers, quotes, schedule, billing, or operational settings now call `denyUnlessMembershipPermission` (or the matching `quotes.manage` / `schedule.manage` / `billing.manage` / `settings.operations` assert). Recurring series writes, fill/undo, invoice Checkout, and subscription Checkout use the same keys. Field employees can still toggle a checklist or upload proof on a visit they are assigned to. The customers and quotes boards hide **Add customer** and **Add quote** without the manage key. Schedule header write actions hide without `schedule.manage`. Quotes and Schedule hide **Schedule consultation** and quote-detail **Schedule visit** without `schedule.manage`. Invoice list **New invoice**, detail **Send invoice email**, **Open payment setup**, and **Record payment** hide without `billing.manage`. Invoice **Pay … with card** hides without `billing.manage`. See `docs/agents/viewer-schedule-billing-write-ui.md`. The mobile bottom nav hides Billing without `billing.view`. `0178` RLS also blocks PostgREST writes to the built-in Owner role and its permission rows.
 
 ## Owner role
 
@@ -22,4 +22,4 @@ Campaign, report, schedule-manage, team, and platform-billing guards read permis
 
 `issueEmployeeInvite` pages Auth `listUsers` until the email matches. When Resend returns `{ suppressed: true }`, or mail is otherwise unavailable in this environment, the pending `employee_invites` row stays and the UI shows **Copy invite link**. `/employees` always offers that button next to Resend and Cancel.
 
-Local-stack coverage: `tests/local-stack/office-staff-rbac.spec.ts` on `qa-pro`, because `qa-residential` already fills both Business office seats.
+Local-stack coverage: `tests/local-stack/office-staff-rbac.spec.ts` on `qa-pro`, because `qa-residential` already fills both Business office seats. The invite form is filled from the visible `#main` fields so a hidden streaming copy does not fail Playwright strict mode.

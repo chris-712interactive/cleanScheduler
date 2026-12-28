@@ -55,6 +55,7 @@ export function QuoteEditForm({
   sqftBidsEnabled = false,
   defaultSqft = null,
   serviceSegment = 'both',
+  canManageSchedule = true,
 }: {
   tenantSlug: string;
   customerOptions: QuoteCustomerOption[];
@@ -69,6 +70,7 @@ export function QuoteEditForm({
   sqftBidsEnabled?: boolean;
   defaultSqft?: number | null;
   serviceSegment?: TenantServiceSegment;
+  canManageSchedule?: boolean;
 }) {
   const router = useRouter();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
@@ -171,6 +173,7 @@ export function QuoteEditForm({
           schedulePathOverride={state.schedulePath}
           errorMessage={state.error}
           returnTo={`/quotes/${snapshot.quoteId}`}
+          canManageSchedule={canManageSchedule}
         />
       ) : null}
       {consultationPrompt && !state.schedulePath ? (
@@ -179,6 +182,7 @@ export function QuoteEditForm({
           propertyId={propertyDefault || null}
           prompt={consultationPrompt}
           returnTo={`/quotes/${snapshot.quoteId}`}
+          canManageSchedule={canManageSchedule}
         />
       ) : null}
 

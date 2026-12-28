@@ -29,6 +29,10 @@ import {
 } from '@/lib/booking/bookingRequestDetails';
 import { QuoteCreateWizard } from '../QuoteCreateWizard';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import type { CustomerPropertyGroup } from '../quoteFormTypes';
 import styles from '../quotes.module.scss';
 
@@ -213,6 +217,8 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
   ]);
   const autoScheduleEnabled = isTenantAutoScheduleEnabled(ops.acceptedQuoteScheduleMode);
   const customerPropertyGroups = buildCustomerPropertyGroups(propertyRows);
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  const canManageSchedule = hasPermission(permissions, 'schedule.manage');
 
   return (
     <>
@@ -243,6 +249,7 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
           serviceSegment={serviceSegment}
           requireConsultationBeforeQuote={requireConsultation}
           existingCustomerEmails={emailIndex}
+          canManageSchedule={canManageSchedule}
           defaults={{
             customerId: resolvedCustomerId,
             propertyId: resolvedPropertyId,
