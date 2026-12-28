@@ -82,6 +82,11 @@ export default async function TenantSupportSettingsPage({ searchParams }: PagePr
   const admin = createAdminClient();
   const supportAccess = await loadSupportAccessSnapshot(admin, membership.tenantId);
   const supabase = createTenantPortalDbClient();
+  const { data: tenantRow } = await supabase
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
   const tickets = await loadTenantPlatformSupportTickets(supabase, membership.tenantId, filter);
   const ticketDetail = selectedTicketId
     ? await loadTenantPlatformSupportTicketDetail(supabase, membership.tenantId, selectedTicketId)
@@ -100,6 +105,7 @@ export default async function TenantSupportSettingsPage({ searchParams }: PagePr
           tenantSlug={tenantSlug ?? ''}
           snapshot={supportAccess}
           notice={notice}
+          timeZone={tenantRow?.timezone ?? null}
         />
         {isTenantOfficePushRole(membership.role) ? (
           <SupportPushToggle description="Hear about replies from Clean Scheduler when this tab is closed." />

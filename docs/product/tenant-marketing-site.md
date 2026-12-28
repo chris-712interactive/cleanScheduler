@@ -4,7 +4,7 @@ Business and Pro workspaces can publish a **structured CMS marketing site** with
 
 ## Settings
 
-**Website** (`/settings/website`) — page list, publish toggle, **appearance** (layout template + color scheme, including a custom accent color), site defaults, leads inbox.
+**Website** (`/settings/website`) — page list, publish toggle, **appearance** (layout template + color scheme, including a custom accent color), site defaults, leads inbox. Publishing makes the public site live and publishes draft pages. Unpublishing hides the whole site immediately; page rows can still say Published, and those pages stay hidden until the site is live again.
 
 **Website domain** (`/settings/website/domain`, Pro paid) — switch custom domain between `portal_only` and `unified` (`/` = marketing, `/portal` = customer portal).
 
@@ -40,7 +40,7 @@ Structured data is `HouseCleaner` (name, NAP, hours, service area, and an offer 
 
 The first time a workspace opens Website settings, the CMS seeds five draft pages: home, services, about, FAQ, and contact. Copy uses the business name and city when those are already saved, and contact email, phone, and service area are copied from business settings. Pages stay drafts until someone publishes them.
 
-The public renderer is a light, service-business layout (sticky header, service cards, quote form, FAQ, and a dark close) regardless of the visitor’s app theme. Appearance settings still switch Classic, Modern, and Editorial plus the color scheme. Brand uses the workspace brand color. Ocean, Forest, Slate, Sunset, and Plum are presets. Custom uses the hex chosen with the color picker on Website appearance.
+The public renderer is a light, service-business layout (sticky header, service cards, quote form, FAQ, and a dark close) regardless of the visitor’s app theme. The homepage highlight strip is not repeated as the same bullets in the first content section. The footer Contact column is omitted when email, phone, and service area are empty. Appearance settings still switch Classic, Modern, and Editorial plus the color scheme. Brand uses the workspace brand color. Ocean, Forest, Slate, Sunset, and Plum are presets. Custom uses the hex chosen with the color picker on Website appearance.
 
 ## Schema
 

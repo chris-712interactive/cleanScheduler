@@ -131,6 +131,7 @@ export default async function TenantWebsiteSettingsPage() {
 
             <WebsitePageListPanel
               tenantSlug={membership.tenantSlug}
+              sitePublished={Boolean(settingsRow.is_published)}
               pages={pages.map((page) => ({
                 id: page.id,
                 slug: page.slug,

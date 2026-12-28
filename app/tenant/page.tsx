@@ -10,6 +10,7 @@ import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/se
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getTenantTrialSummaryBySlug } from '@/lib/billing/trial';
+import { trialDaysRemainingForDashboard } from '@/lib/billing/trialCopy';
 import { getTenantOutstandingInvoicesSummary } from '@/lib/billing/outstandingInvoices';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { getTenantTodaysJobsSummary } from '@/lib/tenant/todaysJobs';
@@ -162,7 +163,10 @@ export default async function TenantDashboardPage({ searchParams }: PageProps) {
       : null;
 
   const onboardingFocusMode = isDashboardOnboardingFocusMode(onboardingChecklist);
-  const header = getDashboardHeader(onboardingFocusMode, trial?.daysRemaining);
+  const header = getDashboardHeader(
+    onboardingFocusMode,
+    trialDaysRemainingForDashboard(trial?.status, trial?.daysRemaining),
+  );
 
   const onboardingProfile = onboardingProfileRes.data;
   const showOnboardingSurvey = showOnboarding && needsOnboardingSurvey(onboardingProfile ?? null);

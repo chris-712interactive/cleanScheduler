@@ -20,6 +20,7 @@ describe('signOutLocalSession', () => {
       'app/marketing/auth/continue/page.tsx',
       'app/marketing/sign-in/mfa/page.tsx',
       'app/marketing/auth/handoff/route.ts',
+      'lib/admin/masqueradeActions.ts',
     ];
     for (const file of files) {
       const source = readFileSync(resolve(process.cwd(), file), 'utf8');

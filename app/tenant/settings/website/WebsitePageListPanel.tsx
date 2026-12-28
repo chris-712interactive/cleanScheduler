@@ -20,10 +20,12 @@ export function WebsitePageListPanel({
   tenantSlug,
   pages,
   canCreatePage,
+  sitePublished,
 }: {
   tenantSlug: string;
   pages: PageItem[];
   canCreatePage: boolean;
+  sitePublished: boolean;
 }) {
   const [state, formAction, pending] = useActionState<WebsiteActionState, FormData>(
     createWebsitePageAction,
@@ -37,7 +39,10 @@ export function WebsitePageListPanel({
         <div>
           <h2 className={styles.sectionTitle}>Pages</h2>
           <p className={styles.sectionLead}>
-            {pages.length} page{pages.length === 1 ? '' : 's'} · draft pages stay hidden when live
+            {pages.length} page{pages.length === 1 ? '' : 's'}
+            {sitePublished
+              ? ' · draft pages stay hidden while the site is live'
+              : ' · the site is unpublished, so even Published pages stay hidden'}
           </p>
         </div>
       </header>
@@ -49,6 +54,9 @@ export function WebsitePageListPanel({
               <span className={styles.pageRowTitle}>{page.headline || page.slug}</span>
               <span className={styles.pageRowMeta}>
                 /{page.slug} · {page.pageType.replace('_', ' ')}
+                {!sitePublished && page.status === 'published'
+                  ? ' · hidden until the site is live'
+                  : ''}
               </span>
             </div>
             <div className={styles.pageRowActions}>

@@ -1,9 +1,11 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { createAdminClient } from '@/lib/supabase/server';
+import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { requireAuth } from '@/lib/auth/session';
+import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { clearedMasqueradeAppMetadata } from '@/lib/auth/masqueradeSession';
+import { masqueradeAdminReturnPath, masqueradeAdminReturnUrl } from '@/lib/admin/masqueradeExit';
 import { supportConsentGrantIsLive, supportSchemaMissing } from '@/lib/auth/supportConsent';
 import { insertMasqueradeSessionAction } from '@/lib/audit/recordMasqueradeAction';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
@@ -142,6 +144,15 @@ export async function endMasqueradeAction(
   }
 
   const targetTenantId = auth.claims.masqueradeTargetTenantId;
+  let tenantSlug: string | null = null;
+  if (targetTenantId) {
+    const { data: tenantRow } = await admin
+      .from('tenants')
+      .select('slug')
+      .eq('id', targetTenantId)
+      .maybeSingle();
+    tenantSlug = tenantRow?.slug ?? null;
+  }
 
   const { data: closedSessions, error: closeErr } = await admin
     .from('masquerade_sessions')
@@ -154,6 +165,15 @@ export async function endMasqueradeAction(
   }
 
   const closedSession = closedSessions?.[0] ?? null;
+  if (!tenantSlug && closedSession?.target_tenant_id) {
+    const { data: tenantRow } = await admin
+      .from('tenants')
+      .select('slug')
+      .eq('id', closedSession.target_tenant_id)
+      .maybeSingle();
+    tenantSlug = tenantRow?.slug ?? null;
+  }
+  const adminReturnUrl = masqueradeAdminReturnUrl(getPublicOrigin('admin'), tenantSlug);
   const { error: auditErr } = await admin.from('audit_log_entries').insert({
     actor_user_id: auth.user.id,
     action: 'masquerade.end',
@@ -177,7 +197,7 @@ export async function endMasqueradeAction(
 
   const { data: userRes, error: uErr } = await admin.auth.admin.getUserById(auth.user.id);
   if (uErr || !userRes.user) {
-    redirect(`${getPublicOrigin('admin')}/tenants`);
+    redirect(adminReturnUrl);
   }
 
   const { error: metaErr } = await admin.auth.admin.updateUserById(auth.user.id, {
@@ -195,7 +215,9 @@ export async function endMasqueradeAction(
   const h = await headers();
   const portal = h.get('x-portal');
   if (portal === 'tenant') {
-    redirect(`${getPublicOrigin('admin')}/tenants`);
+    const supabase = await createClient();
+    await signOutLocalSession(supabase.auth);
+    redirect(adminReturnUrl);
   }
-  redirect('/tenants');
+  redirect(masqueradeAdminReturnPath(tenantSlug));
 }

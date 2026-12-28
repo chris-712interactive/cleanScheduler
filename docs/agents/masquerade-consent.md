@@ -24,6 +24,8 @@ The admin tenant page hides **Enter tenant portal as support** until a grant is 
 
 Cookie domain, `platformAdminFixtureBlock`, and `HOSTED_DEV_ISOLATED` are unchanged.
 
+**Exit to founder admin** ends the session, clears masquerade `app_metadata`, signs out the tenant-host cookie with local scope, and returns to `/tenants/<slug>` on `admin.<apex>`. Revisiting the tenant host should not leave the staff user on `/access-denied?reason=membership`. Details: `docs/agents/site-admin-ux-audit.md`.
+
 ## Pitfall
 
 Portal UI reads with the service role. Filtering by `tenant_id` in `loadSupportAccessSnapshot` is required. RLS is what a member JWT sees, and what `has_live_support_session` enforces on tenant tables. Do not treat a service-role read as proof that consent was checked.

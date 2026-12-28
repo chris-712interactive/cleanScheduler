@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatVisitWindow } from '@/lib/datetime/formatInTimeZone';
+import { formatVisitWindow, formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
+
+describe('formatWorkspaceDateTime', () => {
+  it('formats support timestamps in the workspace timezone', () => {
+    expect(formatWorkspaceDateTime('2026-12-28T17:11:00.000Z', 'America/New_York')).toBe(
+      'Dec 28, 2026, 12:11 PM EST',
+    );
+  });
+});
 
 describe('formatVisitWindow', () => {
   it('keeps a same-day window as a start date plus the end time', () => {

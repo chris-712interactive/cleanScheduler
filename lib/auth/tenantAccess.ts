@@ -17,7 +17,11 @@ import {
   clearMasqueradeAppMetadata,
   expireStaleMasqueradeIfNeeded,
 } from '@/lib/admin/expireStaleMasquerade';
-import { liveMasqueradeSessionMatches } from '@/lib/auth/masqueradeSession';
+import {
+  liveMasqueradeSessionMatches,
+  MASQUERADE_MAX_DURATION_MS,
+} from '@/lib/auth/masqueradeSession';
+import { masqueradeAllowanceEndsAt } from '@/lib/admin/masqueradeExit';
 import { supportConsentGrantIsLive } from '@/lib/auth/supportConsent';
 import { decideTenantPortalAdmission } from '@/lib/auth/tenantPortalAdmission';
 import { decideWorkspaceGate } from '@/lib/auth/workspaceGate';
@@ -31,6 +35,8 @@ export interface TenantMembership {
   tenantName: string;
   role: TenantRole;
   roleId: string | null;
+  /** Present only while a live support session is open. */
+  masqueradeEndsAt?: string | null;
 }
 
 export interface TenantPortalAccessOptions {
@@ -301,6 +307,8 @@ export async function requireTenantPortalAccess(
   let hostTenant: { id: string; slug: string; name: string } | null = null;
   let hostTenantResolved = false;
   let hasLiveMasqueradeSession = false;
+  let masqueradeStartedAt: string | null = null;
+  let masqueradeGrantExpiresAt: string | null = null;
   if (isPlatformAdmin && masqueradeTarget) {
     await expireStaleMasqueradeIfNeeded(auth);
     hostTenant = await lookupTenantBySlug(slug);
@@ -333,7 +341,9 @@ export async function requireTenantPortalAccess(
         .maybeSingle();
       consentOk =
         !grantError && supportConsentGrantIsLive(grant, { tenantId: masqueradeTarget, nowMs });
+      masqueradeGrantExpiresAt = grant?.expires_at ?? null;
     }
+    masqueradeStartedAt = openSession?.started_at ?? null;
     hasLiveMasqueradeSession = clockOk && consentOk;
 
     if (!sessionError && !hasLiveMasqueradeSession) {
@@ -367,6 +377,11 @@ export async function requireTenantPortalAccess(
       tenantName: hostTenant.name,
       role: 'admin',
       roleId: null,
+      masqueradeEndsAt: masqueradeAllowanceEndsAt({
+        startedAt: masqueradeStartedAt,
+        grantExpiresAt: masqueradeGrantExpiresAt,
+        maxDurationMs: MASQUERADE_MAX_DURATION_MS,
+      }),
     };
   }
 
