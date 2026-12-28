@@ -6,6 +6,8 @@ Migration `0152_quickbooks_sync.sql` is not applied from an agent. `0151` is res
 
 Migration `0154_quickbooks_tax_codes.sql` adds the sales-tax code cache and the owner's taxable and non-taxable choices. It is not applied from an agent. It does not depend on `0153`. Until `0154` is applied, the tax-code form says the database update is required and invoices keep the pre-tax-code body: one line for the full total, with no `TxnTaxDetail`. `lib/supabase/database.types.ts` includes the new columns so typecheck matches the migration. Regenerate with `npm run db:types` only after `0154` is applied; regenerating before that drops the columns.
 
+Migration `0179_quickbooks_connections_safe_invoker.sql` sets `tenant_quickbooks_connections_safe` to `security_invoker = true`. It is not applied from an agent. Until `0179` is applied, the hosted advisor still reports `security_definer_view` on that view.
+
 ## Plan gate
 
 No existing entitlement covered accounting sync. `quickbooksSync` is on for Business and Pro, and off for Starter and the free trial. A Stripe subscription whose raw status is `paused` is also blocked in the actions, the cron, and the integrations page, even when the mapped plan is still Business or Pro. `plaidReconciliation` does not use that pause check.
@@ -34,7 +36,7 @@ If the three QuickBooks variables are missing, the integrations page hides Conne
 
 Only the workspace owner can connect, disconnect, choose the income item, or choose tax codes. Admins can open the reconciliation page and retry. The OAuth callback is on the apex because cookies stay on the host that set them. The tenant action stores a hash of the state, the browser is sent to the apex, and the apex sets an httpOnly cookie on `/api/quickbooks` with no `Domain`. The callback requires that cookie, the query state, and the unused unexpired hash. The raw state is not stored.
 
-Tokens are AES-256-GCM. Authenticated has no privilege on `tenant_quickbooks_connections` or `tenant_quickbooks_oauth_states`. Owners and admins read `tenant_quickbooks_connections_safe`, which does not include the ciphertext columns. The view is `security_invoker = false` with `security_barrier` because an invoker view could not hide those columns and still be readable. `can_read_quickbooks_sync` allows an active owner or admin, or platform staff during a live support session.
+Tokens are AES-256-GCM. Authenticated has no table-level privilege on `tenant_quickbooks_connections` and no privilege on `tenant_quickbooks_oauth_states`. After `0179_quickbooks_connections_safe_invoker.sql`, authenticated has column-level `SELECT` only on the non-token connection columns, and RLS uses `can_read_quickbooks_sync`. Owners and admins read `tenant_quickbooks_connections_safe`, which does not include the ciphertext columns. The view is `security_invoker = true` with `security_barrier`. Token columns stay revoked from `authenticated` and `anon`. `can_read_quickbooks_sync` allows an active owner or admin, or platform staff during a live support session.
 
 The safe view is the read path for a member JWT. Server pages use the service role after `requireTenantPortalAccess` and select the public columns only. Token ciphertext is read in `lib/quickbooks/runner.ts` when a token must be refreshed.
 
