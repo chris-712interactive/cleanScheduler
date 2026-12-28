@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { PRODUCT_NAME } from '@/lib/legal/site';
+import { platformTitleSegment } from '@/lib/marketing/platformPageTitle';
 
 export const DEFAULT_OG_IMAGE = {
   url: '/marketing/og-home.png',
@@ -24,7 +25,7 @@ export function buildMarketingPageMetadata({
   noIndex = false,
   ogType = 'website',
 }: MarketingMetadataInput): Metadata {
-  const resolvedTitle = title.includes(PRODUCT_NAME) ? title : title;
+  const resolvedTitle = platformTitleSegment(title);
 
   return {
     title: resolvedTitle,

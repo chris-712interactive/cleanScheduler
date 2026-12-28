@@ -16,4 +16,8 @@ The homepage shows product screenshots from the tenant portal, a short FAQ, and 
 
 ## Help Center
 
-`/help` groups audience cards and general links in a two-column layout on desktop. The full FAQ lives at `/help/faq`.
+`/help` groups audience cards and general links in a two-column layout on desktop. The full FAQ lives at `/help/faq`. Owner guides under `/help/cleaning-businesses` use the same Open Graph image as the rest of the marketing site.
+
+## Search titles
+
+Public page titles end with a single `| Clean Scheduler`. The homepage keeps its descriptive title plus that suffix.
