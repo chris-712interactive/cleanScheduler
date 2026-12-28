@@ -8,10 +8,6 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { parseBrowserDatetimeLocalToIso } from '@/lib/datetime/parseBrowserDatetimeLocal';
 import { parseTenantDatetimeLocalToIso } from '@/lib/datetime/parseTenantDatetimeLocal';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
-import {
-  assertTenantCanCreateAutomationWorkflow,
-  automationWorkflowGateErrorMessage,
-} from '@/lib/billing/automationWorkflows';
 import { resolveScheduleJobPriceCents } from '@/lib/billing/resolveVisitExpectedAmount';
 import { notifyCustomerRecurringSeries } from '@/lib/email/recurringSeriesNotifications';
 import type { RecurringSeriesSnapshot } from '@/lib/email/recurringSeriesNotifications';
@@ -155,13 +151,6 @@ export async function createRecurringVisitRuleAction(formData: FormData): Promis
     .eq('tenant_id', membership.tenantId)
     .maybeSingle();
   if (!cust) redirect(seriesPath('error=bad_customer'));
-
-  try {
-    await assertTenantCanCreateAutomationWorkflow(admin, membership.tenantId);
-  } catch (error) {
-    const message = automationWorkflowGateErrorMessage(error);
-    redirect(seriesPath(`error=${encodeURIComponent(message ?? 'Recurring rule limit reached.')}`));
-  }
 
   let quoteId: string | null = null;
   if (quoteRaw) {

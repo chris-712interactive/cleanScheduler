@@ -10,7 +10,7 @@ Product copy: `docs/product/recurring-series-email.md` (clock time of a repeatin
 
 The series split planner uses the same list, so a "this and future" skip points at the occurrence the materializer will generate. Visits already stored on the UTC grid still count as that series (`legacyGrid` in `planRecurringSeriesSplit`), so an edit does not treat them as moved exceptions.
 
-The materializer batch-loads the rule's visits and skips for the horizon, then `recurringOccurrencesToInsert` drops a wall-clock occurrence when that row or skip matches it. The match is the same occurrence index from the anchor, or the same local date when the old-grid instant is the only one that day. Rows are not updated. A fresh rule with no saved rows inserts the wall-clock instants.
+The materializer pages active rules, then batch-loads that page's visits and skips for the horizon, then `recurringOccurrencesToInsert` drops a wall-clock occurrence when that row or skip matches it. The match is the same occurrence index from the anchor, or the same local date when the old-grid instant is the only one that day. Rows are not updated. A fresh rule with no saved rows inserts the wall-clock instants. Paging and insert batches: `docs/agents/recurring-visit-materialize.md`.
 
 ## Missing hour and repeated hour
 

@@ -24,7 +24,6 @@ import {
 } from '@/lib/booking/priceInstantOffer';
 import { recurringRuleFromFrequency } from '@/lib/booking/recurringRuleFromFrequency';
 import { matchBookingZone, type BookingZoneCoverage } from '@/lib/booking/serviceZoneMatch';
-import { assertTenantCanCreateAutomationWorkflow } from '@/lib/billing/automationWorkflows';
 import { assertMeteredLimit } from '@/lib/billing/checkLimit';
 import { lookupUsAddress } from '@/lib/geo/censusGeocode';
 import { findMatchingInstantSlot } from '@/lib/booking/computeInstantSlots';
@@ -488,19 +487,6 @@ export async function holdInstantBooking(
     intake: BookingIntake;
   },
 ): Promise<{ bookingId: string; publicToken: string } | { error: string }> {
-  if (input.prepared.frequency !== 'one_time') {
-    try {
-      await assertTenantCanCreateAutomationWorkflow(admin, input.tenantId);
-    } catch (error) {
-      return {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Repeating visits are not available on this plan.',
-      };
-    }
-  }
-
   const bookingId = randomUUID();
   const publicToken = randomUUID().replace(/-/g, '');
   const { error } = await admin.rpc('hold_instant_booking', {

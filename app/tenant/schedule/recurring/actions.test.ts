@@ -47,11 +47,6 @@ vi.mock('@/lib/auth/session', () => ({
   getAuthContext: async () => ({ user: { id: 'owner-1' } }),
 }));
 
-vi.mock('@/lib/billing/automationWorkflows', () => ({
-  assertTenantCanCreateAutomationWorkflow: async () => {},
-  automationWorkflowGateErrorMessage: () => 'limit',
-}));
-
 vi.mock('@/lib/billing/resolveVisitExpectedAmount', () => ({
   resolveScheduleJobPriceCents: async () => ({ expectedAmountCents: 15000 }),
 }));

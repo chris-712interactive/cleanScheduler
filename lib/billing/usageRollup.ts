@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { countActiveAutomationWorkflows } from '@/lib/billing/automationWorkflows';
 import { countSmsSegmentsUsedThisMonth } from '@/lib/billing/smsCredits';
 import { countTeamSeatUsage } from '@/lib/billing/teamSeats';
 import { countMarketingSendsThisMonth } from '@/lib/campaigns/campaignLimits';
@@ -17,7 +16,7 @@ export async function rollupTenantUsageSnapshot(
   tenantId: string,
   snapshotDate = snapshotDateUtc(),
 ): Promise<void> {
-  const [seatUsage, customerCount, smsSegments, emailSends, automationRules] = await Promise.all([
+  const [seatUsage, customerCount, smsSegments, emailSends] = await Promise.all([
     countTeamSeatUsage(admin, tenantId, { includePendingInvites: true }),
     admin
       .from('customers')
@@ -29,7 +28,6 @@ export async function rollupTenantUsageSnapshot(
       }),
     countSmsSegmentsUsedThisMonth(admin, tenantId),
     countMarketingSendsThisMonth(admin, tenantId),
-    countActiveAutomationWorkflows(admin, tenantId),
   ]);
 
   const activeUserCount = seatUsage.officeUsed + seatUsage.fieldUsed;
@@ -50,8 +48,6 @@ export async function rollupTenantUsageSnapshot(
   if (error) {
     throw new Error(error.message);
   }
-
-  void automationRules;
 }
 
 export async function rollupAllTenantUsageSnapshots(
