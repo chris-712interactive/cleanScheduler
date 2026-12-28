@@ -126,7 +126,7 @@ BEGIN
     RAISE EXCEPTION 'hiring shadow trigger must be security definer with search_path=public';
   END IF;
 
-  IF NOT has_function_privilege('authenticated', 'public.enforce_hiring_shadow_scope()', 'EXECUTE')
+  IF has_function_privilege('authenticated', 'public.enforce_hiring_shadow_scope()', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.enforce_hiring_shadow_scope()', 'EXECUTE')
      OR has_function_privilege('anon', 'public.enforce_hiring_shadow_scope()', 'EXECUTE')
   THEN

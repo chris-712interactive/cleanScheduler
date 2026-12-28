@@ -122,7 +122,7 @@ BEGIN
   END IF;
 
   IF has_function_privilege('anon', 'public.enforce_support_push_subscription_scope()', 'EXECUTE')
-     OR NOT has_function_privilege('authenticated', 'public.enforce_support_push_subscription_scope()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.enforce_support_push_subscription_scope()', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.enforce_support_push_subscription_scope()', 'EXECUTE')
   THEN
     RAISE EXCEPTION 'support push trigger execute grants are wrong';
