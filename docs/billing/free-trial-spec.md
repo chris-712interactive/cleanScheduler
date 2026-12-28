@@ -143,7 +143,6 @@ These mirror “evaluate the business” without paid integrations or Pro-only s
 | `includedOfficeSeats`          | **2**            | Starter 2, Business 2                                           |
 | `includedFieldSeats`           | **8**            | Starter 6, Business 10                                          |
 | `maxActiveCustomers`           | **2,000**        | Starter 500, Business 5,000                                     |
-| `maxAutomationWorkflows`       | **10**           | Starter 3, Business 20                                          |
 | `includedIntegrations`         | **2**            | Starter 1, Business 5 (API keys count; API calls still blocked) |
 | `includedSmsCreditsMonthly`    | **0**            | —                                                               |
 | `includedEmailCreditsMonthly`  | **0**            | Campaign metering only; transactional un metered                |
@@ -151,6 +150,8 @@ These mirror “evaluate the business” without paid integrations or Pro-only s
 | `maxConcurrentActiveCampaigns` | **0**            | —                                                               |
 | `maxCampaignAudienceSize`      | **0**            | —                                                               |
 | `maxCampaignDrafts`            | **0**            | —                                                               |
+
+Recurring visit series are not a trial or paid-plan limit.
 
 #### Reports during trial
 

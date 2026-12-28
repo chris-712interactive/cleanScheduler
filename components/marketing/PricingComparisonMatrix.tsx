@@ -18,10 +18,6 @@ function fieldSeatValue(tier: PlatformPlanTier): string {
   return formatFieldSeatLimit(PLATFORM_TIER_ENTITLEMENTS[tier].limits.includedFieldSeats);
 }
 
-function workflowValue(tier: PlatformPlanTier): string {
-  return String(PLATFORM_TIER_ENTITLEMENTS[tier].limits.maxAutomationWorkflows);
-}
-
 function smsValue(tier: PlatformPlanTier): string {
   const credits = PLATFORM_TIER_ENTITLEMENTS[tier].limits.includedSmsCreditsMonthly;
   if (credits === 0) return '—';
@@ -66,14 +62,6 @@ const COMPARISON_ROWS: ComparisonRow[] = [
       starter: '500',
       business: '5,000',
       pro: '25,000',
-    },
-  },
-  {
-    label: 'Recurring visit rules',
-    values: {
-      starter: workflowValue('starter'),
-      business: workflowValue('business'),
-      pro: workflowValue('pro'),
     },
   },
   {

@@ -7,11 +7,6 @@ import { Button } from '@/components/ui/Button';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { resolveTenantPlanTier } from '@/lib/billing/entitlements';
-import {
-  countActiveAutomationWorkflows,
-  formatAutomationWorkflowUsage,
-} from '@/lib/billing/automationWorkflows';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 import type { CustomerPropertyGroup } from '@/app/tenant/quotes/QuoteCreateForm';
@@ -91,8 +86,6 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
   const membership = await requireTenantPortalAccess(tenantSlug, '/schedule/recurring');
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
-  const tier = await resolveTenantPlanTier(admin, membership.tenantId);
-  const activeWorkflowCount = await countActiveAutomationWorkflows(admin, membership.tenantId);
   const db = createTenantPortalDbClient();
 
   const err = firstParam(sp.error);
@@ -278,11 +271,6 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
           err ? { title: err, variant: 'danger' } : null,
         ]}
       />
-
-      <p className={styles.rowMeta} style={{ marginBottom: 'var(--space-4)' }}>
-        Automation usage: {formatAutomationWorkflowUsage(activeWorkflowCount, tier)}.{' '}
-        <Link href="/billing">Upgrade plan</Link>
-      </p>
 
       <Stack gap={6}>
         <RecurringConceptCallout variant="visits" />

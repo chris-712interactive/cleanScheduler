@@ -498,10 +498,6 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                     value: String(entitlements.limits.maxActiveCustomers),
                   },
                   {
-                    key: 'Automation workflow cap',
-                    value: String(entitlements.limits.maxAutomationWorkflows),
-                  },
-                  {
                     key: 'SMS credits / month',
                     value: String(entitlements.limits.includedSmsCreditsMonthly),
                   },

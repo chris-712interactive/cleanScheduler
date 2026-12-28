@@ -8,7 +8,6 @@ import {
   type EntitlementPlanKey,
   type NumericEntitlementLimitKey,
 } from '@/lib/billing/entitlements';
-import { countActiveAutomationWorkflows } from '@/lib/billing/automationWorkflows';
 import {
   countApplicantSmsSegmentsUsedThisMonth,
   countSmsSegmentsUsedThisMonth,
@@ -26,8 +25,7 @@ export type MeteredLimitKey =
   | 'maxActiveCustomers'
   | 'includedSmsCreditsMonthly'
   | 'includedApplicantSmsCreditsMonthly'
-  | 'includedEmailCreditsMonthly'
-  | 'maxAutomationWorkflows';
+  | 'includedEmailCreditsMonthly';
 
 export interface LimitUsageSnapshot {
   key: MeteredLimitKey;
@@ -49,7 +47,6 @@ const METER_LABELS: Record<MeteredLimitKey, string> = {
   includedSmsCreditsMonthly: 'SMS segments',
   includedApplicantSmsCreditsMonthly: 'Applicant texts',
   includedEmailCreditsMonthly: 'Email sends',
-  maxAutomationWorkflows: 'Recurring rules',
 };
 
 export function isLimitExceededError(error: unknown): error is EntitlementGateError {
@@ -123,15 +120,6 @@ export async function measureLimitUsage(
         limit: limits.includedEmailCreditsMonthly,
       };
     }
-    case 'maxAutomationWorkflows': {
-      const used = await countActiveAutomationWorkflows(admin, tenantId);
-      return {
-        key,
-        label: METER_LABELS[key],
-        used,
-        limit: limits.maxAutomationWorkflows,
-      };
-    }
     default: {
       const _exhaustive: never = key;
       throw new Error(`Unsupported metered limit: ${String(_exhaustive)}`);
@@ -191,7 +179,6 @@ export function limitKeyForEntitlement(limit: EntitlementLimitKey): MeteredLimit
     includedSmsCreditsMonthly: 'includedSmsCreditsMonthly',
     includedApplicantSmsCreditsMonthly: 'includedApplicantSmsCreditsMonthly',
     includedEmailCreditsMonthly: 'includedEmailCreditsMonthly',
-    maxAutomationWorkflows: 'maxAutomationWorkflows',
   };
   return map[limit] ?? null;
 }
