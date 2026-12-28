@@ -29,7 +29,12 @@ test('owner imports an upcoming visit and a re-upload creates nothing', async ({
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
   await page.goto(`${residentialOrigin}/schedule/import`);
   await expect(page.getByRole('heading', { name: 'Import schedule' })).toBeVisible();
-  await expect(page.getByText(/does not send email, text messages, or webhooks/i)).toBeVisible();
+  await expect(
+    page
+      .locator('#main')
+      .getByText(/does not send email, text messages, or webhooks/i)
+      .first(),
+  ).toBeVisible();
 
   await visibleImportFile(page).setInputFiles({
     name: 'visits.csv',

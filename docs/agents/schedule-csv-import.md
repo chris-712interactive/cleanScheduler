@@ -14,6 +14,6 @@ Reminders default off for imported visits (`visit_reminders_enabled`). The impor
 
 Imported Saturday or other non-preset RRULEs stay on **Keep current pattern** in the series editor. The recurring list shows `describeRecurringRrule` so the cadence is readable. Recurring series are not a plan limit.
 
-`/schedule/import` renders one `#schedule-import-file`. The local-stack spec uses the visible input inside `#main`.
+`/schedule/import` renders one `#schedule-import-file`. The card description and the wizard hint both say import does not send email, text messages, or webhooks. The local-stack spec uses the visible input inside `#main` and the first matching disclaimer inside `#main`.
 
 Apply `0181_schedule_csv_import.sql` by hand. Do not apply it from an agent.
