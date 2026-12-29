@@ -29,6 +29,7 @@ export const ENCRYPTED_TABLE_COLUMNS: Record<string, readonly EncryptedColumn[]>
     { column: 'internal_notes', kind: 'note' },
   ],
   tenant_scheduled_visits: [{ column: 'notes', kind: 'note' }],
+  recurring_appointment_rules: [{ column: 'import_notes', kind: 'note' }],
   tenant_invoices: [{ column: 'notes', kind: 'note' }],
   tenant_invoice_payments: [{ column: 'notes', kind: 'note' }],
   tenant_marketing_leads: [{ column: 'phone', kind: 'phone' }],

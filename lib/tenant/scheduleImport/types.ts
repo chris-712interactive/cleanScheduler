@@ -70,7 +70,9 @@ export type ScheduleImportKind = 'visit' | 'series';
 
 export type ScheduleImportSkipReason =
   | 'unmatched_customer'
+  | 'ambiguous_customer'
   | 'unmatched_property'
+  | 'ambiguous_property'
   | 'duplicate'
   | 'past'
   | 'completed'

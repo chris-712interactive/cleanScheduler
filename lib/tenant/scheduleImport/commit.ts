@@ -7,6 +7,7 @@ type Admin = SupabaseClient<Database>;
 
 const MISSING_IMPORT_COLUMNS =
   'Schedule import needs migration 0181_schedule_csv_import.sql applied on this database.';
+const INSERT_CHUNK = 50;
 
 export type ScheduleImportWriteResult = {
   visitsCreated: number;
@@ -20,6 +21,21 @@ function missingImportColumn(message: string | undefined): boolean {
   return Boolean(
     message && /external_ref|imported_at|visit_reminders_enabled|import_notes/i.test(message),
   );
+}
+
+function isDuplicateWrite(error: { code?: string; message?: string } | null): boolean {
+  return (
+    error?.code === '23505' ||
+    Boolean(error?.message && /duplicate key|unique/i.test(error.message))
+  );
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const groups: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    groups.push(items.slice(index, index + size));
+  }
+  return groups;
 }
 
 export async function commitScheduleImport(params: {
@@ -41,52 +57,85 @@ export async function commitScheduleImport(params: {
   let failed = 0;
   const failedDispositions: ScheduleImportDisposition[] = [];
   const createdRuleIds: string[] = [];
+  const materializerErrors: string[] = [];
 
-  for (const row of seriesRows) {
+  for (const batch of chunk(seriesRows, INSERT_CHUNK)) {
+    const payload = batch.map((row) => ({
+      tenant_id: params.tenantId,
+      customer_id: row.matchedCustomerId!,
+      property_id: row.matchedPropertyId,
+      expected_amount_cents: row.amountCents,
+      title: row.draft.title,
+      rrule_definition: row.rruleDefinition!,
+      anchor_starts_at: row.startsAt!,
+      visit_duration_minutes: row.durationMinutes ?? 120,
+      horizon_days: 60,
+      is_active: true,
+      external_ref: row.draft.externalRef,
+      imported_at: importedAt,
+      visit_reminders_enabled: params.sendReminders,
+      import_notes: row.notes,
+    }));
     const { data, error } = await params.admin
       .from('recurring_appointment_rules')
-      .insert({
-        tenant_id: params.tenantId,
-        customer_id: row.matchedCustomerId!,
-        property_id: row.matchedPropertyId,
-        expected_amount_cents: row.amountCents,
-        title: row.draft.title,
-        rrule_definition: row.rruleDefinition!,
-        anchor_starts_at: row.startsAt!,
-        visit_duration_minutes: row.durationMinutes ?? 120,
-        horizon_days: 60,
-        is_active: true,
-        external_ref: row.draft.externalRef,
-        imported_at: importedAt,
-        visit_reminders_enabled: params.sendReminders,
-        import_notes: row.notes,
-      })
-      .select('id')
-      .maybeSingle();
-    if (error || !data) {
-      failed += 1;
-      failedDispositions.push(row);
-      if (missingImportColumn(error?.message)) {
-        return {
-          visitsCreated,
-          seriesCreated,
-          failed,
-          failedDispositions,
-          error: MISSING_IMPORT_COLUMNS,
-        };
-      }
+      .insert(payload)
+      .select('id');
+    if (!error && data) {
+      seriesCreated += data.length;
+      createdRuleIds.push(...data.map((row) => row.id));
       continue;
     }
-    seriesCreated += 1;
-    createdRuleIds.push(data.id);
+    if (missingImportColumn(error?.message)) {
+      return {
+        visitsCreated,
+        seriesCreated,
+        failed: failed + batch.length,
+        failedDispositions: [...failedDispositions, ...batch],
+        error: MISSING_IMPORT_COLUMNS,
+      };
+    }
+    for (const row of batch) {
+      const one = await params.admin
+        .from('recurring_appointment_rules')
+        .insert({
+          tenant_id: params.tenantId,
+          customer_id: row.matchedCustomerId!,
+          property_id: row.matchedPropertyId,
+          expected_amount_cents: row.amountCents,
+          title: row.draft.title,
+          rrule_definition: row.rruleDefinition!,
+          anchor_starts_at: row.startsAt!,
+          visit_duration_minutes: row.durationMinutes ?? 120,
+          horizon_days: 60,
+          is_active: true,
+          external_ref: row.draft.externalRef,
+          imported_at: importedAt,
+          visit_reminders_enabled: params.sendReminders,
+          import_notes: row.notes,
+        })
+        .select('id')
+        .maybeSingle();
+      if (one.error || !one.data) {
+        if (isDuplicateWrite(one.error)) continue;
+        failed += 1;
+        failedDispositions.push(row);
+        continue;
+      }
+      seriesCreated += 1;
+      createdRuleIds.push(one.data.id);
+    }
   }
 
   if (createdRuleIds.length > 0) {
-    await materializeRecurringVisitsForRuleIds(createdRuleIds);
+    const materialized = await materializeRecurringVisitsForRuleIds(
+      params.tenantId,
+      createdRuleIds,
+    );
+    materializerErrors.push(...materialized.errors);
   }
 
-  for (const row of visitRows) {
-    const { error } = await params.admin.from('tenant_scheduled_visits').insert({
+  for (const batch of chunk(visitRows, INSERT_CHUNK)) {
+    const payload = batch.map((row) => ({
       tenant_id: params.tenantId,
       customer_id: row.matchedCustomerId!,
       property_id: row.matchedPropertyId,
@@ -94,30 +143,63 @@ export async function commitScheduleImport(params: {
       title: row.draft.title,
       starts_at: row.startsAt!,
       ends_at: row.endsAt!,
-      status: 'scheduled',
+      status: 'scheduled' as const,
       notes: row.notes,
-      staffing_status: 'needs_staffing',
-      visit_purpose: 'service',
+      staffing_status: 'needs_staffing' as const,
+      visit_purpose: 'service' as const,
       external_ref: row.draft.externalRef,
       imported_at: importedAt,
       visit_reminders_enabled: params.sendReminders,
-    });
-    if (error) {
-      failed += 1;
-      failedDispositions.push(row);
-      if (missingImportColumn(error.message)) {
-        return {
-          visitsCreated,
-          seriesCreated,
-          failed,
-          failedDispositions,
-          error: MISSING_IMPORT_COLUMNS,
-        };
-      }
+    }));
+    const { data, error } = await params.admin
+      .from('tenant_scheduled_visits')
+      .insert(payload)
+      .select('id');
+    if (!error && data) {
+      visitsCreated += data.length;
       continue;
     }
-    visitsCreated += 1;
+    if (missingImportColumn(error?.message)) {
+      return {
+        visitsCreated,
+        seriesCreated,
+        failed: failed + batch.length,
+        failedDispositions: [...failedDispositions, ...batch],
+        error: MISSING_IMPORT_COLUMNS,
+      };
+    }
+    for (const row of batch) {
+      const one = await params.admin.from('tenant_scheduled_visits').insert({
+        tenant_id: params.tenantId,
+        customer_id: row.matchedCustomerId!,
+        property_id: row.matchedPropertyId,
+        expected_amount_cents: row.amountCents,
+        title: row.draft.title,
+        starts_at: row.startsAt!,
+        ends_at: row.endsAt!,
+        status: 'scheduled',
+        notes: row.notes,
+        staffing_status: 'needs_staffing',
+        visit_purpose: 'service',
+        external_ref: row.draft.externalRef,
+        imported_at: importedAt,
+        visit_reminders_enabled: params.sendReminders,
+      });
+      if (one.error) {
+        if (isDuplicateWrite(one.error)) continue;
+        failed += 1;
+        failedDispositions.push(row);
+        continue;
+      }
+      visitsCreated += 1;
+    }
   }
 
-  return { visitsCreated, seriesCreated, failed, failedDispositions };
+  return {
+    visitsCreated,
+    seriesCreated,
+    failed,
+    failedDispositions,
+    error: materializerErrors.length > 0 ? materializerErrors.slice(0, 5).join(' ') : undefined,
+  };
 }

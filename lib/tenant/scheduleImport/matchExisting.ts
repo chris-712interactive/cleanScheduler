@@ -75,51 +75,65 @@ function skip(
   };
 }
 
+function uniqueMatch(matches: ExistingScheduleCustomer[]): {
+  customer: ExistingScheduleCustomer | null;
+  ambiguous: boolean;
+} {
+  const unique = [...new Map(matches.map((row) => [row.customerId, row])).values()];
+  if (unique.length > 1) return { customer: null, ambiguous: true };
+  return { customer: unique[0] ?? null, ambiguous: false };
+}
+
 function matchCustomer(
   draft: ScheduleImportDraft,
   existing: ExistingScheduleCustomer[],
-): ExistingScheduleCustomer | null {
+): { customer: ExistingScheduleCustomer | null; ambiguous: boolean } {
   if (draft.customerExternalRef) {
-    const byRef = existing.find(
-      (row) =>
-        row.externalRef === draft.customerExternalRef ||
-        row.externalRef === `jobber:${draft.customerExternalRef}` ||
-        row.externalRef?.endsWith(`:${draft.customerExternalRef}`),
+    const byRef = uniqueMatch(
+      existing.filter(
+        (row) =>
+          row.externalRef === draft.customerExternalRef ||
+          row.externalRef === `jobber:${draft.customerExternalRef}` ||
+          row.externalRef?.endsWith(`:${draft.customerExternalRef}`),
+      ),
     );
-    if (byRef) return byRef;
+    if (byRef.customer || byRef.ambiguous) return byRef;
   }
   const email = emailKey(draft.email);
   if (email) {
-    const byEmail = existing.find((row) => emailKey(row.email) === email);
-    if (byEmail) return byEmail;
+    const byEmail = uniqueMatch(existing.filter((row) => emailKey(row.email) === email));
+    if (byEmail.customer || byEmail.ambiguous) return byEmail;
   }
   const phone = draft.phone ? (normalizePhoneToE164(draft.phone) ?? draft.phone) : null;
   const last = lastNameKey(draft.lastName);
   if (phone && last) {
-    const byPhone = existing.find(
-      (row) =>
-        (row.phone ? (normalizePhoneToE164(row.phone) ?? row.phone) : null) === phone &&
-        lastNameKey(row.lastName) === last,
+    const byPhone = uniqueMatch(
+      existing.filter(
+        (row) =>
+          (row.phone ? (normalizePhoneToE164(row.phone) ?? row.phone) : null) === phone &&
+          lastNameKey(row.lastName) === last,
+      ),
     );
-    if (byPhone) return byPhone;
+    if (byPhone.customer || byPhone.ambiguous) return byPhone;
   }
   const full =
     nameKey(draft.firstName, draft.lastName) ||
     collapseWhitespace(draft.fullName ?? '').toLowerCase();
   const street = collapseWhitespace(draft.street ?? '').toLowerCase();
   if (full && street) {
-    const byNameStreet = existing.find((row) => {
-      const existingName =
-        nameKey(row.firstName, row.lastName) ||
-        collapseWhitespace(`${row.firstName ?? ''} ${row.lastName ?? ''}`).toLowerCase();
-      if (existingName !== full) return false;
-      return row.properties.some(
-        (property) => collapseWhitespace(property.addressLine1 ?? '').toLowerCase() === street,
-      );
-    });
-    if (byNameStreet) return byNameStreet;
+    return uniqueMatch(
+      existing.filter((row) => {
+        const existingName =
+          nameKey(row.firstName, row.lastName) ||
+          collapseWhitespace(`${row.firstName ?? ''} ${row.lastName ?? ''}`).toLowerCase();
+        if (existingName !== full) return false;
+        return row.properties.some(
+          (property) => collapseWhitespace(property.addressLine1 ?? '').toLowerCase() === street,
+        );
+      }),
+    );
   }
-  return null;
+  return { customer: null, ambiguous: false };
 }
 
 function matchProperty(
@@ -128,16 +142,29 @@ function matchProperty(
 ): { propertyId: string | null; reason: ScheduleImportSkipReason | null; detail: string | null } {
   const street = collapseWhitespace(draft.street ?? '');
   if (street) {
-    const key = propertyAddressKey(street, draft.postalCode);
-    const match = customer.properties.find(
-      (property) => propertyAddressKey(property.addressLine1, property.postalCode) === key,
-    );
-    if (match) return { propertyId: match.propertyId, reason: null, detail: null };
-    const streetOnly = customer.properties.find(
-      (property) =>
-        collapseWhitespace(property.addressLine1 ?? '').toLowerCase() === street.toLowerCase(),
-    );
-    if (streetOnly) return { propertyId: streetOnly.propertyId, reason: null, detail: null };
+    const incomingZip = (draft.postalCode ?? '').replace(/\D/g, '').slice(0, 5);
+    const matches = customer.properties.filter((property) => {
+      const sameStreet =
+        collapseWhitespace(property.addressLine1 ?? '').toLowerCase() === street.toLowerCase();
+      if (!sameStreet) return false;
+      const existingZip = (property.postalCode ?? '').replace(/\D/g, '').slice(0, 5);
+      if (incomingZip && existingZip) {
+        return (
+          propertyAddressKey(street, draft.postalCode) ===
+          propertyAddressKey(property.addressLine1, property.postalCode)
+        );
+      }
+      return true;
+    });
+    const unique = [...new Map(matches.map((row) => [row.propertyId, row])).values()];
+    if (unique.length > 1) {
+      return {
+        propertyId: null,
+        reason: 'ambiguous_property',
+        detail: 'More than one service address matches this street.',
+      };
+    }
+    if (unique[0]) return { propertyId: unique[0].propertyId, reason: null, detail: null };
     return {
       propertyId: null,
       reason: 'unmatched_property',
@@ -257,7 +284,18 @@ export function disposeScheduleImportDrafts(params: {
       continue;
     }
 
-    const customer = matchCustomer(flaggedDraft, params.customers);
+    const matched = matchCustomer(flaggedDraft, params.customers);
+    if (matched.ambiguous) {
+      dispositions.push(
+        skip(
+          flaggedDraft,
+          'ambiguous_customer',
+          `More than one customer matches ${customerDisplay(draft)}.`,
+        ),
+      );
+      continue;
+    }
+    const customer = matched.customer;
     if (!customer) {
       dispositions.push(
         skip(
@@ -461,7 +499,9 @@ export function disposeScheduleImportDrafts(params: {
 
 export function skipReasonLabel(reason: ScheduleImportSkipReason | null): string {
   if (reason === 'unmatched_customer') return 'Unmatched customer';
+  if (reason === 'ambiguous_customer') return 'Ambiguous customer';
   if (reason === 'unmatched_property') return 'Unmatched address';
+  if (reason === 'ambiguous_property') return 'Ambiguous address';
   if (reason === 'duplicate') return 'Already here';
   if (reason === 'past') return 'Past';
   if (reason === 'completed') return 'Completed';

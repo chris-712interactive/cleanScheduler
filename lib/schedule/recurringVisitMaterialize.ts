@@ -45,21 +45,27 @@ export async function materializeRecurringVisitsForAllTenants(): Promise<{
   return materializeRecurringVisitRules();
 }
 
-/** Generate visits for the imported series only. Does not walk every tenant. */
-export async function materializeRecurringVisitsForRuleIds(ruleIds: string[]): Promise<{
+/** Generate visits for the imported series only. Scoped to one tenant and the given rule ids. */
+export async function materializeRecurringVisitsForRuleIds(
+  tenantId: string,
+  ruleIds: string[],
+): Promise<{
   rules: number;
   inserted: number;
   skippedDuplicates: number;
   errors: string[];
 }> {
   const ids = [...new Set(ruleIds.map((id) => id.trim()).filter(Boolean))];
-  if (ids.length === 0) {
+  if (!tenantId.trim() || ids.length === 0) {
     return { rules: 0, inserted: 0, skippedDuplicates: 0, errors: [] };
   }
-  return materializeRecurringVisitRules(ids);
+  return materializeRecurringVisitRules({ tenantId, ruleIds: ids });
 }
 
-async function materializeRecurringVisitRules(ruleIds?: string[]): Promise<{
+async function materializeRecurringVisitRules(scope?: {
+  tenantId: string;
+  ruleIds: string[];
+}): Promise<{
   rules: number;
   inserted: number;
   skippedDuplicates: number;
@@ -76,56 +82,54 @@ async function materializeRecurringVisitRules(ruleIds?: string[]): Promise<{
   const savedCrewEnabledByTenant = new Map<string, boolean>();
   const timeZoneByTenant = new Map<string, string>();
   const crewAssigneesByKey = new Map<string, string[]>();
-  const allowedIds = ruleIds ? new Set(ruleIds) : null;
+  const idChunks = scope ? chunk(scope.ruleIds, IN_FILTER_CHUNK) : [null];
 
-  let afterId: string | null = null;
-  for (;;) {
-    let query = admin
-      .from('recurring_appointment_rules')
-      .select('*')
-      .eq('is_active', true)
-      .order('id', { ascending: true })
-      .limit(RECURRING_MATERIALIZE_PAGE_SIZE);
-    if (afterId) query = query.gt('id', afterId);
-    if (ruleIds && ruleIds.length > 0 && ruleIds.length <= IN_FILTER_CHUNK) {
-      query = query.in('id', ruleIds);
-    }
-    const { data, error } = await query;
-    if (error) {
-      throw new Error(error.message);
-    }
-    const ruleRows = ((data ?? []) as RuleRow[]).filter((rule) =>
-      allowedIds ? allowedIds.has(rule.id) : true,
-    );
-    if ((data ?? []).length === 0) break;
-    afterId = (data ?? [])[(data ?? []).length - 1]!.id;
-    if (ruleRows.length === 0) {
-      if ((data ?? []).length < RECURRING_MATERIALIZE_PAGE_SIZE) break;
-      continue;
-    }
-    ruleCount += ruleRows.length;
+  for (const idChunk of idChunks) {
+    let afterId: string | null = null;
+    for (;;) {
+      let query = admin
+        .from('recurring_appointment_rules')
+        .select('*')
+        .eq('is_active', true)
+        .order('id', { ascending: true })
+        .limit(RECURRING_MATERIALIZE_PAGE_SIZE);
+      if (scope) query = query.eq('tenant_id', scope.tenantId);
+      if (idChunk) query = query.in('id', idChunk);
+      if (afterId) query = query.gt('id', afterId);
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(error.message);
+      }
+      const ruleRows = (data ?? []) as RuleRow[];
+      if (ruleRows.length === 0) break;
+      afterId = ruleRows[ruleRows.length - 1]!.id;
+      ruleCount += ruleRows.length;
 
-    await loadMissingTenantTimeZones(admin, ruleRows, timeZoneByTenant);
-    const related = await loadRelatedStarts(admin, ruleRows, from);
+      await loadMissingTenantTimeZones(admin, ruleRows, timeZoneByTenant);
+      const related = await loadRelatedStarts(admin, ruleRows, from);
+      const occupied = await loadOccupiedImportedOneOffDates(admin, ruleRows, timeZoneByTenant);
 
-    for (const raw of ruleRows) {
-      try {
-        const result = await materializeOneRule({
-          admin,
-          raw,
-          from,
-          timeZoneByTenant,
-          savedCrewEnabledByTenant,
-          crewAssigneesByKey,
-          existingStartsAt: related.visits.get(raw.id) ?? [],
-          skippedStartsAt: related.skips.get(raw.id) ?? [],
-          relatedError: related.errors.get(raw.id),
-          errors,
-        });
-        inserted += result.inserted;
-        skippedDuplicates += result.skippedDuplicates;
-      } catch (e) {
-        errors.push(`${raw.id}: ${e instanceof Error ? e.message : String(e)}`);
+      for (const raw of ruleRows) {
+        try {
+          const result = await materializeOneRule({
+            admin,
+            raw,
+            from,
+            timeZoneByTenant,
+            savedCrewEnabledByTenant,
+            crewAssigneesByKey,
+            existingStartsAt: related.visits.get(raw.id) ?? [],
+            skippedStartsAt: related.skips.get(raw.id) ?? [],
+            relatedError: related.errors.get(raw.id),
+            occupiedDates: occupied.keys,
+            occupiedError: occupied.error,
+            errors,
+          });
+          inserted += result.inserted;
+          skippedDuplicates += result.skippedDuplicates;
+        } catch (e) {
+          errors.push(`${raw.id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
     }
   }
@@ -275,6 +279,8 @@ async function materializeOneRule(params: {
   existingStartsAt: string[];
   skippedStartsAt: string[];
   relatedError?: string;
+  occupiedDates: Set<string>;
+  occupiedError?: string;
   errors: string[];
 }): Promise<{ inserted: number; skippedDuplicates: number }> {
   const { raw, from, errors } = params;
@@ -308,7 +314,12 @@ async function materializeOneRule(params: {
     skippedStartsAt,
   });
 
-  const occupiedDates = await occupiedDatesForImportedRule(params.admin, raw, timeZone);
+  const importedAt = 'imported_at' in raw ? raw.imported_at : null;
+  if (importedAt && params.occupiedError) {
+    errors.push(`${raw.id}: ${params.occupiedError}`);
+    return { inserted: 0, skippedDuplicates: 0 };
+  }
+  const occupiedDates = importedAt ? params.occupiedDates : new Set<string>();
   const insertStartsAt = plan.insertStartsAt.filter((startsAt) => {
     if (occupiedDates.size === 0) return true;
     const key = `${raw.customer_id}|${raw.property_id ?? ''}|${calendarDateKeyInTimeZone(timeZone, new Date(startsAt))}`;
@@ -388,42 +399,60 @@ function importedVisitMarkers(
   };
 }
 
-async function occupiedDatesForImportedRule(
+async function loadOccupiedImportedOneOffDates(
   admin: Admin,
-  raw: RuleRow,
-  timeZone: string,
-): Promise<Set<string>> {
-  const importedAt = 'imported_at' in raw ? raw.imported_at : null;
-  if (!importedAt) return new Set();
-  const window = ruleWindow(raw, new Date());
+  rules: RuleRow[],
+  timeZoneByTenant: Map<string, string>,
+): Promise<{ keys: Set<string>; error?: string }> {
+  const imported = rules.filter((rule) => 'imported_at' in rule && rule.imported_at);
+  if (imported.length === 0) return { keys: new Set() };
+  const from = new Date();
+  const window = unionWindow(imported, from);
+  const customerIds = [...new Set(imported.map((rule) => rule.customer_id))];
+  const tenantIds = [...new Set(imported.map((rule) => rule.tenant_id))];
   try {
-    const rows = await fetchPagedRows<{
-      customer_id: string;
-      property_id: string | null;
-      starts_at: string;
-      status: string;
-    }>((pageFrom, pageTo) =>
-      admin
-        .from('tenant_scheduled_visits')
-        .select('customer_id, property_id, starts_at, status')
-        .eq('tenant_id', raw.tenant_id)
-        .eq('customer_id', raw.customer_id)
-        .gte('starts_at', window.windowStart)
-        .lte('starts_at', window.windowEnd)
-        .order('id', { ascending: true })
-        .range(pageFrom, pageTo),
-    );
     const keys = new Set<string>();
-    for (const row of rows) {
-      if (row.status === 'cancelled') continue;
-      if ((row.property_id ?? null) !== (raw.property_id ?? null)) continue;
-      keys.add(
-        `${row.customer_id}|${row.property_id ?? ''}|${calendarDateKeyInTimeZone(timeZone, new Date(row.starts_at))}`,
-      );
+    for (const tenantChunk of chunk(tenantIds, IN_FILTER_CHUNK)) {
+      for (const customerChunk of chunk(customerIds, IN_FILTER_CHUNK)) {
+        const rows = await fetchPagedRows<{
+          tenant_id: string;
+          customer_id: string;
+          property_id: string | null;
+          starts_at: string;
+          status: string;
+          imported_at: string | null;
+          recurring_rule_id: string | null;
+        }>((pageFrom, pageTo) =>
+          admin
+            .from('tenant_scheduled_visits')
+            .select(
+              'tenant_id, customer_id, property_id, starts_at, status, imported_at, recurring_rule_id',
+            )
+            .in('tenant_id', tenantChunk)
+            .in('customer_id', customerChunk)
+            .is('recurring_rule_id', null)
+            .not('imported_at', 'is', null)
+            .gte('starts_at', window.windowStart)
+            .lte('starts_at', window.windowEnd)
+            .order('id', { ascending: true })
+            .range(pageFrom, pageTo),
+        );
+        for (const row of rows) {
+          if (row.status === 'cancelled') continue;
+          if (!row.imported_at || row.recurring_rule_id) continue;
+          const timeZone = timeZoneByTenant.get(row.tenant_id) ?? DEFAULT_TENANT_TIMEZONE;
+          keys.add(
+            `${row.customer_id}|${row.property_id ?? ''}|${calendarDateKeyInTimeZone(timeZone, new Date(row.starts_at))}`,
+          );
+        }
+      }
     }
-    return keys;
-  } catch {
-    return new Set();
+    return { keys };
+  } catch (e) {
+    return {
+      keys: new Set(),
+      error: e instanceof Error ? e.message : 'Could not load imported one-off visits.',
+    };
   }
 }
 

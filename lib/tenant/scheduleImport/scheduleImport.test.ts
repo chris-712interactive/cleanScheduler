@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canImportTenantSchedule } from '@/lib/tenant/scheduleImport/access';
-import { commitScheduleImport } from '@/lib/tenant/scheduleImport/commit';
 import { buildScheduleImportErrorCsv } from '@/lib/tenant/scheduleImport/errorCsv';
 import { disposeScheduleImportDrafts } from '@/lib/tenant/scheduleImport/matchExisting';
 import { parseScheduleImportCsv } from '@/lib/tenant/scheduleImport/parseScheduleImportCsv';
@@ -125,6 +124,22 @@ describe('schedule CSV import presets', () => {
     expect(rows[0]?.draft.kind).toBe('series');
     expect(rows[0]?.rruleDefinition).toBe('FREQ=WEEKLY;BYDAY=MO;INTERVAL=1');
   });
+
+  it('collapses many generic appointment rows for the same recurring job into one series', () => {
+    const csv = [
+      'Customer Full Name,Service Frequency,Appointment Date,Street,Zip',
+      'Riley Example,Weekly,01/25/2027 11:00 AM,1 Home Street,28801',
+      'Riley Example,Weekly,02/01/2027 11:00 AM,1 Home Street,28801',
+      'Riley Example,Weekly,02/08/2027 11:00 AM,1 Home Street,28801',
+    ].join('\n');
+    const parsed = parseScheduleImportCsv(csv);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.drafts).toHaveLength(1);
+    const rows = plan(csv);
+    expect(rows.filter((row) => row.action === 'create')).toHaveLength(1);
+    expect(rows[0]?.draft.kind).toBe('series');
+  });
 });
 
 describe('schedule CSV import matching and dedupe', () => {
@@ -184,6 +199,34 @@ describe('schedule CSV import matching and dedupe', () => {
     expect(covered[0]?.skipReason).toBe('series_covers_date');
   });
 
+  it('skips an ambiguous customer match and requires ZIP when both sides have one', () => {
+    const twin: ExistingScheduleCustomer = {
+      ...riley,
+      customerId: 'cust-riley-2',
+      email: 'other.residential@example.test',
+    };
+    const parsed = parseScheduleImportCsv(
+      'Client name,Date,Service Street,Service Zip\nRiley Example,01/15/2027 10:00 AM,1 Home Street,28801\n',
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const ambiguous = disposeScheduleImportDrafts({
+      drafts: parsed.parsed.drafts,
+      customers: [riley, twin],
+      visits: [],
+      series: [],
+      timeZone: 'America/New_York',
+      jobTypeMinutes: new Map(),
+      now,
+    });
+    expect(ambiguous[0]?.skipReason).toBe('ambiguous_customer');
+
+    const zipMiss = plan(
+      'Client name,Client email,Date,Service Street,Service Zip\nRiley Example,customer.residential@example.test,01/15/2027 10:00 AM,1 Home Street,99999\n',
+    );
+    expect(zipMiss[0]?.skipReason).toBe('unmatched_property');
+  });
+
   it('uses the only property when the row has no street', () => {
     const rows = plan(
       'Client name,Client email,Date\nCasey Example,casey.residential@example.test,01/19/2027 9:00 AM\n',
@@ -226,6 +269,8 @@ describe('schedule CSV import permissions, isolation, and side effects', () => {
       'utf8',
     );
     expect(source).toContain(".eq('tenant_id', tenantId)");
+    expect(source).toContain(".order('id', { ascending: true })");
+    expect(source).toContain(".gt('id', afterId)");
     const actions = readFileSync(
       join(process.cwd(), 'app/tenant/schedule/importActions.ts'),
       'utf8',
@@ -259,7 +304,34 @@ describe('imported series cadence display', () => {
 });
 
 describe('commitScheduleImport', () => {
-  it('is exported for the server action', () => {
-    expect(typeof commitScheduleImport).toBe('function');
+  it('batches inserts, scopes materialize to the tenant, and treats unique conflicts as already imported', () => {
+    const source = readFileSync(join(process.cwd(), 'lib/tenant/scheduleImport/commit.ts'), 'utf8');
+    expect(source).toContain('INSERT_CHUNK');
+    expect(source).toContain('materializeRecurringVisitsForRuleIds(');
+    expect(source).toContain('params.tenantId');
+    expect(source).toContain('createdRuleIds');
+    expect(source).toContain('23505');
+    expect(source).toContain('materialized.errors');
+  });
+});
+
+describe('schedule import encryption and materializer guards', () => {
+  it('encrypts series import_notes and copies them onto generated visits', () => {
+    const fields = readFileSync(
+      join(process.cwd(), 'lib/security/columnEncryptionFields.ts'),
+      'utf8',
+    );
+    expect(fields).toContain(
+      "recurring_appointment_rules: [{ column: 'import_notes', kind: 'note' }]",
+    );
+    const materializer = readFileSync(
+      join(process.cwd(), 'lib/schedule/recurringVisitMaterialize.ts'),
+      'utf8',
+    );
+    expect(materializer).toContain('importedNotes(raw)');
+    expect(materializer).toContain(".is('recurring_rule_id', null)");
+    expect(materializer).toContain(".not('imported_at', 'is', null)");
+    expect(materializer).toContain('occupiedError');
+    expect(materializer).toContain(".eq('tenant_id', scope.tenantId)");
   });
 });

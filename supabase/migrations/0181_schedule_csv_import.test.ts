@@ -15,6 +15,14 @@ describe('0181_schedule_csv_import.sql', () => {
     expect(sql).toContain('imported_at timestamptz');
     expect(sql).toContain('visit_reminders_enabled boolean not null default true');
     expect(sql).toContain('import_notes text');
+    expect(sql).toContain('v_old.import_notes');
+    expect(sql).toContain('v_old.imported_at');
+    expect(sql).toContain('v_old.visit_reminders_enabled');
+    expect(sql).toContain('security definer');
+    expect(sql).toContain('set search_path = public');
+    expect(sql).toContain(
+      'grant execute on function public.split_recurring_series(uuid, uuid, jsonb) to service_role',
+    );
     expect(sql).toContain('Do not apply it from an agent');
   });
 });
