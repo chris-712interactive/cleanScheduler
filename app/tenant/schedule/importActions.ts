@@ -230,6 +230,7 @@ export async function commitScheduleImport(
       skipped,
       failed: written.failed,
       error: written.failed > 0 ? written.error : undefined,
+      warning: written.failed > 0 ? undefined : written.error,
       issues,
     };
   } catch (error) {

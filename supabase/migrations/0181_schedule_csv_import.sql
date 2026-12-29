@@ -85,12 +85,16 @@ alter table public.recurring_appointment_rules
   add constraint recurring_appointment_rules_import_notes_len
   check (import_notes is null or char_length(import_notes) <= 16000);
 
+-- Include the anchor so a this-and-future split can leave the old imported
+-- series active beside the new one. Coalesce keeps a null property_id inside
+-- the unique key; Postgres unique indexes otherwise treat nulls as distinct.
 create unique index if not exists recurring_appointment_rules_imported_series_uidx
   on public.recurring_appointment_rules (
     tenant_id,
     customer_id,
     coalesce(property_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    rrule_definition
+    rrule_definition,
+    anchor_starts_at
   )
   where imported_at is not null and is_active;
 
@@ -101,7 +105,9 @@ create unique index if not exists tenant_scheduled_visits_imported_one_off_uidx
     coalesce(property_id, '00000000-0000-0000-0000-000000000000'::uuid),
     starts_at
   )
-  where imported_at is not null and recurring_rule_id is null;
+  where imported_at is not null
+    and recurring_rule_id is null
+    and status <> 'cancelled';
 
 -- This-and-future splits must keep import markers so reminders stay off.
 create or replace function public.split_recurring_series(

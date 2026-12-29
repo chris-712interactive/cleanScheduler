@@ -302,6 +302,7 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
             webhooks were sent.
           </p>
           {result.error ? <p className={styles.error}>{result.error}</p> : null}
+          {result.warning ? <p className={styles.warning}>{result.warning}</p> : null}
           {result.issues && result.issues.length > 0 ? (
             <Button
               type="button"

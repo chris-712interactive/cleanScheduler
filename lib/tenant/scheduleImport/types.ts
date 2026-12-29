@@ -229,6 +229,7 @@ export type ScheduleImportIssue = {
 export type ScheduleImportCommitResult = {
   ok: boolean;
   error?: string;
+  warning?: string;
   visitsCreated?: number;
   seriesCreated?: number;
   skipped?: number;

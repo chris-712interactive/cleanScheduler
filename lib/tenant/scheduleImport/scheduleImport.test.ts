@@ -135,10 +135,26 @@ describe('schedule CSV import presets', () => {
     const parsed = parseScheduleImportCsv(csv);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.parsed.drafts).toHaveLength(1);
+    expect(parsed.parsed.drafts).toHaveLength(3);
     const rows = plan(csv);
     expect(rows.filter((row) => row.action === 'create')).toHaveLength(1);
-    expect(rows[0]?.draft.kind).toBe('series');
+    expect(rows.find((row) => row.action === 'create')?.draft.kind).toBe('series');
+  });
+
+  it('starts a collapsed series from the earliest upcoming usable row', () => {
+    const csv = [
+      'Customer Full Name,Service Frequency,Appointment Date,Street,Zip,Job Status',
+      'Riley Example,Weekly,02/08/2027 11:00 AM,1 Home Street,28801,Scheduled',
+      'Riley Example,Weekly,12/15/2026 11:00 AM,1 Home Street,28801,Scheduled',
+      'Riley Example,Weekly,01/25/2027 11:00 AM,1 Home Street,28801,Cancelled',
+      'Riley Example,Weekly,01/18/2027 11:00 AM,1 Home Street,28801,Scheduled',
+    ].join('\n');
+    const rows = plan(csv);
+    const created = rows.find((row) => row.action === 'create');
+    expect(created?.draft.kind).toBe('series');
+    expect(created?.startsAt).toBe('2027-01-18T16:00:00.000Z');
+    expect(rows.some((row) => row.skipReason === 'cancelled')).toBe(true);
+    expect(rows.some((row) => row.skipReason === 'past')).toBe(true);
   });
 });
 
@@ -312,6 +328,11 @@ describe('commitScheduleImport', () => {
     expect(source).toContain('createdRuleIds');
     expect(source).toContain('23505');
     expect(source).toContain('materialized.errors');
+    const actions = readFileSync(
+      join(process.cwd(), 'app/tenant/schedule/importActions.ts'),
+      'utf8',
+    );
+    expect(actions).toContain('warning: written.failed > 0 ? undefined : written.error');
   });
 });
 

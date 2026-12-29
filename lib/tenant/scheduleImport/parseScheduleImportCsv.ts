@@ -11,7 +11,6 @@ import {
 import {
   SCHEDULE_IMPORT_MAX_ROWS,
   type ParsedScheduleCsv,
-  type ScheduleImportDraft,
   type ScheduleImportOptions,
   type ScheduleImportSource,
 } from '@/lib/tenant/scheduleImport/types';
@@ -97,7 +96,7 @@ export function parseScheduleImportCsv(
   }
 
   const map = customMap ?? presetColumnMap(table.headers, source);
-  const drafts = collapseSeriesDrafts(mapScheduleRows(table.headers, dataRows, map, source));
+  const drafts = mapScheduleRows(table.headers, dataRows, map, source);
   const columns = columnReportFor(table.headers, source, customMap);
   return {
     ok: true,
@@ -118,41 +117,6 @@ export function parseScheduleImportCsv(
 
 function suggestFallback(headers: string[]) {
   return presetColumnMap(headers, 'generic');
-}
-
-/** Many appointment rows for the same recurring job become one series, using the earliest date. */
-export function collapseSeriesDrafts(drafts: ScheduleImportDraft[]): ScheduleImportDraft[] {
-  const series: ScheduleImportDraft[] = [];
-  const visits: ScheduleImportDraft[] = [];
-  const groups = new Map<string, ScheduleImportDraft>();
-
-  for (const draft of drafts) {
-    if (draft.kind !== 'series') {
-      visits.push(draft);
-      continue;
-    }
-    const key = [
-      draft.externalRef ?? '',
-      (draft.customerExternalRef ?? '').toLowerCase(),
-      (draft.email ?? '').toLowerCase(),
-      (draft.fullName ?? `${draft.firstName ?? ''} ${draft.lastName ?? ''}`).trim().toLowerCase(),
-      (draft.street ?? '').toLowerCase(),
-      (draft.postalCode ?? '').replace(/\D/g, '').slice(0, 5),
-      (draft.frequencyRaw ?? '').toLowerCase(),
-    ].join('|');
-    const existing = groups.get(key);
-    if (!existing) {
-      groups.set(key, draft);
-      continue;
-    }
-    existing.warnings = [
-      ...existing.warnings,
-      'Later appointments for this series were collapsed.',
-    ];
-  }
-
-  series.push(...groups.values());
-  return [...series, ...visits];
 }
 
 export function scheduleImportSourceLabel(source: ScheduleImportSource): string {

@@ -234,6 +234,137 @@ function seriesDateKeys(
   return keys;
 }
 
+function seriesCollapseKey(draft: ScheduleImportDraft): string {
+  return [
+    draft.externalRef ?? '',
+    (draft.customerExternalRef ?? '').toLowerCase(),
+    (draft.email ?? '').toLowerCase(),
+    (draft.fullName ?? `${draft.firstName ?? ''} ${draft.lastName ?? ''}`).trim().toLowerCase(),
+    (draft.street ?? '').toLowerCase(),
+    (draft.postalCode ?? '').replace(/\D/g, '').slice(0, 5),
+    (draft.frequencyRaw ?? '').toLowerCase(),
+  ].join('|');
+}
+
+function seriesStartIso(draft: ScheduleImportDraft, timeZone: string): string | null {
+  const dateSource = draft.scheduleStartRaw ?? draft.dateRaw;
+  if (!dateSource) return null;
+  const split = splitDateAndTime(dateSource);
+  const start = localDateTimeToIso(
+    split.date ?? dateSource,
+    draft.startTimeRaw || split.time,
+    timeZone,
+  );
+  return start?.iso ?? null;
+}
+
+/** Keep cancelled and completed rows visible, and start each series from the earliest upcoming usable row. */
+export function collapseSeriesDrafts(
+  drafts: ScheduleImportDraft[],
+  timeZone: string,
+  now: Date,
+): {
+  series: ScheduleImportDraft[];
+  visits: ScheduleImportDraft[];
+  skipped: ScheduleImportDisposition[];
+} {
+  const visits = drafts.filter((draft) => draft.kind === 'visit');
+  const skipped: ScheduleImportDisposition[] = [];
+  const groups = new Map<string, ScheduleImportDraft[]>();
+
+  for (const draft of drafts) {
+    if (draft.kind !== 'series') continue;
+    if (
+      isCancelledStatus(draft.statusRaw) ||
+      isCompletedStatus(draft.statusRaw, draft.completedRaw)
+    ) {
+      skipped.push(
+        skip(
+          draft,
+          isCancelledStatus(draft.statusRaw) ? 'cancelled' : 'completed',
+          isCancelledStatus(draft.statusRaw)
+            ? 'Cancelled rows are skipped.'
+            : 'Completed rows are skipped.',
+        ),
+      );
+      continue;
+    }
+    const key = seriesCollapseKey(draft);
+    const list = groups.get(key) ?? [];
+    list.push(draft);
+    groups.set(key, list);
+  }
+
+  const series: ScheduleImportDraft[] = [];
+  for (const group of groups.values()) {
+    const ranked = group
+      .map((draft) => ({ draft, startsAt: seriesStartIso(draft, timeZone) }))
+      .filter((row): row is { draft: ScheduleImportDraft; startsAt: string } =>
+        Boolean(row.startsAt),
+      )
+      .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
+    const upcoming = ranked.filter((row) => Date.parse(row.startsAt) >= now.getTime());
+    const chosen = upcoming[0] ?? null;
+    if (!chosen) {
+      for (const draft of group) {
+        const startsAt = seriesStartIso(draft, timeZone);
+        if (!startsAt) {
+          skipped.push(
+            skip(
+              draft,
+              draft.scheduleStartRaw || draft.dateRaw ? 'invalid' : 'missing_date',
+              draft.scheduleStartRaw || draft.dateRaw
+                ? 'Could not read the date or start time.'
+                : 'The row has no date.',
+            ),
+          );
+          continue;
+        }
+        skipped.push(skip(draft, 'past', 'Past series rows are skipped.'));
+      }
+      continue;
+    }
+    series.push({
+      ...chosen.draft,
+      warnings: [
+        ...chosen.draft.warnings,
+        ...(group.length > 1
+          ? ['Later or earlier appointments for this series were collapsed.']
+          : []),
+      ],
+    });
+    for (const draft of group) {
+      if (draft.sourceRow === chosen.draft.sourceRow) continue;
+      const startsAt = seriesStartIso(draft, timeZone);
+      if (!startsAt) {
+        skipped.push(
+          skip(
+            draft,
+            draft.scheduleStartRaw || draft.dateRaw ? 'invalid' : 'missing_date',
+            draft.scheduleStartRaw || draft.dateRaw
+              ? 'Could not read the date or start time.'
+              : 'The row has no date.',
+          ),
+        );
+        continue;
+      }
+      if (Date.parse(startsAt) < now.getTime()) {
+        skipped.push(skip(draft, 'past', 'Past series rows are skipped.'));
+        continue;
+      }
+      skipped.push(
+        skip(
+          draft,
+          'duplicate',
+          'Collapsed into the series from the earliest upcoming appointment.',
+        ),
+      );
+    }
+  }
+
+  return { series, visits, skipped };
+}
+
 export function disposeScheduleImportDrafts(params: {
   drafts: ScheduleImportDraft[];
   customers: ExistingScheduleCustomer[];
@@ -248,8 +379,10 @@ export function disposeScheduleImportDrafts(params: {
   const pendingSeries: ExistingScheduleSeries[] = [...params.series];
   const pendingVisits: ExistingScheduleVisit[] = [...params.visits];
 
-  const seriesDrafts = params.drafts.filter((draft) => draft.kind === 'series');
-  const visitDrafts = params.drafts.filter((draft) => draft.kind === 'visit');
+  const collapsed = collapseSeriesDrafts(params.drafts, params.timeZone, now);
+  const seriesDrafts = collapsed.series;
+  const visitDrafts = collapsed.visits;
+  dispositions.push(...collapsed.skipped);
 
   for (const draft of [...seriesDrafts, ...visitDrafts]) {
     if (isCancelledStatus(draft.statusRaw)) {
