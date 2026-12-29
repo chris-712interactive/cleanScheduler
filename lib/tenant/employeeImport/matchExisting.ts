@@ -19,6 +19,12 @@ export type ExistingEmployeeInvite = {
   email: string;
 };
 
+export type EmployeeImportDispositionExtras = {
+  matchedMemberUserId?: string | null;
+  matchedRosterId?: string | null;
+  matchedInviteToken?: string | null;
+};
+
 export type ExistingImportedEmployee = {
   id: string;
   email: string;
@@ -41,6 +47,7 @@ function skip(
     skipDetail: detail,
     matchedMemberUserId: extras.matchedMemberUserId ?? null,
     matchedRosterId: extras.matchedRosterId ?? null,
+    matchedInviteToken: extras.matchedInviteToken ?? null,
     willInvite: false,
   };
 }
@@ -139,6 +146,7 @@ export function disposeEmployeeImportDrafts(params: {
     if (pending.length > 0) {
       return skip(draft, 'pending_invite', 'An invite is already pending for this email.', {
         matchedRosterId: rosterMatch?.id ?? null,
+        matchedInviteToken: pending[0]?.token ?? null,
       });
     }
     if (rosterMatch && rosterMatch.email.toLowerCase() === email) {
@@ -151,11 +159,14 @@ export function disposeEmployeeImportDrafts(params: {
     const sameNameDifferentEmail = memberByName.filter(
       (row) => (row.email ?? '').toLowerCase() !== email,
     );
-    if (sameNameDifferentEmail.length > 0) {
+    const rosterNameConflict = (rosterByName.get(nameKey) ?? []).filter(
+      (row) => row.email.toLowerCase() !== email,
+    );
+    if (sameNameDifferentEmail.length > 0 || rosterNameConflict.length > 0) {
       return skip(
         draft,
         'name_email_conflict',
-        'A member already has this name with a different email. Choose a different email or leave this person unchecked.',
+        'Someone already has this name with a different email. Choose a different email or leave this person unchecked.',
       );
     }
     if (seenNames.has(nameKey) && !sourceId) {
@@ -173,6 +184,7 @@ export function disposeEmployeeImportDrafts(params: {
       skipDetail: null,
       matchedMemberUserId: null,
       matchedRosterId: rosterMatch?.id ?? null,
+      matchedInviteToken: null,
       willInvite: true,
     };
   });

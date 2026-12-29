@@ -15,6 +15,51 @@ import type {
 
 type Admin = SupabaseClient<Database>;
 
+async function rememberImportedEmployeeId(params: {
+  admin: Admin;
+  tenantId: string;
+  source: EmployeeImportSource;
+  row: EmployeeImportDisposition;
+}): Promise<string | null> {
+  const importedEmployeeId = params.row.draft.importedEmployeeId;
+  if (!importedEmployeeId || !params.row.draft.email || !params.row.draft.fullName) return null;
+
+  if (params.row.matchedRosterId) {
+    const updated = await params.admin
+      .from('tenant_imported_employees')
+      .update({
+        imported_employee_id: importedEmployeeId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', params.row.matchedRosterId)
+      .eq('tenant_id', params.tenantId)
+      .is('imported_employee_id', null);
+    return updated.error?.message ?? null;
+  }
+
+  const membership = params.row.matchedMemberUserId
+    ? await params.admin
+        .from('tenant_memberships')
+        .select('id')
+        .eq('tenant_id', params.tenantId)
+        .eq('user_id', params.row.matchedMemberUserId)
+        .maybeSingle()
+    : { data: null };
+
+  const inserted = await params.admin.from('tenant_imported_employees').insert({
+    tenant_id: params.tenantId,
+    full_name: params.row.draft.fullName,
+    email_normalized: params.row.draft.email.toLowerCase(),
+    phone: params.row.draft.phone,
+    imported_employee_id: importedEmployeeId,
+    source: params.source,
+    invite_token: params.row.matchedInviteToken,
+    user_id: params.row.matchedMemberUserId,
+    membership_id: membership.data?.id ?? null,
+  });
+  return inserted.error?.message ?? null;
+}
+
 export async function commitEmployeeImport(params: {
   admin: Admin;
   tenantId: string;
@@ -45,7 +90,28 @@ export async function commitEmployeeImport(params: {
         email: row.draft.email ?? '',
         reason: row.skipDetail ?? 'Skipped',
       });
-      if (row.matchedMemberUserId || row.matchedRosterId) linked += 1;
+      if (row.matchedMemberUserId || row.matchedRosterId || row.matchedInviteToken) {
+        const rememberError = await rememberImportedEmployeeId({
+          admin: params.admin,
+          tenantId: params.tenantId,
+          source: params.source,
+          row,
+        });
+        if (rememberError) {
+          if (isMissingEmployeeImportSchema({ message: rememberError })) {
+            return {
+              invited,
+              linked,
+              failed: failed + 1,
+              emailSuppressed,
+              issues,
+              error: EMPLOYEE_IMPORT_MIGRATION_MESSAGE,
+            };
+          }
+        } else {
+          linked += 1;
+        }
+      }
       continue;
     }
     if (!row.draft.email || !row.draft.fullName) {
@@ -90,6 +156,7 @@ export async function commitEmployeeImport(params: {
       invite_token: issued.token,
     });
     if (rosterWrite.error) {
+      await params.admin.from('employee_invites').delete().eq('token', issued.token);
       if (isMissingEmployeeImportSchema(rosterWrite.error)) {
         return {
           invited,

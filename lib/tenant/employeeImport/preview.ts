@@ -1,6 +1,5 @@
 import { employeeSkipReasonLabel } from '@/lib/tenant/employeeImport/matchExisting';
 import {
-  EMPLOYEE_IMPORT_PREVIEW_ROWS,
   type EmployeeImportDisposition,
   type EmployeeImportPreview,
   type ParsedEmployeeCsv,
@@ -56,7 +55,7 @@ export function buildEmployeeImportPreview(params: {
       remaining,
       blocked: employeeImportExceedsSeats(invites, params.fieldUsed, params.fieldLimit),
     },
-    rows: params.dispositions.slice(0, EMPLOYEE_IMPORT_PREVIEW_ROWS).map((row) => ({
+    rows: params.dispositions.map((row) => ({
       sourceRow: row.draft.sourceRow,
       name: row.draft.fullName ?? '',
       email: row.draft.email ?? '',

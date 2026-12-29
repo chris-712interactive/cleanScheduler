@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
+import { canBeScheduledAsCrew } from '@/lib/tenant/employeePermissions';
+import type { TenantRole } from '@/lib/auth/types';
 import { loadEmployeeImportDirectory } from '@/lib/tenant/employeeImport/loadExisting';
 import { matchCleanerValue, type SavedCrewMatch } from '@/lib/tenant/employeeImport/matchCleaners';
 import {
@@ -89,31 +91,105 @@ function cleanerValueForSeries(row: SeriesRow): { value: string | null; fromNote
 async function loadSavedCrews(admin: Admin, tenantId: string): Promise<SavedCrewMatch[]> {
   const gate = await readSavedCrewsGate(admin, tenantId);
   if (!gate.enabled) return [];
-  const crews = await admin
-    .from('tenant_crews')
-    .select('id, name, is_active')
-    .eq('tenant_id', tenantId)
-    .eq('is_active', true)
-    .order('id', { ascending: true });
-  if (crews.error || !crews.data) return [];
-  const members = await admin
-    .from('tenant_crew_members')
-    .select('crew_id, membership_id')
-    .eq('tenant_id', tenantId);
-  const activeMembers = await admin
-    .from('tenant_memberships')
-    .select('id, user_id')
-    .eq('tenant_id', tenantId)
-    .eq('is_active', true);
-  const userByMembership = new Map((activeMembers.data ?? []).map((row) => [row.id, row.user_id]));
-  return crews.data.map((crew) => ({
+  const crews = await loadPaged<{ id: string; name: string; is_active: boolean }>((afterId) => {
+    let query = admin
+      .from('tenant_crews')
+      .select('id, name, is_active')
+      .eq('tenant_id', tenantId)
+      .eq('is_active', true)
+      .order('id', { ascending: true })
+      .limit(PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    return query;
+  });
+  const members: Array<{ crew_id: string; membership_id: string }> = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const page = await admin
+      .from('tenant_crew_members')
+      .select('crew_id, membership_id')
+      .eq('tenant_id', tenantId)
+      .order('crew_id', { ascending: true })
+      .order('membership_id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (page.error) break;
+    members.push(...(page.data ?? []));
+    if ((page.data ?? []).length < PAGE_SIZE) break;
+  }
+  const activeMembers = await loadPaged<{ id: string; user_id: string }>((afterId) => {
+    let query = admin
+      .from('tenant_memberships')
+      .select('id, user_id')
+      .eq('tenant_id', tenantId)
+      .eq('is_active', true)
+      .order('id', { ascending: true })
+      .limit(PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    return query;
+  });
+  const userByMembership = new Map(activeMembers.rows.map((row) => [row.id, row.user_id]));
+  return crews.rows.map((crew) => ({
     id: crew.id,
     name: crew.name,
-    memberUserIds: (members.data ?? [])
+    memberUserIds: members
       .filter((row) => row.crew_id === crew.id && userByMembership.has(row.membership_id))
       .map((row) => userByMembership.get(row.membership_id)!)
       .filter(Boolean),
   }));
+}
+
+function schedulableUserIds(
+  userIds: string[],
+  members: Array<{ userId: string; isActive: boolean; role: string }>,
+): string[] {
+  const allowed = new Set(
+    members
+      .filter((row) => row.isActive && canBeScheduledAsCrew(row.role as TenantRole))
+      .map((row) => row.userId),
+  );
+  return [...new Set(userIds.filter((id) => allowed.has(id)))];
+}
+
+async function loadAssignedVisitIds(admin: Admin, visitIds: string[]): Promise<Set<string>> {
+  const assigned = new Set<string>();
+  for (let index = 0; index < visitIds.length; index += 100) {
+    const chunk = visitIds.slice(index, index + 100);
+    let afterVisit: string | null = null;
+    let afterUser: string | null = null;
+    for (;;) {
+      let query = admin
+        .from('tenant_scheduled_visit_assignees')
+        .select('visit_id, user_id')
+        .in('visit_id', chunk)
+        .order('visit_id', { ascending: true })
+        .order('user_id', { ascending: true })
+        .limit(PAGE_SIZE);
+      if (afterVisit && afterUser) {
+        query = query.or(
+          `visit_id.gt.${afterVisit},and(visit_id.eq.${afterVisit},user_id.gt.${afterUser})`,
+        );
+      }
+      const { data, error } = await query;
+      if (error) throw new Error(error.message);
+      const page = data ?? [];
+      for (const row of page) assigned.add(row.visit_id);
+      if (page.length < PAGE_SIZE) break;
+      afterVisit = page[page.length - 1]!.visit_id;
+      afterUser = page[page.length - 1]!.user_id;
+    }
+  }
+  return assigned;
+}
+
+async function markAssignmentApplied(
+  admin: Admin,
+  tenantId: string,
+  visitId: string,
+): Promise<void> {
+  await admin
+    .from('tenant_scheduled_visits')
+    .update({ imported_assignment_applied_at: new Date().toISOString() })
+    .eq('id', visitId)
+    .eq('tenant_id', tenantId);
 }
 
 export async function previewImportedCleanerReview(
@@ -158,6 +234,7 @@ export async function previewImportedCleanerReview(
   const grouped = new Map<
     string,
     {
+      cleanerValue: string;
       visitCount: number;
       seriesCount: number;
       ids: Set<string>;
@@ -172,6 +249,7 @@ export async function previewImportedCleanerReview(
     if (!cleaner.value) continue;
     const key = normalizePersonName(cleaner.value);
     const current = grouped.get(key) ?? {
+      cleanerValue: cleaner.value,
       visitCount: 0,
       seriesCount: 0,
       ids: new Set<string>(),
@@ -189,6 +267,7 @@ export async function previewImportedCleanerReview(
     if (!cleaner.value) continue;
     const key = normalizePersonName(cleaner.value);
     const current = grouped.get(key) ?? {
+      cleanerValue: cleaner.value,
       visitCount: 0,
       seriesCount: 0,
       ids: new Set<string>(),
@@ -204,15 +283,8 @@ export async function previewImportedCleanerReview(
 
   const rows: CleanerReviewRow[] = [...grouped.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, group]) => {
-      const cleanerValue =
-        visits.rows
-          .map((row) => cleanerValueForVisit(row).value)
-          .find((value) => value && normalizePersonName(value) === key) ??
-        series.rows
-          .map((row) => cleanerValueForSeries(row).value)
-          .find((value) => value && normalizePersonName(value) === key) ??
-        key;
+    .map(([, group]) => {
+      const cleanerValue = group.cleanerValue;
       const match = matchCleanerValue({
         cleanerValue,
         importedEmployeeIds: [...group.ids],
@@ -239,7 +311,7 @@ export async function previewImportedCleanerReview(
     rows,
     people: [
       ...directory.members
-        .filter((row) => row.isActive && row.role === 'employee')
+        .filter((row) => row.isActive && canBeScheduledAsCrew(row.role as TenantRole))
         .map((row) => ({
           id: row.userId,
           label: row.displayName || row.email || 'Member',
@@ -258,23 +330,18 @@ export async function previewImportedCleanerReview(
   };
 }
 
-async function visitHasAssignees(admin: Admin, visitId: string): Promise<boolean> {
-  const { data } = await admin
-    .from('tenant_scheduled_visit_assignees')
-    .select('user_id')
-    .eq('visit_id', visitId)
-    .limit(1);
-  return (data ?? []).length > 0;
-}
-
 async function assignVisitIfOpen(
   admin: Admin,
   tenantId: string,
   visitId: string,
   userIds: string[],
+  alreadyAssigned: Set<string>,
 ): Promise<boolean> {
+  if (alreadyAssigned.has(visitId)) {
+    await markAssignmentApplied(admin, tenantId, visitId);
+    return false;
+  }
   if (userIds.length === 0) return false;
-  if (await visitHasAssignees(admin, visitId)) return false;
   const { error } = await admin
     .from('tenant_scheduled_visit_assignees')
     .insert(userIds.map((user_id) => ({ visit_id: visitId, user_id })));
@@ -287,6 +354,7 @@ async function assignVisitIfOpen(
     })
     .eq('id', visitId)
     .eq('tenant_id', tenantId);
+  alreadyAssigned.add(visitId);
   return true;
 }
 
@@ -317,7 +385,9 @@ export async function commitImportedCleanerReview(params: {
   const directory = await loadEmployeeImportDirectory(params.admin, params.tenantId);
   const crews = await loadSavedCrews(params.admin, params.tenantId);
   const activeUserIds = new Set(
-    directory.members.filter((row) => row.isActive).map((row) => row.userId),
+    directory.members
+      .filter((row) => row.isActive && canBeScheduledAsCrew(row.role as TenantRole))
+      .map((row) => row.userId),
   );
 
   let visitsAssigned = 0;
@@ -352,11 +422,16 @@ export async function commitImportedCleanerReview(params: {
     return query;
   });
 
+  const assignedVisitIds = await loadAssignedVisitIds(
+    params.admin,
+    visits.rows.map((row) => row.id),
+  );
+
   for (const review of preview.rows) {
     const choice =
       params.choices[review.cleanerValue] ??
       params.choices[normalizePersonName(review.cleanerValue)];
-    let userIds = choice?.userIds ?? review.resolvedUserIds;
+    let userIds = schedulableUserIds(choice?.userIds ?? review.resolvedUserIds, directory.members);
     let rosterIds = choice?.rosterIds ?? review.resolvedRosterIds;
     if (choice?.crewId) {
       const crew = crews.find((row) => row.id === choice.crewId);
@@ -397,7 +472,7 @@ export async function commitImportedCleanerReview(params: {
         ? pendingJoin
           ? [...new Set([...(pendingJoin ?? []), ...userIds.filter((id) => activeUserIds.has(id))])]
           : null
-        : userIds.filter((id) => activeUserIds.has(id));
+        : schedulableUserIds(userIds, directory.members);
 
     for (const rule of series.rows) {
       const cleaner = cleanerValueForSeries(rule);
@@ -448,7 +523,8 @@ export async function commitImportedCleanerReview(params: {
         params.admin,
         params.tenantId,
         visit.id,
-        readyUserIds,
+        schedulableUserIds(readyUserIds, directory.members),
+        assignedVisitIds,
       );
       if (assigned) visitsAssigned += 1;
       else leftUnassigned += 1;
@@ -468,7 +544,9 @@ export async function assignImportedVisitsForAcceptedEmployee(
   const roster = directory.roster.find((row) => row.userId === userId);
   if (!roster) return;
   const activeUserIds = new Set(
-    directory.members.filter((row) => row.isActive).map((row) => row.userId),
+    directory.members
+      .filter((row) => row.isActive && canBeScheduledAsCrew(row.role as TenantRole))
+      .map((row) => row.userId),
   );
   activeUserIds.add(userId);
 
@@ -489,13 +567,23 @@ export async function assignImportedVisitsForAcceptedEmployee(
   });
   if (visits.missing) return;
 
+  const assignedVisitIds = await loadAssignedVisitIds(
+    admin,
+    visits.rows.map((row) => row.id),
+  );
   for (const visit of visits.rows) {
     const rosterIds = visit.imported_roster_ids ?? [];
     if (!rosterIds.includes(roster.id)) continue;
     const joined = allRosterJoined(rosterIds, directory.roster, activeUserIds);
     if (!joined) continue;
     const extra = (visit.imported_assignee_user_ids ?? []).filter((id) => activeUserIds.has(id));
-    await assignVisitIfOpen(admin, tenantId, visit.id, [...new Set([...joined, ...extra])]);
+    await assignVisitIfOpen(
+      admin,
+      tenantId,
+      visit.id,
+      [...new Set([...joined, ...extra])],
+      assignedVisitIds,
+    );
   }
 
   const series = await loadPaged<SeriesRow>((afterId) => {
@@ -527,6 +615,23 @@ export async function assignImportedVisitsForAcceptedEmployee(
   }
 }
 
+export type ImportedAssigneeCache = Map<
+  string,
+  Awaited<ReturnType<typeof loadEmployeeImportDirectory>>
+>;
+
+export async function loadImportedAssigneeCache(
+  admin: Admin,
+  tenantId: string,
+  cache: ImportedAssigneeCache,
+): Promise<Awaited<ReturnType<typeof loadEmployeeImportDirectory>>> {
+  const cached = cache.get(tenantId);
+  if (cached) return cached;
+  const directory = await loadEmployeeImportDirectory(admin, tenantId);
+  cache.set(tenantId, directory);
+  return directory;
+}
+
 export async function importedAssigneesForRule(
   admin: Admin,
   rule: {
@@ -534,13 +639,20 @@ export async function importedAssigneesForRule(
     imported_roster_ids?: string[] | null;
     imported_assignee_user_ids?: string[] | null;
   },
+  cache?: ImportedAssigneeCache,
 ): Promise<string[]> {
   const stored = rule.imported_assignee_user_ids ?? [];
   const rosterIds = rule.imported_roster_ids ?? [];
   if (stored.length === 0 && rosterIds.length === 0) return [];
-  const directory = await loadEmployeeImportDirectory(admin, rule.tenant_id);
+  const directory = cache
+    ? await loadImportedAssigneeCache(admin, rule.tenant_id, cache)
+    : await loadEmployeeImportDirectory(admin, rule.tenant_id);
   if (!directory.schemaReady) return [];
-  const active = new Set(directory.members.filter((row) => row.isActive).map((row) => row.userId));
+  const active = new Set(
+    directory.members
+      .filter((row) => row.isActive && canBeScheduledAsCrew(row.role as TenantRole))
+      .map((row) => row.userId),
+  );
   if (rosterIds.length > 0) {
     const joined = allRosterJoined(rosterIds, directory.roster, active);
     if (!joined) return [];

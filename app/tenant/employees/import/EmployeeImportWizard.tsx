@@ -300,11 +300,10 @@ export function EmployeeImportWizard({ tenantSlug }: { tenantSlug: string }) {
               </tbody>
             </table>
           </div>
-          {preview.totalDrafts > preview.rows.length ? (
-            <p className={styles.hint}>
-              Showing the first {preview.rows.length} of {preview.totalDrafts} rows.
-            </p>
-          ) : null}
+          <p className={styles.hint}>
+            {preview.totalDrafts} {preview.totalDrafts === 1 ? 'person' : 'people'} in this preview.
+            Uncheck anyone who should not be imported.
+          </p>
           {mapDirty ? (
             <p className={styles.hint}>
               Preview again after changing the map, emails, or checkboxes.

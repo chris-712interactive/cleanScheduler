@@ -1,7 +1,5 @@
 export const EMPLOYEE_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const EMPLOYEE_IMPORT_MAX_ROWS = 10_000;
-export const EMPLOYEE_IMPORT_PREVIEW_ROWS = 50;
-
 export const EMPLOYEE_IMPORT_TEMPLATE = [
   'Full name,First name,Last name,Email,Phone,Employee id,Status',
   'Alex Rivera,Alex,Rivera,alex.rivera@example.test,8285550101,E-100,Active',
@@ -55,6 +53,7 @@ export type EmployeeImportDisposition = {
   skipDetail: string | null;
   matchedMemberUserId: string | null;
   matchedRosterId: string | null;
+  matchedInviteToken: string | null;
   willInvite: boolean;
 };
 

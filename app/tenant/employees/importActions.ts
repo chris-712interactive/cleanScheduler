@@ -23,6 +23,7 @@ import {
 } from '@/lib/tenant/employeeImport/deriveCleaners';
 import { loadEmployeeImportDirectory } from '@/lib/tenant/employeeImport/loadExisting';
 import { disposeEmployeeImportDrafts } from '@/lib/tenant/employeeImport/matchExisting';
+import { parseEmailList } from '@/lib/tenant/customerImport/normalize';
 import {
   parseEmployeeColumnMap,
   parseEmployeeImportCsv,
@@ -105,10 +106,11 @@ function applyOverrides(drafts: EmployeeImportDraft[], overrides: Record<string,
   return drafts.map((draft) => {
     const override = overrides[String(draft.sourceRow)];
     if (!override) return draft;
+    const typed = override.email?.trim() ?? '';
     return {
       ...draft,
       selected: override.selected ?? draft.selected,
-      email: override.email?.trim() ? override.email.trim().toLowerCase() : draft.email,
+      email: typed ? parseEmailList(typed).primary : draft.email,
     };
   });
 }
@@ -234,25 +236,6 @@ export async function commitEmployeeImportAction(
         error: 'Selected people exceed the field seats on this plan. Deselect people or upgrade.',
       };
     }
-    if (inviteCount === 0) {
-      return {
-        ok: true,
-        invited: 0,
-        linked: planned.dispositions.filter((row) => row.matchedMemberUserId || row.matchedRosterId)
-          .length,
-        skipped: planned.dispositions.filter((row) => row.action === 'skip').length,
-        failed: 0,
-        issues: planned.dispositions
-          .filter((row) => row.action === 'skip')
-          .map((row) => ({
-            sourceRow: row.draft.sourceRow,
-            name: row.draft.fullName ?? '',
-            email: row.draft.email ?? '',
-            reason: row.skipDetail ?? 'Skipped',
-          })),
-      };
-    }
-
     const plan = await resolveTenantPlanTier(admin, membership.tenantId);
     const written = await commitEmployeeImport({
       admin,
@@ -295,11 +278,11 @@ export async function previewImportedVisitAssignment(
     const admin = createAdminClient();
     const permissions = await resolveMembershipPermissions(admin, membership);
     assertPermission(permissions, 'team.invite');
-    return previewImportedCleanerReview(
-      admin,
-      membership.tenantId,
-      canAssignImportedVisits(membership.role, permissions),
-    );
+    assertPermission(permissions, 'schedule.manage');
+    if (!canAssignImportedVisits(membership.role, permissions)) {
+      throw new Error('You cannot assign imported visits.');
+    }
+    return previewImportedCleanerReview(admin, membership.tenantId, true);
   } catch (error) {
     return { ok: false, error: actionError(error, 'Could not load imported cleaners.') };
   }

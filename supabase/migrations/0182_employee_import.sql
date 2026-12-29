@@ -86,7 +86,7 @@ alter table public.tenant_imported_employees enable row level security;
 alter table public.tenant_imported_employees force row level security;
 
 revoke all on table public.tenant_imported_employees from public, anon, authenticated, service_role;
-grant select, insert, update, delete on table public.tenant_imported_employees to authenticated;
+grant select on table public.tenant_imported_employees to authenticated;
 grant select, insert, update, delete on table public.tenant_imported_employees to service_role;
 
 drop policy if exists tenant_imported_employees_select on public.tenant_imported_employees;
@@ -103,26 +103,8 @@ create policy tenant_imported_employees_select
   );
 
 drop policy if exists tenant_imported_employees_insert on public.tenant_imported_employees;
-create policy tenant_imported_employees_insert
-  on public.tenant_imported_employees
-  for insert
-  to authenticated
-  with check ((select public.is_tenant_office_member(tenant_id)));
-
 drop policy if exists tenant_imported_employees_update on public.tenant_imported_employees;
-create policy tenant_imported_employees_update
-  on public.tenant_imported_employees
-  for update
-  to authenticated
-  using ((select public.is_tenant_office_member(tenant_id)))
-  with check ((select public.is_tenant_office_member(tenant_id)));
-
 drop policy if exists tenant_imported_employees_delete on public.tenant_imported_employees;
-create policy tenant_imported_employees_delete
-  on public.tenant_imported_employees
-  for delete
-  to authenticated
-  using ((select public.is_tenant_office_member(tenant_id)));
 
 alter table public.tenant_scheduled_visits
   add column if not exists imported_cleaner_value text;
@@ -352,9 +334,16 @@ begin
         and v_new.imported_cleaner_value is not distinct from v_old.imported_cleaner_value
         and v_new.imported_employee_ids is not distinct from v_old.imported_employee_ids
         and v_new.imported_cleaner_conflict is not distinct from v_old.imported_cleaner_conflict
-        and v_new.imported_roster_ids is not distinct from v_old.imported_roster_ids
-        and v_new.imported_assignee_user_ids is not distinct from v_old.imported_assignee_user_ids
-        and v_new.imported_assignment_applied_at is not distinct from v_old.imported_assignment_applied_at
+        and v_new.imported_roster_ids is not distinct from (
+          case when v_crew is not null then null else v_old.imported_roster_ids end
+        )
+        and v_new.imported_assignee_user_ids is not distinct from (
+          case when v_crew is not null then null else v_old.imported_assignee_user_ids end
+        )
+        and (
+          (v_crew is null and v_new.imported_assignment_applied_at is not distinct from v_old.imported_assignment_applied_at)
+          or (v_crew is not null and v_new.imported_assignment_applied_at is not null)
+        )
         and v_old.rrule_definition = v_old_rrule
         and v_old.is_active = v_old_active;
 
@@ -640,9 +629,12 @@ begin
       v_old.imported_cleaner_value,
       v_old.imported_employee_ids,
       v_old.imported_cleaner_conflict,
-      v_old.imported_roster_ids,
-      v_old.imported_assignee_user_ids,
-      v_old.imported_assignment_applied_at
+      case when v_crew is not null then null else v_old.imported_roster_ids end,
+      case when v_crew is not null then null else v_old.imported_assignee_user_ids end,
+      case
+        when v_crew is not null then now()
+        else v_old.imported_assignment_applied_at
+      end
     );
 
     for v_item in select value from jsonb_array_elements(v_visits)

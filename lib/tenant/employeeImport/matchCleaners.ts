@@ -12,16 +12,50 @@ export type SavedCrewMatch = {
   memberUserIds: string[];
 };
 
-function uniqueBy<T>(rows: T[], key: (row: T) => string): T[] {
+type PersonHit = {
+  key: string;
+  id: string;
+  label: string;
+  kind: 'member' | 'roster';
+  userId: string | null;
+  rosterId: string | null;
+  active: boolean;
+};
+
+function uniquePeople(hits: PersonHit[]): PersonHit[] {
   const seen = new Set<string>();
-  const out: T[] = [];
-  for (const row of rows) {
-    const value = key(row);
-    if (seen.has(value)) continue;
-    seen.add(value);
-    out.push(row);
+  const out: PersonHit[] = [];
+  for (const hit of hits) {
+    if (seen.has(hit.key)) continue;
+    seen.add(hit.key);
+    out.push(hit);
   }
   return out;
+}
+
+function memberHit(member: ExistingEmployeeMember): PersonHit {
+  return {
+    key: member.userId,
+    id: member.userId,
+    label: member.displayName || member.email || 'Member',
+    kind: 'member',
+    userId: member.userId,
+    rosterId: null,
+    active: member.isActive,
+  };
+}
+
+function rosterHit(row: ExistingImportedEmployee, members: ExistingEmployeeMember[]): PersonHit {
+  const member = row.userId ? members.find((item) => item.userId === row.userId) : undefined;
+  return {
+    key: row.userId ?? `roster:${row.id}`,
+    id: row.userId ?? row.id,
+    label: `${row.fullName} (${row.email})`,
+    kind: row.userId ? 'member' : 'roster',
+    userId: row.userId,
+    rosterId: row.id,
+    active: member ? member.isActive : !row.userId,
+  };
 }
 
 export function matchCleanerValue(params: {
@@ -44,87 +78,65 @@ export function matchCleanerValue(params: {
 > {
   const ids = params.importedEmployeeIds.map((id) => id.toLowerCase());
   if (ids.length > 0) {
-    const rosterHits = params.roster.filter(
-      (row) => row.importedEmployeeId && ids.includes(row.importedEmployeeId.toLowerCase()),
+    const rosterHits = uniquePeople(
+      params.roster
+        .filter(
+          (row) => row.importedEmployeeId && ids.includes(row.importedEmployeeId.toLowerCase()),
+        )
+        .map((row) => rosterHit(row, params.members)),
     );
-    if (
-      rosterHits.length === ids.length &&
-      uniqueBy(rosterHits, (row) => row.id).length === ids.length
-    ) {
-      return resolvedFromRoster(rosterHits, params.members, 'employee_id');
+    if (rosterHits.length === ids.length) {
+      return resolvedFromPeople(rosterHits, 'employee_id');
     }
     if (rosterHits.length > ids.length) {
-      return ambiguous(
-        rosterHits.map((row) => ({
-          id: row.id,
-          label: `${row.fullName} (${row.email})`,
-          kind: 'roster' as const,
-        })),
-      );
+      return ambiguous(rosterHits);
     }
   }
 
   const email = params.cleanerValue.includes('@') ? params.cleanerValue.trim().toLowerCase() : null;
   if (email) {
-    const members = params.members.filter((row) => row.email === email);
-    const roster = params.roster.filter((row) => row.email.toLowerCase() === email);
-    if (members.length + roster.length > 1) {
-      return ambiguous([
-        ...members.map((row) => ({
-          id: row.userId,
-          label: row.displayName || row.email || 'Member',
-          kind: 'member' as const,
-        })),
-        ...roster.map((row) => ({
-          id: row.id,
-          label: `${row.fullName} (${row.email})`,
-          kind: 'roster' as const,
-        })),
-      ]);
-    }
-    if (members[0]) return resolvedFromMember(members[0], 'email');
-    if (roster[0]) return resolvedFromRoster(roster, params.members, 'email');
+    const people = uniquePeople([
+      ...params.members.filter((row) => row.email === email).map(memberHit),
+      ...params.roster
+        .filter((row) => row.email.toLowerCase() === email)
+        .map((row) => rosterHit(row, params.members)),
+    ]);
+    if (people.length > 1) return ambiguous(people);
+    if (people[0]) return resolvedFromPeople(people, 'email');
   }
 
   const nameKey = normalizePersonName(params.cleanerValue);
-  const memberHits = params.members.filter(
-    (row) => row.displayName && normalizePersonName(row.displayName) === nameKey,
-  );
-  const rosterHits = params.roster.filter((row) => normalizePersonName(row.fullName) === nameKey);
-  const inviteHits = params.invites.filter((row) => {
-    const roster = params.roster.find((item) => item.inviteToken === row.token);
-    return roster ? normalizePersonName(roster.fullName) === nameKey : false;
-  });
-  const nameCount = uniqueBy(
-    [...memberHits.map((row) => row.userId), ...rosterHits.map((row) => row.userId ?? row.id)],
-    (value) => value,
-  ).length;
-  if (nameCount > 1) {
-    return ambiguous([
-      ...memberHits.map((row) => ({
-        id: row.userId,
-        label: row.displayName || row.email || 'Member',
-        kind: 'member' as const,
-      })),
-      ...rosterHits.map((row) => ({
-        id: row.id,
-        label: `${row.fullName} (${row.email})`,
-        kind: 'roster' as const,
-      })),
-    ]);
-  }
-  if (memberHits[0]) return resolvedFromMember(memberHits[0], 'name');
-  if (rosterHits[0]) return resolvedFromRoster(rosterHits, params.members, 'name');
-  if (inviteHits[0]) {
-    const roster = params.roster.find((row) => row.inviteToken === inviteHits[0]!.token);
-    if (roster) return resolvedFromRoster([roster], params.members, 'name');
-  }
+  const people = uniquePeople([
+    ...params.members
+      .filter((row) => row.displayName && normalizePersonName(row.displayName) === nameKey)
+      .map(memberHit),
+    ...params.roster
+      .filter((row) => normalizePersonName(row.fullName) === nameKey)
+      .map((row) => rosterHit(row, params.members)),
+    ...params.invites.flatMap((invite) => {
+      const roster = params.roster.find((item) => item.inviteToken === invite.token);
+      return roster && normalizePersonName(roster.fullName) === nameKey
+        ? [rosterHit(roster, params.members)]
+        : [];
+    }),
+  ]);
+  if (people.length > 1) return ambiguous(people);
+  if (people[0]) return resolvedFromPeople(people, 'name');
 
   if (params.crewsEnabled) {
     const crewHits = params.crews.filter((crew) => normalizePersonName(crew.name) === nameKey);
     if (crewHits.length > 1) {
       return ambiguous(
-        crewHits.map((crew) => ({ id: crew.id, label: crew.name, kind: 'crew' as const })),
+        crewHits.map((crew) => ({
+          key: crew.id,
+          id: crew.id,
+          label: crew.name,
+          kind: 'member' as const,
+          userId: null,
+          rosterId: null,
+          active: true,
+        })),
+        'crew',
       );
     }
     if (crewHits[0] && crewHits[0].memberUserIds.length > 0) {
@@ -151,14 +163,19 @@ export function matchCleanerValue(params: {
   };
 }
 
-function resolvedFromMember(
-  member: ExistingEmployeeMember,
+function resolvedFromPeople(
+  people: PersonHit[],
   kind: CleanerMatchKind,
 ): ReturnType<typeof matchCleanerValue> {
-  if (!member.isActive) {
+  const userIds = people
+    .filter((person) => person.userId && person.active)
+    .map((person) => person.userId!);
+  const rosterIds = people.filter((person) => person.rosterId).map((person) => person.rosterId!);
+  const waiting = people.some((person) => person.rosterId && !person.userId);
+  if (userIds.length === 0 && !waiting) {
     return {
       matchKind: kind,
-      matchLabel: member.displayName,
+      matchLabel: people.map((person) => person.label).join(', '),
       ambiguous: false,
       candidates: [],
       resolvedUserIds: [],
@@ -168,43 +185,12 @@ function resolvedFromMember(
   }
   return {
     matchKind: kind,
-    matchLabel: member.displayName || member.email,
+    matchLabel: people.map((person) => person.label).join(', '),
     ambiguous: false,
-    candidates: [
-      {
-        id: member.userId,
-        label: member.displayName || member.email || 'Member',
-        kind: 'member',
-      },
-    ],
-    resolvedUserIds: [member.userId],
-    resolvedRosterIds: [],
-    unresolved: false,
-  };
-}
-
-function resolvedFromRoster(
-  roster: ExistingImportedEmployee[],
-  members: ExistingEmployeeMember[],
-  kind: CleanerMatchKind,
-): ReturnType<typeof matchCleanerValue> {
-  const userIds: string[] = [];
-  const rosterIds: string[] = [];
-  for (const row of roster) {
-    rosterIds.push(row.id);
-    if (row.userId) {
-      const member = members.find((item) => item.userId === row.userId);
-      if (member?.isActive) userIds.push(member.userId);
-    }
-  }
-  return {
-    matchKind: kind,
-    matchLabel: roster.map((row) => row.fullName).join(', '),
-    ambiguous: false,
-    candidates: roster.map((row) => ({
-      id: row.id,
-      label: `${row.fullName} (${row.email})`,
-      kind: 'roster' as const,
+    candidates: people.map((person) => ({
+      id: person.id,
+      label: person.label,
+      kind: person.kind,
     })),
     resolvedUserIds: userIds,
     resolvedRosterIds: rosterIds,
@@ -213,13 +199,18 @@ function resolvedFromRoster(
 }
 
 function ambiguous(
-  candidates: CleanerReviewRow['candidates'],
+  people: PersonHit[],
+  kind: 'crew' | 'person' = 'person',
 ): ReturnType<typeof matchCleanerValue> {
   return {
     matchKind: 'none',
     matchLabel: null,
     ambiguous: true,
-    candidates,
+    candidates: people.map((person) => ({
+      id: person.id,
+      label: person.label,
+      kind: kind === 'crew' ? 'crew' : person.kind,
+    })),
     resolvedUserIds: [],
     resolvedRosterIds: [],
     unresolved: true,

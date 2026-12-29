@@ -10,7 +10,10 @@ import { disposeEmployeeImportDrafts } from '@/lib/tenant/employeeImport/matchEx
 import { matchCleanerValue } from '@/lib/tenant/employeeImport/matchCleaners';
 import { isInactiveEmployeeStatus, splitCleanerValue } from '@/lib/tenant/employeeImport/names';
 import { parseEmployeeImportCsv } from '@/lib/tenant/employeeImport/parseEmployeeImportCsv';
-import { employeeImportExceedsSeats } from '@/lib/tenant/employeeImport/preview';
+import {
+  buildEmployeeImportPreview,
+  employeeImportExceedsSeats,
+} from '@/lib/tenant/employeeImport/preview';
 import { ENCRYPTED_TABLE_COLUMNS } from '@/lib/security/columnEncryptionFields';
 
 const members = [
@@ -148,6 +151,92 @@ describe('employee CSV import', () => {
       'Alex Rivera',
       'Drew Cleaner',
     ]);
+    expect(
+      matchCleanerValue({
+        cleanerValue: 'alex.rivera@example.test',
+        importedEmployeeIds: [],
+        members: [
+          ...members,
+          {
+            userId: 'user-alex',
+            membershipId: 'mem-alex',
+            email: 'alex.rivera@example.test',
+            displayName: 'Alex Rivera',
+            isActive: true,
+            role: 'employee',
+          },
+        ],
+        invites: [],
+        roster: [
+          {
+            id: 'roster-alex',
+            email: 'alex.rivera@example.test',
+            fullName: 'Alex Rivera',
+            importedEmployeeId: 'E-9',
+            userId: 'user-alex',
+            inviteToken: 'tok',
+          },
+        ],
+        crews: [],
+        crewsEnabled: false,
+      }).ambiguous,
+    ).toBe(false);
+  });
+
+  it('flags a roster name that already uses a different email', () => {
+    const parsed = parseEmployeeImportCsv(
+      ['Full name,Email', 'Alex Rivera,other.alex@example.test'].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeEmployeeImportDrafts({
+      drafts: parsed.parsed.drafts,
+      members: [],
+      invites: [],
+      roster: [
+        {
+          id: 'roster-alex',
+          email: 'alex.rivera@example.test',
+          fullName: 'Alex Rivera',
+          importedEmployeeId: null,
+          userId: null,
+          inviteToken: null,
+        },
+      ],
+    });
+    expect(rows[0]?.skipReason).toBe('name_email_conflict');
+  });
+
+  it('shows every preview row so each person can be reviewed', () => {
+    const drafts = Array.from({ length: 51 }, (_, index) => ({
+      sourceRow: index + 2,
+      fullName: `Person ${index}`,
+      firstName: null,
+      lastName: null,
+      email: `person.${index}@example.test`,
+      phone: null,
+      importedEmployeeId: null,
+      statusRaw: null,
+      selected: true,
+    }));
+    const preview = buildEmployeeImportPreview({
+      parsed: {
+        drafts,
+        headers: ['Full name', 'Email'],
+        fieldMap: [],
+        mappedColumns: [],
+        ignoredColumns: [],
+      },
+      dispositions: disposeEmployeeImportDrafts({
+        drafts,
+        members: [],
+        invites: [],
+        roster: [],
+      }),
+      fieldUsed: 0,
+      fieldLimit: null,
+    });
+    expect(preview.rows).toHaveLength(51);
   });
 
   it('limits import and assignment to the right permissions', () => {
@@ -196,6 +285,14 @@ describe('employee CSV import', () => {
     expect(accept).toContain('isNewAccount');
     expect(accept).toContain('display_name');
     expect(materializer).toContain('importedAssigneesForRule');
+    expect(materializer).toContain('imported_assignment_applied_at');
+    const actions = readFileSync(
+      join(process.cwd(), 'app/tenant/employees/importActions.ts'),
+      'utf8',
+    );
+    expect(actions).toContain("assertPermission(permissions, 'schedule.manage')");
+    const previewFn = actions.slice(actions.indexOf('previewImportedVisitAssignment'));
+    expect(previewFn).toContain("assertPermission(permissions, 'schedule.manage')");
   });
 
   it('writes a formula-safe error CSV', () => {

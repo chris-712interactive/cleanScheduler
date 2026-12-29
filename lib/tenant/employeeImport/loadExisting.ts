@@ -9,6 +9,8 @@ import type {
 
 type Admin = SupabaseClient<Database>;
 const PAGE_SIZE = 1000;
+const AUTH_PAGE_SIZE = 200;
+const AUTH_MAX_PAGES = 50;
 
 async function loadPagedById<T extends { id: string }>(
   fetchPage: (
@@ -27,6 +29,25 @@ async function loadPagedById<T extends { id: string }>(
     if (page.length < PAGE_SIZE) break;
   }
   return rows;
+}
+
+async function loadAuthEmails(
+  admin: Admin,
+  userIds: Set<string>,
+): Promise<Map<string, string | null>> {
+  const emails = new Map<string, string | null>();
+  if (userIds.size === 0) return emails;
+  for (let page = 1; page <= AUTH_MAX_PAGES; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: AUTH_PAGE_SIZE });
+    if (error) throw new Error(error.message);
+    const users = data?.users ?? [];
+    for (const user of users) {
+      if (!userIds.has(user.id)) continue;
+      emails.set(user.id, user.email?.trim().toLowerCase() ?? null);
+    }
+    if (emails.size >= userIds.size || users.length < AUTH_PAGE_SIZE) break;
+  }
+  return emails;
 }
 
 export async function loadEmployeeImportDirectory(
@@ -67,14 +88,7 @@ export async function loadEmployeeImportDirectory(
     }
   }
 
-  const emails = new Map<string, string | null>();
-  await Promise.all(
-    userIds.map(async (id) => {
-      const { data } = await admin.auth.admin.getUserById(id);
-      emails.set(id, data.user?.email?.trim().toLowerCase() ?? null);
-    }),
-  );
-
+  const emails = await loadAuthEmails(admin, new Set(userIds));
   const members: ExistingEmployeeMember[] = memberships.map((row) => ({
     userId: row.user_id,
     membershipId: row.id,
@@ -84,49 +98,58 @@ export async function loadEmployeeImportDirectory(
     role: row.role,
   }));
 
-  const inviteRows = await admin
-    .from('employee_invites')
-    .select('token, email_normalized')
-    .eq('tenant_id', tenantId)
-    .is('used_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .order('token', { ascending: true });
-  if (inviteRows.error) throw new Error(inviteRows.error.message);
+  const inviteRows = await loadPagedById<{ id: string; token: string; email_normalized: string }>(
+    (afterId) => {
+      let query = admin
+        .from('employee_invites')
+        .select('token, email_normalized')
+        .eq('tenant_id', tenantId)
+        .is('used_at', null)
+        .gt('expires_at', new Date().toISOString())
+        .order('token', { ascending: true })
+        .limit(PAGE_SIZE);
+      if (afterId) query = query.gt('token', afterId);
+      return query.then((result) => ({
+        data: (result.data ?? []).map((row) => ({
+          id: row.token,
+          token: row.token,
+          email_normalized: row.email_normalized,
+        })),
+        error: result.error,
+      }));
+    },
+  );
 
-  const invites: ExistingEmployeeInvite[] = (inviteRows.data ?? []).map((row) => ({
+  const invites: ExistingEmployeeInvite[] = inviteRows.map((row) => ({
     token: row.token,
     email: row.email_normalized,
   }));
 
-  const rosterQuery = await admin
-    .from('tenant_imported_employees')
-    .select('id, email_normalized, full_name, imported_employee_id, user_id, invite_token')
-    .eq('tenant_id', tenantId)
-    .order('id', { ascending: true })
-    .limit(PAGE_SIZE);
-  if (rosterQuery.error) {
-    if (isMissingEmployeeImportSchema(rosterQuery.error)) {
+  let rosterRows: Array<{
+    id: string;
+    email_normalized: string;
+    full_name: string;
+    imported_employee_id: string | null;
+    user_id: string | null;
+    invite_token: string | null;
+  }> = [];
+  try {
+    rosterRows = await loadPagedById((afterId) => {
+      let query = admin
+        .from('tenant_imported_employees')
+        .select('id, email_normalized, full_name, imported_employee_id, user_id, invite_token')
+        .eq('tenant_id', tenantId)
+        .order('id', { ascending: true })
+        .limit(PAGE_SIZE);
+      if (afterId) query = query.gt('id', afterId);
+      return query;
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (isMissingEmployeeImportSchema({ message })) {
       return { members, invites, roster: [], schemaReady: false };
     }
-    throw new Error(rosterQuery.error.message);
-  }
-
-  const rosterPages = rosterQuery.data ?? [];
-  let afterId = rosterPages.length > 0 ? rosterPages[rosterPages.length - 1]!.id : null;
-  const rosterRows = [...rosterPages];
-  while (afterId && rosterPages.length === PAGE_SIZE) {
-    const page = await admin
-      .from('tenant_imported_employees')
-      .select('id, email_normalized, full_name, imported_employee_id, user_id, invite_token')
-      .eq('tenant_id', tenantId)
-      .order('id', { ascending: true })
-      .gt('id', afterId)
-      .limit(PAGE_SIZE);
-    if (page.error) throw new Error(page.error.message);
-    const rows = page.data ?? [];
-    rosterRows.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
-    afterId = rows[rows.length - 1]!.id;
+    throw error;
   }
 
   return {

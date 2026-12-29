@@ -17,8 +17,16 @@ describe('0182_employee_import.sql', () => {
     expect(sql).toContain('imported_assignee_user_ids uuid[]');
     expect(sql).toContain('imported_assignment_applied_at timestamptz');
     expect(sql).toContain('is_tenant_office_member(tenant_id)');
+    expect(sql).toContain(
+      'grant select on table public.tenant_imported_employees to authenticated',
+    );
+    expect(sql).not.toContain(
+      'grant select, insert, update, delete on table public.tenant_imported_employees to authenticated',
+    );
     expect(sql).toContain('v_old.imported_cleaner_value');
-    expect(sql).toContain('v_old.imported_assignee_user_ids');
+    expect(sql).toContain(
+      'when v_crew is not null then null else v_old.imported_assignee_user_ids',
+    );
     expect(sql).toContain('security definer');
     expect(sql).toContain('set search_path = public');
     expect(sql).toContain(
