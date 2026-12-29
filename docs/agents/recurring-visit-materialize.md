@@ -18,7 +18,7 @@ New visits for one rule insert in batches of 50. A unique `(recurring_rule_id, s
 
 Per-rule `try/catch` is unchanged. An empty `rrule_definition` still records an error and continues. The job still does not send email and still does not update existing visits.
 
-Schedule import calls `materializeRecurringVisitsForRuleIds` for the tenant and the series that import just created. That path uses the same occurrence planner, insert batches, and saved-crew copy. For an imported series it skips a local date that already has an imported one-off visit for that customer and property. Occupied-date lookups are batched per page of rules. A failed lookup records an error for the rule. Generated visits copy decrypted `import_notes`, plus `imported_at` and `visit_reminders_enabled`.
+Schedule import calls `materializeRecurringVisitsForRuleIds` for the tenant and the series that import just created. That path uses the same occurrence planner, insert batches, and saved-crew copy. For an imported series it skips a local date that already has an imported one-off visit for that customer and property. Occupied-date lookups are batched per page of rules. A failed lookup records an error for the rule. Generated visits copy decrypted `import_notes`, plus `imported_at` and `visit_reminders_enabled`. When the series stores chosen imported cleaners and every one of them is an active member, those people are copied onto the new visit on every plan. A saved crew still wins when `saved_crew_id` is set.
 
 ## Cap removal
 

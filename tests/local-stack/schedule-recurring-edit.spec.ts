@@ -122,7 +122,9 @@ test('owner edits a repeating visit from the schedule', async ({ page }) => {
 
     await edit.click();
     const again = page.getByRole('dialog', { name: 'Edit visit' });
+    await expect(again.getByText('Riley Example')).toBeVisible();
     const againStart = again.locator('#visit_edit_starts_at');
+    await expect(againStart).not.toHaveValue('');
     const againDate = (await againStart.inputValue()).slice(0, 10);
     await againStart.fill(`${againDate}T20:00`);
     await again.locator('#visit_edit_ends_at').fill(`${againDate}T21:00`);

@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { materializeRecurringVisitsForRuleIds } from '@/lib/schedule/recurringVisitMaterialize';
+import { serializeImportedEmployeeIds } from '@/lib/tenant/employeeImport/names';
+import { isMissingEmployeeImportSchema } from '@/lib/tenant/employeeImport/schema';
 import type { ScheduleImportDisposition } from '@/lib/tenant/scheduleImport/types';
 
 type Admin = SupabaseClient<Database>;
@@ -70,6 +72,9 @@ export async function commitScheduleImport(params: {
       imported_at: importedAt,
       visit_reminders_enabled: params.sendReminders,
       import_notes: row.notes,
+      imported_cleaner_value: row.draft.assignedTo,
+      imported_employee_ids: serializeImportedEmployeeIds(row.draft.assignedEmployeeIds),
+      imported_cleaner_conflict: row.draft.cleanerConflict,
     }));
     const { data, error } = await params.admin
       .from('recurring_appointment_rules')
@@ -90,6 +95,34 @@ export async function commitScheduleImport(params: {
         error: MISSING_IMPORT_COLUMNS,
       };
     }
+    if (isMissingEmployeeImportSchema(error)) {
+      const retry = await params.admin
+        .from('recurring_appointment_rules')
+        .insert(
+          batch.map((row) => ({
+            tenant_id: params.tenantId,
+            customer_id: row.matchedCustomerId!,
+            property_id: row.matchedPropertyId,
+            expected_amount_cents: row.amountCents,
+            title: row.draft.title,
+            rrule_definition: row.rruleDefinition!,
+            anchor_starts_at: row.startsAt!,
+            visit_duration_minutes: row.durationMinutes ?? 120,
+            horizon_days: 60,
+            is_active: true,
+            external_ref: row.draft.externalRef,
+            imported_at: importedAt,
+            visit_reminders_enabled: params.sendReminders,
+            import_notes: row.notes,
+          })),
+        )
+        .select('id');
+      if (!retry.error && retry.data) {
+        seriesCreated += retry.data.length;
+        createdRuleIds.push(...retry.data.map((item) => item.id));
+        continue;
+      }
+    }
     for (const row of batch) {
       const one = await params.admin
         .from('recurring_appointment_rules')
@@ -108,6 +141,9 @@ export async function commitScheduleImport(params: {
           imported_at: importedAt,
           visit_reminders_enabled: params.sendReminders,
           import_notes: row.notes,
+          imported_cleaner_value: row.draft.assignedTo,
+          imported_employee_ids: serializeImportedEmployeeIds(row.draft.assignedEmployeeIds),
+          imported_cleaner_conflict: row.draft.cleanerConflict,
         })
         .select('id')
         .maybeSingle();
@@ -146,6 +182,8 @@ export async function commitScheduleImport(params: {
       external_ref: row.draft.externalRef,
       imported_at: importedAt,
       visit_reminders_enabled: params.sendReminders,
+      imported_cleaner_value: row.draft.assignedTo,
+      imported_employee_ids: serializeImportedEmployeeIds(row.draft.assignedEmployeeIds),
     }));
     const { data, error } = await params.admin
       .from('tenant_scheduled_visits')
@@ -165,6 +203,33 @@ export async function commitScheduleImport(params: {
         error: MISSING_IMPORT_COLUMNS,
       };
     }
+    if (isMissingEmployeeImportSchema(error)) {
+      const retry = await params.admin
+        .from('tenant_scheduled_visits')
+        .insert(
+          batch.map((row) => ({
+            tenant_id: params.tenantId,
+            customer_id: row.matchedCustomerId!,
+            property_id: row.matchedPropertyId,
+            expected_amount_cents: row.amountCents,
+            title: row.draft.title,
+            starts_at: row.startsAt!,
+            ends_at: row.endsAt!,
+            status: 'scheduled' as const,
+            notes: row.notes,
+            staffing_status: 'needs_staffing' as const,
+            visit_purpose: 'service' as const,
+            external_ref: row.draft.externalRef,
+            imported_at: importedAt,
+            visit_reminders_enabled: params.sendReminders,
+          })),
+        )
+        .select('id');
+      if (!retry.error && retry.data) {
+        visitsCreated += retry.data.length;
+        continue;
+      }
+    }
     for (const row of batch) {
       const one = await params.admin.from('tenant_scheduled_visits').insert({
         tenant_id: params.tenantId,
@@ -181,6 +246,8 @@ export async function commitScheduleImport(params: {
         external_ref: row.draft.externalRef,
         imported_at: importedAt,
         visit_reminders_enabled: params.sendReminders,
+        imported_cleaner_value: row.draft.assignedTo,
+        imported_employee_ids: serializeImportedEmployeeIds(row.draft.assignedEmployeeIds),
       });
       if (one.error) {
         failed += 1;

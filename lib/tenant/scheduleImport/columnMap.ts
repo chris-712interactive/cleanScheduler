@@ -7,6 +7,7 @@ import {
   parseServiceState,
   personNameFromParts,
 } from '@/lib/tenant/customerImport/normalize';
+import { parseImportedEmployeeIds } from '@/lib/tenant/employeeImport/names';
 import {
   SCHEDULE_IMPORT_FIELDS,
   type ScheduleImportColumnMap,
@@ -49,6 +50,13 @@ const HEADER_ALIASES: Record<ScheduleImportFieldKey, string[]> = {
   duration: ['Scheduled duration', 'Duration', 'Visit Duration'],
   amount: ['Amount', 'Price', 'Total', 'Job price'],
   assignedTo: ['Assigned to', 'Visits assigned to', 'Employee', 'Cleaner'],
+  assignedEmployeeId: [
+    'Assigned employee id',
+    'Employee ID',
+    'Employee Id',
+    'Cleaner ID',
+    'Staff ID',
+  ],
   status: ['Job Status', 'Status', 'Visit Status'],
   completed: ['Visit completed', 'Completed'],
   frequency: ['Visit frequency', 'Service Frequency', 'Recurrence', 'Frequency'],
@@ -173,6 +181,8 @@ export function mapScheduleRows(
       durationRaw: collapseWhitespace(cell(headers, row, map.duration)) || null,
       amountRaw: collapseWhitespace(cell(headers, row, map.amount)) || null,
       assignedTo: collapseWhitespace(cell(headers, row, map.assignedTo)) || null,
+      assignedEmployeeIds: parseImportedEmployeeIds(cell(headers, row, map.assignedEmployeeId)),
+      cleanerConflict: false,
       statusRaw: collapseWhitespace(cell(headers, row, map.status)) || null,
       completedRaw: collapseWhitespace(cell(headers, row, map.completed)) || null,
       frequencyRaw,
