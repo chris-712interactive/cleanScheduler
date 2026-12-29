@@ -328,6 +328,8 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
               Download error CSV
             </Button>
           ) : null}
+          <Link href="/employees/import">Import employees</Link>
+          <Link href="/employees/import/assign">Assign imported visits</Link>
           <Link href="/schedule">Back to schedule</Link>
         </section>
       ) : null}

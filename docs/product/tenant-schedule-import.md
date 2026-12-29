@@ -29,4 +29,4 @@ Rows with a date and no start time land at 9:00 AM workspace time and are flagge
 
 ## Out of scope
 
-Creating customers, properties, services, or employees; past or completed visits; quotes, invoices, payments, and saved cards; automatic crew assignment; `.xlsx`; live API sync; undo; background import jobs; inferring recurrence from a list of visits.
+Creating customers, properties, or services; past or completed visits; quotes, invoices, payments, and saved cards; `.xlsx`; live API sync; undo; background import jobs; inferring recurrence from a list of visits. Employee import and imported visit assignment are a separate step at `/employees/import`.

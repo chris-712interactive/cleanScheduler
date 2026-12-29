@@ -332,7 +332,24 @@ export function collapseSeriesDrafts(
   for (const group of groups.values()) {
     const definition = group.find((draft) => isSeriesDefinition(draft)) ?? null;
     if (definition) {
-      series.push(definition);
+      const cleanerNames = [
+        ...new Set(
+          group
+            .map((draft) => draft.assignedTo?.trim().toLowerCase())
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ];
+      const cleanerConflict = cleanerNames.length > 1;
+      series.push({
+        ...definition,
+        cleanerConflict,
+        warnings: [
+          ...definition.warnings,
+          ...(cleanerConflict
+            ? ['Collapsed rows named different cleaners. Confirm the assignment after import.']
+            : []),
+        ],
+      });
       for (const draft of group) {
         if (draft.sourceRow === definition.sourceRow) continue;
         skipped.push(
@@ -367,12 +384,24 @@ export function collapseSeriesDrafts(
       }
       continue;
     }
+    const cleanerNames = [
+      ...new Set(
+        group
+          .map((draft) => draft.assignedTo?.trim().toLowerCase())
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+    const cleanerConflict = cleanerNames.length > 1;
     series.push({
       ...chosen.draft,
+      cleanerConflict,
       warnings: [
         ...chosen.draft.warnings,
         ...(group.length > 1
           ? ['Later or earlier appointments for this series were collapsed.']
+          : []),
+        ...(cleanerConflict
+          ? ['Collapsed rows named different cleaners. Confirm the assignment after import.']
           : []),
       ],
     });

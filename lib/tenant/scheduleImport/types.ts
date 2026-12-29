@@ -26,6 +26,7 @@ export type ScheduleImportFieldKey =
   | 'duration'
   | 'amount'
   | 'assignedTo'
+  | 'assignedEmployeeId'
   | 'status'
   | 'completed'
   | 'frequency'
@@ -53,6 +54,7 @@ export const SCHEDULE_IMPORT_FIELDS: Array<{ key: ScheduleImportFieldKey; label:
   { key: 'duration', label: 'Duration' },
   { key: 'amount', label: 'Amount' },
   { key: 'assignedTo', label: 'Assigned to' },
+  { key: 'assignedEmployeeId', label: 'Assigned employee id' },
   { key: 'status', label: 'Status' },
   { key: 'completed', label: 'Completed' },
   { key: 'frequency', label: 'Frequency' },
@@ -104,6 +106,8 @@ export type ScheduleImportDraft = {
   durationRaw: string | null;
   amountRaw: string | null;
   assignedTo: string | null;
+  assignedEmployeeIds: string[];
+  cleanerConflict: boolean;
   statusRaw: string | null;
   completedRaw: string | null;
   frequencyRaw: string | null;

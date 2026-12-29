@@ -438,8 +438,8 @@ describe('schedule import encryption and materializer guards', () => {
       join(process.cwd(), 'lib/security/columnEncryptionFields.ts'),
       'utf8',
     );
-    expect(fields).toContain(
-      "recurring_appointment_rules: [{ column: 'import_notes', kind: 'note' }]",
+    expect(fields).toMatch(
+      /recurring_appointment_rules: \[\s*\{ column: 'import_notes', kind: 'note' \},\s*\{ column: 'imported_cleaner_value', kind: 'note' \},\s*\]/,
     );
     const materializer = readFileSync(
       join(process.cwd(), 'lib/schedule/recurringVisitMaterialize.ts'),
