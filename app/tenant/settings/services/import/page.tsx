@@ -4,6 +4,9 @@ import { Card } from '@/components/ui/Card';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { canImportTenantServices } from '@/lib/tenant/serviceImport/access';
+import { createAdminClient } from '@/lib/supabase/server';
+import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
+import { capabilitiesForSegment, defaultPropertyKind } from '@/lib/tenant/serviceSegment';
 import { ServiceImportWizard } from './ServiceImportWizard';
 import styles from './import.module.scss';
 
@@ -14,6 +17,10 @@ export default async function TenantServiceImportPage() {
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug ?? '', '/settings/services/import');
   const canImport = canImportTenantServices(membership.role);
+  const admin = createAdminClient();
+  const capabilities = capabilitiesForSegment(
+    await loadTenantServiceSegment(admin, membership.tenantId),
+  );
 
   return (
     <>
@@ -32,7 +39,11 @@ export default async function TenantServiceImportPage() {
           title="Services CSV"
           description="Import does not send email, text messages, or webhooks. Booking offers stay inactive until you publish them."
         >
-          <ServiceImportWizard tenantSlug={membership.tenantSlug} />
+          <ServiceImportWizard
+            tenantSlug={membership.tenantSlug}
+            defaultPropertyKind={defaultPropertyKind(capabilities)}
+            propertyKinds={capabilities.propertyKinds}
+          />
         </Card>
       ) : (
         <Card title="Import unavailable">

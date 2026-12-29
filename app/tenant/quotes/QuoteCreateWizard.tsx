@@ -1320,7 +1320,7 @@ export function QuoteCreateWizard({
               }
               defaultBathrooms={
                 quotePropertyBathrooms.trim() !== '' &&
-                Number.isInteger(Number(quotePropertyBathrooms)) &&
+                Number.isFinite(Number(quotePropertyBathrooms)) &&
                 Number(quotePropertyBathrooms) >= 0
                   ? Number(quotePropertyBathrooms)
                   : null

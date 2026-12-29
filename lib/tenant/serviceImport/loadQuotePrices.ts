@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
-import type { JobTypeQuotePrice } from '@/lib/tenant/serviceImport/quotePrefill';
+import {
+  formatJobTypeSettingsPrice,
+  type JobTypeQuotePrice,
+} from '@/lib/tenant/serviceImport/quotePrefill';
 import { isMissingServiceImportSchema } from '@/lib/tenant/serviceImport/schema';
 
 type Admin = SupabaseClient<Database>;
@@ -66,4 +69,45 @@ export async function loadJobTypeQuotePrices(
     prices[offer.service_template_id] = current;
   }
   return prices;
+}
+
+export type UnlinkedOfferPrice = {
+  id: string;
+  name: string;
+  priceLabel: string;
+};
+
+export async function loadUnlinkedOfferPrices(
+  admin: Admin,
+  tenantId: string,
+): Promise<UnlinkedOfferPrice[]> {
+  const offers = await admin
+    .from('tenant_instant_booking_offers')
+    .select(
+      'id, name, service_template_id, pricing_method, base_amount_cents, per_sqft_cents, per_bedroom_cents, per_bathroom_cents',
+    )
+    .eq('tenant_id', tenantId)
+    .is('service_template_id', null)
+    .order('name');
+  if (offers.error) {
+    if (isMissingServiceImportSchema(offers.error)) return [];
+    throw new Error(offers.error.message);
+  }
+  const rows: UnlinkedOfferPrice[] = [];
+  for (const offer of offers.data ?? []) {
+    const priceLabel = formatJobTypeSettingsPrice({
+      pricingMethod:
+        offer.pricing_method === 'per_sqft' || offer.pricing_method === 'beds_baths'
+          ? offer.pricing_method
+          : 'flat',
+      amountCents: offer.base_amount_cents,
+      hourlyRateCents: null,
+      sqftRateCents: offer.per_sqft_cents,
+      bedroomCents: offer.per_bedroom_cents,
+      bathroomCents: offer.per_bathroom_cents,
+    });
+    if (!priceLabel) continue;
+    rows.push({ id: offer.id, name: offer.name, priceLabel });
+  }
+  return rows;
 }

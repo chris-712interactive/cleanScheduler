@@ -27,7 +27,7 @@ const HEADER_ALIASES: Record<ServiceImportFieldKey, string[]> = {
   name: ['Name', 'Service', 'Service name', 'Item name', 'Title'],
   importedId: ['uuid', 'UUID', 'Id', 'ID', 'Previous system ID', 'Service ID', 'Item ID'],
   description: ['Description', 'Service description', 'Details'],
-  propertyKind: ['Property kind', 'Property type', 'Job type', 'Industry'],
+  propertyKind: ['Property kind', 'Property type', 'Job type'],
   duration: ['Duration Minutes', 'Duration', 'Duration minutes', 'Estimated duration'],
   crewSize: ['Crew size', 'Crew', 'Minimum crew'],
   pricingType: ['Pricing type', 'Pricing', 'Price type'],
@@ -53,6 +53,7 @@ const IGNORED_HEADERS = [
   'Visibility',
   'Online booking',
   'Active',
+  'Industry',
 ];
 
 export function suggestServiceColumnMap(headers: string[]): ServiceImportColumnMap {
@@ -169,17 +170,24 @@ export function mapServiceRows(params: {
     if (durationMinutes > 720 && durationMinutes <= 1440) {
       warnings.push('Duration is over 12 hours, so a booking offer is not created.');
     }
+    if (durationMinutes > 0 && durationMinutes < 15) {
+      warnings.push('Duration is under 15 minutes, so a booking offer is not created.');
+    }
 
     const pricingMethod = pricingParsed.ok ? pricingParsed.method : 'flat';
-    if (
-      (pricingMethod === 'per_sqft' || pricingMethod === 'beds_baths') &&
-      !instantPricingMethodAllowed(pricingMethod, params.serviceSegment)
-    ) {
-      error =
-        error ??
-        (pricingMethod === 'per_sqft'
-          ? 'Square-foot pricing is only for commercial cleaning.'
-          : 'Beds and baths pricing is only for residential cleaning.');
+    const residentialKind = propertyKind === 'residential' || propertyKind === 'short_term_rental';
+    if (pricingMethod === 'per_sqft') {
+      if (
+        !instantPricingMethodAllowed('per_sqft', params.serviceSegment) ||
+        propertyKind !== 'commercial'
+      ) {
+        error = error ?? 'Square-foot pricing is only for commercial cleaning.';
+      }
+    }
+    if (pricingMethod === 'beds_baths') {
+      if (!instantPricingMethodAllowed('beds_baths', params.serviceSegment) || !residentialKind) {
+        error = error ?? 'Beds and baths pricing is only for residential cleaning.';
+      }
     }
 
     const amountCents = priceParsed.ok ? priceParsed.cents : null;

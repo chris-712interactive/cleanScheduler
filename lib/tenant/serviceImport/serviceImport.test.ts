@@ -5,7 +5,12 @@ import { canImportTenantServices } from '@/lib/tenant/serviceImport/access';
 import { buildServiceImportErrorCsv } from '@/lib/tenant/serviceImport/errorCsv';
 import { disposeServiceImportDrafts } from '@/lib/tenant/serviceImport/matchExisting';
 import { parseServiceImportCsv } from '@/lib/tenant/serviceImport/parseServiceImportCsv';
-import { quotePrefillFromJobType } from '@/lib/tenant/serviceImport/quotePrefill';
+import {
+  formatJobTypeSettingsPrice,
+  quotePrefillFromJobType,
+} from '@/lib/tenant/serviceImport/quotePrefill';
+import { parseServicePropertyKind } from '@/lib/tenant/serviceImport/parseValues';
+import { suggestServiceColumnMap } from '@/lib/tenant/serviceImport/columnMap';
 import type {
   ExistingServiceOffer,
   ExistingServiceTemplate,
@@ -203,6 +208,65 @@ describe('service CSV import', () => {
     expect(conflict[1]?.skipReason).toBeTruthy();
   });
 
+  it('does not map Housecall Industry to property kind and flags unknown kinds', () => {
+    expect(suggestServiceColumnMap(['Name', 'Industry', 'Price']).propertyKind).toBeUndefined();
+    const parsed = parseServiceImportCsv(
+      ['Name,Industry,Price', 'Kitchen,Home Cleaning,80'].join('\n'),
+      { source: 'housecall', defaultPropertyKind: 'commercial', serviceSegment: 'commercial' },
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.drafts[0]?.propertyKind).toBe('commercial');
+    expect(parsed.parsed.ignoredColumns).toContain('Industry');
+    expect(parseServicePropertyKind('warehouse', 'residential')).toEqual({ ok: false });
+    const unknown = parse(['Name,Property kind,Price', 'Odd,warehouse,10'].join('\n'));
+    expect(unknown.ok).toBe(true);
+    if (!unknown.ok) return;
+    expect(unknown.parsed.drafts[0]?.error).toMatch(/not recognized/);
+  });
+
+  it('skips every conflicting duplicate and keeps the first identical row', () => {
+    const parsed = parse(['Name,Price', 'Twin,10', 'Twin,12', 'Same,20', 'Same,20'].join('\n'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: [],
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: true,
+      customCount: 0,
+    });
+    expect(rows[0]?.action).toBe('skip');
+    expect(rows[1]?.action).toBe('skip');
+    expect(rows[0]?.skipReason).toMatch(/conflicts/);
+    expect(rows[1]?.skipReason).toMatch(/conflicts/);
+    expect(rows[2]?.action).toBe('create');
+    expect(rows[3]?.skipReason).toMatch(/duplicate/);
+  });
+
+  it('rejects square-foot and beds-baths prices that do not match the row property kind', () => {
+    const parsed = parse(
+      [
+        'Name,Property kind,Pricing type,Square foot rate,Bedroom rate,Bathroom rate',
+        'Home sqft,residential,per_sqft,0.10,,',
+        'Office beds,commercial,beds_baths,,20,10',
+      ].join('\n'),
+      'both',
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.drafts[0]?.error).toMatch(/commercial/);
+    expect(parsed.parsed.drafts[1]?.error).toMatch(/residential/);
+  });
+
+  it('warns when a duration under 15 minutes cannot create a booking offer', () => {
+    const parsed = parse(['Name,Price,Duration minutes', 'Quick wipe,40,10'].join('\n'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.drafts[0]?.warnings.join(' ')).toMatch(/under 15 minutes/);
+  });
+
   it('denies field employees and viewers', () => {
     expect(canImportTenantServices('owner')).toBe(true);
     expect(canImportTenantServices('admin')).toBe(true);
@@ -283,6 +347,33 @@ describe('service CSV import', () => {
         bathrooms: 2,
       }).amount_dollars,
     ).toBe('105.00');
+    expect(
+      quotePrefillFromJobType({
+        entry,
+        price: {
+          pricingMethod: 'beds_baths',
+          amountCents: null,
+          hourlyRateCents: null,
+          sqftRateCents: null,
+          bedroomCents: 2500,
+          bathroomCents: 1500,
+        },
+        durationHours: 2,
+        sqft: null,
+        bedrooms: 3,
+        bathrooms: 2.5,
+      }).amount_dollars,
+    ).toBe('112.50');
+    expect(
+      formatJobTypeSettingsPrice({
+        pricingMethod: 'beds_baths',
+        amountCents: null,
+        hourlyRateCents: null,
+        sqftRateCents: null,
+        bedroomCents: 2500,
+        bathroomCents: 1500,
+      }),
+    ).toBe('$25.00/bedroom · $15.00/bathroom');
     expect(
       quotePrefillFromJobType({
         entry,

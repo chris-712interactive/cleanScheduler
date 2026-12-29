@@ -22,6 +22,8 @@ import {
   type ServiceImportPreview,
   type ServiceImportSourceChoice,
 } from '@/lib/tenant/serviceImport/types';
+import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
+import { PROPERTY_KIND_OPTIONS } from '@/lib/tenant/propertyKindLabels';
 import styles from './import.module.scss';
 
 const SOURCES: Array<{ id: ServiceImportSourceChoice; label: string }> = [
@@ -41,10 +43,21 @@ function downloadCsv(filename: string, csv: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ServiceImportWizard({ tenantSlug }: { tenantSlug: string }) {
+export function ServiceImportWizard({
+  tenantSlug,
+  defaultPropertyKind = 'residential',
+  propertyKinds,
+}: {
+  tenantSlug: string;
+  defaultPropertyKind?: CustomerPropertyKind;
+  propertyKinds?: CustomerPropertyKind[];
+}) {
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState<ServiceImportSourceChoice>('auto');
-  const [defaultKind, setDefaultKind] = useState('residential');
+  const [defaultKind, setDefaultKind] = useState(defaultPropertyKind);
+  const kindOptions = PROPERTY_KIND_OPTIONS.filter((option) =>
+    propertyKinds ? propertyKinds.includes(option.value) : true,
+  );
   const [mappingMode, setMappingMode] = useState<ServiceImportMappingMode>('preset');
   const [columnMap, setColumnMap] = useState<ServiceImportColumnMap>({});
   const [headers, setHeaders] = useState<string[]>([]);
@@ -158,14 +171,16 @@ export function ServiceImportWizard({ tenantSlug }: { tenantSlug: string }) {
         <select
           value={defaultKind}
           onChange={(event) => {
-            setDefaultKind(event.target.value);
+            const next = event.target.value as CustomerPropertyKind;
+            setDefaultKind(next);
             setPreview(null);
           }}
         >
-          <option value="residential">Residential</option>
-          <option value="commercial">Commercial</option>
-          <option value="short_term_rental">Short-term rental</option>
-          <option value="other">Other</option>
+          {kindOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className={styles.field}>

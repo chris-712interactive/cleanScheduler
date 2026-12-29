@@ -25,6 +25,11 @@ import {
 } from '@/lib/tenant/scheduleRoleLabels';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { quoteLinePricingMethodLabel } from '@/lib/tenant/quoteLinePricingMethod';
+import {
+  formatJobTypeSettingsPrice,
+  type JobTypeQuotePrice,
+} from '@/lib/tenant/serviceImport/quotePrefill';
+import type { UnlinkedOfferPrice } from '@/lib/tenant/serviceImport/loadQuotePrices';
 import styles from './services-settings.module.scss';
 
 const initialState: ServiceTypeActionState = {};
@@ -307,18 +312,21 @@ function PropertyTypeRow({
   canEdit,
   customTypesEnabled,
   checklistsEnabled,
+  price,
 }: {
   tenantSlug: string;
   entry: JobTypeCatalogEntry;
   canEdit: boolean;
   customTypesEnabled: boolean;
   checklistsEnabled: boolean;
+  price?: JobTypeQuotePrice | null;
 }) {
   const propertyLabel = PROPERTY_KIND_LABEL[entry.job_type];
   const priceLabel =
-    entry.amount_cents != null && entry.amount_cents > 0
+    formatJobTypeSettingsPrice(price ?? null) ??
+    (entry.amount_cents != null && entry.amount_cents > 0
       ? `$${formatCentsAsDollars(entry.amount_cents)}${entry.pricing_method === 'hourly' ? '/hr' : entry.pricing_method === 'per_sqft' ? '/sq ft' : ''}`
-      : null;
+      : null);
   const facts = [
     formatHours(entry.estimated_hours),
     formatCrew(entry.default_crew_size),
@@ -392,6 +400,8 @@ export function ServiceTypesPanel({
   customTypesEnabled,
   checklistsEnabled = true,
   propertyKinds,
+  jobTypePrices = {},
+  unlinkedOffers = [],
 }: {
   tenantSlug: string;
   canEdit: boolean;
@@ -399,6 +409,8 @@ export function ServiceTypesPanel({
   customTypesEnabled: boolean;
   checklistsEnabled?: boolean;
   propertyKinds?: CustomerPropertyKind[];
+  jobTypePrices?: Record<string, JobTypeQuotePrice>;
+  unlinkedOffers?: UnlinkedOfferPrice[];
 }) {
   const kindOptions = PROPERTY_KIND_OPTIONS.filter((option) =>
     propertyKinds ? propertyKinds.includes(option.value) : true,
@@ -466,12 +478,32 @@ export function ServiceTypesPanel({
                   canEdit={canEdit}
                   customTypesEnabled={customTypesEnabled}
                   checklistsEnabled={checklistsEnabled}
+                  price={jobTypePrices[entry.id] ?? null}
                 />
               ))}
             </ul>
           </section>
         );
       })}
+
+      {unlinkedOffers.length > 0 ? (
+        <section className={styles.jobType}>
+          <h3 className={styles.jobTypeTitle}>Imported booking offers</h3>
+          <p className={styles.heroLead}>
+            These prices were imported without a custom job type. They stay inactive until you
+            publish them in Online booking.
+          </p>
+          <ul className={styles.propertyList}>
+            {unlinkedOffers.map((offer) => (
+              <li key={offer.id}>
+                <p className={styles.priceReadout}>
+                  {offer.name}: {offer.priceLabel}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {canEdit ? (
         customTypesEnabled ? (

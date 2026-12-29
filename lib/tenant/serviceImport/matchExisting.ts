@@ -68,7 +68,8 @@ export function disposeServiceImportDrafts(params: {
   }
 
   const seenImport = new Map<string, number>();
-  const seenName = new Map<string, { row: number; importedId: string | null; signature: string }>();
+  const seenName = new Map<string, number>();
+  const conflictingNames = conflictingFileNames(params.drafts);
   let remaining = Math.max(0, SERVICE_IMPORT_CUSTOM_LIMIT - params.customCount);
 
   return params.drafts.map((draft) => {
@@ -79,15 +80,6 @@ export function disposeServiceImportDrafts(params: {
       return skip(draft, 'Unchecked in preview.');
     }
 
-    const signature = [
-      draft.name.trim().toLowerCase(),
-      draft.propertyKind,
-      draft.pricingMethod,
-      String(draft.amountCents ?? ''),
-      String(draft.perSqftCents),
-      String(draft.durationMinutes),
-    ].join('|');
-
     if (draft.importedId) {
       const prior = seenImport.get(draft.importedId);
       if (prior != null) {
@@ -96,18 +88,14 @@ export function disposeServiceImportDrafts(params: {
       seenImport.set(draft.importedId, draft.sourceRow);
     }
     const fileKey = nameKey(draft.name, draft.propertyKind);
+    if (conflictingNames.has(fileKey)) {
+      return skip(draft, 'This name conflicts with another row in the file.');
+    }
     const priorName = seenName.get(fileKey);
     if (priorName) {
-      if (priorName.signature === signature && priorName.importedId === draft.importedId) {
-        return skip(draft, 'This row is a duplicate of an earlier row in the file.');
-      }
-      return skip(draft, 'This name conflicts with an earlier row in the file.');
+      return skip(draft, 'This row is a duplicate of an earlier row in the file.');
     }
-    seenName.set(fileKey, {
-      row: draft.sourceRow,
-      importedId: draft.importedId,
-      signature,
-    });
+    seenName.set(fileKey, draft.sourceRow);
 
     if (draft.importedId) {
       const importedMatches = templatesByImport.get(draft.importedId) ?? [];
@@ -212,6 +200,38 @@ export function disposeServiceImportDrafts(params: {
       createOffer: createOffer && !offerOnlyMatch.id,
     };
   });
+}
+
+function draftSignature(draft: ServiceImportDraft): string {
+  return [
+    draft.name.trim().toLowerCase(),
+    draft.propertyKind,
+    draft.pricingMethod,
+    String(draft.amountCents ?? ''),
+    String(draft.perSqftCents),
+    String(draft.perBedroomCents),
+    String(draft.perBathroomCents),
+    String(draft.durationMinutes),
+    draft.importedId ?? '',
+  ].join('|');
+}
+
+function conflictingFileNames(drafts: ServiceImportDraft[]): Set<string> {
+  const groups = new Map<string, ServiceImportDraft[]>();
+  for (const draft of drafts) {
+    if (draft.error || !draft.selected) continue;
+    const key = nameKey(draft.name, draft.propertyKind);
+    const list = groups.get(key) ?? [];
+    list.push(draft);
+    groups.set(key, list);
+  }
+  const conflicts = new Set<string>();
+  for (const [key, rows] of groups) {
+    if (rows.length < 2) continue;
+    const first = draftSignature(rows[0]!);
+    if (rows.some((row) => draftSignature(row) !== first)) conflicts.add(key);
+  }
+  return conflicts;
 }
 
 function matchOffer(

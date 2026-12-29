@@ -1,6 +1,5 @@
 import { parseCentsFromDollars } from '@/lib/billing/parseMoney';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
-import { parseCustomerPropertyKind } from '@/lib/tenant/quoteStructuredFields';
 import type { QuoteLineFrequency } from '@/lib/tenant/quoteLineFrequency';
 import { parseQuoteLineFrequency } from '@/lib/tenant/quoteLineFrequency';
 import type { ServiceImportPricing } from '@/lib/tenant/serviceImport/types';
@@ -60,8 +59,6 @@ export function parseServicePropertyKind(
     return { ok: true, kind: 'short_term_rental' };
   }
   if (trimmed === 'other') return { ok: true, kind: 'other' };
-  const parsed = parseCustomerPropertyKind(raw);
-  if (parsed) return { ok: true, kind: parsed };
   return { ok: false };
 }
 

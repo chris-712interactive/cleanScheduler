@@ -10,6 +10,30 @@ export type JobTypeQuotePrice = {
   bathroomCents: number | null;
 };
 
+export function formatJobTypeSettingsPrice(price: JobTypeQuotePrice | null): string | null {
+  if (!price) return null;
+  if (price.pricingMethod === 'beds_baths') {
+    const parts = [];
+    if (price.bedroomCents && price.bedroomCents > 0) {
+      parts.push(`$${(price.bedroomCents / 100).toFixed(2)}/bedroom`);
+    }
+    if (price.bathroomCents && price.bathroomCents > 0) {
+      parts.push(`$${(price.bathroomCents / 100).toFixed(2)}/bathroom`);
+    }
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }
+  if (price.pricingMethod === 'per_sqft' && price.sqftRateCents && price.sqftRateCents > 0) {
+    return `$${(price.sqftRateCents / 100).toFixed(2)}/sq ft`;
+  }
+  if (price.pricingMethod === 'hourly' && price.hourlyRateCents && price.hourlyRateCents > 0) {
+    return `$${(price.hourlyRateCents / 100).toFixed(2)}/hr`;
+  }
+  if (price.amountCents && price.amountCents > 0) {
+    return `$${(price.amountCents / 100).toFixed(2)}`;
+  }
+  return null;
+}
+
 export function quotePrefillFromJobType(params: {
   entry: JobTypeCatalogEntry;
   price: JobTypeQuotePrice | null;
@@ -101,7 +125,8 @@ export function quotePrefillFromJobType(params: {
       };
     }
     const cents =
-      (price.bedroomCents ?? 0) * params.bedrooms + (price.bathroomCents ?? 0) * params.bathrooms;
+      (price.bedroomCents ?? 0) * params.bedrooms +
+      Math.round((price.bathroomCents ?? 0) * params.bathrooms);
     return {
       pricing_method: 'flat',
       amount_dollars: cents > 0 ? (cents / 100).toFixed(2) : '',
