@@ -4527,6 +4527,12 @@ export type Database = {
           imported_at: string | null;
           visit_reminders_enabled: boolean;
           import_notes: string | null;
+          imported_cleaner_value: string | null;
+          imported_employee_ids: string | null;
+          imported_cleaner_conflict: boolean;
+          imported_roster_ids: string[] | null;
+          imported_assignee_user_ids: string[] | null;
+          imported_assignment_applied_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -4548,6 +4554,12 @@ export type Database = {
           imported_at?: string | null;
           visit_reminders_enabled?: boolean;
           import_notes?: string | null;
+          imported_cleaner_value?: string | null;
+          imported_employee_ids?: string | null;
+          imported_cleaner_conflict?: boolean;
+          imported_roster_ids?: string[] | null;
+          imported_assignee_user_ids?: string[] | null;
+          imported_assignment_applied_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4569,6 +4581,12 @@ export type Database = {
           imported_at?: string | null;
           visit_reminders_enabled?: boolean;
           import_notes?: string | null;
+          imported_cleaner_value?: string | null;
+          imported_employee_ids?: string | null;
+          imported_cleaner_conflict?: boolean;
+          imported_roster_ids?: string[] | null;
+          imported_assignee_user_ids?: string[] | null;
+          imported_assignment_applied_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5161,6 +5179,12 @@ export type Database = {
           external_ref: string | null;
           imported_at: string | null;
           visit_reminders_enabled: boolean;
+          imported_cleaner_value: string | null;
+          imported_employee_ids: string | null;
+          imported_cleaner_conflict: boolean;
+          imported_roster_ids: string[] | null;
+          imported_assignee_user_ids: string[] | null;
+          imported_assignment_applied_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -5209,6 +5233,12 @@ export type Database = {
           external_ref?: string | null;
           imported_at?: string | null;
           visit_reminders_enabled?: boolean;
+          imported_cleaner_value?: string | null;
+          imported_employee_ids?: string | null;
+          imported_cleaner_conflict?: boolean;
+          imported_roster_ids?: string[] | null;
+          imported_assignee_user_ids?: string[] | null;
+          imported_assignment_applied_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5257,6 +5287,12 @@ export type Database = {
           external_ref?: string | null;
           imported_at?: string | null;
           visit_reminders_enabled?: boolean;
+          imported_cleaner_value?: string | null;
+          imported_employee_ids?: string | null;
+          imported_cleaner_conflict?: boolean;
+          imported_roster_ids?: string[] | null;
+          imported_assignee_user_ids?: string[] | null;
+          imported_assignment_applied_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -7839,6 +7875,62 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      tenant_imported_employees: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          full_name: string;
+          email_normalized: string;
+          phone: string | null;
+          phone_lookup_hash: string | null;
+          imported_employee_id: string | null;
+          source: string;
+          invite_token: string | null;
+          user_id: string | null;
+          membership_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          full_name: string;
+          email_normalized: string;
+          phone?: string | null;
+          phone_lookup_hash?: string | null;
+          imported_employee_id?: string | null;
+          source: string;
+          invite_token?: string | null;
+          user_id?: string | null;
+          membership_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          full_name?: string;
+          email_normalized?: string;
+          phone?: string | null;
+          phone_lookup_hash?: string | null;
+          imported_employee_id?: string | null;
+          source?: string;
+          invite_token?: string | null;
+          user_id?: string | null;
+          membership_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'tenant_imported_employees_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       tenant_instant_booking_zone_coverage: {
         Row: {

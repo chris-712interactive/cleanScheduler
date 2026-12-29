@@ -179,6 +179,20 @@ export async function replaceFutureSeriesAssignees(
     if (inserted.error) return { ok: false, error: inserted.error.message };
   }
 
+  const cleared = await admin
+    .from('recurring_appointment_rules')
+    .update({
+      imported_roster_ids: null,
+      imported_assignee_user_ids: assigneeUserIds,
+      imported_assignment_applied_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', params.ruleId)
+    .eq('tenant_id', params.tenantId);
+  if (cleared.error && !cleared.error.message.toLowerCase().includes('imported_')) {
+    return { ok: false, error: cleared.error.message };
+  }
+
   return { ok: true, visitIds, changed: true, stored: true };
 }
 

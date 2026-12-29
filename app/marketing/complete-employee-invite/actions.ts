@@ -10,6 +10,7 @@ import { getAuthContext } from '@/lib/auth/session';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
 import type { TenantRole } from '@/lib/auth/types';
 import { linkHiredApplicant } from '@/lib/hiring/linkHiredApplicant';
+import { onImportedEmployeeInviteAccepted } from '@/lib/tenant/employeeImport/onInviteAccepted';
 import { resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import {
   assertCanAssignTeamSeat,
@@ -171,6 +172,13 @@ export async function linkExistingEmployeeInviteAction(
       .update({ used_at: new Date().toISOString() })
       .eq('token', token);
     await linkHiredApplicant(admin, token, auth.user.id);
+    await onImportedEmployeeInviteAccepted(admin, {
+      tenantId: invite.tenant_id,
+      inviteToken: token,
+      userId: auth.user.id,
+      email,
+      isNewAccount: false,
+    });
     return finishEmployeeInviteRedirect({
       user: auth.user,
       tenantSlug: tenantSlugEarly,
@@ -266,6 +274,13 @@ export async function linkExistingEmployeeInviteAction(
     .eq('token', token);
 
   await linkHiredApplicant(admin, token, auth.user.id);
+  await onImportedEmployeeInviteAccepted(admin, {
+    tenantId: invite.tenant_id,
+    inviteToken: token,
+    userId: auth.user.id,
+    email,
+    isNewAccount: false,
+  });
   return finishEmployeeInviteRedirect({
     user: auth.user,
     tenantSlug: tenantSlugEarly,
@@ -417,6 +432,13 @@ export async function acceptEmployeeInviteAction(
     .eq('token', token);
 
   await linkHiredApplicant(admin, token, userId);
+  await onImportedEmployeeInviteAccepted(admin, {
+    tenantId: invite.tenant_id,
+    inviteToken: token,
+    userId,
+    email,
+    isNewAccount: true,
+  });
 
   const tenantsRaw = invite.tenants as
     { slug: string; name: string } | { slug: string; name: string }[] | null;

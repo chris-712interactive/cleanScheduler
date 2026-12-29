@@ -37,6 +37,10 @@ export default async function TenantScheduleImportPage() {
           description="Import does not send email, text messages, or webhooks. Customers and service addresses are matched, not created."
         >
           <ScheduleImportWizard tenantSlug={membership.tenantSlug} />
+          <p>
+            After visits are imported, <Link href="/employees/import">import employees</Link> and{' '}
+            <Link href="/employees/import/assign">assign imported visits</Link>.
+          </p>
         </Card>
       ) : (
         <Card title="Import unavailable">

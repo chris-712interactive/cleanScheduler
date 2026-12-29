@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { recurringOccurrencesToInsert } from '@/lib/schedule/recurringOccurrencePlan';
 import { loadActiveSavedCrewUserIds } from '@/lib/schedule/seriesSavedCrew';
+import { importedAssigneesForRule } from '@/lib/tenant/employeeImport/assignImportedVisits';
 
 type RuleRow = Database['public']['Tables']['recurring_appointment_rules']['Row'];
 type Admin = ReturnType<typeof createAdminClient>;
@@ -328,13 +329,24 @@ async function materializeOneRule(params: {
   const skippedOccupied = plan.insertStartsAt.length - insertStartsAt.length;
 
   const durMs = (raw.visit_duration_minutes ?? 120) * 60 * 1000;
-  const assigneeUserIds = await savedCrewAssigneesForRule(
+  const crewAssignees = await savedCrewAssigneesForRule(
     params.admin,
     raw,
     params.savedCrewEnabledByTenant,
     params.crewAssigneesByKey,
     errors,
   );
+  const importedAssignees =
+    crewAssignees.length > 0
+      ? []
+      : await importedAssigneesForRule(params.admin, {
+          tenant_id: raw.tenant_id,
+          imported_roster_ids:
+            'imported_roster_ids' in raw ? (raw.imported_roster_ids ?? null) : null,
+          imported_assignee_user_ids:
+            'imported_assignee_user_ids' in raw ? (raw.imported_assignee_user_ids ?? null) : null,
+        });
+  const assigneeUserIds = crewAssignees.length > 0 ? crewAssignees : importedAssignees;
 
   let inserted = 0;
   let skippedDuplicates = plan.skippedDuplicates + skippedOccupied;
@@ -378,6 +390,22 @@ function visitInsertRow(
     recurring_rule_id: raw.id,
     ...(assigneeUserIds.length > 0 ? { staffing_status: 'assigned' as const } : {}),
     ...importedVisitMarkers(raw),
+    ...importedCleanerMarkers(raw),
+  };
+}
+
+function importedCleanerMarkers(
+  raw: RuleRow,
+): Partial<Database['public']['Tables']['tenant_scheduled_visits']['Insert']> {
+  if (!('imported_cleaner_value' in raw) && !('imported_employee_ids' in raw)) return {};
+  return {
+    imported_cleaner_value: 'imported_cleaner_value' in raw ? raw.imported_cleaner_value : null,
+    imported_employee_ids: 'imported_employee_ids' in raw ? raw.imported_employee_ids : null,
+    imported_cleaner_conflict:
+      'imported_cleaner_conflict' in raw ? Boolean(raw.imported_cleaner_conflict) : false,
+    imported_roster_ids: 'imported_roster_ids' in raw ? raw.imported_roster_ids : null,
+    imported_assignee_user_ids:
+      'imported_assignee_user_ids' in raw ? raw.imported_assignee_user_ids : null,
   };
 }
 
