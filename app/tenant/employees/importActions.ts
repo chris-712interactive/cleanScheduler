@@ -138,9 +138,10 @@ async function planEmployeeImport(
   if (source === 'csv') {
     const file = await readCsvText(formData, true);
     if ('error' in file) return { ok: false, error: file.error };
+    const mapped = parseEmployeeColumnMap(String(formData.get('column_map') ?? ''));
     const parsedCsv = parseEmployeeImportCsv(
       file.text,
-      parseEmployeeColumnMap(String(formData.get('column_map') ?? '')),
+      mapped && Object.keys(mapped).length > 0 ? mapped : null,
     );
     if (!parsedCsv.ok) return parsedCsv;
     parsed = parsedCsv.parsed;

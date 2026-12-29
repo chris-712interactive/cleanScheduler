@@ -53,6 +53,8 @@ describe('employee CSV import', () => {
     expect(rows[0]?.action).toBe('invite');
     expect(rows[1]?.skipReason).toBe('inactive');
     expect(rows[2]?.skipReason).toBe('missing_email');
+    expect(parsed.parsed.drafts[0]?.fullName).toBe('Alex Rivera');
+    expect(parsed.parsed.drafts[0]?.email).toBe('alex.rivera@example.test');
     expect(isInactiveEmployeeStatus('archived')).toBe(true);
   });
 

@@ -59,7 +59,7 @@ export function EmployeeImportWizard({ tenantSlug }: { tenantSlug: string }) {
     data.set('tenant_slug', tenantSlug);
     if (file) data.set('file', file);
     data.set('import_source', source);
-    data.set('column_map', JSON.stringify(columnMap));
+    data.set('column_map', Object.keys(columnMap).length > 0 ? JSON.stringify(columnMap) : '');
     data.set('overrides', JSON.stringify(overrides));
     return data;
   }
