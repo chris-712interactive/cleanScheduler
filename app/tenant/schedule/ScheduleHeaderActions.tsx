@@ -10,6 +10,7 @@ const MORE_LINKS = [
   { href: '/schedule/time-off-requests', label: 'Time off requests' },
   { href: '/schedule/hours-requests', label: 'Hour changes' },
   { href: '/schedule/recurring', label: 'Recurring visits' },
+  { href: '/schedule/import', label: 'Import schedule' },
   { href: '/schedule/starts', label: 'Start locations' },
   { href: '/schedule/drive-time', label: 'Drive time' },
   { href: '/schedule/new?purpose=consultation', label: 'Schedule consultation' },
@@ -27,7 +28,9 @@ export function ScheduleHeaderActions({
   const moreLinks = MORE_LINKS.filter((item) => {
     if (canManageSchedule) return true;
     return (
-      item.href !== '/schedule/recurring' && item.href !== '/schedule/new?purpose=consultation'
+      item.href !== '/schedule/recurring' &&
+      item.href !== '/schedule/import' &&
+      item.href !== '/schedule/new?purpose=consultation'
     );
   });
 

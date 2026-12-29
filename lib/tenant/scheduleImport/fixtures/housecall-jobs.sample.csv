@@ -1,0 +1,4 @@
+Invoice,HCP Id,Date,End Time,First Name,Last Name,Email,Mobile Phone,Street,City,State,Zip,Description,Amount,Employee,Job Status
+501,hcp-501,01/22/2027 09:30 AM,01/22/2027 11:30 AM,Riley,Example,customer.residential@example.test,8285550101,1 Home Street,Asheville,NC,28801,Deep clean,250.00,Alex Cleaner,Scheduled
+502,hcp-502,01/10/2026 09:30 AM,01/10/2026 11:30 AM,Riley,Example,customer.residential@example.test,8285550101,1 Home Street,Asheville,NC,28801,Old job,150.00,Alex Cleaner,Completed
+503,hcp-503,01/23/2027 02:00 PM,01/23/2027 04:00 PM,Riley,Example,customer.residential@example.test,8285550101,1 Home Street,Asheville,NC,28801,Canceled job,150.00,Alex Cleaner,Cancelled

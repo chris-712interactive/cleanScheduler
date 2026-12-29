@@ -113,13 +113,33 @@ export async function sendVisitRemindersForAllTenants(): Promise<{
       tenantEmailBrand({ name: 'Your cleaning provider' });
     const tenantName = brand.name;
 
-    const { data: visits, error: visitErr } = await admin
+    const visitQuery = await admin
       .from('tenant_scheduled_visits')
-      .select('id, title, starts_at, customer_id')
+      .select('id, title, starts_at, customer_id, visit_reminders_enabled')
       .eq('tenant_id', tenantId)
       .eq('status', 'scheduled')
       .gte('starts_at', fromIso)
       .lt('starts_at', toIso);
+
+    let visits: Array<{
+      id: string;
+      title: string;
+      starts_at: string;
+      customer_id: string;
+      visit_reminders_enabled?: boolean;
+    }> | null = visitQuery.data;
+    let visitErr = visitQuery.error;
+    if (visitErr && /visit_reminders_enabled/i.test(visitErr.message)) {
+      const fallback = await admin
+        .from('tenant_scheduled_visits')
+        .select('id, title, starts_at, customer_id')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'scheduled')
+        .gte('starts_at', fromIso)
+        .lt('starts_at', toIso);
+      visits = fallback.data;
+      visitErr = fallback.error;
+    }
 
     if (visitErr) {
       errors.push(`tenant ${tenantId}: ${visitErr.message}`);
@@ -127,6 +147,10 @@ export async function sendVisitRemindersForAllTenants(): Promise<{
     }
 
     for (const visit of visits ?? []) {
+      if ('visit_reminders_enabled' in visit && visit.visit_reminders_enabled === false) {
+        skipped += 1;
+        continue;
+      }
       const contact = await customerContactForVisit(admin, visit.customer_id);
       const when = formatVisitWhen(visit.starts_at);
 

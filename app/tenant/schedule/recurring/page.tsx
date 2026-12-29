@@ -16,6 +16,7 @@ import { RecurringConceptCallout } from '@/components/billing/RecurringConceptCa
 import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import { seriesPreviewCleanerName } from '@/lib/schedule/seriesVisitPreview';
+import { describeRecurringRrule } from '@/lib/schedule/describeRecurringRrule';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
 import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { loadAssignableSavedCrews } from '@/lib/crews/loadSavedCrews';
@@ -315,7 +316,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
                         whiteSpace: 'pre-wrap',
                       }}
                     >
-                      {r.rrule_definition}
+                      {describeRecurringRrule(r.rrule_definition)}
                     </pre>
                   </div>
                   {r.is_active ? (

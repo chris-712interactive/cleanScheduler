@@ -126,7 +126,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: 'schedule.manage',
     label: 'Manage schedule',
-    description: 'Create visits, assign crew, and handle reschedule requests.',
+    description:
+      'Create visits, assign crew, handle reschedule requests, and import a schedule CSV.',
     group: 'Schedule',
   },
   {
@@ -156,7 +157,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: 'customers.manage',
     label: 'Manage customers',
-    description: 'Create and edit customers, properties, and portal access, including CSV import.',
+    description:
+      'Create and edit customers, properties, and portal access, including CSV import. Schedule import also needs this permission.',
     group: 'Customers',
   },
   {
