@@ -23,6 +23,8 @@ import {
   SCHEDULE_ROLE_LABEL,
   SCHEDULE_ROLE_OPTIONS,
 } from '@/lib/tenant/scheduleRoleLabels';
+import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
+import { quoteLinePricingMethodLabel } from '@/lib/tenant/quoteLinePricingMethod';
 import styles from './services-settings.module.scss';
 
 const initialState: ServiceTypeActionState = {};
@@ -313,7 +315,18 @@ function PropertyTypeRow({
   checklistsEnabled: boolean;
 }) {
   const propertyLabel = PROPERTY_KIND_LABEL[entry.job_type];
-  const facts = `${formatHours(entry.estimated_hours)} · ${formatCrew(entry.default_crew_size)} · ${SCHEDULE_ROLE_LABEL[entry.schedule_role]}`;
+  const priceLabel =
+    entry.amount_cents != null && entry.amount_cents > 0
+      ? `$${formatCentsAsDollars(entry.amount_cents)}${entry.pricing_method === 'hourly' ? '/hr' : entry.pricing_method === 'per_sqft' ? '/sq ft' : ''}`
+      : null;
+  const facts = [
+    formatHours(entry.estimated_hours),
+    formatCrew(entry.default_crew_size),
+    SCHEDULE_ROLE_LABEL[entry.schedule_role],
+    priceLabel,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <li>
@@ -331,6 +344,17 @@ function PropertyTypeRow({
             <CrewSizeEditor tenantSlug={tenantSlug} entry={entry} canEdit={canEdit} />
             <ScheduleRoleEditor tenantSlug={tenantSlug} entry={entry} canEdit={canEdit} />
           </div>
+          {priceLabel ? (
+            <p className={styles.priceReadout}>
+              Price {priceLabel}
+              {entry.pricing_method
+                ? ` · ${quoteLinePricingMethodLabel(entry.pricing_method)}`
+                : ''}
+            </p>
+          ) : null}
+          {entry.description ? (
+            <p className={styles.descriptionReadout}>{entry.description}</p>
+          ) : null}
           {checklistsEnabled ? (
             <div className={styles.checklistGrid}>
               <ChecklistEditor tenantSlug={tenantSlug} entry={entry} canEdit={canEdit} />

@@ -9,6 +9,7 @@ import { loadJobTypeCatalog } from '@/lib/tenant/jobTypeCatalog';
 import { ServiceTypesPanel } from './ServiceTypesPanel';
 import { loadTenantServiceSegment } from '@/lib/tenant/loadTenantServiceSegment';
 import { capabilitiesForSegment, propertyKindAllowed } from '@/lib/tenant/serviceSegment';
+import Link from 'next/link';
 import styles from './services-settings.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -34,9 +35,16 @@ export default async function TenantServicesSettingsPage() {
     <>
       <PageHeader
         title="Job types"
-        titleHint="Duration, minimum crew, schedule role, and checklists for each property type."
+        titleHint="Duration, minimum crew, schedule role, prices, and checklists for each property type."
         backHref="/settings"
         backLabel="Settings"
+        actions={
+          canEdit ? (
+            <Link href="/settings/services/import" className={styles.importLink}>
+              Import services
+            </Link>
+          ) : undefined
+        }
       />
 
       <Stack gap={6}>

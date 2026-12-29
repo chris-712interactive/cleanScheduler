@@ -38,7 +38,9 @@ export default async function TenantScheduleImportPage() {
         >
           <ScheduleImportWizard tenantSlug={membership.tenantSlug} />
           <p>
-            After visits are imported, <Link href="/employees/import">import employees</Link> and{' '}
+            Import <Link href="/settings/services/import">services and prices</Link> first so job
+            type names can supply default durations. After visits are imported,{' '}
+            <Link href="/employees/import">import employees</Link> and{' '}
             <Link href="/employees/import/assign">assign imported visits</Link>.
           </p>
         </Card>
