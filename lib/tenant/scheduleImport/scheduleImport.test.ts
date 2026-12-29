@@ -156,6 +156,41 @@ describe('schedule CSV import presets', () => {
     expect(rows.some((row) => row.skipReason === 'cancelled')).toBe(true);
     expect(rows.some((row) => row.skipReason === 'past')).toBe(true);
   });
+
+  it('imports a Jobber recurring job that started in the past when it has no end date', () => {
+    const csv = [
+      'Job #,Client name,Service Street,Service Zip,Visit frequency,Schedule start date,Schedule end date',
+      '3001,Casey Example,8 Market Street,28801,Weekly,01/18/2026,',
+    ].join('\n');
+    const rows = plan(csv);
+    expect(rows[0]?.action).toBe('create');
+    expect(rows[0]?.draft.kind).toBe('series');
+    expect(rows[0]?.startsAt).toBe('2026-01-18T14:00:00.000Z');
+    expect(rows[0]?.rruleDefinition).toBe('FREQ=WEEKLY;BYDAY=SU;INTERVAL=1');
+  });
+
+  it('skips a series definition whose end date has passed', () => {
+    const csv = [
+      'Job #,Client name,Service Street,Service Zip,Visit frequency,Schedule start date,Schedule end date',
+      '3002,Casey Example,8 Market Street,28801,Weekly,01/18/2026,06/18/2026',
+    ].join('\n');
+    const rows = plan(csv);
+    expect(rows[0]?.skipReason).toBe('past');
+  });
+
+  it('starts a mixed past and upcoming appointment group from the earliest upcoming row', () => {
+    const csv = [
+      'Customer Full Name,Service Frequency,Appointment Date,Street,Zip',
+      'Riley Example,Weekly,12/15/2026 11:00 AM,1 Home Street,28801',
+      'Riley Example,Weekly,01/18/2027 11:00 AM,1 Home Street,28801',
+      'Riley Example,Weekly,02/08/2027 11:00 AM,1 Home Street,28801',
+    ].join('\n');
+    const rows = plan(csv);
+    const created = rows.find((row) => row.action === 'create');
+    expect(created?.draft.kind).toBe('series');
+    expect(created?.startsAt).toBe('2027-01-18T16:00:00.000Z');
+    expect(rows.filter((row) => row.skipReason === 'past')).toHaveLength(1);
+  });
 });
 
 describe('schedule CSV import matching and dedupe', () => {
@@ -194,6 +229,21 @@ describe('schedule CSV import matching and dedupe', () => {
       ],
     });
     expect(again.find((row) => row.draft.externalRef === '1001')?.skipReason).toBe('duplicate');
+
+    const cancelledAgain = plan(fixture('jobber-visits.sample.csv'), {
+      visits: [
+        {
+          visitId: 'visit-cancelled',
+          customerId: 'cust-riley',
+          propertyId: 'prop-home',
+          startsAt: created!.startsAt!,
+          externalRef: '1001',
+          recurringRuleId: null,
+          status: 'cancelled',
+        },
+      ],
+    });
+    expect(cancelledAgain.find((row) => row.draft.externalRef === '1001')?.action).toBe('create');
 
     const covered = plan(
       'Client name,Client email,Date,Service Street,Service Zip\nRiley Example,customer.residential@example.test,01/18/2027 10:00 AM,1 Home Street,28801\n',
@@ -320,19 +370,24 @@ describe('imported series cadence display', () => {
 });
 
 describe('commitScheduleImport', () => {
-  it('batches inserts, scopes materialize to the tenant, and treats unique conflicts as already imported', () => {
+  it('batches inserts, scopes materialize to the tenant, and guards the confirm button', () => {
     const source = readFileSync(join(process.cwd(), 'lib/tenant/scheduleImport/commit.ts'), 'utf8');
     expect(source).toContain('INSERT_CHUNK');
     expect(source).toContain('materializeRecurringVisitsForRuleIds(');
     expect(source).toContain('params.tenantId');
     expect(source).toContain('createdRuleIds');
-    expect(source).toContain('23505');
     expect(source).toContain('materialized.errors');
     const actions = readFileSync(
       join(process.cwd(), 'app/tenant/schedule/importActions.ts'),
       'utf8',
     );
     expect(actions).toContain('warning: written.failed > 0 ? undefined : written.error');
+    const wizard = readFileSync(
+      join(process.cwd(), 'app/tenant/schedule/import/ScheduleImportWizard.tsx'),
+      'utf8',
+    );
+    expect(wizard).toContain('commitLock.current');
+    expect(wizard).toContain('disabled={pending != null}');
   });
 });
 

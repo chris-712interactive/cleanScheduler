@@ -25,7 +25,7 @@ ZenMaid, Launch27, BookingKoala, Swept, and Automaid are not confirmed presets.
 2. Preview creates, skips with reasons, unmatched customers, and duplicates.
 3. Confirm. Re-uploading the same file creates nothing new.
 
-Rows with a date and no start time land at 9:00 AM workspace time and are flagged. Visit reminders stay off unless the office checks **Send visit reminders for imported visits**. When a spreadsheet lists many appointments for the same recurring job, cancelled and completed rows stay skipped, and the series starts from the earliest upcoming usable appointment.
+Rows with a date and no start time land at 9:00 AM workspace time and are flagged. Visit reminders stay off unless the office checks **Send visit reminders for imported visits**. A recurring job that started in the past is imported when it has no end date or a future end date. When a spreadsheet lists many appointments for the same recurring job, cancelled and completed rows stay skipped, and the series starts from the earliest upcoming usable appointment.
 
 ## Out of scope
 

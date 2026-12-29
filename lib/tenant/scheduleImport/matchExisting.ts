@@ -258,7 +258,11 @@ function seriesStartIso(draft: ScheduleImportDraft, timeZone: string): string | 
   return start?.iso ?? null;
 }
 
-/** Keep cancelled and completed rows visible, and start each series from the earliest upcoming usable row. */
+function isSeriesDefinition(draft: ScheduleImportDraft): boolean {
+  return draft.source === 'jobber_recurring' || Boolean(draft.scheduleStartRaw);
+}
+
+/** Keep cancelled and completed rows visible. Appointment groups start from the earliest upcoming usable row. */
 export function collapseSeriesDrafts(
   drafts: ScheduleImportDraft[],
   timeZone: string,
@@ -297,6 +301,18 @@ export function collapseSeriesDrafts(
 
   const series: ScheduleImportDraft[] = [];
   for (const group of groups.values()) {
+    const definition = group.find((draft) => isSeriesDefinition(draft)) ?? null;
+    if (definition) {
+      series.push(definition);
+      for (const draft of group) {
+        if (draft.sourceRow === definition.sourceRow) continue;
+        skipped.push(
+          skip(draft, 'duplicate', 'Collapsed into the series from the recurring job definition.'),
+        );
+      }
+      continue;
+    }
+
     const ranked = group
       .map((draft) => ({ draft, startsAt: seriesStartIso(draft, timeZone) }))
       .filter((row): row is { draft: ScheduleImportDraft; startsAt: string } =>
@@ -312,10 +328,8 @@ export function collapseSeriesDrafts(
           skipped.push(
             skip(
               draft,
-              draft.scheduleStartRaw || draft.dateRaw ? 'invalid' : 'missing_date',
-              draft.scheduleStartRaw || draft.dateRaw
-                ? 'Could not read the date or start time.'
-                : 'The row has no date.',
+              draft.dateRaw ? 'invalid' : 'missing_date',
+              draft.dateRaw ? 'Could not read the date or start time.' : 'The row has no date.',
             ),
           );
           continue;
@@ -340,10 +354,8 @@ export function collapseSeriesDrafts(
         skipped.push(
           skip(
             draft,
-            draft.scheduleStartRaw || draft.dateRaw ? 'invalid' : 'missing_date',
-            draft.scheduleStartRaw || draft.dateRaw
-              ? 'Could not read the date or start time.'
-              : 'The row has no date.',
+            draft.dateRaw ? 'invalid' : 'missing_date',
+            draft.dateRaw ? 'Could not read the date or start time.' : 'The row has no date.',
           ),
         );
         continue;
@@ -588,7 +600,9 @@ export function disposeScheduleImportDrafts(params: {
       flaggedDraft.externalRef &&
       pendingVisits.find(
         (visit) =>
-          visit.externalRef === flaggedDraft.externalRef && sameInstant(visit.startsAt, start.iso),
+          visit.status !== 'cancelled' &&
+          visit.externalRef === flaggedDraft.externalRef &&
+          sameInstant(visit.startsAt, start.iso),
       );
     if (duplicateVisit || duplicateRef) {
       dispositions.push(

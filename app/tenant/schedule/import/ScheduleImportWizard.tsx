@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
@@ -49,6 +49,7 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapDirty, setMapDirty] = useState(false);
   const [pending, setPending] = useState<'preview' | 'commit' | null>(null);
+  const commitLock = useRef(false);
   const [error, setError] = useState<string | null>(null);
   useFeedbackToast({ error, pending: pending != null });
   const [preview, setPreview] = useState<ScheduleImportPreview | null>(null);
@@ -100,17 +101,22 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
   }
 
   async function onCommit() {
-    if (!preview || mapDirty) return;
+    if (!preview || mapDirty || commitLock.current || pending != null) return;
     const data = formData();
     if (!data) return;
+    commitLock.current = true;
     setPending('commit');
     setError(null);
-    const next = await commitScheduleImport(data);
-    setPending(null);
-    setResult(next);
-    setPreview(null);
-    if (!next.ok) {
-      setError(next.error ?? 'Import failed.');
+    try {
+      const next = await commitScheduleImport(data);
+      setResult(next);
+      setPreview(null);
+      if (!next.ok) {
+        setError(next.error ?? 'Import failed.');
+      }
+    } finally {
+      commitLock.current = false;
+      setPending(null);
     }
   }
 
@@ -215,7 +221,13 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
           {preview || mapDirty ? 'Update preview' : 'Preview import'}
         </Button>
         {canCommit ? (
-          <Button type="button" variant="primary" loading={pending === 'commit'} onClick={onCommit}>
+          <Button
+            type="button"
+            variant="primary"
+            loading={pending === 'commit'}
+            disabled={pending != null}
+            onClick={onCommit}
+          >
             Confirm import
           </Button>
         ) : null}

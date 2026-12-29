@@ -23,13 +23,6 @@ function missingImportColumn(message: string | undefined): boolean {
   );
 }
 
-function isDuplicateWrite(error: { code?: string; message?: string } | null): boolean {
-  return (
-    error?.code === '23505' ||
-    Boolean(error?.message && /duplicate key|unique/i.test(error.message))
-  );
-}
-
 function chunk<T>(items: T[], size: number): T[][] {
   const groups: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
@@ -116,7 +109,6 @@ export async function commitScheduleImport(params: {
         .select('id')
         .maybeSingle();
       if (one.error || !one.data) {
-        if (isDuplicateWrite(one.error)) continue;
         failed += 1;
         failedDispositions.push(row);
         continue;
@@ -186,7 +178,6 @@ export async function commitScheduleImport(params: {
         visit_reminders_enabled: params.sendReminders,
       });
       if (one.error) {
-        if (isDuplicateWrite(one.error)) continue;
         failed += 1;
         failedDispositions.push(row);
         continue;

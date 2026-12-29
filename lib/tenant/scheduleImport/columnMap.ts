@@ -176,7 +176,7 @@ export function mapScheduleRows(
       statusRaw: collapseWhitespace(cell(headers, row, map.status)) || null,
       completedRaw: collapseWhitespace(cell(headers, row, map.completed)) || null,
       frequencyRaw,
-      scheduleStartRaw: collapseWhitespace(cell(headers, row, map.scheduleStart)) || dateRaw,
+      scheduleStartRaw: collapseWhitespace(cell(headers, row, map.scheduleStart)) || null,
       scheduleEndRaw: collapseWhitespace(cell(headers, row, map.scheduleEnd)) || null,
       jobType: collapseWhitespace(cell(headers, row, map.jobType)) || null,
       notes: collapseWhitespace(cell(headers, row, map.notes)) || null,
