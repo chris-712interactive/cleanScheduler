@@ -8,7 +8,7 @@ Customer match order is `customers.external_ref`, then email, then phone plus la
 
 A visits file creates one-off visits. A recurring file builds an RRULE from frequency and the start date, stores `UNTIL` when a schedule end date is present, and calls `materializeRecurringVisitsForRuleIds` for those new series only. Unrecognized frequency values are skipped. A date with no start time uses 9:00 AM in the workspace timezone and is flagged in preview. Cleaner names go into visit notes. Visits stay unassigned. Notes go through `createAdminClient()`, so `COLUMN_ENCRYPTION_KEY` still encrypts them.
 
-Dedupe: a one-off matches an existing visit with the same customer, property, and start. A series matches an active series with the same customer, property, and RRULE. A one-off is skipped when an imported series already covers that local date. Source job or visit ids go in `external_ref`. Re-uploading the same file creates nothing.
+Dedupe: a one-off matches an existing visit with the same customer, property, and start. Start times compare as instants, so a stored `+00:00` value still matches the preview ISO. A series matches an active series with the same customer, property, and RRULE. A one-off is skipped when an imported series already covers that local date. Source job or visit ids go in `external_ref`. Re-uploading the same file creates nothing.
 
 Reminders default off for imported visits (`visit_reminders_enabled`). The import checkbox turns them on. The nightly materializer copies `imported_at`, `import_notes`, and `visit_reminders_enabled` onto later visits for an imported series. Visit reminders skip rows with `visit_reminders_enabled = false`. Until `0181` is applied, reminder reads fall back to the old query, and import writes fail closed.
 

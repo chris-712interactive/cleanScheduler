@@ -22,6 +22,12 @@ import type {
   ScheduleImportSkipReason,
 } from '@/lib/tenant/scheduleImport/types';
 
+function sameInstant(left: string, right: string): boolean {
+  const a = Date.parse(left);
+  const b = Date.parse(right);
+  return Number.isFinite(a) && Number.isFinite(b) && a === b;
+}
+
 function emailKey(email: string | null | undefined): string | null {
   const value = email?.trim().toLowerCase() ?? '';
   return value || null;
@@ -405,12 +411,13 @@ export function disposeScheduleImportDrafts(params: {
         visit.status !== 'cancelled' &&
         visit.customerId === customer.customerId &&
         (visit.propertyId ?? null) === property.propertyId &&
-        visit.startsAt === start.iso,
+        sameInstant(visit.startsAt, start.iso),
     );
     const duplicateRef =
       flaggedDraft.externalRef &&
       pendingVisits.find(
-        (visit) => visit.externalRef === flaggedDraft.externalRef && visit.startsAt === start.iso,
+        (visit) =>
+          visit.externalRef === flaggedDraft.externalRef && sameInstant(visit.startsAt, start.iso),
       );
     if (duplicateVisit || duplicateRef) {
       dispositions.push(

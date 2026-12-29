@@ -155,7 +155,7 @@ describe('schedule CSV import matching and dedupe', () => {
           visitId: 'visit-1',
           customerId: 'cust-riley',
           propertyId: 'prop-home',
-          startsAt: created!.startsAt!,
+          startsAt: created!.startsAt!.replace('.000Z', '+00:00'),
           externalRef: '1001',
           recurringRuleId: null,
           status: 'scheduled',
