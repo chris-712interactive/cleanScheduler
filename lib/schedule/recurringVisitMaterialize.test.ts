@@ -123,6 +123,12 @@ vi.mock('@/lib/supabase/server', () => ({
           inFilters[column] = values;
           return builder;
         },
+        is() {
+          return builder;
+        },
+        not() {
+          return builder;
+        },
         gt(column: string, value: string) {
           if (column === 'id') afterId = value;
           return builder;

@@ -11,6 +11,7 @@ Phones and free-text notes are encrypted in the app with `COLUMN_ENCRYPTION_KEY`
 - The browser Supabase client is not given `COLUMN_ENCRYPTION_KEY`. Browser code uses Auth and realtime only, and does not read or write the encrypted phone or note columns.
 - RPC results are decrypted when a payload nests a known encrypted table. Current RPCs return ids, status flags, or counts, not phone or note columns.
 - Migration `0174_phone_note_column_encryption.sql` adds the hash columns, allows `v1.` values past the SMS E.164 checks, and raises note length checks so ciphertext fits. Apply it by hand. Do not apply it from an agent.
+- `recurring_appointment_rules.import_notes` is a note column. Schedule import writes it through `createAdminClient()`, and the materializer reads the decrypted value before copying it onto generated visit `notes`, which encrypt again on insert.
 
 ## Addresses
 

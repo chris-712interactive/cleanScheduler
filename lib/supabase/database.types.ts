@@ -4523,6 +4523,10 @@ export type Database = {
           horizon_days: number;
           is_active: boolean;
           saved_crew_id: string | null;
+          external_ref: string | null;
+          imported_at: string | null;
+          visit_reminders_enabled: boolean;
+          import_notes: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -4540,6 +4544,10 @@ export type Database = {
           horizon_days?: number;
           is_active?: boolean;
           saved_crew_id?: string | null;
+          external_ref?: string | null;
+          imported_at?: string | null;
+          visit_reminders_enabled?: boolean;
+          import_notes?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4557,6 +4565,10 @@ export type Database = {
           horizon_days?: number;
           is_active?: boolean;
           saved_crew_id?: string | null;
+          external_ref?: string | null;
+          imported_at?: string | null;
+          visit_reminders_enabled?: boolean;
+          import_notes?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -5146,6 +5158,9 @@ export type Database = {
           schedule_risk: string | null;
           completion_applied_extras: Json | null;
           completion_payment_reference: string | null;
+          external_ref: string | null;
+          imported_at: string | null;
+          visit_reminders_enabled: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -5191,6 +5206,9 @@ export type Database = {
           schedule_risk?: string | null;
           completion_applied_extras?: Json | null;
           completion_payment_reference?: string | null;
+          external_ref?: string | null;
+          imported_at?: string | null;
+          visit_reminders_enabled?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -5236,6 +5254,9 @@ export type Database = {
           schedule_risk?: string | null;
           completion_applied_extras?: Json | null;
           completion_payment_reference?: string | null;
+          external_ref?: string | null;
+          imported_at?: string | null;
+          visit_reminders_enabled?: boolean;
           created_at?: string;
           updated_at?: string;
         };
