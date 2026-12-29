@@ -12,6 +12,7 @@ describe('field employee route access', () => {
     expect(fieldEmployeeCanAccessBrowserPath('/settings')).toBe(false);
     expect(fieldEmployeeCanAccessBrowserPath('/settings/account')).toBe(true);
     expect(fieldEmployeeCanAccessBrowserPath('/schedule')).toBe(true);
+    expect(fieldEmployeeCanAccessBrowserPath('/schedule/import')).toBe(false);
     expect(fieldEmployeeHomePath()).toContain('employee=me');
   });
 });

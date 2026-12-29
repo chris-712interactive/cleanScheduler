@@ -20,6 +20,9 @@ type Visit = {
   checked_in_at: string | null;
   starts_at: string;
   staffing_status: string;
+  imported_roster_ids: string[] | null;
+  imported_assignee_user_ids: string[] | null;
+  imported_assignment_applied_at: string | null;
 };
 
 type Assignee = { visit_id: string; user_id: string };
@@ -35,6 +38,9 @@ function visit(partial: Partial<Visit> & Pick<Visit, 'id'>): Visit {
     checked_in_at: null,
     starts_at: future,
     staffing_status: 'needs_staffing',
+    imported_roster_ids: ['roster-pending'],
+    imported_assignee_user_ids: null,
+    imported_assignment_applied_at: null,
     ...partial,
   };
 }
@@ -152,11 +158,19 @@ function admin() {
           return { data: { id: 'rule-1' }, error: null };
         }
         if (table === 'tenant_scheduled_visits' && op === 'update') {
-          const row = payload as { staffing_status: string };
+          const row = payload as Partial<Visit>;
           const ids = new Set(Array.isArray(filters.id) ? filters.id : []);
           for (const item of harness.visits) {
             if (item.tenant_id === filters.tenant_id && ids.has(item.id)) {
-              item.staffing_status = row.staffing_status;
+              if (row.staffing_status) item.staffing_status = row.staffing_status;
+              if ('imported_roster_ids' in row)
+                item.imported_roster_ids = row.imported_roster_ids ?? null;
+              if ('imported_assignee_user_ids' in row) {
+                item.imported_assignee_user_ids = row.imported_assignee_user_ids ?? null;
+              }
+              if ('imported_assignment_applied_at' in row) {
+                item.imported_assignment_applied_at = row.imported_assignment_applied_at ?? null;
+              }
             }
           }
           return { data: null, error: null };
@@ -251,6 +265,10 @@ describe('series saved crew assignment', () => {
     expect(assigneesFor('checked-1')).toEqual([]);
     expect(assigneesFor('other-tenant')).toEqual([]);
     expect(harness.visits.find((row) => row.id === 'future-1')?.staffing_status).toBe('assigned');
+    expect(harness.visits.find((row) => row.id === 'future-1')?.imported_roster_ids).toBeNull();
+    expect(
+      harness.visits.find((row) => row.id === 'future-1')?.imported_assignment_applied_at,
+    ).toBeTruthy();
   });
 
   it('replaces future members when the series crew changes', async () => {
@@ -292,6 +310,10 @@ describe('series saved crew assignment', () => {
     expect(harness.visits.find((row) => row.id === 'future-1')?.staffing_status).toBe(
       'needs_staffing',
     );
+    expect(harness.visits.find((row) => row.id === 'future-1')?.imported_roster_ids).toBeNull();
+    expect(
+      harness.visits.find((row) => row.id === 'future-1')?.imported_assignment_applied_at,
+    ).toBeTruthy();
   });
 
   it('does not store a crew from another workspace', async () => {

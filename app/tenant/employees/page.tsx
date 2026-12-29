@@ -10,6 +10,7 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthContext } from '@/lib/auth/session';
 import { canEditTeamMember, canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { canImportTenantEmployees } from '@/lib/tenant/employeeImport/access';
 import { employeeInviteAcceptUrl } from '@/lib/tenant/issueEmployeeInvite';
 import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { resolveTenantEntitlements } from '@/lib/billing/entitlements';
@@ -74,6 +75,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
   const actorRole = membership.role as TenantRole;
   const permissions = await resolveMembershipPermissions(admin, membership);
   const canManage = canManageTeamInvitesAndRoles(actorRole, permissions);
+  const canImport = canImportTenantEmployees(actorRole, permissions);
 
   const entitlements = canManage
     ? await resolveTenantEntitlements(admin, membership.tenantId)
@@ -183,15 +185,24 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
         title="Team"
         titleHint="People who can sign in to this workspace."
         actions={
-          canManage ? (
-            <Button
-              as="a"
-              href="/employees/new"
-              variant="primary"
-              iconLeft={<Plus size={18} aria-hidden />}
-            >
-              Invite member
-            </Button>
+          canManage || canImport ? (
+            <>
+              {canImport ? (
+                <Button as="a" href="/employees/import" variant="secondary">
+                  Import
+                </Button>
+              ) : null}
+              {canManage ? (
+                <Button
+                  as="a"
+                  href="/employees/new"
+                  variant="primary"
+                  iconLeft={<Plus size={18} aria-hidden />}
+                >
+                  Invite member
+                </Button>
+              ) : null}
+            </>
           ) : undefined
         }
       />

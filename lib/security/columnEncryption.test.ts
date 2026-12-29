@@ -31,6 +31,16 @@ describe('column encryption', () => {
     expect(decryptColumnValue('tenant_quotes', 'notes', note)).toBe(
       'Gate code is with the neighbor',
     );
+    const importNotes = encryptColumnValue(
+      'recurring_appointment_rules',
+      'import_notes',
+      'Imported cleaner: Alex',
+    );
+    expect(isEncryptedColumnValue(importNotes)).toBe(true);
+    expect(importNotes).not.toContain('Alex');
+    expect(decryptColumnValue('recurring_appointment_rules', 'import_notes', importNotes)).toBe(
+      'Imported cleaner: Alex',
+    );
   });
 
   it('reads legacy plaintext without rewriting it', () => {

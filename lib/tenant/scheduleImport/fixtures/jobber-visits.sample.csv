@@ -1,0 +1,4 @@
+Job #,Date,Visit title,Client name,Client email,Client phone,Service Street,Service City,Service State,Service Zip,Visit completed,Assigned to,Line items,Scheduled duration,Job type
+1001,01/15/2027 10:00 AM,Biweekly clean,Riley Example,customer.residential@example.test,8285550101,1 Home Street,Asheville,NC,28801,false,Alex Cleaner,Biweekly clean,2 hours,Standard clean
+1002,01/16/2027,Past check,Riley Example,customer.residential@example.test,8285550101,1 Home Street,Asheville,NC,28801,true,Alex Cleaner,Biweekly clean,2 hours,Standard clean
+1003,01/20/2027 1:00 PM,Unknown client,Nobody Here,nobody@example.test,8285550199,99 Missing Road,Asheville,NC,28801,false,,Standard clean,2 hours,Standard clean

@@ -10,7 +10,7 @@ Marketing already tells switchers to “import active customers.” Jobber Clien
 
 Let a cleaning company leaving a competitor upload that product’s client export and create **customers + service properties** in their workspace — without retyping the book, and without pretending we can ingest every column those exports contain.
 
-v1 is **directory bootstrap**, not a full data migration. Quotes, visits, invoices, recurring rules, and payment methods stay out of scope.
+v1 is **directory bootstrap**, not a full data migration. Quotes, invoices, and payment methods stay out of scope. Upcoming visits and recurring series are a separate import at `/schedule/import` (`docs/product/tenant-schedule-import.md`).
 
 ## Why source profiles (not a single generic mapper)
 

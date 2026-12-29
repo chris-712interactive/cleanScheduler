@@ -1,0 +1,4 @@
+Job #,Client name,Service Street,Service City,Service State,Service Zip,Visit frequency,Visits assigned to,Schedule start date,Schedule end date
+2001,Casey Example,8 Market Street,Asheville,NC,28801,Weekly,Jamie Cleaner,01/18/2027,06/18/2027
+2002,Casey Example,8 Market Street,Asheville,NC,28801,Every other Saturday,Jamie Cleaner,01/18/2027,
+2003,Casey Example,8 Market Street,Asheville,NC,28801,Whenever the moon is full,Jamie Cleaner,01/18/2027,

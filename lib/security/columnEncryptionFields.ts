@@ -28,7 +28,14 @@ export const ENCRYPTED_TABLE_COLUMNS: Record<string, readonly EncryptedColumn[]>
     { column: 'notes', kind: 'note' },
     { column: 'internal_notes', kind: 'note' },
   ],
-  tenant_scheduled_visits: [{ column: 'notes', kind: 'note' }],
+  tenant_scheduled_visits: [
+    { column: 'notes', kind: 'note' },
+    { column: 'imported_cleaner_value', kind: 'note' },
+  ],
+  recurring_appointment_rules: [
+    { column: 'import_notes', kind: 'note' },
+    { column: 'imported_cleaner_value', kind: 'note' },
+  ],
   tenant_invoices: [{ column: 'notes', kind: 'note' }],
   tenant_invoice_payments: [{ column: 'notes', kind: 'note' }],
   tenant_marketing_leads: [{ column: 'phone', kind: 'phone' }],
@@ -45,6 +52,7 @@ export const ENCRYPTED_TABLE_COLUMNS: Record<string, readonly EncryptedColumn[]>
     { column: 'to_phone_e164', kind: 'phone', hashColumn: 'to_phone_lookup_hash' },
   ],
   tenant_instant_bookings: [{ column: 'customer_phone', kind: 'phone' }],
+  tenant_imported_employees: [{ column: 'phone', kind: 'phone', hashColumn: 'phone_lookup_hash' }],
   tenant_visit_quality_events: [{ column: 'note', kind: 'note' }],
   tenant_mileage_days: [{ column: 'note', kind: 'note' }],
   tenant_customer_wallet_transactions: [{ column: 'note', kind: 'note' }],

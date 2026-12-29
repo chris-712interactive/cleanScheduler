@@ -166,8 +166,8 @@ export function CustomerImportWizard({ tenantSlug }: { tenantSlug: string }) {
 
       <p className={styles.hint}>
         Import creates customers and service addresses in this workspace. It does not send email,
-        text messages, or customer portal invites. Visits, quotes, and invoices stay in the other
-        tool.
+        text messages, or customer portal invites. After customers are in, import upcoming visits
+        from Schedule.
       </p>
 
       <fieldset className={styles.sources}>
@@ -396,6 +396,7 @@ export function CustomerImportWizard({ tenantSlug }: { tenantSlug: string }) {
             </Button>
           ) : null}
           <Link href="/customers">Back to customers</Link>
+          <Link href="/schedule/import">Import schedule</Link>
         </section>
       ) : null}
     </div>

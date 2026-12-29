@@ -126,7 +126,7 @@ test('cleaner mobile chrome keeps the last controls above the bottom nav', async
 
   await page.goto(`${residentialOrigin}/schedule?employee=me&view=week`);
   const weekLast = page.locator('#main').locator('button, a, input, select').last();
-  await weekLast.scrollIntoViewIfNeeded();
+  await weekLast.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const weekBox = await weekLast.boundingBox();
   const navBox = await page.getByRole('navigation', { name: 'Quick navigation' }).boundingBox();
   expect(weekBox && navBox && weekBox.y + weekBox.height <= navBox.y + 1).toBeTruthy();
