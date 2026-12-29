@@ -232,6 +232,7 @@ export type ScheduleImportCommitResult = {
   warning?: string;
   visitsCreated?: number;
   seriesCreated?: number;
+  seriesVisitsCreated?: number;
   skipped?: number;
   failed?: number;
   issues?: ScheduleImportIssue[];

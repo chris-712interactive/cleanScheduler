@@ -12,6 +12,7 @@ const INSERT_CHUNK = 50;
 export type ScheduleImportWriteResult = {
   visitsCreated: number;
   seriesCreated: number;
+  seriesVisitsCreated: number;
   failed: number;
   failedDispositions: ScheduleImportDisposition[];
   error?: string;
@@ -47,6 +48,7 @@ export async function commitScheduleImport(params: {
 
   let seriesCreated = 0;
   let visitsCreated = 0;
+  let seriesVisitsCreated = 0;
   let failed = 0;
   const failedDispositions: ScheduleImportDisposition[] = [];
   const createdRuleIds: string[] = [];
@@ -82,6 +84,7 @@ export async function commitScheduleImport(params: {
       return {
         visitsCreated,
         seriesCreated,
+        seriesVisitsCreated,
         failed: failed + batch.length,
         failedDispositions: [...failedDispositions, ...batch],
         error: MISSING_IMPORT_COLUMNS,
@@ -123,6 +126,7 @@ export async function commitScheduleImport(params: {
       params.tenantId,
       createdRuleIds,
     );
+    seriesVisitsCreated = materialized.inserted;
     materializerErrors.push(...materialized.errors);
   }
 
@@ -155,6 +159,7 @@ export async function commitScheduleImport(params: {
       return {
         visitsCreated,
         seriesCreated,
+        seriesVisitsCreated,
         failed: failed + batch.length,
         failedDispositions: [...failedDispositions, ...batch],
         error: MISSING_IMPORT_COLUMNS,
@@ -189,6 +194,7 @@ export async function commitScheduleImport(params: {
   return {
     visitsCreated,
     seriesCreated,
+    seriesVisitsCreated,
     failed,
     failedDispositions,
     error: materializerErrors.length > 0 ? materializerErrors.slice(0, 5).join(' ') : undefined,

@@ -194,13 +194,26 @@ export async function commitScheduleImport(
     const planned = await planImport(admin, membership.tenantId, file.text, options);
     if (!planned.ok) return { ok: false, error: planned.error };
 
+    const skipped = planned.dispositions.filter((row) => row.action === 'skip').length;
+    const creates = planned.dispositions.filter((row) => row.action === 'create').length;
+    if (creates === 0) {
+      return {
+        ok: true,
+        visitsCreated: 0,
+        seriesCreated: 0,
+        seriesVisitsCreated: 0,
+        skipped,
+        failed: 0,
+        issues: issuesFromDispositions(planned.dispositions, [], undefined),
+      };
+    }
+
     const written = await writeScheduleImport({
       admin,
       tenantId: membership.tenantId,
       dispositions: planned.dispositions,
       sendReminders: options.sendReminders,
     });
-    const skipped = planned.dispositions.filter((row) => row.action === 'skip').length;
     const issues = issuesFromDispositions(
       planned.dispositions,
       written.failedDispositions,
@@ -213,6 +226,7 @@ export async function commitScheduleImport(
         error: written.error ?? 'Import failed before any visits were saved.',
         visitsCreated: 0,
         seriesCreated: 0,
+        seriesVisitsCreated: 0,
         skipped,
         failed: written.failed,
         issues,
@@ -227,6 +241,7 @@ export async function commitScheduleImport(
       ok: true,
       visitsCreated: written.visitsCreated,
       seriesCreated: written.seriesCreated,
+      seriesVisitsCreated: written.seriesVisitsCreated,
       skipped,
       failed: written.failed,
       error: written.failed > 0 ? written.error : undefined,

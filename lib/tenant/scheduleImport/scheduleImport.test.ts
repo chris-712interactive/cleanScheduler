@@ -293,6 +293,42 @@ describe('schedule CSV import matching and dedupe', () => {
     expect(zipMiss[0]?.skipReason).toBe('unmatched_property');
   });
 
+  it('plans a 1,001-row visit file and treats a re-upload as duplicates', () => {
+    const lines = [
+      'Client name,Client email,Date,Visit title,Service Street,Service Zip,Scheduled duration',
+    ];
+    for (let index = 0; index < 1001; index += 1) {
+      const start = Date.UTC(2027, 5, 15, 10, 0, 0) + index * 3_600_000;
+      const date = new Date(start);
+      const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(date.getUTCDate()).padStart(2, '0');
+      const hour24 = date.getUTCHours();
+      const hour = hour24 % 12 || 12;
+      const ampm = hour24 >= 12 ? 'PM' : 'AM';
+      const stamp = `${month}/${day}/2027 ${hour}:00 ${ampm}`;
+      lines.push(
+        `Riley Example,customer.residential@example.test,${stamp},Visit ${index},1 Home Street,28801,2 hours`,
+      );
+    }
+    const csv = lines.join('\n');
+    const first = plan(csv);
+    expect(first.filter((row) => row.action === 'create')).toHaveLength(1001);
+    const again = plan(csv, {
+      visits: first
+        .filter((row) => row.action === 'create')
+        .map((row, index) => ({
+          visitId: `visit-${index}`,
+          customerId: 'cust-riley',
+          propertyId: 'prop-home',
+          startsAt: row.startsAt!.replace('.000Z', '+00:00'),
+          externalRef: null,
+          recurringRuleId: null,
+          status: 'scheduled',
+        })),
+    });
+    expect(again.every((row) => row.skipReason === 'duplicate')).toBe(true);
+  });
+
   it('uses the only property when the row has no street', () => {
     const rows = plan(
       'Client name,Client email,Date\nCasey Example,casey.residential@example.test,01/19/2027 9:00 AM\n',
@@ -337,6 +373,8 @@ describe('schedule CSV import permissions, isolation, and side effects', () => {
     expect(source).toContain(".eq('tenant_id', tenantId)");
     expect(source).toContain(".order('id', { ascending: true })");
     expect(source).toContain(".gt('id', afterId)");
+    expect(source).toContain(".gte('starts_at', sinceIso)");
+    expect(source).toContain(".neq('status', 'cancelled')");
     const actions = readFileSync(
       join(process.cwd(), 'app/tenant/schedule/importActions.ts'),
       'utf8',
@@ -388,6 +426,9 @@ describe('commitScheduleImport', () => {
     );
     expect(wizard).toContain('commitLock.current');
     expect(wizard).toContain('disabled={pending != null}');
+    expect(wizard).toContain('preview.counts.visits + preview.counts.series > 0');
+    expect(wizard).toContain('visits generated for those series');
+    expect(actions).toContain('if (creates === 0)');
   });
 });
 

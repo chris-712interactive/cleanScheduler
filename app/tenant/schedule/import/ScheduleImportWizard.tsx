@@ -128,7 +128,8 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
     setResult(null);
   }
 
-  const canCommit = preview != null && !mapDirty;
+  const canCommit =
+    preview != null && !mapDirty && preview.counts.visits + preview.counts.series > 0;
   const columnChoices = headers.filter((header) => header.trim());
 
   return (
@@ -309,9 +310,12 @@ export function ScheduleImportWizard({ tenantSlug }: { tenantSlug: string }) {
       {result ? (
         <section className={styles.result} aria-live="polite">
           <p>
-            Created {result.visitsCreated ?? 0} visits and {result.seriesCreated ?? 0} series.
-            Skipped {result.skipped ?? 0}. Failed {result.failed ?? 0}. No email, text messages, or
-            webhooks were sent.
+            Created {result.visitsCreated ?? 0} visits and {result.seriesCreated ?? 0} series
+            {(result.seriesVisitsCreated ?? 0) > 0
+              ? `, including ${result.seriesVisitsCreated} visits generated for those series`
+              : ''}
+            . Skipped {result.skipped ?? 0}. Failed {result.failed ?? 0}. No email, text messages,
+            or webhooks were sent.
           </p>
           {result.error ? <p className={styles.error}>{result.error}</p> : null}
           {result.warning ? <p className={styles.warning}>{result.warning}</p> : null}

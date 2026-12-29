@@ -58,8 +58,7 @@ test('owner imports an upcoming visit and a re-upload creates nothing', async ({
   });
   await page.getByRole('button', { name: 'Preview import' }).click();
   await expect(page.getByRole('cell', { name: 'Already here' })).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm import' }).click();
-  await expect(page.getByText(/Created 0 visits and 0 series/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm import' })).toHaveCount(0);
 
   await signIn(page, commercialOrigin, accounts.commercial.owner.email);
   await page.goto(`${commercialOrigin}/schedule?date=2027-06-15&view=day`);

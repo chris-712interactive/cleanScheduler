@@ -108,6 +108,7 @@ export async function loadExistingCustomersForScheduleImport(
 export async function loadExistingVisitsForScheduleImport(
   admin: Admin,
   tenantId: string,
+  sinceIso = new Date(Date.now() - 2 * 86_400_000).toISOString(),
 ): Promise<ExistingScheduleVisit[]> {
   try {
     const rows = await loadPagedById<{
@@ -123,6 +124,8 @@ export async function loadExistingVisitsForScheduleImport(
         .from('tenant_scheduled_visits')
         .select('id, customer_id, property_id, starts_at, status, recurring_rule_id, external_ref')
         .eq('tenant_id', tenantId)
+        .neq('status', 'cancelled')
+        .gte('starts_at', sinceIso)
         .order('id', { ascending: true })
         .limit(PAGE_SIZE);
       if (afterId) query = query.gt('id', afterId);
@@ -139,7 +142,7 @@ export async function loadExistingVisitsForScheduleImport(
     }));
   } catch (error) {
     if (error instanceof Error && /external_ref/i.test(error.message)) {
-      return loadExistingVisitsWithoutImportColumns(admin, tenantId);
+      return loadExistingVisitsWithoutImportColumns(admin, tenantId, sinceIso);
     }
     throw error;
   }
@@ -148,6 +151,7 @@ export async function loadExistingVisitsForScheduleImport(
 async function loadExistingVisitsWithoutImportColumns(
   admin: Admin,
   tenantId: string,
+  sinceIso: string,
 ): Promise<ExistingScheduleVisit[]> {
   const rows = await loadPagedById<{
     id: string;
@@ -161,6 +165,8 @@ async function loadExistingVisitsWithoutImportColumns(
       .from('tenant_scheduled_visits')
       .select('id, customer_id, property_id, starts_at, status, recurring_rule_id')
       .eq('tenant_id', tenantId)
+      .neq('status', 'cancelled')
+      .gte('starts_at', sinceIso)
       .order('id', { ascending: true })
       .limit(PAGE_SIZE);
     if (afterId) query = query.gt('id', afterId);

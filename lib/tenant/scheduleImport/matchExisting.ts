@@ -22,12 +22,6 @@ import type {
   ScheduleImportSkipReason,
 } from '@/lib/tenant/scheduleImport/types';
 
-function sameInstant(left: string, right: string): boolean {
-  const a = Date.parse(left);
-  const b = Date.parse(right);
-  return Number.isFinite(a) && Number.isFinite(b) && a === b;
-}
-
 function emailKey(email: string | null | undefined): string | null {
   const value = email?.trim().toLowerCase() ?? '';
   return value || null;
@@ -84,36 +78,75 @@ function uniqueMatch(matches: ExistingScheduleCustomer[]): {
   return { customer: unique[0] ?? null, ambiguous: false };
 }
 
+type CustomerIndex = {
+  byRef: Map<string, ExistingScheduleCustomer[]>;
+  byEmail: Map<string, ExistingScheduleCustomer[]>;
+  byPhoneLast: Map<string, ExistingScheduleCustomer[]>;
+  byName: Map<string, ExistingScheduleCustomer[]>;
+};
+
+function pushIndex(
+  map: Map<string, ExistingScheduleCustomer[]>,
+  key: string,
+  customer: ExistingScheduleCustomer,
+) {
+  if (!key) return;
+  const list = map.get(key);
+  if (list) list.push(customer);
+  else map.set(key, [customer]);
+}
+
+function indexCustomers(existing: ExistingScheduleCustomer[]): CustomerIndex {
+  const index: CustomerIndex = {
+    byRef: new Map(),
+    byEmail: new Map(),
+    byPhoneLast: new Map(),
+    byName: new Map(),
+  };
+  for (const customer of existing) {
+    if (customer.externalRef) {
+      pushIndex(index.byRef, customer.externalRef, customer);
+      let from = 0;
+      while (from < customer.externalRef.length) {
+        const colon = customer.externalRef.indexOf(':', from);
+        if (colon < 0) break;
+        pushIndex(index.byRef, customer.externalRef.slice(colon + 1), customer);
+        from = colon + 1;
+      }
+    }
+    const email = emailKey(customer.email);
+    if (email) pushIndex(index.byEmail, email, customer);
+    const phone = customer.phone ? (normalizePhoneToE164(customer.phone) ?? customer.phone) : null;
+    const last = lastNameKey(customer.lastName);
+    if (phone && last) pushIndex(index.byPhoneLast, `${phone}|${last}`, customer);
+    const full =
+      nameKey(customer.firstName, customer.lastName) ||
+      collapseWhitespace(`${customer.firstName ?? ''} ${customer.lastName ?? ''}`).toLowerCase();
+    if (full) pushIndex(index.byName, full, customer);
+  }
+  return index;
+}
+
 function matchCustomer(
   draft: ScheduleImportDraft,
-  existing: ExistingScheduleCustomer[],
+  index: CustomerIndex,
 ): { customer: ExistingScheduleCustomer | null; ambiguous: boolean } {
   if (draft.customerExternalRef) {
-    const byRef = uniqueMatch(
-      existing.filter(
-        (row) =>
-          row.externalRef === draft.customerExternalRef ||
-          row.externalRef === `jobber:${draft.customerExternalRef}` ||
-          row.externalRef?.endsWith(`:${draft.customerExternalRef}`),
-      ),
-    );
+    const byRef = uniqueMatch([
+      ...(index.byRef.get(draft.customerExternalRef) ?? []),
+      ...(index.byRef.get(`jobber:${draft.customerExternalRef}`) ?? []),
+    ]);
     if (byRef.customer || byRef.ambiguous) return byRef;
   }
   const email = emailKey(draft.email);
   if (email) {
-    const byEmail = uniqueMatch(existing.filter((row) => emailKey(row.email) === email));
+    const byEmail = uniqueMatch(index.byEmail.get(email) ?? []);
     if (byEmail.customer || byEmail.ambiguous) return byEmail;
   }
   const phone = draft.phone ? (normalizePhoneToE164(draft.phone) ?? draft.phone) : null;
   const last = lastNameKey(draft.lastName);
   if (phone && last) {
-    const byPhone = uniqueMatch(
-      existing.filter(
-        (row) =>
-          (row.phone ? (normalizePhoneToE164(row.phone) ?? row.phone) : null) === phone &&
-          lastNameKey(row.lastName) === last,
-      ),
-    );
+    const byPhone = uniqueMatch(index.byPhoneLast.get(`${phone}|${last}`) ?? []);
     if (byPhone.customer || byPhone.ambiguous) return byPhone;
   }
   const full =
@@ -122,15 +155,11 @@ function matchCustomer(
   const street = collapseWhitespace(draft.street ?? '').toLowerCase();
   if (full && street) {
     return uniqueMatch(
-      existing.filter((row) => {
-        const existingName =
-          nameKey(row.firstName, row.lastName) ||
-          collapseWhitespace(`${row.firstName ?? ''} ${row.lastName ?? ''}`).toLowerCase();
-        if (existingName !== full) return false;
-        return row.properties.some(
+      (index.byName.get(full) ?? []).filter((row) =>
+        row.properties.some(
           (property) => collapseWhitespace(property.addressLine1 ?? '').toLowerCase() === street,
-        );
-      }),
+        ),
+      ),
     );
   }
   return { customer: null, ambiguous: false };
@@ -390,6 +419,20 @@ export function disposeScheduleImportDrafts(params: {
   const dispositions: ScheduleImportDisposition[] = [];
   const pendingSeries: ExistingScheduleSeries[] = [...params.series];
   const pendingVisits: ExistingScheduleVisit[] = [...params.visits];
+  const customerIndex = indexCustomers(params.customers);
+  const visitSlots = new Map<string, ExistingScheduleVisit>();
+  const visitRefs = new Map<string, ExistingScheduleVisit>();
+  const coveredByCustomer = new Map<string, Set<string>>();
+  let coveredSeriesCount = -1;
+
+  const rememberVisit = (visit: ExistingScheduleVisit) => {
+    if (visit.status === 'cancelled') return;
+    const instant = Date.parse(visit.startsAt);
+    if (!Number.isFinite(instant)) return;
+    visitSlots.set(`${visit.customerId}|${visit.propertyId ?? ''}|${instant}`, visit);
+    if (visit.externalRef) visitRefs.set(`${visit.externalRef}|${instant}`, visit);
+  };
+  for (const visit of pendingVisits) rememberVisit(visit);
 
   const collapsed = collapseSeriesDrafts(params.drafts, params.timeZone, now);
   const seriesDrafts = collapsed.series;
@@ -429,7 +472,7 @@ export function disposeScheduleImportDrafts(params: {
       continue;
     }
 
-    const matched = matchCustomer(flaggedDraft, params.customers);
+    const matched = matchCustomer(flaggedDraft, customerIndex);
     if (matched.ambiguous) {
       dispositions.push(
         skip(
@@ -568,15 +611,29 @@ export function disposeScheduleImportDrafts(params: {
     }
 
     const dateKey = calendarDateKeyInTimeZone(params.timeZone, new Date(start.iso));
-    const horizonUntil = new Date(now.getTime() + 120 * 86_400_000);
-    const covered = seriesDateKeys(
-      pendingSeries,
-      customer.customerId,
-      property.propertyId,
-      params.timeZone,
-      now,
-      horizonUntil,
-    );
+    if (coveredSeriesCount !== pendingSeries.length) {
+      coveredByCustomer.clear();
+      const horizonUntil = new Date(now.getTime() + 120 * 86_400_000);
+      for (const rule of pendingSeries) {
+        if (!rule.isActive || !rule.importedAt) continue;
+        const cacheKey = `${rule.customerId}|${rule.propertyId ?? ''}`;
+        if (coveredByCustomer.has(cacheKey)) continue;
+        coveredByCustomer.set(
+          cacheKey,
+          seriesDateKeys(
+            pendingSeries,
+            rule.customerId,
+            rule.propertyId,
+            params.timeZone,
+            now,
+            horizonUntil,
+          ),
+        );
+      }
+      coveredSeriesCount = pendingSeries.length;
+    }
+    const covered =
+      coveredByCustomer.get(`${customer.customerId}|${property.propertyId ?? ''}`) ?? new Set();
     if (covered.has(`${customer.customerId}|${property.propertyId ?? ''}|${dateKey}`)) {
       dispositions.push(
         skip(
@@ -589,21 +646,12 @@ export function disposeScheduleImportDrafts(params: {
       continue;
     }
 
-    const duplicateVisit = pendingVisits.find(
-      (visit) =>
-        visit.status !== 'cancelled' &&
-        visit.customerId === customer.customerId &&
-        (visit.propertyId ?? null) === property.propertyId &&
-        sameInstant(visit.startsAt, start.iso),
+    const startMs = Date.parse(start.iso);
+    const duplicateVisit = visitSlots.get(
+      `${customer.customerId}|${property.propertyId ?? ''}|${startMs}`,
     );
     const duplicateRef =
-      flaggedDraft.externalRef &&
-      pendingVisits.find(
-        (visit) =>
-          visit.status !== 'cancelled' &&
-          visit.externalRef === flaggedDraft.externalRef &&
-          sameInstant(visit.startsAt, start.iso),
-      );
+      flaggedDraft.externalRef && visitRefs.get(`${flaggedDraft.externalRef}|${startMs}`);
     if (duplicateVisit || duplicateRef) {
       dispositions.push(
         skip(
@@ -616,7 +664,7 @@ export function disposeScheduleImportDrafts(params: {
       continue;
     }
 
-    pendingVisits.push({
+    const createdVisit = {
       visitId: `pending-${flaggedDraft.sourceRow}`,
       customerId: customer.customerId,
       propertyId: property.propertyId,
@@ -624,7 +672,9 @@ export function disposeScheduleImportDrafts(params: {
       externalRef: flaggedDraft.externalRef,
       recurringRuleId: null,
       status: 'scheduled',
-    });
+    };
+    pendingVisits.push(createdVisit);
+    rememberVisit(createdVisit);
     dispositions.push({
       draft: flaggedDraft,
       action: 'create',
