@@ -39,12 +39,12 @@ test('owner imports a service and a re-upload creates no duplicate', async ({ pa
     buffer: Buffer.from(csv),
   });
   await page.locator('#main').getByRole('button', { name: 'Preview import' }).click();
-  await expect(page.locator('#main').getByRole('cell', { name })).toBeVisible();
+  await expect(page.locator('#main').getByRole('cell', { name, exact: true })).toBeVisible();
   await page.locator('#main').getByRole('button', { name: 'Confirm import' }).click();
   await expect(page.getByText(/Created 1 job types/)).toBeVisible();
 
   await page.goto(`${proOrigin}/settings/services`);
-  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(page.getByText('$175.00').first()).toBeVisible();
 
   await page.goto(`${proOrigin}/settings/services/import`);
