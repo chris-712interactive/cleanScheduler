@@ -164,19 +164,34 @@ export async function replaceFutureSeriesAssignees(
   const already = visitIds.every((visitId) =>
     sameAssigneeSet(byVisit.get(visitId) ?? [], assigneeUserIds),
   );
-  if (already) return { ok: true, visitIds, changed: false, stored: true };
+  const appliedAt = new Date().toISOString();
 
-  for (const visitId of visitIds) {
-    const removed = await admin
-      .from('tenant_scheduled_visit_assignees')
-      .delete()
-      .eq('visit_id', visitId);
-    if (removed.error) return { ok: false, error: removed.error.message };
-    if (assigneeUserIds.length === 0) continue;
-    const inserted = await admin
-      .from('tenant_scheduled_visit_assignees')
-      .insert(assigneeUserIds.map((user_id) => ({ visit_id: visitId, user_id })));
-    if (inserted.error) return { ok: false, error: inserted.error.message };
+  if (!already) {
+    for (const visitId of visitIds) {
+      const removed = await admin
+        .from('tenant_scheduled_visit_assignees')
+        .delete()
+        .eq('visit_id', visitId);
+      if (removed.error) return { ok: false, error: removed.error.message };
+      if (assigneeUserIds.length === 0) continue;
+      const inserted = await admin
+        .from('tenant_scheduled_visit_assignees')
+        .insert(assigneeUserIds.map((user_id) => ({ visit_id: visitId, user_id })));
+      if (inserted.error) return { ok: false, error: inserted.error.message };
+    }
+  }
+
+  const markedVisits = await admin
+    .from('tenant_scheduled_visits')
+    .update({
+      imported_roster_ids: null,
+      imported_assignee_user_ids: assigneeUserIds,
+      imported_assignment_applied_at: appliedAt,
+    })
+    .eq('tenant_id', params.tenantId)
+    .in('id', visitIds);
+  if (markedVisits.error && !markedVisits.error.message.toLowerCase().includes('imported_')) {
+    return { ok: false, error: markedVisits.error.message };
   }
 
   const cleared = await admin
@@ -184,8 +199,8 @@ export async function replaceFutureSeriesAssignees(
     .update({
       imported_roster_ids: null,
       imported_assignee_user_ids: assigneeUserIds,
-      imported_assignment_applied_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      imported_assignment_applied_at: appliedAt,
+      updated_at: appliedAt,
     })
     .eq('id', params.ruleId)
     .eq('tenant_id', params.tenantId);
@@ -193,7 +208,7 @@ export async function replaceFutureSeriesAssignees(
     return { ok: false, error: cleared.error.message };
   }
 
-  return { ok: true, visitIds, changed: true, stored: true };
+  return { ok: true, visitIds, changed: !already, stored: true };
 }
 
 export type SeriesSavedCrewWriteResult =

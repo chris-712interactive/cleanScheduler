@@ -239,6 +239,42 @@ describe('employee CSV import', () => {
     expect(preview.rows).toHaveLength(51);
   });
 
+  it('lets confirm save imported ids when every row is already a member or invite', () => {
+    const wizard = readFileSync(
+      join(process.cwd(), 'app/tenant/employees/import/EmployeeImportWizard.tsx'),
+      'utf8',
+    );
+    expect(wizard).toContain('preview.counts.invites > 0 || preview.counts.existing > 0');
+  });
+
+  it('keeps a replacement crew on a split series and skips applied visits on accept', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/0182_employee_import.sql'),
+      'utf8',
+    );
+    const assign = readFileSync(
+      join(process.cwd(), 'lib/tenant/employeeImport/assignImportedVisits.ts'),
+      'utf8',
+    );
+    const materializer = readFileSync(
+      join(process.cwd(), 'lib/schedule/recurringVisitMaterialize.ts'),
+      'utf8',
+    );
+    expect(sql).toContain('when v_crew is not null then v_replacement_assignees');
+    expect(sql).toContain('imported_assignment_applied_at = case');
+    expect(materializer).toContain('importedAssigneesForRule');
+    expect(assign).toContain(".is('imported_assignment_applied_at', null)");
+  });
+
+  it('looks up member emails by tenant user id instead of listing every auth user', () => {
+    const load = readFileSync(
+      join(process.cwd(), 'lib/tenant/employeeImport/loadExisting.ts'),
+      'utf8',
+    );
+    expect(load).toContain('getUserById');
+    expect(load).not.toContain('listUsers');
+  });
+
   it('limits import and assignment to the right permissions', () => {
     const invite = new Set(['team.invite'] as const);
     const assign = new Set(['team.invite', 'schedule.manage'] as const);

@@ -110,7 +110,7 @@ export function EmployeeImportWizard({ tenantSlug }: { tenantSlug: string }) {
   const canCommit =
     preview != null &&
     !mapDirty &&
-    preview.counts.invites > 0 &&
+    (preview.counts.invites > 0 || preview.counts.existing > 0) &&
     !preview.seats.blocked &&
     pending == null;
 

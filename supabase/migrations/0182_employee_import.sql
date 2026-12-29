@@ -212,6 +212,7 @@ declare
   v_old_active boolean;
   v_visits jsonb;
   v_crew jsonb;
+  v_replacement_assignees uuid[];
   v_skips jsonb;
   v_item jsonb;
   v_ids uuid[];
@@ -276,6 +277,19 @@ begin
       return jsonb_build_object('status', 'conflict', 'new_series_id', null, 'message', v_message);
     end if;
 
+    v_replacement_assignees := null;
+    if v_crew is not null then
+      select coalesce(array_agg(distinct member_id order by member_id), '{}'::uuid[])
+        into v_replacement_assignees
+      from (
+        select (raw.value)::uuid as member_id
+        from jsonb_array_elements(v_crew) as crew_item(value)
+        cross join lateral jsonb_array_elements_text(
+          coalesce(crew_item.value->'user_ids', '[]'::jsonb)
+        ) as raw(value)
+      ) members;
+    end if;
+
     if v_new_id is null
        or v_new_id = p_old_rule_id
        or v_customer is null
@@ -338,7 +352,10 @@ begin
           case when v_crew is not null then null else v_old.imported_roster_ids end
         )
         and v_new.imported_assignee_user_ids is not distinct from (
-          case when v_crew is not null then null else v_old.imported_assignee_user_ids end
+          case
+            when v_crew is not null then v_replacement_assignees
+            else v_old.imported_assignee_user_ids
+          end
         )
         and (
           (v_crew is null and v_new.imported_assignment_applied_at is not distinct from v_old.imported_assignment_applied_at)
@@ -630,7 +647,10 @@ begin
       v_old.imported_employee_ids,
       v_old.imported_cleaner_conflict,
       case when v_crew is not null then null else v_old.imported_roster_ids end,
-      case when v_crew is not null then null else v_old.imported_assignee_user_ids end,
+      case
+        when v_crew is not null then v_replacement_assignees
+        else v_old.imported_assignee_user_ids
+      end,
       case
         when v_crew is not null then now()
         else v_old.imported_assignment_applied_at
@@ -668,6 +688,18 @@ begin
         staffing_status = case
           when v_set_staffing then v_staffing
           else v.staffing_status
+        end,
+        imported_roster_ids = case
+          when v_crew is not null then null
+          else v.imported_roster_ids
+        end,
+        imported_assignee_user_ids = case
+          when v_crew is not null then v_replacement_assignees
+          else v.imported_assignee_user_ids
+        end,
+        imported_assignment_applied_at = case
+          when v_crew is not null then now()
+          else v.imported_assignment_applied_at
         end
       where v.id = v_visit_id
         and v.tenant_id = p_tenant_id
@@ -751,4 +783,4 @@ revoke all on function public.split_recurring_series(uuid, uuid, jsonb) from pub
 grant execute on function public.split_recurring_series(uuid, uuid, jsonb) to service_role;
 
 comment on function public.split_recurring_series(uuid, uuid, jsonb) is
-  'Splits one recurring series for a tenant in a single transaction. Locks the source series. Returns split, not_found, or conflict. A repeat of the same new series id returns split when the saved rows already match. Copies saved_crew_id, schedule-import markers, and imported cleaner assignment from the source series onto the new series. Does not send email or SMS.';
+  'Splits one recurring series for a tenant in a single transaction. Locks the source series. Returns split, not_found, or conflict. A repeat of the same new series id returns split when the saved rows already match. Copies saved_crew_id, schedule-import markers, and imported cleaner assignment from the source series onto the new series. A crew replacement stores the new assignees on the new series and marks moved visits applied. Does not send email or SMS.';

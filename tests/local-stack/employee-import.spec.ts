@@ -54,9 +54,8 @@ test('owner imports an employee and a re-upload sends no new invite', async ({ p
   });
   await page.locator('#main').getByRole('button', { name: 'Preview import' }).click();
   await expect(page.locator('#main').getByRole('cell', { name: 'Invite pending' })).toBeVisible();
-  await expect(page.locator('#main').getByRole('button', { name: 'Confirm import' })).toHaveCount(
-    0,
-  );
+  await page.locator('#main').getByRole('button', { name: 'Confirm import' }).click();
+  await expect(page.getByText(/Invited 0/)).toBeVisible();
 
   await signIn(page, commercialOrigin, accounts.commercial.owner.email);
   await page.goto(`${commercialOrigin}/employees`);

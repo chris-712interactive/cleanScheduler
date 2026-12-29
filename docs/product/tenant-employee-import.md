@@ -13,7 +13,7 @@ An owner or admin moving to cleanScheduler can import the team, send invites, an
 1. Open **Import** on Team, or the links on schedule import.
 2. Upload an employee CSV, a schedule export, or load names from visits already imported.
 3. Preview every person: new people, existing matches, duplicates, invalid rows, invite count, and field seat usage. Each row can be unchecked, and a missing email can be entered.
-4. Confirm. Invites go out through the existing employee invite. Re-uploading the same file sends no new invites. Existing members and pending invites that match keep their account. The import stores the imported employee id for later schedule matching.
+4. Confirm. Invites go out through the existing employee invite. Re-uploading the same file sends no new invites. Confirm stays available when every selected person is already a member or already invited, so the imported employee id still saves. Existing members and pending invites that match keep their account.
 5. Review each distinct imported cleaner value and assign future unassigned visits.
 
 Required columns are a name (full name or first and last) and a valid email. Phone, employee id, and status are optional. Inactive, deactivated, archived, or deleted rows are skipped. The owner can uncheck anyone in the preview.

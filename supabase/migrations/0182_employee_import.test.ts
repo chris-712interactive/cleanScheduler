@@ -24,9 +24,10 @@ describe('0182_employee_import.sql', () => {
       'grant select, insert, update, delete on table public.tenant_imported_employees to authenticated',
     );
     expect(sql).toContain('v_old.imported_cleaner_value');
-    expect(sql).toContain(
-      'when v_crew is not null then null else v_old.imported_assignee_user_ids',
-    );
+    expect(sql).toContain('when v_crew is not null then v_replacement_assignees');
+    expect(sql).toContain('v_replacement_assignees uuid[]');
+    expect(sql).toContain('when v_crew is not null then now()');
+    expect(sql).toContain('when v_crew is not null then null');
     expect(sql).toContain('security definer');
     expect(sql).toContain('set search_path = public');
     expect(sql).toContain(

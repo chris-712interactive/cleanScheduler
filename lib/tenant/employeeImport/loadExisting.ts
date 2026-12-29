@@ -9,8 +9,7 @@ import type {
 
 type Admin = SupabaseClient<Database>;
 const PAGE_SIZE = 1000;
-const AUTH_PAGE_SIZE = 200;
-const AUTH_MAX_PAGES = 50;
+const AUTH_LOOKUP_CHUNK = 20;
 
 async function loadPagedById<T extends { id: string }>(
   fetchPage: (
@@ -33,19 +32,19 @@ async function loadPagedById<T extends { id: string }>(
 
 async function loadAuthEmails(
   admin: Admin,
-  userIds: Set<string>,
+  userIds: string[],
 ): Promise<Map<string, string | null>> {
   const emails = new Map<string, string | null>();
-  if (userIds.size === 0) return emails;
-  for (let page = 1; page <= AUTH_MAX_PAGES; page += 1) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: AUTH_PAGE_SIZE });
-    if (error) throw new Error(error.message);
-    const users = data?.users ?? [];
-    for (const user of users) {
-      if (!userIds.has(user.id)) continue;
-      emails.set(user.id, user.email?.trim().toLowerCase() ?? null);
-    }
-    if (emails.size >= userIds.size || users.length < AUTH_PAGE_SIZE) break;
+  const unique = [...new Set(userIds)];
+  for (let index = 0; index < unique.length; index += AUTH_LOOKUP_CHUNK) {
+    const chunk = unique.slice(index, index + AUTH_LOOKUP_CHUNK);
+    await Promise.all(
+      chunk.map(async (id) => {
+        const { data, error } = await admin.auth.admin.getUserById(id);
+        if (error) throw new Error(error.message);
+        emails.set(id, data.user?.email?.trim().toLowerCase() ?? null);
+      }),
+    );
   }
   return emails;
 }
@@ -88,7 +87,7 @@ export async function loadEmployeeImportDirectory(
     }
   }
 
-  const emails = await loadAuthEmails(admin, new Set(userIds));
+  const emails = await loadAuthEmails(admin, userIds);
   const members: ExistingEmployeeMember[] = memberships.map((row) => ({
     userId: row.user_id,
     membershipId: row.id,
