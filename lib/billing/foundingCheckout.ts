@@ -67,21 +67,40 @@ async function releaseClaim(admin: Admin, tenantId: string, token: string): Prom
   await admin.rpc('release_founding_checkout', { p_tenant: tenantId, p_token: token });
 }
 
-async function reuseOpenSession(
+async function releaseYesClaim(admin: Admin, tenantId: string, token: string): Promise<void> {
+  await admin.rpc('release_founding_yes', { p_tenant: tenantId, p_token: token });
+}
+
+function sessionMatchesRequest(
+  session: Stripe.Checkout.Session,
+  choice: string,
+  plan: string,
+): boolean {
+  return session.metadata?.founding_choice === choice && session.metadata?.platform_plan === plan;
+}
+
+async function reuseOrExpireSession(
   stripe: Stripe,
   sessionId: string | null | undefined,
-): Promise<string | null> {
-  if (!sessionId) return null;
-  try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-    if (session.status === 'open' && session.url) return session.url;
-    if (session.status === 'open') {
-      await stripe.checkout.sessions.expire(sessionId);
-    }
-  } catch {
-    // Create a new session below.
+  choice: string,
+  plan: string,
+): Promise<{ url: string | null; blocked: string | null }> {
+  if (!sessionId) return { url: null, blocked: null };
+  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  if (session.status === 'complete') {
+    return { url: null, blocked: 'Checkout already finished. Wait for payment confirmation.' };
   }
-  return null;
+  if (session.status === 'open' && sessionMatchesRequest(session, choice, plan) && session.url) {
+    return { url: session.url, blocked: null };
+  }
+  if (session.status === 'open') {
+    await stripe.checkout.sessions.expire(sessionId);
+    const expired = await stripe.checkout.sessions.retrieve(sessionId);
+    if (expired.status !== 'expired') {
+      return { url: null, blocked: 'Could not expire the previous checkout session.' };
+    }
+  }
+  return { url: null, blocked: null };
 }
 
 async function assertPrepaidPrice(stripe: Stripe, plan: FoundingPlan, priceId: string) {
@@ -120,6 +139,28 @@ async function assertMonthlyPrice(stripe: Stripe, plan: FoundingPlan, priceId: s
   }
 }
 
+export async function confirmFoundingCard(
+  stripe: Stripe,
+  input: { customerId: string; paymentMethodId: string },
+): Promise<'confirmed' | 'requires_action' | 'failed'> {
+  try {
+    const intent = await stripe.setupIntents.create({
+      customer: input.customerId,
+      payment_method: input.paymentMethodId,
+      confirm: true,
+      usage: 'off_session',
+      automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+    });
+    if (intent.status === 'succeeded') return 'confirmed';
+    if (intent.status === 'requires_action' || intent.status === 'requires_confirmation') {
+      return 'requires_action';
+    }
+    return 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
 export async function createFoundingCheckoutUrl(
   admin: Admin,
   input: {
@@ -147,18 +188,28 @@ export async function createFoundingCheckoutUrl(
   if (loaded.schemaMissing || !loaded.offer) {
     return { ok: false, error: 'This workspace does not have a founding offer.' };
   }
-  if (loaded.offer.paid_started_at) {
+  if (loaded.offer.first_paid_at || loaded.offer.stripe_schedule_id) {
     return { ok: false, error: 'This founding choice is already paid.' };
   }
 
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: 'Stripe is not configured.' };
 
-  const reused = await reuseOpenSession(
-    stripe,
-    loaded.offer.checkout_session_id ?? loaded.offer.prepaid_checkout_session_id,
-  );
-  if (reused) return { ok: true, url: reused };
+  try {
+    const reused = await reuseOrExpireSession(
+      stripe,
+      loaded.offer.checkout_session_id ?? loaded.offer.prepaid_checkout_session_id,
+      choice,
+      plan,
+    );
+    if (reused.blocked) return { ok: false, error: reused.blocked };
+    if (reused.url) return { ok: true, url: reused.url };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Could not read the open checkout session.',
+    };
+  }
 
   const token = randomUUID();
   const claimed = await claimCheckout(admin, {
@@ -169,11 +220,17 @@ export async function createFoundingCheckoutUrl(
   });
   if (!claimed.ok) {
     const again = await loadFoundingOffer(admin, input.tenantId);
-    const url = await reuseOpenSession(
-      stripe,
-      again.offer?.checkout_session_id ?? again.offer?.prepaid_checkout_session_id,
-    );
-    if (url) return { ok: true, url };
+    try {
+      const reused = await reuseOrExpireSession(
+        stripe,
+        again.offer?.checkout_session_id ?? again.offer?.prepaid_checkout_session_id,
+        choice,
+        plan,
+      );
+      if (reused.url) return { ok: true, url: reused.url };
+    } catch {
+      return claimed;
+    }
     return claimed;
   }
 
@@ -207,7 +264,7 @@ export async function createFoundingCheckoutUrl(
           cancel_url: input.cancelUrl,
           ...platformCheckoutTaxParams(existingCustomerId),
         },
-        { idempotencyKey: `founding-prepaid-${input.tenantId}` },
+        { idempotencyKey: `founding-prepaid-${input.tenantId}-${token}` },
       );
       if (!session.url) {
         await releaseClaim(admin, input.tenantId, token);
@@ -250,7 +307,7 @@ export async function createFoundingCheckoutUrl(
         success_url: `${input.successUrl}${input.successUrl.includes('?') ? '&' : '?'}checkout=success`,
         cancel_url: input.cancelUrl,
       },
-      { idempotencyKey: `founding-setup-${input.tenantId}` },
+      { idempotencyKey: `founding-setup-${input.tenantId}-${token}` },
     );
     if (!session.url) {
       await releaseClaim(admin, input.tenantId, token);
@@ -273,38 +330,6 @@ export async function createFoundingCheckoutUrl(
       ok: false,
       error: error instanceof Error ? error.message : 'Could not start checkout.',
     };
-  }
-}
-
-async function customerHasWorkingCard(
-  stripe: Stripe,
-  customerId: string | null | undefined,
-  paymentMethodId: string | null | undefined,
-): Promise<boolean> {
-  const pmId = paymentMethodId?.trim();
-  if (pmId) {
-    try {
-      const pm = await stripe.paymentMethods.retrieve(pmId);
-      const expMonth = pm.card?.exp_month;
-      const expYear = pm.card?.exp_year;
-      if (!expMonth || !expYear) return false;
-      const expires = new Date(Date.UTC(expYear, expMonth, 1));
-      return expires.getTime() > Date.now();
-    } catch {
-      return false;
-    }
-  }
-  if (!customerId) return false;
-  try {
-    const customer = await stripe.customers.retrieve(customerId);
-    if (customer.deleted) return false;
-    const defaultPm =
-      typeof customer.invoice_settings?.default_payment_method === 'string'
-        ? customer.invoice_settings.default_payment_method
-        : customer.invoice_settings?.default_payment_method?.id;
-    return customerHasWorkingCard(stripe, null, defaultPm ?? null);
-  } catch {
-    return false;
   }
 }
 
@@ -336,8 +361,21 @@ export async function createFoundingYesCheckoutUrl(
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: 'Stripe is not configured.' };
 
-  const reused = await reuseOpenSession(stripe, loaded.offer.yes_checkout_session_id);
-  if (reused) return { ok: true, url: reused };
+  try {
+    const reused = await reuseOrExpireSession(
+      stripe,
+      loaded.offer.yes_checkout_session_id,
+      'continue_yes',
+      plan,
+    );
+    if (reused.blocked) return { ok: false, error: reused.blocked };
+    if (reused.url) return { ok: true, url: reused.url };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Could not read the open continue checkout.',
+    };
+  }
 
   const token = randomUUID();
   const { data, error } = await admin.rpc('claim_founding_yes', {
@@ -356,8 +394,17 @@ export async function createFoundingYesCheckoutUrl(
     checkout_session_id?: string | null;
   } | null;
   if (!claimed?.ok) {
-    const url = await reuseOpenSession(stripe, claimed?.checkout_session_id);
-    if (url) return { ok: true, url };
+    try {
+      const reused = await reuseOrExpireSession(
+        stripe,
+        claimed?.checkout_session_id,
+        'continue_yes',
+        plan,
+      );
+      if (reused.url) return { ok: true, url: reused.url };
+    } catch {
+      // Fall through to the claim error.
+    }
     if (claimed?.error === 'in_progress') {
       return { ok: false, error: 'A continue request is already open. Finish that checkout.' };
     }
@@ -369,11 +416,13 @@ export async function createFoundingYesCheckoutUrl(
 
   const monthlyPriceId = resolvePlatformPriceId(plan, { interval: 'month' });
   if (!monthlyPriceId) {
+    await releaseYesClaim(admin, input.tenantId, token);
     return { ok: false, error: 'Stripe checkout is not configured for the selected plan.' };
   }
   try {
     await assertMonthlyPrice(stripe, plan, monthlyPriceId);
   } catch (err) {
+    await releaseYesClaim(admin, input.tenantId, token);
     return { ok: false, error: err instanceof Error ? err.message : 'Monthly price check failed.' };
   }
 
@@ -394,38 +443,48 @@ export async function createFoundingYesCheckoutUrl(
     founding_yes_shown_price: input.shownPrice,
   };
 
-  const cardOk = await customerHasWorkingCard(
-    stripe,
-    existingCustomerId,
-    loaded.offer.stripe_payment_method_id,
-  );
+  const openCardCheckout = async () => {
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: 'setup',
+        ...(existingCustomerId
+          ? { customer: existingCustomerId }
+          : { customer_email: input.customerEmail, customer_creation: 'always' }),
+        payment_method_types: ['card'],
+        metadata,
+        success_url: `${input.successUrl}${input.successUrl.includes('?') ? '&' : '?'}checkout=success`,
+        cancel_url: input.cancelUrl,
+      },
+      { idempotencyKey: `founding-yes-setup-${input.tenantId}-${token}` },
+    );
+    if (!session.url) throw new Error('Could not collect a working card.');
+    await admin
+      .from('founding_offers')
+      .update({
+        yes_checkout_session_id: session.id,
+        yes_checkout_session_expires_at: session.expires_at
+          ? new Date(session.expires_at * 1000).toISOString()
+          : null,
+        updated_at: now.toISOString(),
+      })
+      .eq('tenant_id', input.tenantId);
+    return session.url;
+  };
 
   if (loaded.offer.choice === 'monthly_half' && loaded.offer.stripe_schedule_id && early) {
-    if (!cardOk) {
-      try {
-        const session = await stripe.checkout.sessions.create(
-          {
-            mode: 'setup',
-            ...(existingCustomerId
-              ? { customer: existingCustomerId }
-              : { customer_email: input.customerEmail, customer_creation: 'always' }),
-            payment_method_types: ['card'],
-            metadata,
-            success_url: `${input.successUrl}${input.successUrl.includes('?') ? '&' : '?'}checkout=success`,
-            cancel_url: input.cancelUrl,
-          },
-          { idempotencyKey: `founding-yes-setup-${input.tenantId}` },
-        );
-        if (!session.url) return { ok: false, error: 'Could not collect a working card.' };
-        await admin
-          .from('founding_offers')
-          .update({
-            yes_checkout_session_id: session.id,
-            updated_at: now.toISOString(),
+    const paymentMethodId = loaded.offer.stripe_payment_method_id;
+    const cardState =
+      existingCustomerId && paymentMethodId
+        ? await confirmFoundingCard(stripe, {
+            customerId: existingCustomerId,
+            paymentMethodId,
           })
-          .eq('tenant_id', input.tenantId);
-        return { ok: true, url: session.url };
+        : 'failed';
+    if (cardState !== 'confirmed') {
+      try {
+        return { ok: true, url: await openCardCheckout() };
       } catch (err) {
+        await releaseYesClaim(admin, input.tenantId, token);
         return {
           ok: false,
           error: err instanceof Error ? err.message : 'Could not collect a working card.',
@@ -452,6 +511,7 @@ export async function createFoundingYesCheckoutUrl(
         url: `${input.successUrl}${input.successUrl.includes('?') ? '&' : '?'}founding=continued`,
       };
     } catch (err) {
+      await releaseYesClaim(admin, input.tenantId, token);
       return {
         ok: false,
         error:
@@ -480,18 +540,25 @@ export async function createFoundingYesCheckoutUrl(
         cancel_url: input.cancelUrl,
         ...platformCheckoutTaxParams(existingCustomerId),
       },
-      { idempotencyKey: `founding-yes-${input.tenantId}` },
+      { idempotencyKey: `founding-yes-${input.tenantId}-${token}` },
     );
-    if (!session.url) return { ok: false, error: 'Could not start checkout.' };
+    if (!session.url) {
+      await releaseYesClaim(admin, input.tenantId, token);
+      return { ok: false, error: 'Could not start checkout.' };
+    }
     await admin
       .from('founding_offers')
       .update({
         yes_checkout_session_id: session.id,
+        yes_checkout_session_expires_at: session.expires_at
+          ? new Date(session.expires_at * 1000).toISOString()
+          : null,
         updated_at: now.toISOString(),
       })
       .eq('tenant_id', input.tenantId);
     return { ok: true, url: session.url };
   } catch (err) {
+    await releaseYesClaim(admin, input.tenantId, token);
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Could not start checkout.',
@@ -502,21 +569,54 @@ export async function createFoundingYesCheckoutUrl(
 export async function expireFoundingCheckoutSessions(
   admin: Admin,
   tenantId: string,
-): Promise<void> {
-  const stripe = getStripe();
+  stripeClient: Stripe | null = getStripe(),
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const stripe = stripeClient;
   const loaded = await loadFoundingOffer(admin, tenantId);
-  if (!stripe || !loaded.offer) return;
-  for (const sessionId of [
+  if (loaded.schemaMissing) {
+    return { ok: false, error: 'The founding offer is not available on this database yet.' };
+  }
+  if (!loaded.offer) return { ok: true };
+  if (loaded.offer.stripe_schedule_id) {
+    return { ok: false, error: 'A founding schedule already exists. The mark stays.' };
+  }
+  const sessionIds = [
     loaded.offer.checkout_session_id,
     loaded.offer.prepaid_checkout_session_id,
     loaded.offer.yes_checkout_session_id,
-  ]) {
-    if (!sessionId) continue;
+  ].filter((id): id is string => Boolean(id));
+  if (sessionIds.length > 0 && !stripe) {
+    return {
+      ok: false,
+      error: 'Stripe is not configured, so the open checkout cannot be expired.',
+    };
+  }
+  for (const sessionId of sessionIds) {
     try {
-      const session = await stripe.checkout.sessions.retrieve(sessionId);
-      if (session.status === 'open') await stripe.checkout.sessions.expire(sessionId);
-    } catch {
-      // Best effort before unmark.
+      const session = await stripe!.checkout.sessions.retrieve(sessionId);
+      if (session.status === 'complete') {
+        return {
+          ok: false,
+          error: 'Checkout already finished. Wait for payment confirmation before unmarking.',
+        };
+      }
+      if (session.status === 'open') {
+        await stripe!.checkout.sessions.expire(sessionId);
+        const expired = await stripe!.checkout.sessions.retrieve(sessionId);
+        if (expired.status !== 'expired') {
+          return { ok: false, error: 'Stripe did not confirm that the checkout session expired.' };
+        }
+      } else if (session.status !== 'expired') {
+        return { ok: false, error: 'The checkout session is not expired.' };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Could not retrieve or expire the founding checkout session.',
+      };
     }
   }
   await admin
@@ -525,10 +625,13 @@ export async function expireFoundingCheckoutSessions(
       checkout_session_id: null,
       prepaid_checkout_session_id: null,
       checkout_session_expires_at: null,
+      yes_checkout_session_id: null,
+      yes_checkout_session_expires_at: null,
       checkout_claim_token: null,
       checkout_claimed_at: null,
       status: loaded.offer.status === 'checkout_pending' ? 'marked' : loaded.offer.status,
       updated_at: new Date().toISOString(),
     })
     .eq('tenant_id', tenantId);
+  return { ok: true };
 }

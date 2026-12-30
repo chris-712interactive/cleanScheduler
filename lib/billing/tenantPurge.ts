@@ -114,6 +114,15 @@ export function getTenantPurgeStatus(
   };
 }
 
+function laterIso(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): string | null {
+  if (!left) return right ?? null;
+  if (!right) return left;
+  return new Date(left).getTime() >= new Date(right).getTime() ? left : right;
+}
+
 export function isEligibleForUnconvertedTrialAutoPurge(
   billing: TenantBillingPurgeSnapshot,
   now: Date = new Date(),
@@ -158,10 +167,16 @@ export async function findTenantIdsForUnconvertedTrialAutoPurge(
     throw new Error(error.message);
   }
 
-  const { foundingPaidTenantIds } = await import('@/lib/billing/foundingLifecycle');
+  const { foundingPaidTenantIds, foundingPendingFirstPaymentTenantIds } =
+    await import('@/lib/billing/foundingLifecycle');
   const paidFounding = await foundingPaidTenantIds(admin);
+  const pendingFirstPayment = await foundingPendingFirstPaymentTenantIds(admin);
   return [
-    ...new Set((data ?? []).map((row) => row.tenant_id).filter((id) => !paidFounding.has(id))),
+    ...new Set(
+      (data ?? [])
+        .map((row) => row.tenant_id)
+        .filter((id) => !paidFounding.has(id) && !pendingFirstPayment.has(id)),
+    ),
   ];
 }
 
@@ -192,7 +207,8 @@ export async function findTenantIdsForCanceledWorkspaceAutoPurge(
   const ids = new Set<string>();
   for (const row of data ?? []) {
     if (paidFounding.has(row.tenant_id)) {
-      const ends = foundingEnds.get(row.tenant_id) ?? row.canceled_at;
+      const offerEnd = foundingEnds.get(row.tenant_id);
+      const ends = laterIso(offerEnd, row.canceled_at);
       if (ends && new Date(ends).getTime() <= foundingCutoff.getTime()) {
         ids.add(row.tenant_id);
       }
@@ -255,7 +271,11 @@ export async function purgeTenantWorkspace(
     const { foundingUsesNinetyDayRetention, loadFoundingOffer } =
       await import('@/lib/billing/foundingOffer');
     const founding = await loadFoundingOffer(admin, tenantId);
-    if (foundingUsesNinetyDayRetention(founding.offer)) {
+    const { foundingFirstPaymentPending } = await import('@/lib/billing/foundingOffer');
+    if (
+      foundingUsesNinetyDayRetention(founding.offer) ||
+      foundingFirstPaymentPending(founding.offer)
+    ) {
       return { deleted: false, slug: tenant.slug };
     }
     if (!billing || !isEligibleForUnconvertedTrialAutoPurge(billing)) {
@@ -268,7 +288,7 @@ export async function purgeTenantWorkspace(
       await import('@/lib/billing/foundingLifecycle');
     const graceDays = await foundingRetentionDaysForTenant(admin, tenantId);
     const foundingEnds = await foundingOfferEndsAtByTenant(admin);
-    const retentionStart = foundingEnds.get(tenantId) ?? billing?.canceled_at ?? null;
+    const retentionStart = laterIso(foundingEnds.get(tenantId), billing?.canceled_at ?? null);
     const billingForPurge = billing ? { ...billing, canceled_at: retentionStart } : billing;
     if (
       !billingForPurge ||

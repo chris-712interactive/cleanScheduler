@@ -37,11 +37,14 @@ function offer(partial: Partial<FoundingOfferRow>): FoundingOfferRow {
     free_ends_at: '2026-01-31T00:00:00.000Z',
     offer_ends_at: '2026-07-31T00:00:00.000Z',
     paid_started_at: '2026-01-20T00:00:00.000Z',
+    first_paid_at: '2026-01-20T00:00:00.000Z',
+    first_payment_pending_at: null,
     prepaid_checkout_session_id: 'cs_test',
     prepaid_payment_intent_id: 'pi_test',
     checkout_session_id: 'cs_test',
     checkout_session_expires_at: null,
     yes_checkout_session_id: null,
+    yes_checkout_session_expires_at: null,
     stripe_subscription_id: null,
     stripe_schedule_id: null,
     stripe_payment_method_id: null,
@@ -156,9 +159,11 @@ describe('founding access, lock, and retention', () => {
   });
 
   it('uses 90-day retention only after a paid founding choice', () => {
-    expect(foundingUsesNinetyDayRetention(offer({ paid_started_at: null, status: 'marked' }))).toBe(
-      false,
-    );
+    expect(
+      foundingUsesNinetyDayRetention(
+        offer({ paid_started_at: null, first_paid_at: null, status: 'marked' }),
+      ),
+    ).toBe(false);
     expect(foundingUsesNinetyDayRetention(offer({}))).toBe(true);
     const canceledAt = '2026-07-31T00:00:00.000Z';
     expect(canceledAutoPurgeAt(canceledAt, 90)?.toISOString()).toBe('2026-10-29T00:00:00.000Z');

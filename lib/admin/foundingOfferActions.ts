@@ -95,7 +95,8 @@ export async function unmarkFoundingOfferAction(
   if (!tenant || tenant.slug !== tenantSlug) return { error: 'Tenant not found.' };
 
   const { expireFoundingCheckoutSessions } = await import('@/lib/billing/foundingCheckout');
-  await expireFoundingCheckoutSessions(admin, tenant.id);
+  const expired = await expireFoundingCheckoutSessions(admin, tenant.id);
+  if (!expired.ok) return { error: expired.error };
   const { data, error } = await admin.rpc('unmark_founding_offer', { p_tenant: tenant.id });
   if (error) {
     if (isMissingFoundingSchema(error)) {

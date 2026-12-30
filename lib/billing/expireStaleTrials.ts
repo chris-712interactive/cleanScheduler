@@ -27,9 +27,11 @@ export async function expireStaleDbOnlyTrials(
     return { expiredTenantIds: [] };
   }
 
-  const { foundingPaidTenantIds } = await import('@/lib/billing/foundingLifecycle');
+  const { foundingPaidTenantIds, foundingPendingFirstPaymentTenantIds } =
+    await import('@/lib/billing/foundingLifecycle');
   const paidFounding = await foundingPaidTenantIds(admin);
-  tenantIds = tenantIds.filter((id) => !paidFounding.has(id));
+  const pendingFirstPayment = await foundingPendingFirstPaymentTenantIds(admin);
+  tenantIds = tenantIds.filter((id) => !paidFounding.has(id) && !pendingFirstPayment.has(id));
   if (tenantIds.length === 0) {
     return { expiredTenantIds: [] };
   }

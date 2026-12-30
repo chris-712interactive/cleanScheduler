@@ -137,7 +137,11 @@ export async function loadFoundingOffersByTenantIds(
 }
 
 export function foundingOfferIsPaid(offer: FoundingOfferRow | null | undefined): boolean {
-  return Boolean(offer?.paid_started_at);
+  return Boolean(offer?.first_paid_at);
+}
+
+export function foundingFirstPaymentPending(offer: FoundingOfferRow | null | undefined): boolean {
+  return Boolean(offer?.first_payment_pending_at && !offer.first_paid_at);
 }
 
 export function foundingBlocksPlanChange(offer: FoundingOfferRow | null | undefined): boolean {
@@ -158,7 +162,7 @@ export function foundingPaidAccessActive(
   offer: FoundingOfferRow | null | undefined,
   now: Date = new Date(),
 ): boolean {
-  if (!offer?.paid_started_at || !offer.offer_ends_at) return false;
+  if (!offer?.first_paid_at || !offer.offer_ends_at) return false;
   if (offer.continue_yes_at || offer.status === 'continued') return false;
   if (offer.status === 'refunded') return false;
   const freeEnds = offer.free_ends_at ? new Date(offer.free_ends_at).getTime() : 0;
@@ -172,7 +176,7 @@ export function foundingShouldLock(
   offer: FoundingOfferRow | null | undefined,
   now: Date = new Date(),
 ): boolean {
-  if (!offer?.paid_started_at || !offer.offer_ends_at) return false;
+  if (!offer?.first_paid_at || !offer.offer_ends_at) return false;
   if (offer.continue_yes_at || offer.status === 'continued') return false;
   if (offer.status === 'refunded') return true;
   const offerEnds = new Date(offer.offer_ends_at).getTime();
@@ -183,7 +187,7 @@ export function foundingShouldLock(
 export function foundingUsesNinetyDayRetention(
   offer: FoundingOfferRow | null | undefined,
 ): boolean {
-  return Boolean(offer?.paid_started_at);
+  return Boolean(offer?.first_paid_at);
 }
 
 export function addUtcMonthsClamped(start: Date, months: number): Date {

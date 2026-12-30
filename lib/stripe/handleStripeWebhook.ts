@@ -213,14 +213,23 @@ export async function dispatchStripeWebhookEvent(
       break;
     }
     case 'invoice.paid': {
-      if (!connectAccountId) break;
       const invoice = event.data.object as Stripe.Invoice;
+      if (!connectAccountId) {
+        const { handleFoundingInvoicePaid } = await import('@/lib/billing/foundingWebhook');
+        await handleFoundingInvoicePaid(admin, invoice);
+        break;
+      }
       await handleConnectInvoicePaid(admin, invoice, connectAccountId, { stripe });
       break;
     }
     case 'invoice.payment_failed': {
-      if (!connectAccountId) break;
       const invoice = event.data.object as Stripe.Invoice;
+      if (!connectAccountId) {
+        const { handleFoundingInvoicePaymentFailed } =
+          await import('@/lib/billing/foundingWebhook');
+        await handleFoundingInvoicePaymentFailed(admin, invoice);
+        break;
+      }
       await handleConnectInvoicePaymentFailed(admin, invoice, connectAccountId);
       break;
     }

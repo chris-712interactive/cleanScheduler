@@ -460,7 +460,7 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
               tenantId={tenant.id}
               tenantSlug={tenant.slug}
               marked={Boolean(foundingPanel.offer)}
-              paid={Boolean(foundingPanel.offer?.paid_started_at)}
+              paid={Boolean(foundingPanel.offer?.first_paid_at)}
               reminderError={
                 foundingPanel.offer?.reminder_21_error ||
                 foundingPanel.offer?.reminder_3_error ||

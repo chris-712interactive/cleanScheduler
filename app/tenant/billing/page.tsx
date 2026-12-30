@@ -243,7 +243,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   const canManageSubscription = canManageTeamInvitesAndRoles(membership.role as TenantRole);
   const daysLeft = trialDaysRemaining(billing?.trial_ends_at ?? null);
   const purgeStatus = getTenantPurgeStatus(billing, new Date(), {
-    canceledGraceDays: foundingLoaded.offer?.paid_started_at ? 90 : 30,
+    canceledGraceDays: foundingLoaded.offer?.first_paid_at ? 90 : 30,
   });
   const isOwner = membership.role === 'owner';
   const connectStatus = tenantRes.data?.stripe_connect_status ?? 'not_started';
@@ -269,7 +269,7 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
     subscriptionAccess !== 'active';
   const showFoundingChoices = Boolean(foundingOffer) && hideStandardPicker;
   const showFoundingYes = Boolean(
-    foundingOffer?.paid_started_at &&
+    foundingOffer?.first_paid_at &&
     !foundingOffer.continue_yes_at &&
     foundingOffer.status !== 'continued' &&
     foundingOffer.status !== 'refunded',

@@ -16,6 +16,19 @@ import { getStripe } from '@/lib/stripe/server';
 
 type Admin = SupabaseClient<Database>;
 
+function foundingInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const direct = resolveStripeResourceId(
+    (invoice as Stripe.Invoice & { subscription?: string | { id: string } | null }).subscription,
+  );
+  if (direct) return direct;
+  const parent = (
+    invoice as Stripe.Invoice & {
+      parent?: { subscription_details?: { subscription?: string | { id: string } | null } };
+    }
+  ).parent;
+  return resolveStripeResourceId(parent?.subscription_details?.subscription);
+}
+
 function paidStartAndEnd(offerFreeEndsAt: string | null, now: Date): { start: Date; end: Date } {
   const start = foundingPaidAccessStartsAt({ now, freeEndsAt: offerFreeEndsAt });
   return { start, end: foundingOfferEndsAt(start) };
@@ -58,7 +71,7 @@ async function activatePrepaid(
   const loaded = await loadFoundingOffer(admin, input.tenantId);
   if (!loaded.offer) return;
 
-  if (loaded.offer.paid_started_at && loaded.offer.choice === 'prepaid') {
+  if (loaded.offer.first_paid_at && loaded.offer.choice === 'prepaid') {
     if (
       input.paymentIntentId &&
       loaded.offer.prepaid_payment_intent_id &&
@@ -88,6 +101,8 @@ async function activatePrepaid(
       choice: 'prepaid',
       plan: input.plan,
       paid_started_at: input.now.toISOString(),
+      first_paid_at: input.now.toISOString(),
+      first_payment_pending_at: null,
       offer_ends_at: end.toISOString(),
       prepaid_checkout_session_id: input.sessionId,
       checkout_session_id: input.sessionId,
@@ -130,6 +145,9 @@ async function completeMonthlySetup(
   if (!customerId || !setupIntentId) return;
 
   const setupIntent = await stripe.setupIntents.retrieve(setupIntentId);
+  if (setupIntent.status !== 'succeeded') {
+    throw new Error('Founding card setup is not confirmed.');
+  }
   const paymentMethodId = resolveStripeResourceId(setupIntent.payment_method);
   if (!paymentMethodId) return;
 
@@ -155,6 +173,8 @@ async function completeMonthlySetup(
         status: 'continued',
         stripe_schedule_id: null,
         yes_claim_token: null,
+        yes_checkout_session_id: null,
+        yes_checkout_session_expires_at: null,
         updated_at: now.toISOString(),
       })
       .eq('tenant_id', tenantId);
@@ -169,45 +189,47 @@ async function completeMonthlySetup(
     tenantSlug: session.metadata?.tenant_slug ?? '',
     freeEndsAt: loaded.offer.free_ends_at,
     existingScheduleId: loaded.offer.stripe_schedule_id,
+    existingSubscriptionId: loaded.offer.stripe_subscription_id,
     now,
   });
-  if (!created.ok) return;
+  if (!created.ok) {
+    throw new Error(created.error);
+  }
 
   const { start, end } = paidStartAndEnd(loaded.offer.free_ends_at, now);
   const stillFree = start.getTime() > now.getTime();
   let subscriptionStatus: string | null = null;
   if (created.subscriptionId) {
-    try {
-      const subscription = await stripe.subscriptions.retrieve(created.subscriptionId);
-      subscriptionStatus = subscription.status;
-    } catch {
-      subscriptionStatus = null;
-    }
+    const subscription = await stripe.subscriptions.retrieve(created.subscriptionId);
+    subscriptionStatus = subscription.status;
   }
-  const paidNow = !stillFree && subscriptionStatus === 'active';
+  const paymentPending =
+    !stillFree && subscriptionStatus !== 'active' && Boolean(created.subscriptionId);
+
   await admin
     .from('founding_offers')
     .update({
       choice: 'monthly_half',
       plan,
-      paid_started_at: loaded.offer.paid_started_at ?? now.toISOString(),
       offer_ends_at: loaded.offer.offer_ends_at ?? end.toISOString(),
       stripe_schedule_id: created.scheduleId,
       stripe_subscription_id: created.subscriptionId,
       stripe_payment_method_id: paymentMethodId,
-      status: 'paid',
+      first_payment_pending_at: paymentPending
+        ? (loaded.offer.first_payment_pending_at ?? now.toISOString())
+        : loaded.offer.first_payment_pending_at,
+      status: loaded.offer.first_paid_at ? 'paid' : 'checkout_pending',
       checkout_claim_token: null,
       updated_at: now.toISOString(),
     })
     .eq('tenant_id', tenantId);
 
   await writeTenantBillingAccount(admin, tenantId, {
-    status: stillFree || !paidNow ? 'trialing' : 'active',
+    status: 'trialing',
     platform_plan: plan,
     billing_interval: 'month',
     stripe_customer_id: customerId,
     stripe_subscription_id: created.subscriptionId,
-    activated_at: now.toISOString(),
     canceled_at: null,
   });
 }
@@ -255,6 +277,71 @@ export async function handleFoundingCheckoutCompleted(
   return true;
 }
 
+export async function handleFoundingInvoicePaid(
+  admin: Admin,
+  invoice: Stripe.Invoice,
+  now: Date = new Date(),
+): Promise<void> {
+  const subscriptionId = foundingInvoiceSubscriptionId(invoice);
+  if (!subscriptionId) return;
+  const { data } = await admin
+    .from('founding_offers')
+    .select('*')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+  if (!data || data.choice !== 'monthly_half') return;
+  if (invoice.status !== 'paid') return;
+  if ((invoice.amount_paid ?? 0) <= 0) return;
+
+  const { start } = paidStartAndEnd(data.free_ends_at, now);
+  const stillFree = start.getTime() > now.getTime();
+  await admin
+    .from('founding_offers')
+    .update({
+      first_paid_at: data.first_paid_at ?? now.toISOString(),
+      paid_started_at: data.paid_started_at ?? now.toISOString(),
+      first_payment_pending_at: null,
+      status: data.continue_yes_at ? 'continued' : 'paid',
+      updated_at: now.toISOString(),
+    })
+    .eq('tenant_id', data.tenant_id);
+
+  if (!stillFree) {
+    await writeTenantBillingAccount(admin, data.tenant_id, {
+      status: 'active',
+      platform_plan: data.plan === 'business' ? 'business' : 'starter',
+      billing_interval: 'month',
+      stripe_subscription_id: subscriptionId,
+      activated_at: now.toISOString(),
+      canceled_at: null,
+    });
+    await admin.from('tenants').update({ is_active: true }).eq('id', data.tenant_id);
+  }
+}
+
+export async function handleFoundingInvoicePaymentFailed(
+  admin: Admin,
+  invoice: Stripe.Invoice,
+  now: Date = new Date(),
+): Promise<void> {
+  const subscriptionId = foundingInvoiceSubscriptionId(invoice);
+  if (!subscriptionId) return;
+  const { data } = await admin
+    .from('founding_offers')
+    .select('tenant_id, choice, first_paid_at')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+  if (!data || data.choice !== 'monthly_half') return;
+  if (data.first_paid_at) return;
+  await admin
+    .from('founding_offers')
+    .update({
+      first_payment_pending_at: now.toISOString(),
+      updated_at: now.toISOString(),
+    })
+    .eq('tenant_id', data.tenant_id);
+}
+
 export async function handleFoundingSubscription(
   admin: Admin,
   stripe: Stripe,
@@ -268,16 +355,9 @@ export async function handleFoundingSubscription(
 
   const foundingChoice = subscription.metadata?.founding_choice;
   if (foundingChoice === 'continue_yes') {
-    if (subscription.status === 'incomplete' || subscription.status === 'incomplete_expired') {
-      return;
-    }
-    if (subscription.status !== 'active' && subscription.status !== 'trialing') {
-      return;
-    }
     if (
       loaded.offer.stripe_subscription_id &&
-      loaded.offer.stripe_subscription_id !== subscription.id &&
-      loaded.offer.continue_yes_at
+      loaded.offer.stripe_subscription_id !== subscription.id
     ) {
       try {
         await stripe.subscriptions.cancel(subscription.id);
@@ -290,6 +370,21 @@ export async function handleFoundingSubscription(
         `Second continue subscription ${subscription.id} arrived. It was canceled. Check for a refund.`,
         now,
       );
+      return;
+    }
+    if (!loaded.offer.stripe_subscription_id) {
+      await admin
+        .from('founding_offers')
+        .update({
+          stripe_subscription_id: subscription.id,
+          updated_at: now.toISOString(),
+        })
+        .eq('tenant_id', tenantId);
+    }
+    if (subscription.status === 'incomplete' || subscription.status === 'incomplete_expired') {
+      return;
+    }
+    if (subscription.status !== 'active' && subscription.status !== 'trialing') {
       return;
     }
     await admin
@@ -305,6 +400,8 @@ export async function handleFoundingSubscription(
         status: 'continued',
         stripe_subscription_id: subscription.id,
         yes_claim_token: null,
+        yes_checkout_session_id: null,
+        yes_checkout_session_expires_at: null,
         updated_at: now.toISOString(),
       })
       .eq('tenant_id', tenantId);
@@ -319,9 +416,6 @@ export async function handleFoundingSubscription(
   }
 
   if (foundingChoice !== 'monthly_half' && loaded.offer.choice !== 'monthly_half') return;
-  if (subscription.status === 'incomplete' || subscription.status === 'incomplete_expired') {
-    return;
-  }
   if (subscription.status === 'canceled') return;
 
   if (
@@ -342,15 +436,6 @@ export async function handleFoundingSubscription(
     return;
   }
 
-  if (subscription.status !== 'active' && subscription.status !== 'trialing') {
-    return;
-  }
-
-  const plan = parseFoundingPlan(loaded.offer.plan);
-  if (!plan) return;
-  const { start } = paidStartAndEnd(loaded.offer.free_ends_at, now);
-  const stillFree = start.getTime() > now.getTime();
-
   await admin
     .from('founding_offers')
     .update({
@@ -359,22 +444,16 @@ export async function handleFoundingSubscription(
         typeof subscription.schedule === 'string'
           ? subscription.schedule
           : (subscription.schedule?.id ?? loaded.offer.stripe_schedule_id),
-      status: loaded.offer.continue_yes_at ? 'continued' : 'paid',
+      first_payment_pending_at:
+        !loaded.offer.first_paid_at &&
+        (subscription.status === 'incomplete' ||
+          subscription.status === 'past_due' ||
+          subscription.status === 'unpaid')
+          ? (loaded.offer.first_payment_pending_at ?? now.toISOString())
+          : loaded.offer.first_payment_pending_at,
       updated_at: now.toISOString(),
     })
     .eq('tenant_id', tenantId);
-
-  if (!stillFree && subscription.status === 'active') {
-    await writeTenantBillingAccount(admin, tenantId, {
-      status: 'active',
-      platform_plan: plan,
-      billing_interval: 'month',
-      stripe_subscription_id: subscription.id,
-      activated_at: now.toISOString(),
-      canceled_at: null,
-    });
-    await admin.from('tenants').update({ is_active: true }).eq('id', tenantId);
-  }
 }
 
 export async function handleFoundingPrepaidRefund(
@@ -428,7 +507,7 @@ export async function foundingShouldSkipSubscriptionListSync(
   const loaded = await loadFoundingOffer(admin, tenantId);
   const offer = loaded.offer;
   if (!offer) return false;
-  if (offer.choice === 'prepaid' && offer.paid_started_at && !offer.continue_yes_at) {
+  if (offer.choice === 'prepaid' && offer.first_paid_at && !offer.continue_yes_at) {
     return true;
   }
   return false;

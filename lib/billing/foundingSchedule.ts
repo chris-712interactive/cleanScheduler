@@ -24,6 +24,10 @@ export type FoundingScheduleStripe = {
     ) => Promise<Stripe.SubscriptionSchedule>;
     retrieve: (id: string) => Promise<Stripe.SubscriptionSchedule>;
     release: (id: string) => Promise<unknown>;
+    list?: (params: {
+      customer: string;
+      limit?: number;
+    }) => Promise<{ data: Stripe.SubscriptionSchedule[] }>;
   };
 };
 
@@ -86,13 +90,18 @@ function subscriptionIdFromSchedule(schedule: Stripe.SubscriptionSchedule): stri
 
 export async function findExistingFoundingSchedule(
   stripe: FoundingScheduleStripe,
-  input: { scheduleId?: string | null; subscriptionId?: string | null },
+  input: {
+    scheduleId?: string | null;
+    subscriptionId?: string | null;
+    customerId?: string | null;
+    tenantId?: string | null;
+  },
 ): Promise<Stripe.SubscriptionSchedule | null> {
   if (input.scheduleId) {
     try {
       return await stripe.subscriptionSchedules.retrieve(input.scheduleId);
     } catch {
-      // Look up from the subscription next.
+      // Look up from the subscription or customer next.
     }
   }
   if (input.subscriptionId) {
@@ -104,8 +113,22 @@ export async function findExistingFoundingSchedule(
           : (subscription.schedule?.id ?? null);
       if (scheduleId) return await stripe.subscriptionSchedules.retrieve(scheduleId);
     } catch {
-      return null;
+      // Look up from the customer next.
     }
+  }
+  if (input.customerId && input.tenantId && stripe.subscriptionSchedules.list) {
+    const listed = await stripe.subscriptionSchedules.list({
+      customer: input.customerId,
+      limit: 20,
+    });
+    const match = listed.data.find(
+      (schedule) =>
+        schedule.metadata?.tenant_id === input.tenantId &&
+        schedule.metadata?.founding_choice === 'monthly_half' &&
+        schedule.status !== 'canceled' &&
+        schedule.status !== 'released',
+    );
+    if (match) return match;
   }
   return null;
 }
@@ -124,6 +147,7 @@ export async function createFoundingMonthlySchedule(
     tenantSlug: string;
     freeEndsAt: string | null;
     existingScheduleId?: string | null;
+    existingSubscriptionId?: string | null;
     now?: Date;
   },
 ): Promise<
@@ -131,6 +155,9 @@ export async function createFoundingMonthlySchedule(
 > {
   const existing = await findExistingFoundingSchedule(stripe, {
     scheduleId: input.existingScheduleId,
+    subscriptionId: input.existingSubscriptionId,
+    customerId: input.customerId,
+    tenantId: input.tenantId,
   });
   if (existing) {
     return {
@@ -165,6 +192,9 @@ export async function createFoundingMonthlySchedule(
   } catch (error) {
     const again = await findExistingFoundingSchedule(stripe, {
       scheduleId: input.existingScheduleId,
+      subscriptionId: input.existingSubscriptionId,
+      customerId: input.customerId,
+      tenantId: input.tenantId,
     });
     if (again) {
       return {

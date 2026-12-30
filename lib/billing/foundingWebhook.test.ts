@@ -34,6 +34,7 @@ describe('founding webhooks', () => {
     const admin = adminStub({
       tenant_id: 't1',
       paid_started_at: '2026-01-20T00:00:00.000Z',
+      first_paid_at: '2026-01-20T00:00:00.000Z',
       choice: 'prepaid',
       prepaid_payment_intent_id: 'pi_first',
       free_ends_at: '2026-01-31T00:00:00.000Z',

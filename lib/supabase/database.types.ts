@@ -1215,11 +1215,14 @@ export type Database = {
           free_ends_at: string | null;
           offer_ends_at: string | null;
           paid_started_at: string | null;
+          first_paid_at: string | null;
+          first_payment_pending_at: string | null;
           prepaid_checkout_session_id: string | null;
           prepaid_payment_intent_id: string | null;
           checkout_session_id: string | null;
           checkout_session_expires_at: string | null;
           yes_checkout_session_id: string | null;
+          yes_checkout_session_expires_at: string | null;
           stripe_subscription_id: string | null;
           stripe_schedule_id: string | null;
           stripe_payment_method_id: string | null;
@@ -1256,11 +1259,14 @@ export type Database = {
           free_ends_at?: string | null;
           offer_ends_at?: string | null;
           paid_started_at?: string | null;
+          first_paid_at?: string | null;
+          first_payment_pending_at?: string | null;
           prepaid_checkout_session_id?: string | null;
           prepaid_payment_intent_id?: string | null;
           checkout_session_id?: string | null;
           checkout_session_expires_at?: string | null;
           yes_checkout_session_id?: string | null;
+          yes_checkout_session_expires_at?: string | null;
           stripe_subscription_id?: string | null;
           stripe_schedule_id?: string | null;
           stripe_payment_method_id?: string | null;
@@ -1297,11 +1303,14 @@ export type Database = {
           free_ends_at?: string | null;
           offer_ends_at?: string | null;
           paid_started_at?: string | null;
+          first_paid_at?: string | null;
+          first_payment_pending_at?: string | null;
           prepaid_checkout_session_id?: string | null;
           prepaid_payment_intent_id?: string | null;
           checkout_session_id?: string | null;
           checkout_session_expires_at?: string | null;
           yes_checkout_session_id?: string | null;
+          yes_checkout_session_expires_at?: string | null;
           stripe_subscription_id?: string | null;
           stripe_schedule_id?: string | null;
           stripe_payment_method_id?: string | null;
@@ -9106,6 +9115,10 @@ export type Database = {
         Returns: Json;
       };
       release_founding_checkout: {
+        Args: { p_tenant: string; p_token: string };
+        Returns: Json;
+      };
+      release_founding_yes: {
         Args: { p_tenant: string; p_token: string };
         Returns: Json;
       };

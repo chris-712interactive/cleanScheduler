@@ -16,6 +16,7 @@
 --   drop trigger if exists launch_program_awards_block_founding on public.launch_program_awards;
 --   drop function if exists public.launch_program_awards_block_founding();
 --   drop table if exists public.founding_offer_email_deliveries;
+--   drop function if exists public.release_founding_yes(uuid, text);
 --   drop function if exists public.release_founding_checkout(uuid, text);
 --   drop function if exists public.claim_founding_yes(uuid, text);
 --   drop function if exists public.claim_founding_checkout(uuid, text, text, text);
@@ -34,11 +35,14 @@ create table public.founding_offers (
   free_ends_at timestamptz,
   offer_ends_at timestamptz,
   paid_started_at timestamptz,
+  first_paid_at timestamptz,
+  first_payment_pending_at timestamptz,
   prepaid_checkout_session_id text,
   prepaid_payment_intent_id text,
   checkout_session_id text,
   checkout_session_expires_at timestamptz,
   yes_checkout_session_id text,
+  yes_checkout_session_expires_at timestamptz,
   stripe_subscription_id text,
   stripe_schedule_id text,
   stripe_payment_method_id text,
@@ -185,15 +189,18 @@ begin
   end if;
 
   if existing.paid_started_at is not null
+     or existing.first_paid_at is not null
      or existing.prepaid_payment_intent_id is not null
      or existing.stripe_subscription_id is not null
+     or existing.stripe_schedule_id is not null
      or existing.status in ('paid', 'continued', 'locked', 'refunded') then
     return jsonb_build_object('ok', false, 'error', 'already_paid');
   end if;
 
   if existing.status = 'checkout_pending'
      or existing.checkout_session_id is not null
-     or existing.prepaid_checkout_session_id is not null then
+     or existing.prepaid_checkout_session_id is not null
+     or existing.yes_checkout_session_id is not null then
     return jsonb_build_object('ok', false, 'error', 'checkout_pending');
   end if;
 
@@ -238,6 +245,8 @@ begin
   end if;
 
   if existing.paid_started_at is not null
+     or existing.first_paid_at is not null
+     or existing.stripe_schedule_id is not null
      or existing.status in ('paid', 'continued', 'locked', 'refunded') then
     return jsonb_build_object('ok', false, 'error', 'already_paid');
   end if;
@@ -302,14 +311,20 @@ begin
     return jsonb_build_object('ok', false, 'error', 'already_yes');
   end if;
 
-  if existing.paid_started_at is null then
+  if existing.first_paid_at is null and existing.paid_started_at is null then
     return jsonb_build_object('ok', false, 'error', 'not_paid');
   end if;
 
   if existing.yes_claim_token is not null
-     and existing.yes_claimed_at is not null
-     and existing.yes_claimed_at > stale_before
-     and existing.yes_claim_token <> p_token then
+     and existing.yes_claim_token <> p_token
+     and (
+       (existing.yes_checkout_session_expires_at is not null and existing.yes_checkout_session_expires_at > now())
+       or (
+         existing.yes_checkout_session_expires_at is null
+         and existing.yes_claimed_at is not null
+         and existing.yes_claimed_at > stale_before
+       )
+     ) then
     return jsonb_build_object(
       'ok', false,
       'error', 'in_progress',
@@ -376,6 +391,50 @@ $$;
 comment on function public.release_founding_checkout(uuid, text) is
   'Releases a founding checkout claim after a Stripe failure, before payment. Service role only.';
 
+create or replace function public.release_founding_yes(p_tenant uuid, p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  existing public.founding_offers%rowtype;
+begin
+  if p_tenant is null or p_token is null then
+    return jsonb_build_object('ok', false, 'error', 'missing_args');
+  end if;
+
+  perform pg_advisory_xact_lock(87187001);
+
+  select * into existing from public.founding_offers where tenant_id = p_tenant for update;
+  if not found then
+    return jsonb_build_object('ok', true, 'idempotent', true);
+  end if;
+
+  if existing.continue_yes_at is not null then
+    return jsonb_build_object('ok', true, 'idempotent', true);
+  end if;
+
+  if existing.yes_claim_token is not null and existing.yes_claim_token <> p_token then
+    return jsonb_build_object('ok', false, 'error', 'in_progress');
+  end if;
+
+  update public.founding_offers
+  set
+    yes_claim_token = null,
+    yes_claimed_at = null,
+    yes_checkout_session_id = null,
+    yes_checkout_session_expires_at = null,
+    updated_at = now()
+  where tenant_id = p_tenant;
+
+  return jsonb_build_object('ok', true, 'idempotent', false);
+end;
+$$;
+
+comment on function public.release_founding_yes(uuid, text) is
+  'Releases a founding continue-yes claim after a Stripe failure. Service role only.';
+
 create or replace function public.launch_program_awards_block_founding()
 returns trigger
 language plpgsql
@@ -408,6 +467,7 @@ revoke all on function public.unmark_founding_offer(uuid) from public, anon, aut
 revoke all on function public.claim_founding_checkout(uuid, text, text, text) from public, anon, authenticated;
 revoke all on function public.claim_founding_yes(uuid, text) from public, anon, authenticated;
 revoke all on function public.release_founding_checkout(uuid, text) from public, anon, authenticated;
+revoke all on function public.release_founding_yes(uuid, text) from public, anon, authenticated;
 revoke all on function public.launch_program_awards_block_founding() from public, anon, authenticated;
 
 grant execute on function public.mark_founding_offer(uuid, uuid) to service_role;
@@ -415,3 +475,4 @@ grant execute on function public.unmark_founding_offer(uuid) to service_role;
 grant execute on function public.claim_founding_checkout(uuid, text, text, text) to service_role;
 grant execute on function public.claim_founding_yes(uuid, text) to service_role;
 grant execute on function public.release_founding_checkout(uuid, text) to service_role;
+grant execute on function public.release_founding_yes(uuid, text) to service_role;

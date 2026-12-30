@@ -37,6 +37,7 @@ if (!stripe) {
   process.exit(1);
 }
 const failures: string[] = [];
+const clocks: string[] = [];
 
 function assert(condition: unknown, message: string) {
   if (!condition) failures.push(message);
@@ -100,6 +101,7 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
     frozen_time: start,
     name: `founding-${plan}-jan31`,
   });
+  clocks.push(clock.id);
   const customer = await stripe.customers.create({
     test_clock: clock.id,
     email: `founding-${plan}-${clock.id}@example.test`,
@@ -121,6 +123,11 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
     idempotencyKey: `founding-clock-${plan}-${clock.id}`,
   });
   assert(schedule.end_behavior === 'cancel', `${plan}: schedule end_behavior should be cancel`);
+
+  const beforeFreeEnd = (await invoicesFor(customer.id)).filter(
+    (invoice) => (invoice.amount_paid ?? 0) > 0,
+  );
+  assert(beforeFreeEnd.length === 0, `${plan}: nothing should be charged before the free days end`);
 
   await advance(clock.id, freeEnds + 60);
   const afterStart = await invoicesFor(customer.id);
@@ -159,8 +166,6 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
     (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
   );
   assert(afterSeventh.length === 6, `${plan}: a seventh paid invoice was created`);
-
-  await stripe.testHelpers.testClocks.del(clock.id);
 }
 
 async function runEarlyAndLateYes() {
@@ -173,6 +178,7 @@ async function runEarlyAndLateYes() {
     frozen_time: start,
     name: 'founding-early-yes',
   });
+  clocks.push(earlyClock.id);
   const earlyCustomer = await stripe.customers.create({
     test_clock: earlyClock.id,
     email: `founding-early-${earlyClock.id}@example.test`,
@@ -199,12 +205,12 @@ async function runEarlyAndLateYes() {
   assert(earlyPaid.length >= 7, 'early yes should keep billing after the founding months');
   const lastEarly = earlyPaid[earlyPaid.length - 1];
   assert(lastEarly?.amount_paid === 12900, 'early yes should charge the regular Business price');
-  await stripe.testHelpers.testClocks.del(earlyClock.id);
 
   const lateClock = await stripe.testHelpers.testClocks.create({
     frozen_time: start,
     name: 'founding-late-yes',
   });
+  clocks.push(lateClock.id);
   const lateCustomer = await stripe.customers.create({
     test_clock: lateClock.id,
     email: `founding-late-${lateClock.id}@example.test`,
@@ -240,7 +246,6 @@ async function runEarlyAndLateYes() {
     lateAfterYes[6]?.amount_paid === 12900,
     'late yes first regular invoice should be the Business price',
   );
-  await stripe.testHelpers.testClocks.del(lateClock.id);
 }
 
 async function runDeclinedCard() {
@@ -249,6 +254,7 @@ async function runDeclinedCard() {
     frozen_time: start,
     name: 'founding-declined-card',
   });
+  clocks.push(clock.id);
   const customer = await stripe.customers.create({
     test_clock: clock.id,
     email: `founding-decline-${clock.id}@example.test`,
@@ -284,7 +290,22 @@ async function runDeclinedCard() {
       'declined card should not produce a paid invoice',
     );
   }
-  await stripe.testHelpers.testClocks.del(clock.id);
+  const declinedPaid = (await invoicesFor(customer.id)).filter(
+    (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
+  );
+  assert(declinedPaid.length === 0, 'declined first payment should not grant a paid invoice');
+}
+
+async function deleteClocks() {
+  for (const clockId of clocks) {
+    try {
+      await stripe.testHelpers.testClocks.del(clockId);
+    } catch (error) {
+      console.error(
+        `Could not delete test clock ${clockId}: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+  }
 }
 
 try {
@@ -294,8 +315,11 @@ try {
   await runDeclinedCard();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
+  await deleteClocks();
   process.exit(1);
 }
+
+await deleteClocks();
 
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure);

@@ -29,7 +29,8 @@ export function FoundingOfferChoices({
   canManage: boolean;
   showYes: boolean;
 }) {
-  const paid = Boolean(offer.paid_started_at);
+  const paid = Boolean(offer.first_paid_at);
+  const cardSaved = Boolean(offer.stripe_schedule_id) && !paid;
   const freeEnd = formatDay(offer.free_ends_at);
   const plans: FoundingPlan[] = ['starter', 'business'];
 
@@ -44,6 +45,10 @@ export function FoundingOfferChoices({
       {paid ? (
         <p className={styles.subscribeBlockLead}>
           This founding choice is paid. The paid period ends {formatDay(offer.offer_ends_at)}.
+        </p>
+      ) : cardSaved ? (
+        <p className={styles.subscribeBlockLead}>
+          The card is saved. Paid founding access starts only after the first successful charge.
         </p>
       ) : !canManage ? (
         <p className={styles.subscribeBlockLead}>
