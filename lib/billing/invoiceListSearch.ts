@@ -95,6 +95,7 @@ export function buildInvoiceListOrFilter(params: {
     quotedIlike('title', query),
     quotedIlike('notes', query),
     quotedIlike('applied_promo_code', query),
+    quotedIlike('imported_invoice_id', query),
   ];
 
   const exactId = invoiceIdEqualsFromQuery(query);

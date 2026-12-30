@@ -3,6 +3,7 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { formatQuoteMoney } from '@/lib/tenant/quoteMoney';
 import { QUOTE_STATUS_LABEL, type QuoteStatus } from '@/lib/tenant/quoteLabels';
 import type { CustomerQuoteListRow } from '@/lib/customer/customerQuoteList';
+import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 import styles from './quotes.module.scss';
 
 function listStatusLabel(status: QuoteStatus): string {
@@ -48,7 +49,7 @@ export function CustomerQuoteListCard({
         <StatusPill tone={listStatusTone(row.status)}>{listStatusLabel(row.status)}</StatusPill>
       </div>
       <h2 className={styles.listCardTitle}>
-        {row.title}
+        {quoteDisplayLabel({ title: row.title, importedQuoteId: row.imported_quote_id })}
         {row.version_number > 1 ? ` · v${row.version_number}` : ''}
       </h2>
       <div className={styles.listCardFooter}>

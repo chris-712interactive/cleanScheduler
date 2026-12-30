@@ -10,6 +10,7 @@ import {
 import { formatUsdFromCents } from '@/lib/format/money';
 import { getCustomerActivitySnapshot } from '@/lib/tenant/customerActivity';
 import { QUOTE_STATUS_LABEL, type QuoteStatus } from '@/lib/tenant/quoteLabels';
+import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import styles from './customers.module.scss';
 
@@ -80,7 +81,12 @@ export async function CustomerActivityPanel({ tenantId, customerId }: Props) {
                 {activity.quotes.map((quote) => (
                   <li key={quote.id}>
                     <Link href={`/quotes/${quote.id}`} className={styles.activityRow}>
-                      <span className={styles.activityPrimary}>{quote.title}</span>
+                      <span className={styles.activityPrimary}>
+                        {quoteDisplayLabel({
+                          title: quote.title,
+                          importedQuoteId: quote.importedQuoteId,
+                        })}
+                      </span>
                       <span className={styles.activityMeta}>
                         {QUOTE_STATUS_LABEL[quote.status as QuoteStatus] ?? quote.status} ·{' '}
                         {formatUsdFromCents(quote.amountCents)} ·{' '}
@@ -121,7 +127,11 @@ export async function CustomerActivityPanel({ tenantId, customerId }: Props) {
                   <li key={invoice.id}>
                     <Link href={`/billing/invoices/${invoice.id}`} className={styles.activityRow}>
                       <span className={styles.activityPrimary}>
-                        {formatInvoiceListHeading(invoice.id, invoice.title)}
+                        {formatInvoiceListHeading(
+                          invoice.id,
+                          invoice.title,
+                          invoice.importedInvoiceId,
+                        )}
                       </span>
                       <span className={styles.activityMeta}>
                         <StatusPill tone={invoiceListStatusTone(invoice.status)}>

@@ -5,6 +5,7 @@ import { customerLabelFromIdentity } from '@/lib/reports/customerLabel';
 import { renderInvoicePdf } from '@/lib/billing/renderInvoicePdf';
 import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
+import { importedInvoiceIdFromRow } from '@/lib/billing/importedInvoiceFields';
 
 type Admin = SupabaseClient<Database>;
 
@@ -21,6 +22,7 @@ export async function buildInvoicePdfBuffer(
       due_date,
       notes,
       line_items,
+      imported_invoice_id,
       created_at,
       property_id,
       customers (
@@ -37,17 +39,29 @@ export async function buildInvoicePdfBuffer(
     .eq('tenant_id', params.tenantId)
     .eq('id', params.invoiceId)
     .maybeSingle();
-  const fallbackRead =
-    firstRead.error && isMissingColumnError(firstRead.error, 'line_items')
-      ? await admin
-          .from('tenant_invoices')
-          .select(invoiceSelect.replace('line_items,', ''))
-          .eq('tenant_id', params.tenantId)
-          .eq('id', params.invoiceId)
-          .maybeSingle()
-      : firstRead;
+  let fallbackRead = firstRead;
+  if (firstRead.error && isMissingColumnError(firstRead.error, 'imported_invoice_id')) {
+    fallbackRead = await admin
+      .from('tenant_invoices')
+      .select(invoiceSelect.replace('imported_invoice_id,', ''))
+      .eq('tenant_id', params.tenantId)
+      .eq('id', params.invoiceId)
+      .maybeSingle();
+  }
+  if (fallbackRead.error && isMissingColumnError(fallbackRead.error, 'line_items')) {
+    fallbackRead = await admin
+      .from('tenant_invoices')
+      .select(invoiceSelect.replace('line_items,', '').replace('imported_invoice_id,', ''))
+      .eq('tenant_id', params.tenantId)
+      .eq('id', params.invoiceId)
+      .maybeSingle();
+  }
   const inv = fallbackRead.data as
-    (NonNullable<typeof firstRead.data> & { line_items?: unknown }) | null;
+    | (NonNullable<typeof firstRead.data> & {
+        line_items?: unknown;
+        imported_invoice_id?: string | null;
+      })
+    | null;
 
   if (!inv) return null;
 
@@ -67,7 +81,7 @@ export async function buildInvoicePdfBuffer(
   const propertyLabels = await loadInvoicePropertyLabels(admin, params.tenantId, [inv.property_id]);
   const buffer = await renderInvoicePdf({
     tenantName: tenant?.name?.trim() || tenant?.slug || 'Workspace',
-    invoiceTitle: inv.title,
+    invoiceTitle: importedInvoiceIdFromRow(inv) || inv.title,
     status: inv.status,
     customerLabel: customerLabelFromIdentity(ident),
     propertyLabel: inv.property_id ? propertyLabels.get(inv.property_id) : null,

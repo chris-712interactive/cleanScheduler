@@ -10,6 +10,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
+import { missingImportedInvoiceColumn } from '@/lib/billing/importedInvoiceFields';
 import {
   CUSTOMER_PORTAL_LOAD_ERROR,
   logCustomerPortalError,
@@ -26,6 +27,7 @@ type CustomerInvoiceRow = {
   amount_paid_cents: number;
   due_date: string | null;
   created_at: string;
+  imported_invoice_id?: string | null;
   tenants: { name: string } | null;
 };
 
@@ -35,12 +37,7 @@ export default async function CustomerInvoicesPage() {
   if (!ctx) redirect('/access-denied?reason=no_customer_profile');
 
   const admin = createAdminClient();
-  const { data: invoices, error } =
-    ctx.customerIds.length > 0
-      ? await admin
-          .from('tenant_invoices')
-          .select(
-            `
+  const invoiceSelect = `
             id,
             title,
             status,
@@ -48,12 +45,30 @@ export default async function CustomerInvoicesPage() {
             amount_paid_cents,
             due_date,
             created_at,
+            imported_invoice_id,
             tenants:tenants!inner ( name )
-          `,
-          )
-          .in('customer_id', ctx.customerIds)
-          .order('created_at', { ascending: false })
-      : { data: [] as CustomerInvoiceRow[], error: null };
+          `;
+  let invoices: CustomerInvoiceRow[] | null = [];
+  let error: { message: string; code?: string } | null = null;
+  if (ctx.customerIds.length > 0) {
+    const first = await admin
+      .from('tenant_invoices')
+      .select(invoiceSelect)
+      .in('customer_id', ctx.customerIds)
+      .order('created_at', { ascending: false });
+    if (first.error && missingImportedInvoiceColumn(first.error)) {
+      const fallback = await admin
+        .from('tenant_invoices')
+        .select(invoiceSelect.replace('imported_invoice_id,', ''))
+        .in('customer_id', ctx.customerIds)
+        .order('created_at', { ascending: false });
+      invoices = (fallback.data ?? []) as unknown as CustomerInvoiceRow[];
+      error = fallback.error;
+    } else {
+      invoices = (first.data ?? []) as unknown as CustomerInvoiceRow[];
+      error = first.error;
+    }
+  }
 
   if (error) {
     logCustomerPortalError('invoices.list', error);
@@ -95,7 +110,7 @@ export default async function CustomerInvoicesPage() {
                     {row.title}
                   </Link>
                 }
-                description={`${formatInvoiceReference(row.id, row.title)} · ${t?.name ?? 'Provider'}`}
+                description={`${formatInvoiceReference(row.id, row.title, row.imported_invoice_id)} · ${t?.name ?? 'Provider'}`}
               >
                 <div className={styles.row}>
                   <StatusPill

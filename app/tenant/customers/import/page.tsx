@@ -37,6 +37,10 @@ export default async function TenantCustomerImportPage() {
           description="Preview the file before anything is saved. Import does not send email, text messages, or portal invites."
         >
           <CustomerImportWizard tenantSlug={membership.tenantSlug} />
+          <p>
+            After customers are in, you can <Link href="/quotes/import">import quotes</Link> and{' '}
+            <Link href="/billing/invoices/import">import invoices</Link>.
+          </p>
         </Card>
       ) : (
         <Card title="Import unavailable">

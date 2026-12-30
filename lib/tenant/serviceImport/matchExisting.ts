@@ -70,6 +70,7 @@ export function disposeServiceImportDrafts(params: {
   const seenImport = new Map<string, number>();
   const seenName = new Map<string, number>();
   const conflictingNames = conflictingFileNames(params.drafts);
+  const conflictingIds = conflictingImportedIds(params.drafts);
   let remaining = Math.max(0, SERVICE_IMPORT_CUSTOM_LIMIT - params.customCount);
 
   return params.drafts.map((draft) => {
@@ -80,6 +81,9 @@ export function disposeServiceImportDrafts(params: {
       return skip(draft, 'Unchecked in preview.');
     }
 
+    if (draft.importedId && conflictingIds.has(draft.importedId)) {
+      return skip(draft, 'This imported id conflicts with another row in the file.');
+    }
     if (draft.importedId) {
       const prior = seenImport.get(draft.importedId);
       if (prior != null) {
@@ -214,6 +218,23 @@ function draftSignature(draft: ServiceImportDraft): string {
     String(draft.durationMinutes),
     draft.importedId ?? '',
   ].join('|');
+}
+
+function conflictingImportedIds(drafts: ServiceImportDraft[]): Set<string> {
+  const groups = new Map<string, ServiceImportDraft[]>();
+  for (const draft of drafts) {
+    if (draft.error || !draft.importedId) continue;
+    const list = groups.get(draft.importedId) ?? [];
+    list.push(draft);
+    groups.set(draft.importedId, list);
+  }
+  const conflicts = new Set<string>();
+  for (const [id, rows] of groups) {
+    if (rows.length < 2) continue;
+    const first = draftSignature(rows[0]!);
+    if (rows.some((row) => draftSignature(row) !== first)) conflicts.add(id);
+  }
+  return conflicts;
 }
 
 function conflictingFileNames(drafts: ServiceImportDraft[]): Set<string> {

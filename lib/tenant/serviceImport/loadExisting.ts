@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
+import {
+  DEFAULT_JOB_TYPE_CATALOG,
+  DEFAULT_JOB_TYPE_PROPERTY_KINDS,
+} from '@/lib/tenant/defaultJobTypeCatalog';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import {
   isMissingServiceImportSchema,
@@ -35,6 +39,29 @@ async function loadPagedById<T extends { id: string }>(
     if (page.length < PAGE_SIZE) break;
   }
   return rows;
+}
+
+/** Built-in rows the import RPC seeds when the catalog is empty. Preview only; nothing is written. */
+export function previewBuiltInServiceTemplates(): ExistingServiceTemplate[] {
+  return DEFAULT_JOB_TYPE_CATALOG.flatMap((definition) =>
+    DEFAULT_JOB_TYPE_PROPERTY_KINDS.map((jobType) => ({
+      id: `preview-seed:${definition.serviceLabel}:${jobType}`,
+      name: definition.name,
+      serviceLabel: definition.serviceLabel,
+      jobType,
+      isActive: true,
+      isSystemDefault: true,
+      amountCents: null,
+      importedServiceId: null,
+      importedServiceSource: null,
+    })),
+  );
+}
+
+export function templatesForServiceImportPreview(
+  templates: ExistingServiceTemplate[],
+): ExistingServiceTemplate[] {
+  return templates.length === 0 ? previewBuiltInServiceTemplates() : templates;
 }
 
 export async function loadExistingServiceTemplates(

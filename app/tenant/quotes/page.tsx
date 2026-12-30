@@ -20,6 +20,8 @@ import type { QuoteListEmbedRow } from '@/lib/tenant/quoteEmbedTypes';
 import nextDynamic from 'next/dynamic';
 import { PortalRouteLoading } from '@/components/portal/PortalRouteLoading';
 import { QuotePipelineLiveSync } from './QuotePipelineLiveSync';
+import { collidingImportedQuoteIds } from '@/lib/billing/importedQuoteFields';
+import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 import styles from './quotes.module.scss';
 
 const QuotesBoard = nextDynamic(
@@ -54,6 +56,7 @@ export default async function TenantQuotesPage({
   const sp = await searchParams;
   const view = parseView(firstParam(sp.view));
   const notice = quoteSaveNotice(firstParam(sp.notice));
+  const quoteQuery = (firstParam(sp.q) ?? '').trim().slice(0, 120);
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug ?? '', '/quotes');
 
@@ -63,6 +66,50 @@ export default async function TenantQuotesPage({
     .from('tenant_quotes')
     .select(
       `
+        id,
+        title,
+        status,
+        amount_cents,
+        currency,
+        created_at,
+        customer_id,
+        property_id,
+        quote_group_id,
+        version_number,
+        is_locked,
+        superseded_by_quote_id,
+        pipeline_stage_id,
+        valid_until,
+        imported_quote_id,
+        imported_source,
+        customers (
+          customer_identities (
+            first_name,
+            last_name,
+            full_name
+          )
+        ),
+        tenant_customer_properties (
+          label,
+          address_line1,
+          address_line2,
+          city,
+          state,
+          postal_code
+        )
+      `,
+    )
+    .eq('tenant_id', membership.tenantId)
+    .is('superseded_by_quote_id', null)
+    .overrideTypes<QuoteListEmbedRow[], { merge: false }>();
+
+  let quotes = quotesRes.data ?? [];
+  let quotesError = quotesRes.error;
+  if (quotesRes.error && quotesRes.error.message.toLowerCase().includes('imported_quote_id')) {
+    const fallback = await supabase
+      .from('tenant_quotes')
+      .select(
+        `
         id,
         title,
         status,
@@ -93,12 +140,37 @@ export default async function TenantQuotesPage({
           postal_code
         )
       `,
-    )
-    .eq('tenant_id', membership.tenantId)
-    .is('superseded_by_quote_id', null)
-    .overrideTypes<QuoteListEmbedRow[], { merge: false }>();
-
-  const quotes = quotesRes.data ?? [];
+      )
+      .eq('tenant_id', membership.tenantId)
+      .is('superseded_by_quote_id', null)
+      .overrideTypes<QuoteListEmbedRow[], { merge: false }>();
+    quotes = fallback.data ?? [];
+    quotesError = fallback.error;
+  }
+  const collidingQuoteIds = await collidingImportedQuoteIds(
+    supabase,
+    membership.tenantId,
+    quotes.map((quote) => quote.imported_quote_id ?? ''),
+  );
+  quotes = quotes.map((quote) => ({
+    ...quote,
+    importedSourceCollision: Boolean(
+      quote.imported_quote_id && collidingQuoteIds.has(quote.imported_quote_id),
+    ),
+  }));
+  if (quoteQuery) {
+    const needle = quoteQuery.toLowerCase();
+    quotes = quotes.filter((quote) => {
+      const ident = quote.customers?.customer_identities;
+      const name = ident
+        ? `${ident.full_name ?? ''} ${ident.first_name ?? ''} ${ident.last_name ?? ''}`
+        : '';
+      return [quote.title, quote.imported_quote_id ?? '', name]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle);
+    });
+  }
   const quoteIds = quotes.map((q) => q.id);
   const { data: visitsWithQuote } =
     quoteIds.length === 0
@@ -153,9 +225,14 @@ export default async function TenantQuotesPage({
               </Button>
             ) : null}
             {canManageQuotes ? (
-              <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
-                Add quote
-              </Button>
+              <>
+                <Button variant="secondary" as="a" href="/quotes/import">
+                  Import quotes
+                </Button>
+                <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
+                  Add quote
+                </Button>
+              </>
             ) : null}
           </div>
         }
@@ -185,9 +262,26 @@ export default async function TenantQuotesPage({
           </Link>
         </nav>
 
-        {quotesRes.error ? (
+        <form className={styles.quoteSearch} method="get" action="/quotes">
+          {view === 'archived' ? <input type="hidden" name="view" value="archived" /> : null}
+          <label className={styles.quoteSearchLabel} htmlFor="quote-search">
+            Search quotes
+          </label>
+          <input
+            id="quote-search"
+            name="q"
+            type="search"
+            defaultValue={quoteQuery}
+            placeholder="Title, customer, or previous quote number"
+          />
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
+        </form>
+
+        {quotesError ? (
           <Card>
-            <Alert>Could not load quotes ({quotesRes.error.message}).</Alert>
+            <Alert>Could not load quotes ({quotesError.message}).</Alert>
           </Card>
         ) : view === 'active' && activeQuotes.length === 0 ? (
           <Card>
@@ -222,7 +316,12 @@ export default async function TenantQuotesPage({
                 <li key={quote.id} className={styles.row}>
                   <div>
                     <Link href={`/quotes/${quote.id}`} className={styles.titleLink}>
-                      {quote.title}
+                      {quoteDisplayLabel({
+                        title: quote.title,
+                        importedQuoteId: quote.imported_quote_id,
+                        importedSource: quote.imported_source,
+                        showSource: Boolean(quote.importedSourceCollision),
+                      })}
                     </Link>
                     <p className={styles.sub}>
                       Created {new Date(quote.created_at).toLocaleDateString()} · v

@@ -8,6 +8,7 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { rowsToCsv, type CsvColumn } from '@/lib/reports/toCsv';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
 
 type InvoiceExportRow = {
   reference: string;
@@ -30,15 +31,13 @@ export async function exportInvoicesCsv(
   db: SupabaseClient<Database>,
   tenantId: string,
 ): Promise<string> {
-  const { data } = await db
-    .from('tenant_invoices')
-    .select(
-      `
+  const invoiceExportSelect = `
       id,
       title,
       status,
       amount_cents,
       created_at,
+      imported_invoice_id,
       customers (
         customer_identities (
           first_name,
@@ -46,11 +45,23 @@ export async function exportInvoicesCsv(
           full_name
         )
       )
-    `,
-    )
+    `;
+  const first = await db
+    .from('tenant_invoices')
+    .select(invoiceExportSelect)
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
     .limit(5000);
+  let data = first.data;
+  if (first.error) {
+    const fallback = await db
+      .from('tenant_invoices')
+      .select(invoiceExportSelect.replace('imported_invoice_id,', ''))
+      .eq('tenant_id', tenantId)
+      .order('created_at', { ascending: false })
+      .limit(5000);
+    data = fallback.data as typeof data;
+  }
 
   const rows: InvoiceExportRow[] = (data ?? []).map((row) => {
     const ident = (
@@ -61,7 +72,11 @@ export async function exportInvoicesCsv(
     const customer =
       ident && customerHasAnyNameParts(ident) ? formatCustomerDisplayName(ident) : '—';
     return {
-      reference: formatInvoiceReference(row.id, row.title),
+      reference: formatInvoiceReference(
+        row.id,
+        row.title,
+        'imported_invoice_id' in row ? (row.imported_invoice_id as string | null) : null,
+      ),
       customer: customer === 'Unnamed' ? '—' : customer,
       status: invoiceListStatusLabel(row.status),
       total: formatUsdFromCents(row.amount_cents),
@@ -84,10 +99,7 @@ export async function exportTransactionsCsv(
   db: SupabaseClient<Database>,
   tenantId: string,
 ): Promise<string> {
-  const { data } = await db
-    .from('tenant_invoice_payments')
-    .select(
-      `
+  const paymentSelect = `
       amount_cents,
       method,
       recorded_at,
@@ -95,6 +107,7 @@ export async function exportTransactionsCsv(
       tenant_invoices (
         id,
         title,
+        imported_invoice_id,
         customers (
           customer_identities (
             first_name,
@@ -103,16 +116,32 @@ export async function exportTransactionsCsv(
           )
         )
       )
-    `,
-    )
+    `;
+  const first = await db
+    .from('tenant_invoice_payments')
+    .select(paymentSelect)
     .eq('tenant_id', tenantId)
     .order('recorded_at', { ascending: false })
     .limit(5000);
+  let data = first.data;
+  if (first.error && isMissingBillingImportSchema(first.error)) {
+    const fallback = await db
+      .from('tenant_invoice_payments')
+      .select(paymentSelect.replace('imported_invoice_id,', ''))
+      .eq('tenant_id', tenantId)
+      .order('recorded_at', { ascending: false })
+      .limit(5000);
+    if (fallback.error) throw new Error(fallback.error.message);
+    data = fallback.data as unknown as typeof data;
+  } else if (first.error) {
+    throw new Error(first.error.message);
+  }
 
   const rows: TransactionExportRow[] = (data ?? []).map((row) => {
     const inv = row.tenant_invoices as {
       id: string;
       title: string;
+      imported_invoice_id?: string | null;
       customers: {
         customer_identities: Parameters<typeof formatCustomerDisplayName>[0] | null;
       } | null;
@@ -123,7 +152,7 @@ export async function exportTransactionsCsv(
     return {
       posted: formatInvoiceListDate(row.recorded_at),
       customer: customer === 'Unnamed' ? '—' : customer,
-      invoice: inv ? formatInvoiceReference(inv.id, inv.title) : '—',
+      invoice: inv ? formatInvoiceReference(inv.id, inv.title, inv.imported_invoice_id) : '—',
       method: row.method,
       source: row.recorded_via === 'stripe_checkout' ? 'Stripe Checkout' : 'Manual',
       amount: formatUsdFromCents(row.amount_cents),
