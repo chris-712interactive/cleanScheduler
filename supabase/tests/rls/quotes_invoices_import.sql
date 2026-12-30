@@ -16,8 +16,8 @@ DECLARE
   identity_b uuid;
   customer_a uuid;
   customer_b uuid;
-  quote_id uuid;
-  invoice_id uuid;
+  v_quote_id uuid;
+  v_invoice_id uuid;
   paid integer;
   fn_exec boolean;
   queued integer;
@@ -80,10 +80,10 @@ begin
     ))
   );
 
-  SELECT id INTO quote_id
+  SELECT id INTO v_quote_id
   FROM public.tenant_quotes
   WHERE tenant_id = tenant_a AND imported_quote_id = 'Q-100';
-  IF quote_id IS NULL THEN
+  IF v_quote_id IS NULL THEN
     RAISE EXCEPTION 'quote import did not write the tenant A quote';
   END IF;
   IF EXISTS (
@@ -110,10 +110,10 @@ begin
     ))
   );
 
-  SELECT id, amount_paid_cents INTO invoice_id, paid
+  SELECT id, amount_paid_cents INTO v_invoice_id, paid
   FROM public.tenant_invoices
   WHERE tenant_id = tenant_a AND imported_invoice_id = '0042';
-  IF invoice_id IS NULL THEN
+  IF v_invoice_id IS NULL THEN
     RAISE EXCEPTION 'invoice import did not write the tenant A invoice';
   END IF;
   IF paid <> 5000 THEN
@@ -121,7 +121,7 @@ begin
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.tenant_invoice_payments p
-    WHERE p.invoice_id = invoice_id AND p.is_imported_payment AND p.amount_cents = 5000
+    WHERE p.invoice_id = v_invoice_id AND p.is_imported_payment AND p.amount_cents = 5000
   ) THEN
     RAISE EXCEPTION 'historical imported payment was not marked imported';
   END IF;
@@ -134,8 +134,8 @@ begin
   WHERE tenant_id = tenant_a
     AND local_type in ('invoice', 'payment')
     AND local_id in (
-      invoice_id,
-      (SELECT p.id FROM public.tenant_invoice_payments p WHERE p.invoice_id = invoice_id LIMIT 1)
+      v_invoice_id,
+      (SELECT p.id FROM public.tenant_invoice_payments p WHERE p.invoice_id = v_invoice_id LIMIT 1)
     );
   IF queued <> 0 THEN
     RAISE EXCEPTION 'QuickBooks backfill queued an imported invoice or payment';
