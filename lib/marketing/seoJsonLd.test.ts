@@ -111,6 +111,8 @@ describe('buildHomePageJsonLd', () => {
     const contactPoints = organization?.contactPoint as Array<Record<string, unknown>>;
 
     expect(organization?.['@type']).toBe('Organization');
+    expect(organization?.name).toBe('Clean Scheduler');
+    expect(organization?.legalName).toBe('Carline Dad Enterprises, LLC');
     expect(organization?.email).toBe('support@cleanscheduler.com');
     expect(logo?.['@type']).toBe('ImageObject');
     expect(logo?.url).toBe(`${ORIGIN}/favicon/web-app-manifest-512x512.png`);

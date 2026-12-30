@@ -3,7 +3,13 @@ import { PageHeader } from '@/components/portal/PageHeader';
 import { Container } from '@/components/layout/Container';
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { buildMarketingPageMetadata } from '@/lib/marketing/marketingPageMetadata';
-import { LEGAL_CONTACT_EMAIL, PRIVACY_TERMS_LAST_UPDATED, PRODUCT_NAME } from '@/lib/legal/site';
+import {
+  formatLegalBusinessAddress,
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_OPERATOR_NAME,
+  PRIVACY_TERMS_LAST_UPDATED,
+  PRODUCT_NAME,
+} from '@/lib/legal/site';
 import styles from '../legal.module.scss';
 
 export const metadata = buildMarketingPageMetadata({
@@ -26,12 +32,18 @@ export default function TermsOfServicePage() {
 
           <article className={styles.doc}>
             <p className={styles.meta}>Last updated: {PRIVACY_TERMS_LAST_UPDATED}</p>
+            <p className={styles.meta}>
+              These Terms apply right away to accounts created on or after the date above. For
+              existing accounts, they take effect on January 15, 2027.
+            </p>
 
             <p>
               These Terms of Service (&quot;Terms&quot;) govern your access to and use of{' '}
               {PRODUCT_NAME} websites, applications, and related services (the &quot;Service&quot;)
-              operated by {PRODUCT_NAME}. By creating an account, starting a trial, or using the
-              Service, you agree to these Terms and our <Link href="/privacy">Privacy Policy</Link>.
+              operated by {LEGAL_OPERATOR_NAME} (&quot;we,&quot; &quot;us,&quot; or
+              &quot;our&quot;), which operates {PRODUCT_NAME}. By creating an account, starting a
+              trial, or using the Service, you agree to these Terms and our{' '}
+              <Link href="/privacy">Privacy Policy</Link>.
             </p>
 
             <h2>1. The Service</h2>
@@ -161,9 +173,9 @@ export default function TermsOfServicePage() {
 
             <h2>8. Our intellectual property</h2>
             <p>
-              The Service, including software, design, and documentation, is owned by {PRODUCT_NAME}{' '}
-              and its licensors. These Terms do not grant you any right to our trademarks or brand
-              except as needed to use the Service in the ordinary course.
+              The Service, including software, design, and documentation, is owned by{' '}
+              {LEGAL_OPERATOR_NAME} and its licensors. These Terms do not grant you any right to our
+              trademarks or brand except as needed to use the Service in the ordinary course.
             </p>
 
             <h2>9. Third-party services</h2>
@@ -201,20 +213,21 @@ export default function TermsOfServicePage() {
 
             <h2>12. Limitation of liability</h2>
             <p>
-              TO THE MAXIMUM EXTENT PERMITTED BY LAW, {PRODUCT_NAME} AND ITS SUPPLIERS WILL NOT BE
-              LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR
-              ANY LOSS OF PROFITS, REVENUE, DATA, OR GOODWILL. OUR TOTAL LIABILITY FOR ANY CLAIM
-              ARISING OUT OF THESE TERMS OR THE SERVICE WILL NOT EXCEED THE GREATER OF (A) AMOUNTS
-              YOU PAID US FOR THE SERVICE IN THE TWELVE MONTHS BEFORE THE CLAIM OR (B) ONE HUNDRED
-              U.S. DOLLARS ($100). SOME JURISDICTIONS DO NOT ALLOW CERTAIN LIMITATIONS; IN THOSE
-              CASES, OUR LIABILITY IS LIMITED TO THE FULLEST EXTENT PERMITTED BY LAW.
+              TO THE MAXIMUM EXTENT PERMITTED BY LAW, {LEGAL_OPERATOR_NAME.toUpperCase()} AND ITS
+              SUPPLIERS WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR
+              PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, REVENUE, DATA, OR GOODWILL. OUR TOTAL
+              LIABILITY FOR ANY CLAIM ARISING OUT OF THESE TERMS OR THE SERVICE WILL NOT EXCEED THE
+              GREATER OF (A) AMOUNTS YOU PAID US FOR THE SERVICE IN THE TWELVE MONTHS BEFORE THE
+              CLAIM OR (B) ONE HUNDRED U.S. DOLLARS ($100). SOME JURISDICTIONS DO NOT ALLOW CERTAIN
+              LIMITATIONS; IN THOSE CASES, OUR LIABILITY IS LIMITED TO THE FULLEST EXTENT PERMITTED
+              BY LAW.
             </p>
 
             <h2>13. Indemnification</h2>
             <p>
-              You will defend and indemnify {PRODUCT_NAME} against claims arising from your content,
-              your use of the Service, or your violation of these Terms or applicable law, except to
-              the extent caused by our gross negligence or willful misconduct.
+              You will defend and indemnify {LEGAL_OPERATOR_NAME} against claims arising from your
+              content, your use of the Service, or your violation of these Terms or applicable law,
+              except to the extent caused by our gross negligence or willful misconduct.
             </p>
 
             <h2>14. Suspension and termination</h2>
@@ -230,10 +243,11 @@ export default function TermsOfServicePage() {
 
             <h2>15. Governing law and disputes</h2>
             <p>
-              These Terms are governed by the laws of the State of Delaware, United States, without
+              These Terms are governed by the laws of the State of Florida, United States, without
               regard to conflict-of-law rules. Disputes will be resolved in the state or federal
-              courts located in Delaware, unless applicable law requires otherwise. You may also
-              have mandatory consumer rights in your home country that cannot be waived by contract.
+              courts serving Lee County, Florida, unless applicable law requires otherwise. You may
+              also have mandatory consumer rights in your home country that cannot be waived by
+              contract.
             </p>
 
             <h2>16. Changes</h2>
@@ -247,7 +261,8 @@ export default function TermsOfServicePage() {
             <p>
               Questions about these Terms:{' '}
               <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a> or our{' '}
-              <Link href="/contact">contact page</Link>.
+              <Link href="/contact">contact page</Link>. Mail: {LEGAL_OPERATOR_NAME},{' '}
+              {formatLegalBusinessAddress()}.
             </p>
           </article>
         </Container>
