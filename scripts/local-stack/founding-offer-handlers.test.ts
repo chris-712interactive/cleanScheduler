@@ -473,13 +473,17 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
         first_paid_at: '2026-01-20T00:00:00.000Z',
       })
       .eq('tenant_id', prepaidId);
-    await admin.from('tenant_billing_accounts').upsert({
-      tenant_id: prepaidId,
-      status: 'canceled',
-      activated_at: '2026-01-20T00:00:00.000Z',
-      canceled_at: '2026-11-01T00:00:00.000Z',
-      trial_ends_at: '2026-03-02T00:00:00.000Z',
-    });
+    const { error: billingError } = await admin.from('tenant_billing_accounts').upsert(
+      {
+        tenant_id: prepaidId,
+        status: 'canceled',
+        activated_at: '2026-01-20T00:00:00.000Z',
+        canceled_at: '2026-11-01T00:00:00.000Z',
+        trial_ends_at: '2026-03-02T00:00:00.000Z',
+      },
+      { onConflict: 'tenant_id' },
+    );
+    if (billingError) throw new Error(billingError.message);
     const tooSoon = await findTenantIdsForCanceledWorkspaceAutoPurge(
       admin as never,
       new Date('2026-11-15T00:00:00.000Z'),
