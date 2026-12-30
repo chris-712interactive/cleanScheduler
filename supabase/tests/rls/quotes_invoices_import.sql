@@ -127,7 +127,7 @@ begin
   END IF;
 
   INSERT INTO public.tenant_quickbooks_connections (tenant_id, realm_id, environment)
-  VALUES (tenant_a, 'realm-billing-import', 'sandbox');
+  VALUES (tenant_a, '1234567890', 'sandbox');
   PERFORM public.enqueue_quickbooks_backfill(tenant_a);
   SELECT count(*) INTO queued
   FROM public.tenant_quickbooks_record_links
