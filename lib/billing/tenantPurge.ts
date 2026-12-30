@@ -50,18 +50,22 @@ export function trialAutoPurgeAt(trialEndsAt: string | null | undefined): Date |
   return purgeAt;
 }
 
-export function canceledAutoPurgeAt(canceledAt: string | null | undefined): Date | null {
+export function canceledAutoPurgeAt(
+  canceledAt: string | null | undefined,
+  graceDays: number = CANCELED_WORKSPACE_PURGE_GRACE_DAYS,
+): Date | null {
   if (!canceledAt) return null;
   const canceled = new Date(canceledAt);
   if (Number.isNaN(canceled.getTime())) return null;
   const purgeAt = new Date(canceled);
-  purgeAt.setUTCDate(purgeAt.getUTCDate() + CANCELED_WORKSPACE_PURGE_GRACE_DAYS);
+  purgeAt.setUTCDate(purgeAt.getUTCDate() + graceDays);
   return purgeAt;
 }
 
 export function getTenantPurgeStatus(
   billing: TenantBillingPurgeSnapshot | null | undefined,
   now: Date = new Date(),
+  options?: { canceledGraceDays?: number },
 ): TenantPurgeStatus {
   const neverActivated = !billing?.activated_at;
 
@@ -87,7 +91,9 @@ export function getTenantPurgeStatus(
   }
 
   const isCanceled = billing?.status === 'canceled';
-  const autoPurgeAt = isCanceled ? canceledAutoPurgeAt(billing?.canceled_at) : null;
+  const autoPurgeAt = isCanceled
+    ? canceledAutoPurgeAt(billing?.canceled_at, options?.canceledGraceDays)
+    : null;
   if (!isCanceled || !autoPurgeAt) {
     return {
       neverActivated: false,
@@ -121,10 +127,11 @@ export function isEligibleForUnconvertedTrialAutoPurge(
 export function isEligibleForCanceledWorkspaceAutoPurge(
   billing: TenantBillingPurgeSnapshot,
   now: Date = new Date(),
+  graceDays: number = CANCELED_WORKSPACE_PURGE_GRACE_DAYS,
 ): boolean {
   if (!billing.activated_at) return false;
   if (billing.status !== 'canceled') return false;
-  const purgeAt = canceledAutoPurgeAt(billing.canceled_at);
+  const purgeAt = canceledAutoPurgeAt(billing.canceled_at, graceDays);
   if (!purgeAt) return false;
   return purgeAt.getTime() <= now.getTime();
 }
@@ -160,10 +167,12 @@ export async function findTenantIdsForCanceledWorkspaceAutoPurge(
 ): Promise<string[]> {
   const cutoff = new Date(now);
   cutoff.setUTCDate(cutoff.getUTCDate() - CANCELED_WORKSPACE_PURGE_GRACE_DAYS);
+  const foundingCutoff = new Date(now);
+  foundingCutoff.setUTCDate(foundingCutoff.getUTCDate() - 90);
 
   const { data, error } = await admin
     .from('tenant_billing_accounts')
-    .select('tenant_id')
+    .select('tenant_id, canceled_at')
     .eq('status', 'canceled')
     .not('activated_at', 'is', null)
     .not('canceled_at', 'is', null)
@@ -173,7 +182,19 @@ export async function findTenantIdsForCanceledWorkspaceAutoPurge(
     throw new Error(error.message);
   }
 
-  return [...new Set((data ?? []).map((row) => row.tenant_id))];
+  const { foundingPaidTenantIds } = await import('@/lib/billing/foundingLifecycle');
+  const paidFounding = await foundingPaidTenantIds(admin);
+  const ids = new Set<string>();
+  for (const row of data ?? []) {
+    if (paidFounding.has(row.tenant_id)) {
+      if (row.canceled_at && new Date(row.canceled_at).getTime() <= foundingCutoff.getTime()) {
+        ids.add(row.tenant_id);
+      }
+      continue;
+    }
+    ids.add(row.tenant_id);
+  }
+  return [...ids];
 }
 
 async function cancelStripeSubscriptionIfPresent(
@@ -229,7 +250,9 @@ export async function purgeTenantWorkspace(
   }
 
   if (options.reason === 'auto_canceled_retention') {
-    if (!billing || !isEligibleForCanceledWorkspaceAutoPurge(billing)) {
+    const { foundingRetentionDaysForTenant } = await import('@/lib/billing/foundingLifecycle');
+    const graceDays = await foundingRetentionDaysForTenant(admin, tenantId);
+    if (!billing || !isEligibleForCanceledWorkspaceAutoPurge(billing, new Date(), graceDays)) {
       return { deleted: false, slug: tenant.slug };
     }
   }

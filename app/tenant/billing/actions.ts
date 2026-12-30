@@ -111,6 +111,16 @@ export async function resumePlatformSubscriptionCheckout(formData: FormData): Pr
     );
   }
 
+  const checkoutAdmin = createAdminClient();
+  const { loadFoundingOffer, foundingHidesStandardPicker } =
+    await import('@/lib/billing/foundingOffer');
+  const founding = await loadFoundingOffer(checkoutAdmin, membership.tenantId);
+  if (foundingHidesStandardPicker(founding.offer)) {
+    redirect(
+      `${billingPath}?resume=error&message=${encodeURIComponent('This workspace uses the founding offer. Choose a founding option on this page.')}`,
+    );
+  }
+
   const promotionCodeId =
     tier === 'starter' ? await loadLaunchPromotionCodeId(supabase, membership.tenantId) : null;
 
@@ -198,11 +208,24 @@ export async function openPlatformBillingPortal(formData: FormData): Promise<voi
     }
   }
 
+  const { loadFoundingOffer, foundingBlocksPlanChange } =
+    await import('@/lib/billing/foundingOffer');
+  const founding = await loadFoundingOffer(admin, membership.tenantId);
+  const foundingPortalId = process.env.STRIPE_FOUNDING_BILLING_PORTAL_CONFIGURATION_ID?.trim();
+  if (foundingBlocksPlanChange(founding.offer) && !foundingPortalId) {
+    redirect(
+      `${billingPath}?resume=error&message=${encodeURIComponent('Plan changes are closed during the founding offer. Contact support to update a card.')}`,
+    );
+  }
+
   let portalUrl: string | null = null;
   try {
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: billingPath,
+      ...(foundingBlocksPlanChange(founding.offer) && foundingPortalId
+        ? { configuration: foundingPortalId }
+        : {}),
     });
     portalUrl = session.url;
   } catch {

@@ -1177,6 +1177,114 @@ export type Database = {
         };
         Relationships: [];
       };
+      founding_offers: {
+        Row: {
+          tenant_id: string;
+          marked_by: string;
+          marked_at: string;
+          plan: 'starter' | 'business' | null;
+          choice: 'monthly_half' | 'prepaid' | null;
+          choice_at: string | null;
+          free_ends_at: string | null;
+          offer_ends_at: string | null;
+          paid_started_at: string | null;
+          prepaid_checkout_session_id: string | null;
+          prepaid_payment_intent_id: string | null;
+          stripe_subscription_id: string | null;
+          stripe_schedule_id: string | null;
+          checkout_claim_token: string | null;
+          checkout_claimed_at: string | null;
+          yes_claim_token: string | null;
+          yes_claimed_at: string | null;
+          continue_yes_at: string | null;
+          continue_yes_by: string | null;
+          continue_yes_price_cents: number | null;
+          continue_yes_shown_price: string | null;
+          reminder_21_sent_at: string | null;
+          reminder_3_sent_at: string | null;
+          reminder_21_error: string | null;
+          reminder_3_error: string | null;
+          lock_email_sent_at: string | null;
+          lock_email_error: string | null;
+          deletion_warning_sent_at: string | null;
+          deletion_warning_error: string | null;
+          status: 'marked' | 'checkout_pending' | 'paid' | 'continued' | 'locked' | 'refunded';
+          refunded_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          tenant_id: string;
+          marked_by: string;
+          marked_at?: string;
+          plan?: 'starter' | 'business' | null;
+          choice?: 'monthly_half' | 'prepaid' | null;
+          choice_at?: string | null;
+          free_ends_at?: string | null;
+          offer_ends_at?: string | null;
+          paid_started_at?: string | null;
+          prepaid_checkout_session_id?: string | null;
+          prepaid_payment_intent_id?: string | null;
+          stripe_subscription_id?: string | null;
+          stripe_schedule_id?: string | null;
+          checkout_claim_token?: string | null;
+          checkout_claimed_at?: string | null;
+          yes_claim_token?: string | null;
+          yes_claimed_at?: string | null;
+          continue_yes_at?: string | null;
+          continue_yes_by?: string | null;
+          continue_yes_price_cents?: number | null;
+          continue_yes_shown_price?: string | null;
+          reminder_21_sent_at?: string | null;
+          reminder_3_sent_at?: string | null;
+          reminder_21_error?: string | null;
+          reminder_3_error?: string | null;
+          lock_email_sent_at?: string | null;
+          lock_email_error?: string | null;
+          deletion_warning_sent_at?: string | null;
+          deletion_warning_error?: string | null;
+          status?: 'marked' | 'checkout_pending' | 'paid' | 'continued' | 'locked' | 'refunded';
+          refunded_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          tenant_id?: string;
+          marked_by?: string;
+          marked_at?: string;
+          plan?: 'starter' | 'business' | null;
+          choice?: 'monthly_half' | 'prepaid' | null;
+          choice_at?: string | null;
+          free_ends_at?: string | null;
+          offer_ends_at?: string | null;
+          paid_started_at?: string | null;
+          prepaid_checkout_session_id?: string | null;
+          prepaid_payment_intent_id?: string | null;
+          stripe_subscription_id?: string | null;
+          stripe_schedule_id?: string | null;
+          checkout_claim_token?: string | null;
+          checkout_claimed_at?: string | null;
+          yes_claim_token?: string | null;
+          yes_claimed_at?: string | null;
+          continue_yes_at?: string | null;
+          continue_yes_by?: string | null;
+          continue_yes_price_cents?: number | null;
+          continue_yes_shown_price?: string | null;
+          reminder_21_sent_at?: string | null;
+          reminder_3_sent_at?: string | null;
+          reminder_21_error?: string | null;
+          reminder_3_error?: string | null;
+          lock_email_sent_at?: string | null;
+          lock_email_error?: string | null;
+          deletion_warning_sent_at?: string | null;
+          deletion_warning_error?: string | null;
+          status?: 'marked' | 'checkout_pending' | 'paid' | 'continued' | 'locked' | 'refunded';
+          refunded_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       launch_program_applications: {
         Row: {
           id: string;
@@ -8934,6 +9042,22 @@ export type Database = {
           p_allow_custom: boolean;
           p_rows: Json;
         };
+        Returns: Json;
+      };
+      mark_founding_offer: {
+        Args: { p_tenant: string; p_actor: string };
+        Returns: Json;
+      };
+      unmark_founding_offer: {
+        Args: { p_tenant: string };
+        Returns: Json;
+      };
+      claim_founding_checkout: {
+        Args: { p_tenant: string; p_token: string; p_choice: string; p_plan: string };
+        Returns: Json;
+      };
+      claim_founding_yes: {
+        Args: { p_tenant: string; p_token: string };
         Returns: Json;
       };
       import_tenant_quotes_invoices: {

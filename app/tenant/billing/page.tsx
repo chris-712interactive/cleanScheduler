@@ -50,6 +50,7 @@ import {
 import type { Tables } from '@/lib/supabase/database.types';
 import { openPlatformBillingPortal } from './actions';
 import { SubscribePlanPicker } from '@/components/billing/SubscribePlanPicker';
+import { FoundingOfferChoices } from './FoundingOfferChoices';
 import { TextPacksSection } from './TextPacksSection';
 import {
   countApplicantSmsSegmentsUsedThisMonth,
@@ -221,19 +222,29 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   const checkoutTextPack = firstParam(params.checkout) === 'text_pack';
   const subscribeRequired = firstParam(params.subscribe) === 'required';
 
-  const subscriptionAccess = resolveTenantSubscriptionAccess({
-    billingStatus: billing?.status,
-    trialEndsAt: billing?.trial_ends_at,
-    tenantIsActive: tenantRes.data?.is_active !== false,
-    stripeSubscriptionId: billing?.stripe_subscription_id,
-  });
+  const foundingAdmin = createAdminClient();
+  const { loadFoundingOffer, foundingHidesStandardPicker } =
+    await import('@/lib/billing/foundingOffer');
+  const { overlayFoundingSubscriptionAccess } = await import('@/lib/billing/foundingAccess');
+  const foundingLoaded = await loadFoundingOffer(foundingAdmin, membership.tenantId);
+  const subscriptionAccess = overlayFoundingSubscriptionAccess(
+    resolveTenantSubscriptionAccess({
+      billingStatus: billing?.status,
+      trialEndsAt: billing?.trial_ends_at,
+      tenantIsActive: tenantRes.data?.is_active !== false,
+      stripeSubscriptionId: billing?.stripe_subscription_id,
+    }),
+    foundingLoaded.offer,
+  );
 
   const mustSubscribe = needsSubscriptionPurchase(subscriptionAccess);
   const customerBillingUnlocked = canAccessCustomerBillingTools(subscriptionAccess);
   const stripeConnectAllowed = canAccessStripeConnect(billing?.status);
   const canManageSubscription = canManageTeamInvitesAndRoles(membership.role as TenantRole);
   const daysLeft = trialDaysRemaining(billing?.trial_ends_at ?? null);
-  const purgeStatus = getTenantPurgeStatus(billing);
+  const purgeStatus = getTenantPurgeStatus(billing, new Date(), {
+    canceledGraceDays: foundingLoaded.offer?.paid_started_at ? 90 : 30,
+  });
   const isOwner = membership.role === 'owner';
   const connectStatus = tenantRes.data?.stripe_connect_status ?? 'not_started';
 
@@ -249,8 +260,20 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
   const marketingPlansUrl = `${getPublicOrigin(null)}/pricing`;
 
   const onTrial = subscriptionAccess === 'trialing';
+  const foundingOffer = foundingLoaded.offer;
+  const hideStandardPicker = foundingHidesStandardPicker(foundingOffer);
   const showSubscribePicker =
-    canManageSubscription && (mustSubscribe || onTrial) && subscriptionAccess !== 'active';
+    !hideStandardPicker &&
+    canManageSubscription &&
+    (mustSubscribe || onTrial) &&
+    subscriptionAccess !== 'active';
+  const showFoundingChoices = Boolean(foundingOffer) && hideStandardPicker;
+  const showFoundingYes = Boolean(
+    foundingOffer?.paid_started_at &&
+    !foundingOffer.continue_yes_at &&
+    foundingOffer.status !== 'continued' &&
+    foundingOffer.status !== 'refunded',
+  );
   const canManagePlanBase =
     Boolean(billing?.stripe_customer_id) &&
     subscriptionAccess === 'active' &&
@@ -462,6 +485,20 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
                 Compare plans
               </a>
             </div>
+          ) : null}
+
+          {showFoundingChoices &&
+          foundingOffer &&
+          canManagePlatformBilling({
+            role: membership.role as TenantRole,
+            permissions: platformPermissions,
+          }) ? (
+            <FoundingOfferChoices
+              tenantSlug={membership.tenantSlug}
+              offer={foundingOffer}
+              canManage
+              showYes={showFoundingYes}
+            />
           ) : null}
 
           {showSubscribePicker ? (

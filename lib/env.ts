@@ -278,6 +278,22 @@ const serverEnvSchema = z.object({
    */
   LAUNCH_PROGRAM_STRIPE_COUPON_ID: z.string().optional(),
   /**
+   * One-time Stripe Price for the founding prepaid Starter amount ($97.50).
+   * Unset fails founding prepaid checkout closed.
+   */
+  STRIPE_FOUNDING_PREPAID_PRICE_STARTER: z.string().optional(),
+  /**
+   * One-time Stripe Price for the founding prepaid Business amount ($322.50).
+   * Unset fails founding prepaid checkout closed.
+   */
+  STRIPE_FOUNDING_PREPAID_PRICE_BUSINESS: z.string().optional(),
+  /**
+   * Optional Stripe Billing Portal configuration that cannot change plans.
+   * Used while a founding offer is in its paid months. If unset, founding
+   * workspaces cannot open the portal, so a customer cannot switch plans there.
+   */
+  STRIPE_FOUNDING_BILLING_PORTAL_CONFIGURATION_ID: z.string().optional(),
+  /**
    * Web Push (VAPID) for closed-tab support alerts. All three must be set or
    * the send is skipped. The public key is returned only to signed-in operators.
    * Do not prefix these with NEXT_PUBLIC_. Generate a key pair outside the repo.

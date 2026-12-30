@@ -103,6 +103,10 @@ export async function dispatchStripeWebhookEvent(
       if (session.metadata?.kind === 'tenant_customer_subscription') break;
       if (connectAccountId) break;
 
+      const { handleFoundingCheckoutCompleted } = await import('@/lib/billing/foundingWebhook');
+      const foundingHandled = await handleFoundingCheckoutCompleted(admin, stripe, session);
+      if (foundingHandled) break;
+
       await syncTenantFromCheckoutSession(admin, stripe, session);
       break;
     }
@@ -131,6 +135,24 @@ export async function dispatchStripeWebhookEvent(
         break;
       }
       await syncTenantFromStripeSubscription(admin, subscription);
+      if (
+        subscription.metadata?.checkout_kind === 'founding' ||
+        subscription.metadata?.founding_choice
+      ) {
+        const { handleFoundingSubscription } = await import('@/lib/billing/foundingWebhook');
+        await handleFoundingSubscription(admin, stripe, subscription);
+      }
+      break;
+    }
+    case 'charge.refunded': {
+      if (connectAccountId) break;
+      const charge = event.data.object as Stripe.Charge;
+      const paymentIntentId =
+        typeof charge.payment_intent === 'string'
+          ? charge.payment_intent
+          : (charge.payment_intent?.id ?? null);
+      const { handleFoundingPrepaidRefund } = await import('@/lib/billing/foundingWebhook');
+      await handleFoundingPrepaidRefund(admin, paymentIntentId);
       break;
     }
     case 'refund.created':
