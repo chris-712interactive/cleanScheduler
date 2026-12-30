@@ -29,11 +29,38 @@ describe('routing on the plan catalog', () => {
     expect(pro).toContain('Route re-optimization');
     expect(pro).toContain('Multiple start locations');
     expect(pro).toContain('Drive-time reports');
+    expect(business.join('\n')).toContain('Payroll export (ADP, Gusto, QuickBooks)');
+    expect(pro.join('\n')).toContain('Payroll export (ADP, Gusto, QuickBooks)');
     expect(pro).toContain('Text packs after the monthly allowance: 1,000 for $15 or 2,500 for $35');
 
     for (const lines of [starter, business, pro]) {
       expect(lines.join('\n').toLowerCase()).not.toContain('add-on');
       expect(lines.join('\n').toLowerCase()).not.toContain('addon');
+    }
+  });
+
+  it('marks QuickBooks sync as coming soon when QuickBooks is not configured', () => {
+    const previous = {
+      id: process.env.QUICKBOOKS_CLIENT_ID,
+      secret: process.env.QUICKBOOKS_CLIENT_SECRET,
+      environment: process.env.QUICKBOOKS_ENVIRONMENT,
+    };
+    delete process.env.QUICKBOOKS_CLIENT_ID;
+    delete process.env.QUICKBOOKS_CLIENT_SECRET;
+    delete process.env.QUICKBOOKS_ENVIRONMENT;
+    try {
+      const business = getMarketingFeatureBullets('business');
+      expect(business).toContain(
+        'QuickBooks Online sync for customers, invoices, and payments (coming soon)',
+      );
+      expect(business).toContain('Payroll export (ADP, Gusto, QuickBooks)');
+    } finally {
+      if (previous.id === undefined) delete process.env.QUICKBOOKS_CLIENT_ID;
+      else process.env.QUICKBOOKS_CLIENT_ID = previous.id;
+      if (previous.secret === undefined) delete process.env.QUICKBOOKS_CLIENT_SECRET;
+      else process.env.QUICKBOOKS_CLIENT_SECRET = previous.secret;
+      if (previous.environment === undefined) delete process.env.QUICKBOOKS_ENVIRONMENT;
+      else process.env.QUICKBOOKS_ENVIRONMENT = previous.environment;
     }
   });
 

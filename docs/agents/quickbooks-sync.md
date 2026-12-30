@@ -2,6 +2,8 @@
 
 One-way sync from cleanScheduler to QuickBooks Online. QuickBooks does not write back into cleanScheduler. Expenses, payroll, QuickBooks Desktop, and Xero are out of scope.
 
+When `isQuickBooksConfigured()` is false, the plan catalog sync bullet and the settings hub Integrations text add "(coming soon)". Payroll export wording stays the same. The flag clears itself once the client id, secret, and environment are set.
+
 Migration `0152_quickbooks_sync.sql` is not applied from an agent. `0151` is reserved for saved crews and this migration does not depend on it. Until `0152` is applied, the integrations page says the database update is required and does not call Intuit.
 
 Migration `0154_quickbooks_tax_codes.sql` adds the sales-tax code cache and the owner's taxable and non-taxable choices. It is not applied from an agent. It does not depend on `0153`. Until `0154` is applied, the tax-code form says the database update is required and invoices keep the pre-tax-code body: one line for the full total, with no `TxnTaxDetail`. `lib/supabase/database.types.ts` includes the new columns so typecheck matches the migration. Regenerate with `npm run db:types` only after `0154` is applied; regenerating before that drops the columns.

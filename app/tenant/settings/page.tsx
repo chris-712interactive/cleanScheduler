@@ -29,6 +29,7 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
 import { getSettingsHubCardSummaries } from '@/lib/tenant/settingsHubSummary';
+import { isQuickBooksConfigured } from '@/lib/quickbooks/config';
 import styles from './settings-hub.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -158,7 +159,9 @@ const HUB_GROUPS: HubGroup[] = [
       {
         href: '/settings/integrations',
         label: 'Integrations',
-        description: 'QuickBooks Online (Business and Pro), plus REST API keys and webhooks (Pro).',
+        description: isQuickBooksConfigured()
+          ? 'QuickBooks Online (Business and Pro), plus REST API keys and webhooks (Pro).'
+          : 'QuickBooks Online (Business and Pro, coming soon), plus REST API keys and webhooks (Pro).',
         icon: Cable,
       },
       {
