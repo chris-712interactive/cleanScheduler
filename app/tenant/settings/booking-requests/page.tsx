@@ -106,6 +106,9 @@ export default async function TenantBookingRequestsSettingsPage() {
               <Link href="/settings/booking-requests/review" className={styles.inlineLink}>
                 Review bookings
               </Link>
+              <Link href="/settings/services/import" className={styles.inlineLink}>
+                Import services
+              </Link>
               <Link href="/settings/website/leads" className={styles.inlineLink}>
                 View leads
               </Link>
@@ -115,6 +118,11 @@ export default async function TenantBookingRequestsSettingsPage() {
       />
 
       <Stack gap={6}>
+        {canEdit ? (
+          <p>
+            <Link href="/settings/services/import">Import services and prices</Link>
+          </p>
+        ) : null}
         {!bookingEnabled ? (
           <FeatureUpgradePanel
             title="Online booking unavailable"
