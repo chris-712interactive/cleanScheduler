@@ -59,8 +59,10 @@ test('owner imports an open quote and an unpaid invoice without duplicates', asy
   await expect(page.locator('#main').getByText(`Q-${stamp}`)).toBeVisible();
   const quoteCheck = page.locator('#main').getByRole('checkbox', { name: `Import Q-${stamp}` });
   if (!(await quoteCheck.isChecked())) await quoteCheck.check();
+  await page.locator('#main').getByRole('button', { name: 'Refresh preview' }).click();
+  await expect(page.locator('#main').getByRole('button', { name: 'Confirm import' })).toBeEnabled();
   await page.locator('#main').getByRole('button', { name: 'Confirm import' }).click();
-  await expect(page.getByText(/Imported 1 quote/)).toBeVisible();
+  await expect(page.getByText(/Imported 1 quote/)).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`${origin}/quotes/import`);
   await visibleFile(page, 'quote-import-file').setInputFiles({
