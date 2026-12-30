@@ -245,6 +245,7 @@ export function disposeBillingImportDrafts(params: {
           'A consultation is still required before this quote can be sent. It is offered as a draft.',
         );
       }
+      if (draft.explicitSelected) selected = draft.selected;
       if (decided.reason) warnings.push(decided.reason);
       return {
         draft: { ...draft, selected, warnings },
@@ -332,7 +333,8 @@ export function disposeBillingImportDrafts(params: {
     warnings.push(
       'Imported invoices appear for the customer immediately. Stop collecting them in the old system.',
     );
-    const selected = !decided.unchecked && !native;
+    let selected = !decided.unchecked && !native;
+    if (draft.explicitSelected) selected = draft.selected;
     return {
       draft: { ...draft, selected, warnings, dueDate },
       action: 'create',

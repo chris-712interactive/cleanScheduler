@@ -105,7 +105,11 @@ function applyOverrides(drafts: BillingImportDraft[], overrides: Record<string, 
   return drafts.map((draft) => {
     const override = overrides[String(draft.sourceRow)];
     if (!override || override.selected == null) return draft;
-    return { ...draft, selected: override.selected && draft.error == null };
+    return {
+      ...draft,
+      selected: override.selected && draft.error == null,
+      explicitSelected: true,
+    };
   });
 }
 

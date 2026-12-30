@@ -68,6 +68,7 @@ export type BillingImportFieldMapping = {
 export type BillingImportDraft = {
   sourceRow: number;
   selected: boolean;
+  explicitSelected?: boolean;
   importedId: string | null;
   customerExternalId: string | null;
   fullName: string | null;

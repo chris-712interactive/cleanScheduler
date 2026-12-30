@@ -243,6 +243,47 @@ describe('quotes and invoices CSV import', () => {
     );
   });
 
+  it('keeps a consultation-blocked quote selected after the office checks it', () => {
+    const parsed = parseQuotes(
+      ['Quote number,Customer email,Status,Total', 'Q-30,avery.owner@example.test,sent,180'].join(
+        '\n',
+      ),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const blocked = { ...customer, consultationBlocked: true };
+    const unchecked = disposeBillingImportDrafts({
+      kind: 'quote',
+      source: 'generic',
+      drafts: parsed.parsed.drafts,
+      customers: [blocked],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
+    });
+    expect(unchecked[0]?.draft.selected).toBe(false);
+    const checked = disposeBillingImportDrafts({
+      kind: 'quote',
+      source: 'generic',
+      drafts: parsed.parsed.drafts.map((draft) => ({
+        ...draft,
+        selected: true,
+        explicitSelected: true,
+      })),
+      customers: [blocked],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
+    });
+    expect(checked[0]?.action).toBe('create');
+    expect(checked[0]?.draft.selected).toBe(true);
+    expect(checked[0]?.importStatus).toBe('draft');
+  });
+
   it('denies field employees and requires the matching permissions', () => {
     expect(canImportTenantQuotes('owner', permissions)).toBe(true);
     expect(canImportTenantInvoices('admin', permissions)).toBe(true);
