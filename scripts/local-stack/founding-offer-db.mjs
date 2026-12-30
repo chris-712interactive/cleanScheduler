@@ -12,7 +12,7 @@ if (!databaseUrl) {
 }
 
 const target = localPgTarget(databaseUrl);
-const env = libpqChildEnv(process.env);
+const env = libpqChildEnv(process.env, { password: target.password });
 
 function psql(sql) {
   const result = spawnSync('psql', [...localPsqlArgs(target), '-v', 'ON_ERROR_STOP=1', '-c', sql], {
