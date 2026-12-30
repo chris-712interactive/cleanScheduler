@@ -4,7 +4,13 @@ import { Container } from '@/components/layout/Container';
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { ThirdPartyServicesSection } from '@/components/marketing/ThirdPartyServicesSection';
 import { buildMarketingPageMetadata } from '@/lib/marketing/marketingPageMetadata';
-import { LEGAL_CONTACT_EMAIL, PRIVACY_TERMS_LAST_UPDATED, PRODUCT_NAME } from '@/lib/legal/site';
+import {
+  formatLegalBusinessAddress,
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_OPERATOR_NAME,
+  PRIVACY_TERMS_LAST_UPDATED,
+  PRODUCT_NAME,
+} from '@/lib/legal/site';
 import { SMS_OPT_IN_MOBILE_DATA_DISCLOSURE } from '@/lib/legal/smsOptIn';
 import styles from '../legal.module.scss';
 
@@ -30,11 +36,11 @@ export default function PrivacyPolicyPage() {
             <p className={styles.meta}>Last updated: {PRIVACY_TERMS_LAST_UPDATED}</p>
 
             <p>
-              This Privacy Policy describes how {PRODUCT_NAME} (&quot;we,&quot; &quot;us,&quot; or
-              &quot;our&quot;) collects, uses, and shares information when you use our websites,
-              tenant workspaces, customer portals, and related services (collectively, the
-              &quot;Service&quot;). By using the Service, you agree to this Policy. If you do not
-              agree, do not use the Service.
+              This Privacy Policy describes how {LEGAL_OPERATOR_NAME}, which operates {PRODUCT_NAME}{' '}
+              (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;), collects, uses, and shares
+              information when you use our websites, tenant workspaces, customer portals, and
+              related services (collectively, the &quot;Service&quot;). By using the Service, you
+              agree to this Policy. If you do not agree, do not use the Service.
             </p>
 
             <h2>1. Who this policy covers</h2>
@@ -301,7 +307,8 @@ export default function PrivacyPolicyPage() {
             <p>
               Questions about this Privacy Policy:{' '}
               <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>. You may also{' '}
-              <Link href="/contact">contact us through the website</Link>.
+              <Link href="/contact">contact us through the website</Link>. Mail:{' '}
+              {LEGAL_OPERATOR_NAME}, {formatLegalBusinessAddress()}.
             </p>
           </article>
         </Container>
