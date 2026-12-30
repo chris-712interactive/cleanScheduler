@@ -120,8 +120,8 @@ begin
     RAISE EXCEPTION 'historical imported payment did not update amount_paid_cents';
   END IF;
   IF NOT EXISTS (
-    SELECT 1 FROM public.tenant_invoice_payments
-    WHERE invoice_id = invoice_id AND is_imported_payment AND amount_cents = 5000
+    SELECT 1 FROM public.tenant_invoice_payments p
+    WHERE p.invoice_id = invoice_id AND p.is_imported_payment AND p.amount_cents = 5000
   ) THEN
     RAISE EXCEPTION 'historical imported payment was not marked imported';
   END IF;
@@ -135,7 +135,7 @@ begin
     AND local_type in ('invoice', 'payment')
     AND local_id in (
       invoice_id,
-      (SELECT id FROM public.tenant_invoice_payments WHERE invoice_id = invoice_id LIMIT 1)
+      (SELECT p.id FROM public.tenant_invoice_payments p WHERE p.invoice_id = invoice_id LIMIT 1)
     );
   IF queued <> 0 THEN
     RAISE EXCEPTION 'QuickBooks backfill queued an imported invoice or payment';
