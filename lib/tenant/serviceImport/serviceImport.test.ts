@@ -6,6 +6,7 @@ import { buildServiceImportErrorCsv } from '@/lib/tenant/serviceImport/errorCsv'
 import { templatesForServiceImportPreview } from '@/lib/tenant/serviceImport/loadExisting';
 import { disposeServiceImportDrafts } from '@/lib/tenant/serviceImport/matchExisting';
 import { parseServiceImportCsv } from '@/lib/tenant/serviceImport/parseServiceImportCsv';
+import { liveServiceImportCounts } from '@/lib/tenant/serviceImport/preview';
 import {
   formatJobTypeSettingsPrice,
   quotePrefillFromJobType,
@@ -416,6 +417,23 @@ describe('service CSV import', () => {
         bathrooms: null,
       }).hint,
     ).toMatch(/bedrooms/);
+  });
+
+  it('updates new job type counts as soon as a row is unchecked', () => {
+    const parsed = parse(['Name,Price', 'Post construction,300', 'Window wash,80'].join('\n'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: [builtIn],
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: true,
+      customCount: 0,
+    });
+    expect(liveServiceImportCounts(rows, {}).create).toBe(2);
+    expect(liveServiceImportCounts(rows, { '2': { selected: false } }).create).toBe(1);
+    expect(liveServiceImportCounts(rows, { '2': { selected: false } }).skip).toBe(1);
   });
 
   it('counts every preview skip on confirm, not only unchecked rows', () => {
