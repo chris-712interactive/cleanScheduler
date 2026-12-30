@@ -18,6 +18,8 @@ import {
 import { getCustomerPortalOriginForTenant } from '@/lib/portal/customerPortalOrigin';
 import { sendTransactionalSms } from '@/lib/sms/sendTransactionalSms';
 import { formatUsdFromCents } from '@/lib/format/money';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
+import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
 
 type Admin = SupabaseClient<Database>;
 
@@ -157,12 +159,36 @@ export async function sendOverdueInvoiceReminders(admin: Admin): Promise<{
       continue;
     }
 
-    const { data: invoices, error: invErr } = await admin
+    const invoiceSelect =
+      'id, customer_id, title, amount_cents, amount_paid_cents, due_date, status, imported_invoice_id, imported_reminders_enabled';
+    const firstInvoiceQuery = await admin
       .from('tenant_invoices')
-      .select('id, customer_id, title, amount_cents, amount_paid_cents, due_date, status')
+      .select(invoiceSelect)
       .eq('tenant_id', tenantId)
       .eq('status', 'open')
       .lt('due_date', todayIso);
+    let invoices = firstInvoiceQuery.data as Array<{
+      id: string;
+      customer_id: string;
+      title: string;
+      amount_cents: number;
+      amount_paid_cents: number;
+      due_date: string | null;
+      status: string;
+      imported_invoice_id?: string | null;
+      imported_reminders_enabled?: boolean;
+    }> | null;
+    let invErr = firstInvoiceQuery.error;
+    if (invErr && isMissingBillingImportSchema(invErr)) {
+      const fallback = await admin
+        .from('tenant_invoices')
+        .select('id, customer_id, title, amount_cents, amount_paid_cents, due_date, status')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'open')
+        .lt('due_date', todayIso);
+      invoices = fallback.data;
+      invErr = fallback.error;
+    }
 
     if (invErr) {
       errors.push(`tenant ${tenantId}: ${invErr.message}`);
@@ -178,6 +204,15 @@ export async function sendOverdueInvoiceReminders(admin: Admin): Promise<{
     const officeContact = brand.email;
 
     for (const inv of invoices ?? []) {
+      const importedId =
+        'imported_invoice_id' in inv ? (inv.imported_invoice_id as string | null) : null;
+      const remindersEnabled =
+        'imported_reminders_enabled' in inv ? Boolean(inv.imported_reminders_enabled) : false;
+      if (importedId && !remindersEnabled) {
+        skipped += 1;
+        continue;
+      }
+      const invoiceLabel = formatInvoiceReference(inv.id, inv.title, importedId);
       const balance = inv.amount_cents - inv.amount_paid_cents;
       if (balance <= 0) {
         skipped += 1;
@@ -218,14 +253,14 @@ export async function sendOverdueInvoiceReminders(admin: Admin): Promise<{
             : officeContact
               ? `Contact ${tenantName} at ${officeContact} to pay or ask questions.`
               : `Contact ${tenantName} to pay or ask questions.`;
-          const text = `${tenantName}: Your invoice "${inv.title}" for ${balanceLabel} was due ${dueLabel}. ${cta}`;
+          const text = `${tenantName}: Your invoice "${invoiceLabel}" for ${balanceLabel} was due ${dueLabel}. ${cta}`;
           const html = wrapTransactionalEmailHtml({
             brand,
-            preheader: `${inv.title} — ${balanceLabel} was due ${dueLabel}`,
+            preheader: `${invoiceLabel} — ${balanceLabel} was due ${dueLabel}`,
             bodyHtml: `
               <p><strong>${escapeHtmlLite(tenantName)}</strong> is following up on an invoice.</p>
               ${emailFactsHtml([
-                { label: 'Invoice', value: inv.title },
+                { label: 'Invoice', value: invoiceLabel },
                 { label: 'Balance', value: balanceLabel },
                 { label: 'Was due', value: dueLabel },
               ])}
@@ -279,7 +314,7 @@ export async function sendOverdueInvoiceReminders(admin: Admin): Promise<{
             payload: {
               purpose: 'invoice_overdue',
               tenantName,
-              invoiceTitle: inv.title,
+              invoiceTitle: invoiceLabel,
               balance: balanceLabel,
               portalUrl: portalUrl ?? officeContact ?? tenantName,
             },

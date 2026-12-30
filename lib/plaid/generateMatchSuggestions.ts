@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
-
 type Admin = SupabaseClient<Database>;
 
 /** Plaid amounts: negative = money in (credit). */

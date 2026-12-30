@@ -1753,6 +1753,7 @@ export type Database = {
           bounce_reason: string | null;
           zelle_confirmation: string | null;
           stripe_payout_id: string | null;
+          is_imported_payment: boolean;
         };
         Insert: {
           id?: string;
@@ -1783,6 +1784,7 @@ export type Database = {
           bounce_reason?: string | null;
           zelle_confirmation?: string | null;
           stripe_payout_id?: string | null;
+          is_imported_payment?: boolean;
         };
         Update: {
           id?: string;
@@ -1813,6 +1815,7 @@ export type Database = {
           bounce_reason?: string | null;
           zelle_confirmation?: string | null;
           stripe_payout_id?: string | null;
+          is_imported_payment?: boolean;
         };
         Relationships: [
           {
@@ -2175,6 +2178,12 @@ export type Database = {
           promo_discount_cents: number;
           wallet_credit_applied_cents: number;
           line_items: Json | null;
+          imported_invoice_id: string | null;
+          imported_source: string | null;
+          imported_at: string | null;
+          imported_tax_cents: number | null;
+          imported_discount_cents: number | null;
+          imported_reminders_enabled: boolean;
         };
         Insert: {
           id?: string;
@@ -2207,6 +2216,12 @@ export type Database = {
           applied_promo_code?: string | null;
           promo_discount_cents?: number;
           wallet_credit_applied_cents?: number;
+          imported_invoice_id?: string | null;
+          imported_source?: string | null;
+          imported_at?: string | null;
+          imported_tax_cents?: number | null;
+          imported_discount_cents?: number | null;
+          imported_reminders_enabled?: boolean;
         };
         Update: {
           id?: string;
@@ -2239,6 +2254,12 @@ export type Database = {
           promo_discount_cents?: number;
           wallet_credit_applied_cents?: number;
           line_items?: Json | null;
+          imported_invoice_id?: string | null;
+          imported_source?: string | null;
+          imported_at?: string | null;
+          imported_tax_cents?: number | null;
+          imported_discount_cents?: number | null;
+          imported_reminders_enabled?: boolean;
         };
         Relationships: [
           {
@@ -4355,6 +4376,11 @@ export type Database = {
           applied_promo_code: string | null;
           wallet_credit_applied_cents: number;
           pipeline_stage_id: string;
+          imported_quote_id: string | null;
+          imported_source: string | null;
+          imported_at: string | null;
+          imported_tax_cents: number | null;
+          imported_discount_cents: number | null;
           created_at: string;
           updated_at: string;
         };
@@ -4389,6 +4415,11 @@ export type Database = {
           applied_promo_code?: string | null;
           wallet_credit_applied_cents?: number;
           pipeline_stage_id?: string;
+          imported_quote_id?: string | null;
+          imported_source?: string | null;
+          imported_at?: string | null;
+          imported_tax_cents?: number | null;
+          imported_discount_cents?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4423,6 +4454,11 @@ export type Database = {
           applied_promo_code?: string | null;
           wallet_credit_applied_cents?: number;
           pipeline_stage_id?: string;
+          imported_quote_id?: string | null;
+          imported_source?: string | null;
+          imported_at?: string | null;
+          imported_tax_cents?: number | null;
+          imported_discount_cents?: number | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -8896,6 +8932,16 @@ export type Database = {
           p_tenant_id: string;
           p_source: string;
           p_allow_custom: boolean;
+          p_rows: Json;
+        };
+        Returns: Json;
+      };
+      import_tenant_quotes_invoices: {
+        Args: {
+          p_tenant_id: string;
+          p_kind: string;
+          p_source: string;
+          p_actor: string;
           p_rows: Json;
         };
         Returns: Json;

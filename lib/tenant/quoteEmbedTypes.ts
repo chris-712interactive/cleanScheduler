@@ -18,6 +18,9 @@ export type QuoteListEmbedRow = Pick<
   | 'pipeline_stage_id'
   | 'valid_until'
 > & {
+  imported_quote_id?: string | null;
+  imported_source?: string | null;
+  importedSourceCollision?: boolean;
   customers: {
     customer_identities: Pick<
       Tables<'customer_identities'>,

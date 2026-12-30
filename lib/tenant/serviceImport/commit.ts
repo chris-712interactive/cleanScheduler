@@ -117,9 +117,7 @@ export async function commitServiceImport(params: {
     createdJobTypes: payload.created_job_types ?? 0,
     createdOffers: payload.created_offers ?? 0,
     linked: payload.linked ?? 0,
-    skipped:
-      (payload.skipped ?? 0) +
-      issues.filter((issue) => issue.reason === 'Unchecked in preview.').length,
+    skipped: issues.length,
     issues,
   };
 }

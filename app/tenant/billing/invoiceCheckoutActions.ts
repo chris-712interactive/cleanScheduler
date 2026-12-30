@@ -18,6 +18,10 @@ import {
   CHECKOUT_ATTEMPT_TTL_MS,
   savedPaymentMethodDb,
 } from '@/lib/billing/savedPaymentMethods';
+import {
+  invoiceCheckoutName,
+  loadInvoiceImportedNumber,
+} from '@/lib/billing/importedInvoiceFields';
 
 export async function createInvoicePayCheckoutSessionAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
@@ -121,7 +125,14 @@ export async function createInvoicePayCheckoutSessionAction(formData: FormData):
               currency: (inv.currency ?? 'usd').toLowerCase(),
               unit_amount: remaining,
               product_data: {
-                name: inv.title?.trim() || 'Invoice',
+                name: invoiceCheckoutName({
+                  ...inv,
+                  imported_invoice_id: await loadInvoiceImportedNumber(
+                    admin,
+                    invoiceId,
+                    membership.tenantId,
+                  ),
+                }),
               },
             },
             quantity: 1,

@@ -17,6 +17,10 @@ import {
   savedPaymentMethodDb,
 } from '@/lib/billing/savedPaymentMethods';
 import { invoiceQuotePaymentDenied } from '@/lib/customer/supersededQuotePayment';
+import {
+  invoiceCheckoutName,
+  loadInvoiceImportedNumber,
+} from '@/lib/billing/importedInvoiceFields';
 
 export async function startGuestInvoicePayCheckoutAction(formData: FormData): Promise<void> {
   const token = String(formData.get('token') ?? '').trim();
@@ -124,7 +128,14 @@ export async function startGuestInvoicePayCheckoutAction(formData: FormData): Pr
               currency: (inv.currency ?? 'usd').toLowerCase(),
               unit_amount: remaining,
               product_data: {
-                name: inv.title?.trim() || 'Invoice',
+                name: invoiceCheckoutName({
+                  ...inv,
+                  imported_invoice_id: await loadInvoiceImportedNumber(
+                    admin,
+                    row.invoice_id,
+                    row.tenant_id,
+                  ),
+                }),
               },
             },
             quantity: 1,
