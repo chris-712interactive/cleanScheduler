@@ -335,7 +335,19 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 { key: 'Notes', value: inv.notes?.trim() || '—' },
                 ...('imported_invoice_id' in inv && inv.imported_invoice_id
                   ? [
-                      { key: 'Previous number', value: String(inv.imported_invoice_id) },
+                      {
+                        key: 'Previous number',
+                        value:
+                          'imported_source' in inv && inv.imported_source
+                            ? `${inv.imported_invoice_id} · ${
+                                inv.imported_source === 'jobber'
+                                  ? 'Jobber'
+                                  : inv.imported_source === 'housecall'
+                                    ? 'Housecall Pro'
+                                    : 'Spreadsheet'
+                              }`
+                            : String(inv.imported_invoice_id),
+                      },
                       { key: 'QuickBooks', value: 'Not synced' },
                     ]
                   : []),

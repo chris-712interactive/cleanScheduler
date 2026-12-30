@@ -11,6 +11,20 @@ function norm(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase().replace(/[_-]+/g, ' ');
 }
 
+/** Housecall Pro stores Finished as a timestamp on completed jobs. */
+function housecallFinishedTimestamp(raw: string | null | undefined): boolean {
+  const value = (raw ?? '').trim();
+  if (!value) return false;
+  const flag = value.toLowerCase();
+  if (flag === 'true' || flag === 'yes' || flag === '1') return false;
+  if (flag === 'false' || flag === 'no' || flag === '0') return false;
+  if (/^\d+(\.\d+)?$/.test(value)) return false;
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) return false;
+  const year = new Date(parsed).getUTCFullYear();
+  return year >= 1990 && year <= 2100;
+}
+
 export function decideQuoteStatus(params: {
   source: BillingImportSource;
   statusRaw: string;
@@ -90,13 +104,19 @@ export function decideInvoiceStatus(params: {
   }
 
   if (params.source === 'housecall') {
+    const finishedFlagOff = finished === 'false' || finished === 'no' || finished === '0';
+    const finishedTimestamp = housecallFinishedTimestamp(params.finished);
     const finishedOk =
-      finished === 'true' ||
-      finished === 'yes' ||
-      finished === '1' ||
-      job.includes('complete') ||
-      job.includes('finished') ||
-      status.includes('complete');
+      !finishedFlagOff &&
+      (finished === 'true' ||
+        finished === 'yes' ||
+        finished === '1' ||
+        finishedTimestamp ||
+        job === 'done' ||
+        status === 'done' ||
+        job.includes('complete') ||
+        job.includes('finished') ||
+        status.includes('complete'));
     if (!finishedOk) {
       return {
         action: 'skip',

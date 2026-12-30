@@ -5,11 +5,13 @@ import { canImportTenantInvoices, canImportTenantQuotes } from '@/lib/tenant/bil
 import { parseStrictMoneyCents } from '@/lib/tenant/billingImport/parseMoney';
 import { parseBillingImportCsv } from '@/lib/tenant/billingImport/parseBillingImportCsv';
 import { disposeBillingImportDrafts } from '@/lib/tenant/billingImport/matchExisting';
+import { jobberQuoteTotalIsUncertain } from '@/lib/tenant/billingImport/jobberQuoteTotals';
 import {
-  jobberQuoteTotalIsUncertain,
-  JOBBER_QUOTE_TOTAL_UNCERTAIN_REASON,
-} from '@/lib/tenant/billingImport/jobberQuoteTotals';
-import { invoiceAmounts, decideQuoteStatus } from '@/lib/tenant/billingImport/status';
+  invoiceAmounts,
+  decideQuoteStatus,
+  decideInvoiceStatus,
+} from '@/lib/tenant/billingImport/status';
+import { parseDateValue, suggestBillingColumnMap } from '@/lib/tenant/billingImport/columnMap';
 import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
 import type { BillingCustomer } from '@/lib/tenant/billingImport/matchExisting';
 import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
@@ -89,9 +91,27 @@ describe('quotes and invoices CSV import', () => {
       nativeInvoices: [],
       options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
     });
-    expect(rows[0]?.action).toBe('skip');
-    expect(rows[0]?.skipReason).toBe(JOBBER_QUOTE_TOTAL_UNCERTAIN_REASON);
+    expect(rows[0]?.action).toBe('create');
     expect(rows[0]?.draft.selected).toBe(false);
+    expect(rows[0]?.skipReason).toMatch(/Jobber/);
+    expect(rows[0]?.draft.warnings.join(' ')).toMatch(/\$200\.00/);
+    const checked = disposeBillingImportDrafts({
+      kind: 'quote',
+      source: 'jobber',
+      drafts: parsed.parsed.drafts.map((draft) => ({
+        ...draft,
+        selected: true,
+        explicitSelected: true,
+      })),
+      customers: [customer],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
+    });
+    expect(checked[0]?.action).toBe('create');
+    expect(checked[0]?.draft.selected).toBe(true);
   });
 
   it('imports awaiting Jobber quotes as sent and skips collected deposits', () => {
@@ -232,6 +252,131 @@ describe('quotes and invoices CSV import', () => {
       options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
     });
     expect(rows[0]?.skipReason).toMatch(/saved balance differs/);
+  });
+
+  it('treats Housecall Pro Done jobs and Finished timestamps as finished', () => {
+    expect(
+      decideInvoiceStatus({
+        source: 'housecall',
+        statusRaw: 'open',
+        jobStatus: 'Done',
+        finished: '2026-01-15 10:00:00',
+        paymentStatus: null,
+        invoiceSent: 'yes',
+        remainingCents: 5000,
+      }),
+    ).toMatchObject({ action: 'import' });
+    expect(
+      decideInvoiceStatus({
+        source: 'housecall',
+        statusRaw: 'open',
+        jobStatus: 'Scheduled',
+        finished: 'false',
+        paymentStatus: null,
+        invoiceSent: 'yes',
+        remainingCents: 5000,
+      }),
+    ).toMatchObject({ action: 'skip' });
+  });
+
+  it('maps Housecall Pro Due to the balance and stores date-only values at noon UTC', () => {
+    const map = suggestBillingColumnMap('invoice', [
+      'Invoice',
+      'Customer',
+      'Due',
+      'Total',
+      'Job Status',
+    ]);
+    expect(map.balance).toBe('Due');
+    expect(map.dueDate).toBeUndefined();
+    expect(parseDateValue('150')).toBeNull();
+    expect(parseDateValue('2026-01-15')).toBe('2026-01-15T12:00:00.000Z');
+    const parsed = parseInvoices(
+      [
+        'Invoice,Customer,Email,Due,Total,Job Status,Finished,Invoice Sent',
+        'H-1,Avery Owner,avery.owner@example.test,150,150,Done,2026-01-15 09:00:00,yes',
+      ].join('\n'),
+      'housecall',
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.parsed.drafts[0]?.balanceCents).toBe(15000);
+    expect(parsed.parsed.drafts[0]?.dueDate).toBeNull();
+    const rows = disposeBillingImportDrafts({
+      kind: 'invoice',
+      source: 'housecall',
+      drafts: parsed.parsed.drafts,
+      customers: [customer],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
+    });
+    expect(rows[0]?.skipReason).toMatch(/due-date rule/);
+    const withRule = disposeBillingImportDrafts({
+      kind: 'invoice',
+      source: 'housecall',
+      drafts: parsed.parsed.drafts,
+      customers: [customer],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: 14 },
+    });
+    expect(withRule[0]?.action).toBe('create');
+    expect(withRule[0]?.draft.warnings.join(' ')).toMatch(/Due date set to/);
+  });
+
+  it('detects conflicting duplicates even when a row is unchecked', () => {
+    const parsed = parseQuotes(
+      [
+        'Quote number,Customer email,Status,Total',
+        'Q-2,avery.owner@example.test,sent,110',
+        'Q-2,avery.owner@example.test,sent,120',
+      ].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const drafts = parsed.parsed.drafts.map((draft, index) =>
+      index === 1 ? { ...draft, selected: false } : draft,
+    );
+    const rows = disposeBillingImportDrafts({
+      kind: 'quote',
+      source: 'generic',
+      drafts,
+      customers: [customer],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
+    });
+    expect(rows[0]?.skipReason).toMatch(/conflicts/);
+  });
+
+  it('imports a matched customer with no property when the row has no address', () => {
+    const parsed = parseQuotes(
+      ['Quote number,Customer email,Status,Total', 'Q-40,avery.owner@example.test,sent,90'].join(
+        '\n',
+      ),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeBillingImportDrafts({
+      kind: 'quote',
+      source: 'generic',
+      drafts: parsed.parsed.drafts,
+      customers: [{ ...customer, properties: [] }],
+      importedQuotes: [],
+      importedInvoices: [],
+      nativeQuotes: [],
+      nativeInvoices: [],
+      options: { saveQuotesAsDrafts: false, includeDraftQuotes: false, dueDateDays: null },
+    });
+    expect(rows[0]?.action).toBe('create');
+    expect(rows[0]?.matchedPropertyId).toBeNull();
   });
 
   it('shows imported invoice numbers including leading zeros', () => {

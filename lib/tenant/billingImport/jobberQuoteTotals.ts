@@ -8,7 +8,7 @@
  * Change this file only after a real Jobber quotes export is reviewed.
  */
 export const JOBBER_QUOTE_TOTAL_UNCERTAIN_REASON =
-  'Jobber lists Subtotal and Total as amounts before taxes and discounts. This row has tax or a discount, so the final total is uncertain. Leave it unchecked until a real Jobber export is reviewed.';
+  'Jobber lists Subtotal and Total as amounts before taxes and discounts. This row has tax or a discount, so the final total is uncertain. It stays unchecked until you review the exact total that will be imported.';
 
 export function jobberQuoteTotalIsUncertain(params: {
   source: string;

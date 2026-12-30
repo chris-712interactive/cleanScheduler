@@ -21,6 +21,10 @@ import {
   savedPaymentMethodDb,
 } from '@/lib/billing/savedPaymentMethods';
 import { invoiceQuotePaymentDenied } from '@/lib/customer/supersededQuotePayment';
+import {
+  invoiceCheckoutName,
+  loadInvoiceImportedNumber,
+} from '@/lib/billing/importedInvoiceFields';
 
 export async function createCustomerInvoicePayCheckoutSessionAction(
   formData: FormData,
@@ -135,7 +139,10 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
               currency: (inv.currency ?? 'usd').toLowerCase(),
               unit_amount: collectible,
               product_data: {
-                name: inv.title?.trim() || 'Invoice',
+                name: invoiceCheckoutName({
+                  ...inv,
+                  imported_invoice_id: await loadInvoiceImportedNumber(admin, invoiceId),
+                }),
               },
             },
             quantity: 1,

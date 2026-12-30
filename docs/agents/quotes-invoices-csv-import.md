@@ -6,9 +6,11 @@ Writes use `createAdminClient()` after that check, then `import_tenant_quotes_in
 
 Customer match reuses the schedule import matcher: `customers.external_ref`, then email, then phone plus last name, then full name plus service street. Properties match street and ZIP, or the only property. Import never creates customers. Quote eligibility and consultation rules still apply. A consultation block offers the quote as a draft, unchecked.
 
-Jobber quote totals stay in `lib/tenant/billingImport/jobberQuoteTotals.ts`. A Jobber quote with tax or a discount is flagged, left unchecked, and explained in preview.
+Jobber quote totals stay in `lib/tenant/billingImport/jobberQuoteTotals.ts`. A Jobber quote with tax or a discount is flagged, left unchecked, and explained in preview with the exact total that will be imported. The office can check the row after that review.
 
-Imported invoices insert `amount_paid_cents` 0, then one historical `tenant_invoice_payments` row with `is_imported_payment`. The payment trigger updates the balance. Those historical payments are excluded from collections and year-end cash. Later payments collected in cleanScheduler behave normally, including cash reports, and still stay out of QuickBooks because the invoice is imported.
+Housecall Pro `Due` maps to the remaining balance only. Date-only import values are stored at noon UTC. A matched customer with no property can receive a document when the row has no address.
+
+Imported invoices insert `amount_paid_cents` 0, then one historical `tenant_invoice_payments` row with `is_imported_payment`. The payment trigger updates the balance. Those historical payments are excluded from collections, year-end cash, reports hub money collected, and bank-match payment candidates. The transactions list still shows them, labeled imported, and leaves them out of the collected total. Later payments collected in cleanScheduler behave normally, including cash reports, and still stay out of QuickBooks because the invoice is imported.
 
 QuickBooks triggers and `enqueue_quickbooks_backfill` skip imported invoices and every payment on them. Automatic reminders skip imported invoices until `imported_reminders_enabled` is on. Until `0185` is applied, import fails closed and reminder or report reads fall back to the old queries.
 

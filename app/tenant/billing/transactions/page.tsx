@@ -16,6 +16,7 @@ import {
   formatCustomerDisplayName,
 } from '@/lib/tenant/customerIdentityName';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
+import { formatUsdFromCents } from '@/lib/format/money';
 import { BillingListPagination } from '../BillingListPagination';
 import { TransactionsTable, type TransactionRow } from './TransactionsTable';
 import styles from './transactions.module.scss';
@@ -29,9 +30,11 @@ type PaymentRow = {
   recorded_at: string;
   recorded_via: string;
   notes: string | null;
+  is_imported_payment?: boolean | null;
   tenant_invoices: {
     id: string;
     title: string;
+    imported_invoice_id?: string | null;
     customers: {
       customer_identities: {
         first_name: string | null;
@@ -59,10 +62,12 @@ function toTransactionRow(row: PaymentRow): TransactionRow {
     recorded_at: row.recorded_at,
     recorded_via: row.recorded_via,
     notes: row.notes,
+    imported: row.is_imported_payment === true,
     tenant_invoices: inv
       ? {
           id: inv.id,
           title: inv.title,
+          importedInvoiceId: inv.imported_invoice_id ?? null,
           customerLabel: customerLabel(row),
         }
       : null,
@@ -103,9 +108,11 @@ export default async function TenantBillingTransactionsPage({
       recorded_at,
       recorded_via,
       notes,
+      is_imported_payment,
       tenant_invoices (
         id,
         title,
+        imported_invoice_id,
         customers (
           customer_identities (
             first_name,
@@ -121,9 +128,48 @@ export default async function TenantBillingTransactionsPage({
     .order('recorded_at', { ascending: false })
     .range(from, to);
 
-  const rows = (payments ?? []) as PaymentRow[];
+  let paymentRows = (payments ?? []) as PaymentRow[];
+  let listError = error;
+  let totalCount = count ?? paymentRows.length;
+  if (error && error.message.toLowerCase().includes('is_imported_payment')) {
+    const fallback = await db
+      .from('tenant_invoice_payments')
+      .select(
+        `
+      id,
+      amount_cents,
+      method,
+      recorded_at,
+      recorded_via,
+      notes,
+      tenant_invoices (
+        id,
+        title,
+        customers (
+          customer_identities (
+            first_name,
+            last_name,
+            full_name
+          )
+        )
+      )
+    `,
+        { count: 'exact' },
+      )
+      .eq('tenant_id', membership.tenantId)
+      .order('recorded_at', { ascending: false })
+      .range(from, to);
+    paymentRows = (fallback.data ?? []) as PaymentRow[];
+    listError = fallback.error;
+    totalCount = fallback.count ?? paymentRows.length;
+  }
+  const rows = paymentRows;
   const tableRows = rows.map(toTransactionRow);
-  const totalCount = count ?? rows.length;
+  const collectedCents = rows.reduce(
+    (sum, row) =>
+      row.is_imported_payment === true || row.amount_cents <= 0 ? sum : sum + row.amount_cents,
+    0,
+  );
   const totalPages = Math.max(1, Math.ceil(totalCount / BILLING_LIST_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
 
@@ -144,9 +190,9 @@ export default async function TenantBillingTransactionsPage({
         }
       />
 
-      {error ? (
+      {listError ? (
         <div className={styles.errorPanel}>
-          <p className={styles.muted}>{error.message}</p>
+          <p className={styles.muted}>{listError.message}</p>
         </div>
       ) : !tableRows.length && currentPage === 1 ? (
         <EmptyState
@@ -159,19 +205,24 @@ export default async function TenantBillingTransactionsPage({
           }
         />
       ) : (
-        <TransactionsTable
-          rows={tableRows}
-          footer={
-            <BillingListPagination
-              basePath="/billing/transactions"
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalCount={totalCount}
-              fromIndex={totalCount === 0 ? 0 : from + 1}
-              toIndex={from + tableRows.length}
-            />
-          }
-        />
+        <>
+          <p className={styles.muted}>
+            Collected on this page: {formatUsdFromCents(collectedCents)}
+          </p>
+          <TransactionsTable
+            rows={tableRows}
+            footer={
+              <BillingListPagination
+                basePath="/billing/transactions"
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalCount={totalCount}
+                fromIndex={totalCount === 0 ? 0 : from + 1}
+                toIndex={from + tableRows.length}
+              />
+            }
+          />
+        </>
       )}
     </>
   );

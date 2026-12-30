@@ -19,6 +19,7 @@ import {
   customerHasPortalLogin,
   ensureCustomerPortalInvite,
 } from '@/lib/tenant/customerPortalInvite';
+import { quoteNotificationTitle } from '@/lib/billing/importedQuoteFields';
 
 type Admin = SupabaseClient<Database>;
 
@@ -117,6 +118,7 @@ export async function sendQuoteNotificationEmail(
   const flags = await loadOpsFlags(admin, params.tenantId);
   if (!flags) return { ok: true };
 
+  const quoteTitle = await quoteNotificationTitle(admin, params.quoteId, params.quoteTitle);
   const loadedBrand = await loadTenantEmailBrand(admin, params.tenantId);
   const tname = loadedBrand?.name || (await tenantName(admin, params.tenantId));
   const brand = loadedBrand ?? tenantEmailBrand({ name: tname });
@@ -142,18 +144,18 @@ export async function sendQuoteNotificationEmail(
   }
 
   if (event === 'quote_sent' && flags.email_sent && customerEmail) {
-    const subject = `Quote from ${tname}: ${params.quoteTitle}`;
+    const subject = `Quote from ${tname}: ${quoteTitle}`;
     const setupHint = hasLogin
       ? ''
       : '\n\nYou will need to finish setting up your customer portal account before you can view this quote.';
-    const text = `You have a new quote from ${tname}.\n\nTitle: ${params.quoteTitle}\n\nView and respond: ${link}${setupHint}\n`;
+    const text = `You have a new quote from ${tname}.\n\nTitle: ${quoteTitle}\n\nView and respond: ${link}${setupHint}\n`;
     const ctaLabel = hasLogin ? 'View and respond' : 'Create your account and view the quote';
     const html = wrapTransactionalEmailHtml({
       brand,
       preheader: `New quote from ${tname}`,
       bodyHtml: `
         <p>You have a new quote from <strong>${escapeHtmlLite(tname)}</strong>.</p>
-        <p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#102122;">${escapeHtmlLite(params.quoteTitle)}</p>
+        <p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#102122;">${escapeHtmlLite(quoteTitle)}</p>
         ${emailButtonHtml({ href: link, label: ctaLabel, color: brand.brandColor })}
         ${
           hasLogin
@@ -178,14 +180,14 @@ export async function sendQuoteNotificationEmail(
   }
 
   if (event === 'quote_accepted' && flags.email_accepted && staffEmail) {
-    const subject = `Quote accepted: ${params.quoteTitle}`;
-    const text = `A customer accepted a quote.\n\nTitle: ${params.quoteTitle}\nQuote ID: ${params.quoteId}\n`;
+    const subject = `Quote accepted: ${quoteTitle}`;
+    const text = `A customer accepted a quote.\n\nTitle: ${quoteTitle}\nQuote ID: ${params.quoteId}\n`;
     const html = wrapTransactionalEmailHtml({
-      preheader: `Quote accepted — ${params.quoteTitle}`,
+      preheader: `Quote accepted — ${quoteTitle}`,
       bodyHtml: `
         <p>A customer accepted a quote.</p>
         ${emailFactsHtml([
-          { label: 'Quote', value: params.quoteTitle },
+          { label: 'Quote', value: quoteTitle },
           { label: 'Quote ID', value: params.quoteId },
         ])}
       `.trim(),
@@ -205,14 +207,14 @@ export async function sendQuoteNotificationEmail(
   }
 
   if (event === 'quote_declined' && flags.email_declined && staffEmail) {
-    const subject = `Quote declined: ${params.quoteTitle}`;
-    const text = `A customer declined a quote.\n\nTitle: ${params.quoteTitle}\nQuote ID: ${params.quoteId}\n`;
+    const subject = `Quote declined: ${quoteTitle}`;
+    const text = `A customer declined a quote.\n\nTitle: ${quoteTitle}\nQuote ID: ${params.quoteId}\n`;
     const html = wrapTransactionalEmailHtml({
-      preheader: `Quote declined — ${params.quoteTitle}`,
+      preheader: `Quote declined — ${quoteTitle}`,
       bodyHtml: `
         <p>A customer declined a quote.</p>
         ${emailFactsHtml([
-          { label: 'Quote', value: params.quoteTitle },
+          { label: 'Quote', value: quoteTitle },
           { label: 'Quote ID', value: params.quoteId },
         ])}
       `.trim(),

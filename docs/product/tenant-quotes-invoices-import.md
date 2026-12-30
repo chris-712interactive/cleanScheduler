@@ -19,7 +19,7 @@ Imported sent quotes appear in the customer portal right away unless the office 
 
 ## Amounts
 
-The import keeps the exact total and remaining balance from the file. Quote lines are one flat amount. Invoice breakdowns are kept only when base, discount, and tax add up to the total. Jobber quote rows with tax or a discount stay unchecked because Jobber describes Subtotal and Total as amounts before taxes and discounts. That rule lives in `lib/tenant/billingImport/jobberQuoteTotals.ts` until a real export is reviewed.
+The import keeps the exact total and remaining balance from the file. Quote lines are one flat amount. Invoice breakdowns are kept only when base, discount, and tax add up to the total. Jobber quote rows with tax or a discount stay unchecked because Jobber describes Subtotal and Total as amounts before taxes and discounts. Preview shows the exact total that will be imported, and the office can check the row after that review. That rule lives in `lib/tenant/billingImport/jobberQuoteTotals.ts` until a real export is reviewed.
 
 Quotes with a collected deposit are skipped. Quotes that required a deposit are unchecked. Housecall Pro jobs without an Invoice Sent value stay unchecked. Notes from the old system are ignored.
 

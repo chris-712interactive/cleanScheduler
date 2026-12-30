@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
+import { tenantRoleError } from '@/lib/auth/tenantRoleAccess';
 import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import {
   BILLING_IMPORT_MIGRATION_MESSAGE,
@@ -14,6 +15,7 @@ export async function setImportedInvoiceRemindersAction(formData: FormData): Pro
   const invoiceId = String(formData.get('invoice_id') ?? '').trim();
   const enabled = String(formData.get('enabled') ?? '') === 'on';
   const membership = await requireTenantPortalAccess(tenantSlug, `/billing/invoices/${invoiceId}`);
+  if (tenantRoleError(membership.role, 'admin')) return;
   const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
   if (denied) return;
   const admin = createAdminClient();

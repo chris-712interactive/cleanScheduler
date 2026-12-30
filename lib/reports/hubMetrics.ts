@@ -3,6 +3,10 @@ import type { Database } from '@/lib/supabase/database.types';
 import { getTenantOutstandingInvoicesSummary } from '@/lib/billing/outstandingInvoices';
 import { manualPaymentAuditStage } from '@/lib/billing/manualPaymentAudit';
 import { formatUsdFromCents } from '@/lib/format/money';
+import {
+  collectedPaymentCents,
+  importedPaymentSchemaMissing,
+} from '@/lib/billing/importedPaymentQuery';
 
 export interface ReportsHubMetrics {
   outstandingTotal: string;
@@ -27,7 +31,7 @@ export async function getReportsHubMetrics(
     getTenantOutstandingInvoicesSummary(db, tenantId),
     db
       .from('tenant_invoice_payments')
-      .select('amount_cents')
+      .select('amount_cents, is_imported_payment')
       .eq('tenant_id', tenantId)
       .gte('recorded_at', fromIso),
     db
@@ -39,10 +43,17 @@ export async function getReportsHubMetrics(
       .gte('recorded_at', fromIso),
   ]);
 
-  let collectedCents = 0;
-  for (const row of paymentsRes.data ?? []) {
-    if (row.amount_cents > 0) collectedCents += row.amount_cents;
+  let paymentRows: Array<{ amount_cents: number; is_imported_payment?: boolean | null }> =
+    paymentsRes.data ?? [];
+  if (paymentsRes.error && importedPaymentSchemaMissing(paymentsRes.error)) {
+    const fallback = await db
+      .from('tenant_invoice_payments')
+      .select('amount_cents')
+      .eq('tenant_id', tenantId)
+      .gte('recorded_at', fromIso);
+    paymentRows = fallback.data ?? [];
   }
+  const collectedCents = collectedPaymentCents(paymentRows);
 
   let openChecks = 0;
   for (const row of checksRes.data ?? []) {

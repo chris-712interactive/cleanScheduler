@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
+import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 import {
   customerHasAnyNameParts,
   formatCustomerDisplayName,
@@ -36,6 +37,8 @@ export async function runTenantGlobalSearch(
 
   const escaped = trimmed.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
   const ilikePat = `%${escaped}%`;
+  const invoiceOr = `title.ilike.${ilikePat},id.ilike.${ilikePat},imported_invoice_id.ilike.${ilikePat}`;
+  const quoteOr = `title.ilike.${ilikePat},id.ilike.${ilikePat},imported_quote_id.ilike.${ilikePat}`;
   const textOr = `title.ilike.${ilikePat},id.ilike.${ilikePat}`;
 
   const { data: identityMatches } = await db
@@ -51,7 +54,7 @@ export async function runTenantGlobalSearch(
     ]),
   ];
 
-  const [customersRes, invoicesRes, quotesRes, visitsRes] = await Promise.all([
+  const customersPromise =
     identityIds.length > 0
       ? db
           .from('customers')
@@ -59,32 +62,59 @@ export async function runTenantGlobalSearch(
           .eq('tenant_id', tenantId)
           .in('customer_identity_id', identityIds)
           .limit(LIMIT)
-      : Promise.resolve({ data: [] as never[] }),
+      : Promise.resolve({ data: [] as never[] });
+  const visitsPromise = db
+    .from('tenant_scheduled_visits')
+    .select(
+      'id, title, starts_at, status, customers(customer_identities(first_name, last_name, full_name))',
+    )
+    .eq('tenant_id', tenantId)
+    .or(textOr)
+    .order('starts_at', { ascending: false })
+    .limit(LIMIT);
+  const customersRes = await customersPromise;
+  const visitsRes = await visitsPromise;
+  let [invoicesRes, quotesRes] = await Promise.all([
     db
+      .from('tenant_invoices')
+      .select(
+        'id, title, status, imported_invoice_id, imported_source, customers(customer_identities(first_name, last_name, full_name))',
+      )
+      .eq('tenant_id', tenantId)
+      .or(invoiceOr)
+      .order('created_at', { ascending: false })
+      .limit(LIMIT),
+    db
+      .from('tenant_quotes')
+      .select(
+        'id, title, status, imported_quote_id, imported_source, customers(customer_identities(first_name, last_name, full_name))',
+      )
+      .eq('tenant_id', tenantId)
+      .is('superseded_by_quote_id', null)
+      .or(quoteOr)
+      .order('created_at', { ascending: false })
+      .limit(LIMIT),
+  ]);
+
+  if (invoicesRes.error) {
+    invoicesRes = (await db
       .from('tenant_invoices')
       .select('id, title, status, customers(customer_identities(first_name, last_name, full_name))')
       .eq('tenant_id', tenantId)
       .or(textOr)
       .order('created_at', { ascending: false })
-      .limit(LIMIT),
-    db
+      .limit(LIMIT)) as typeof invoicesRes;
+  }
+  if (quotesRes.error) {
+    quotesRes = (await db
       .from('tenant_quotes')
       .select('id, title, status, customers(customer_identities(first_name, last_name, full_name))')
       .eq('tenant_id', tenantId)
       .is('superseded_by_quote_id', null)
       .or(textOr)
       .order('created_at', { ascending: false })
-      .limit(LIMIT),
-    db
-      .from('tenant_scheduled_visits')
-      .select(
-        'id, title, starts_at, status, customers(customer_identities(first_name, last_name, full_name))',
-      )
-      .eq('tenant_id', tenantId)
-      .or(textOr)
-      .order('starts_at', { ascending: false })
-      .limit(LIMIT),
-  ]);
+      .limit(LIMIT)) as typeof quotesRes;
+  }
 
   const customers: GlobalSearchHit[] = (customersRes.data ?? []).map((row) => {
     const ident = row.customer_identities;
@@ -107,7 +137,11 @@ export async function runTenantGlobalSearch(
       ident && customerHasAnyNameParts(ident) ? formatCustomerDisplayName(ident) : null;
     return {
       id: row.id,
-      label: formatInvoiceReference(row.id, row.title),
+      label: formatInvoiceReference(
+        row.id,
+        row.title,
+        'imported_invoice_id' in row ? (row.imported_invoice_id as string | null) : null,
+      ),
       detail: [customerName, row.status].filter(Boolean).join(' · '),
       href: `/billing/invoices/${row.id}`,
     };
@@ -123,7 +157,11 @@ export async function runTenantGlobalSearch(
       ident && customerHasAnyNameParts(ident) ? formatCustomerDisplayName(ident) : null;
     return {
       id: row.id,
-      label: row.title,
+      label: quoteDisplayLabel({
+        title: row.title,
+        importedQuoteId:
+          'imported_quote_id' in row ? (row.imported_quote_id as string | null) : null,
+      }),
       detail: [customerName, row.status].filter(Boolean).join(' · '),
       href: `/quotes/${row.id}`,
     };

@@ -4,6 +4,7 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 import type { QuoteListEmbedRow } from '@/lib/tenant/quoteEmbedTypes';
+import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 
 export type QuoteBoardCardDisplay = {
   headline: string;
@@ -24,10 +25,17 @@ export function getQuoteBoardCardDisplay(quote: QuoteListEmbedRow): QuoteBoardCa
   const headline =
     customerName || displayPropertyLabel || (quote.customer_id ? 'Linked customer' : quote.title);
 
+  const quoteLabel = quoteDisplayLabel({
+    title: quote.title,
+    importedQuoteId: quote.imported_quote_id,
+    importedSource: quote.imported_source,
+    showSource: Boolean(quote.importedSourceCollision),
+  });
+
   const serviceLine =
-    displayPropertyLabel && quote.title !== headline
-      ? quote.title
-      : site || (customerName && quote.title !== customerName ? quote.title : '');
+    displayPropertyLabel && quoteLabel !== headline
+      ? quoteLabel
+      : site || (customerName && quoteLabel !== customerName ? quoteLabel : '');
 
   const dateLabel = new Date(quote.created_at).toLocaleDateString(undefined, {
     month: 'short',

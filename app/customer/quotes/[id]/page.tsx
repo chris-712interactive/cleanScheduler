@@ -33,6 +33,7 @@ import {
   customerCanOpenSupersedingQuote,
   customerQuoteVersionsForViewer,
 } from '@/lib/tenant/pendingQuoteRevision';
+import { loadImportedQuoteNumber, quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 
 export const dynamic = 'force-dynamic';
 
@@ -352,7 +353,10 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
   return (
     <>
       <PageHeader
-        title={row.title}
+        title={quoteDisplayLabel({
+          title: row.title,
+          importedQuoteId: await loadImportedQuoteNumber(admin, id),
+        })}
         backHref="/quotes"
         backLabel="All quotes"
         description={`${tenantName} · Version ${row.version_number}`}

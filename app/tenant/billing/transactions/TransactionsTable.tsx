@@ -17,9 +17,11 @@ export type TransactionRow = {
   recorded_at: string;
   recorded_via: string;
   notes: string | null;
+  imported?: boolean;
   tenant_invoices: {
     id: string;
     title: string;
+    importedInvoiceId?: string | null;
     customerLabel: string;
   } | null;
 };
@@ -86,7 +88,7 @@ export function TransactionsTable({
                   <td>
                     {inv ? (
                       <Link href={`/billing/invoices/${inv.id}`} className={styles.invoiceLink}>
-                        {formatInvoiceReference(inv.id, inv.title)}
+                        {formatInvoiceReference(inv.id, inv.title, inv.importedInvoiceId)}
                       </Link>
                     ) : (
                       <span className={styles.muted}>—</span>
@@ -106,7 +108,9 @@ export function TransactionsTable({
                       <span className={styles.amountValue}>
                         {formatTransactionAmount(row.amount_cents)}
                       </span>
-                      <StatusPill tone="success">{transactionStatusLabel()}</StatusPill>
+                      <StatusPill tone={row.imported ? 'neutral' : 'success'}>
+                        {row.imported ? 'Imported' : transactionStatusLabel()}
+                      </StatusPill>
                     </div>
                   </td>
                 </tr>

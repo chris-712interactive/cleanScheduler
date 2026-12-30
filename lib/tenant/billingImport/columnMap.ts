@@ -52,7 +52,7 @@ const INVOICE_ALIASES: Record<string, string[]> = {
   total: ['Total ($)', 'Total', 'Amount'],
   balance: ['Balance ($)', 'Balance', 'Remaining balance', 'Due', 'Amount Due'],
   paid: ['Paid Amount', 'Paid', 'Previous payments'],
-  dueDate: ['Due date', 'Due Date', 'Due'],
+  dueDate: ['Due date', 'Due Date'],
   tax: ['Tax amount ($)', 'Tax', 'Tax Amount'],
   discount: ['Discount ($)', 'Discount'],
   createdAt: ['Issued date', 'Created Date', 'Created', 'Invoice Date'],
@@ -78,13 +78,17 @@ export function suggestBillingColumnMap(
 ): BillingImportColumnMap {
   const aliases = aliasesForKind(kind);
   const map: BillingImportColumnMap = {};
+  const used = new Set<string>();
   for (const field of fieldsForKind(kind)) {
     for (const alias of aliases[field.key] ?? [field.label]) {
       const index = findHeaderIndex(headers, alias);
-      if (index >= 0) {
-        map[field.key] = headers[index];
-        break;
-      }
+      if (index < 0) continue;
+      const header = headers[index]!;
+      const key = header.trim().toLowerCase();
+      if (used.has(key)) continue;
+      map[field.key] = header;
+      used.add(key);
+      break;
     }
   }
   return map;
@@ -138,12 +142,49 @@ function splitName(fullName: string | null): { firstName: string | null; lastNam
   };
 }
 
-function parseDateValue(raw: string): string | null {
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const US_DATE_ONLY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+
+function plausibleYear(year: number): boolean {
+  return year >= 1990 && year <= 2100;
+}
+
+function noonUtc(year: number, month: number, day: number): string | null {
+  if (!plausibleYear(year) || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return date.toISOString();
+}
+
+export function parseDateValue(raw: string): string | null {
   const value = collapseWhitespace(raw);
   if (!value) return null;
-  const iso = Date.parse(value);
-  if (Number.isNaN(iso)) return null;
-  return new Date(iso).toISOString();
+  if (/^\d+(\.\d+)?$/.test(value)) return null;
+
+  const isoDate = value.match(DATE_ONLY);
+  if (isoDate) {
+    return noonUtc(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]));
+  }
+  const usDate = value.match(US_DATE_ONLY);
+  if (usDate) {
+    return noonUtc(Number(usDate[3]), Number(usDate[1]), Number(usDate[2]));
+  }
+
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) return null;
+  const date = new Date(parsed);
+  if (!plausibleYear(date.getUTCFullYear())) return null;
+  const hasTime = /t|\d:\d/i.test(value);
+  if (!hasTime) {
+    return noonUtc(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+  }
+  return date.toISOString();
 }
 
 export function mapBillingRows(params: {

@@ -223,7 +223,7 @@ function draftSignature(draft: ServiceImportDraft): string {
 function conflictingImportedIds(drafts: ServiceImportDraft[]): Set<string> {
   const groups = new Map<string, ServiceImportDraft[]>();
   for (const draft of drafts) {
-    if (draft.error || !draft.selected || !draft.importedId) continue;
+    if (draft.error || !draft.importedId) continue;
     const list = groups.get(draft.importedId) ?? [];
     list.push(draft);
     groups.set(draft.importedId, list);

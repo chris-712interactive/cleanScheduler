@@ -8,8 +8,9 @@ export function formatInvoiceListHeading(
   id: string,
   title?: string | null,
   importedInvoiceId?: string | null,
+  importedSourceLabel?: string | null,
 ): string {
-  const ref = formatInvoiceReference(id, title, importedInvoiceId);
+  const ref = formatInvoiceReference(id, title, importedInvoiceId, importedSourceLabel);
   if (/^invoice\b/i.test(ref)) return ref;
   return `Invoice #${ref}`;
 }

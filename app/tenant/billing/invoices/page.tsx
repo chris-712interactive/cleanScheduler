@@ -33,6 +33,7 @@ import {
 import { canExportReports } from '@/lib/tenant/reportPermissions';
 import { loadInvoicePropertyLabels } from '@/lib/billing/invoiceProperty';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
+import { collidingImportedInvoiceIds } from '@/lib/billing/importedInvoiceFields';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { BillingListPagination } from '../BillingListPagination';
 import { InvoiceListSearchForm } from './InvoiceListSearchForm';
@@ -48,6 +49,7 @@ type InvoiceRow = {
   created_at: string;
   property_id: string | null;
   imported_invoice_id?: string | null;
+  imported_source?: string | null;
   customers: {
     customer_identities: {
       first_name: string | null;
@@ -113,6 +115,7 @@ export default async function TenantCustomerInvoicesPage({
       created_at,
       property_id,
       imported_invoice_id,
+      imported_source,
       customers (
         customer_identities (
           first_name,
@@ -132,7 +135,9 @@ export default async function TenantCustomerInvoicesPage({
     if (error && isMissingColumnError(error, 'imported_invoice_id')) {
       let fallback = db
         .from('tenant_invoices')
-        .select(invoiceSelect.replace('imported_invoice_id,', ''), { count: 'exact' })
+        .select(invoiceSelect.replace('imported_invoice_id,', '').replace('imported_source,', ''), {
+          count: 'exact',
+        })
         .eq('tenant_id', membership.tenantId)
         .order('created_at', { ascending: false });
       const fallbackFilter = orFilter?.replace(/,?imported_invoice_id\.ilike\.[^,]+/, '') ?? null;
@@ -154,6 +159,9 @@ export default async function TenantCustomerInvoicesPage({
         membership.tenantId,
         rows.map((row) => row.property_id),
       );
+  const collidingInvoiceIds = listError
+    ? new Set<string>()
+    : await collidingImportedInvoiceIds(db, membership.tenantId);
   const totalPages = Math.max(1, Math.ceil(totalCount / BILLING_LIST_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
 
@@ -222,7 +230,21 @@ export default async function TenantCustomerInvoicesPage({
                   <article className={styles.card}>
                     <div className={styles.cardLeft}>
                       <p className={styles.invoiceHeading}>
-                        {formatInvoiceListHeading(inv.id, inv.title, inv.imported_invoice_id)}
+                        {formatInvoiceListHeading(
+                          inv.id,
+                          inv.title,
+                          inv.imported_invoice_id,
+                          inv.imported_invoice_id &&
+                            collidingInvoiceIds.has(inv.imported_invoice_id)
+                            ? inv.imported_source === 'jobber'
+                              ? 'Jobber'
+                              : inv.imported_source === 'housecall'
+                                ? 'Housecall Pro'
+                                : inv.imported_source
+                                  ? 'Spreadsheet'
+                                  : null
+                            : null,
+                        )}
                       </p>
                       <p className={styles.customerName}>{customerLabelFromRow(inv)}</p>
                       {inv.property_id && propertyLabels.get(inv.property_id) ? (

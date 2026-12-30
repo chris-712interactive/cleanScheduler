@@ -4,6 +4,7 @@ import {
   matchScheduleImportProperty,
 } from '@/lib/tenant/scheduleImport/matchExisting';
 import type { ExistingScheduleCustomer } from '@/lib/tenant/scheduleImport/types';
+import { formatUsdFromCents } from '@/lib/format/money';
 import {
   jobberQuoteTotalIsUncertain,
   JOBBER_QUOTE_TOTAL_UNCERTAIN_REASON,
@@ -66,7 +67,7 @@ function draftSignature(draft: BillingImportDraft): string {
 function conflictingIds(drafts: BillingImportDraft[]): Set<string> {
   const groups = new Map<string, BillingImportDraft[]>();
   for (const draft of drafts) {
-    if (draft.error || !draft.selected || !draft.importedId) continue;
+    if (draft.error || !draft.importedId) continue;
     const list = groups.get(draft.importedId) ?? [];
     list.push(draft);
     groups.set(draft.importedId, list);
@@ -84,6 +85,24 @@ function addDays(iso: string, days: number): string {
   const date = new Date(iso);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString();
+}
+
+function formatImportedTotal(cents: number | null): string {
+  return cents == null ? 'the file total' : formatUsdFromCents(cents);
+}
+
+function matchBillingImportProperty(
+  customer: BillingCustomer,
+  draft: BillingImportDraft,
+): { propertyId: string | null; reason: string | null; detail: string | null } {
+  const street = (draft.street ?? '').trim();
+  if (!street && customer.properties.length === 0) {
+    return { propertyId: null, reason: null, detail: null };
+  }
+  return matchScheduleImportProperty(customer, {
+    street: draft.street,
+    postalCode: draft.postalCode,
+  });
 }
 
 export function disposeBillingImportDrafts(params: {
@@ -145,10 +164,7 @@ export function disposeBillingImportDrafts(params: {
       return skip(draft, 'Only active customers can receive imported quotes or invoices.');
     }
 
-    const property = matchScheduleImportProperty(customer, {
-      street: draft.street,
-      postalCode: draft.postalCode,
-    });
+    const property = matchBillingImportProperty(customer, draft);
     if (property.reason) {
       return skip(draft, property.detail ?? 'No matching service address.', {
         matchedCustomerId: customer.customerId,
@@ -165,19 +181,6 @@ export function disposeBillingImportDrafts(params: {
       }
       if ((draft.collectedDepositCents ?? 0) > 0) {
         return skip(draft, 'Quotes with a collected deposit need manual handling.', {
-          matchedCustomerId: customer.customerId,
-          matchedCustomerName: customer.displayName,
-        });
-      }
-      if (
-        jobberQuoteTotalIsUncertain({
-          source: params.source,
-          taxCents: draft.taxCents,
-          discountCents: draft.discountCents,
-          taxPercent: draft.taxPercent,
-        })
-      ) {
-        return skip(draft, JOBBER_QUOTE_TOTAL_UNCERTAIN_REASON, {
           matchedCustomerId: customer.customerId,
           matchedCustomerName: customer.displayName,
         });
@@ -236,8 +239,20 @@ export function disposeBillingImportDrafts(params: {
           'A native quote already has the same customer, amount, and title or expiry. This row stays unchecked.',
         );
       }
+      const jobberUncertain = jobberQuoteTotalIsUncertain({
+        source: params.source,
+        taxCents: draft.taxCents,
+        discountCents: draft.discountCents,
+        taxPercent: draft.taxPercent,
+      });
+      if (jobberUncertain) {
+        warnings.push(
+          `${JOBBER_QUOTE_TOTAL_UNCERTAIN_REASON} The imported total will be ${formatImportedTotal(draft.totalCents)}.`,
+        );
+      }
       let status = decided.status;
-      let selected = !decided.unchecked && !native && (draft.requiredDepositCents ?? 0) <= 0;
+      let selected =
+        !decided.unchecked && !native && !jobberUncertain && (draft.requiredDepositCents ?? 0) <= 0;
       if (customer.consultationBlocked && status === 'sent') {
         status = 'draft';
         selected = false;
@@ -250,7 +265,18 @@ export function disposeBillingImportDrafts(params: {
       return {
         draft: { ...draft, selected, warnings },
         action: 'create',
-        skipReason: selected ? null : (warnings[warnings.length - 1] ?? 'Unchecked in preview.'),
+        skipReason: selected
+          ? null
+          : (warnings.find(
+              (item) =>
+                item.includes('Jobber') ||
+                item.includes('consultation') ||
+                item.includes('native') ||
+                item.includes('deposit') ||
+                item.includes('draft'),
+            ) ??
+            warnings[warnings.length - 1] ??
+            'Unchecked in preview.'),
         matchedCustomerId: customer.customerId,
         matchedCustomerName: customer.displayName,
         matchedPropertyId: property.propertyId,

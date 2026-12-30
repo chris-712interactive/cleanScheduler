@@ -135,14 +135,18 @@ export async function getVisitRelatedRecords(
   if (invoiceId) {
     const { data: invoice } = await db
       .from('tenant_invoices')
-      .select('id, title')
+      .select('id, title, imported_invoice_id')
       .eq('tenant_id', tenantId)
       .eq('id', invoiceId)
       .maybeSingle();
     if (invoice) {
       links.push({
         label: 'Invoice',
-        detail: formatInvoiceReference(invoice.id, invoice.title),
+        detail: formatInvoiceReference(
+          invoice.id,
+          invoice.title,
+          'imported_invoice_id' in invoice ? invoice.imported_invoice_id : null,
+        ),
         href: `/billing/invoices/${invoice.id}`,
       });
     }
