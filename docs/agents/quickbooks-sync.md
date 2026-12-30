@@ -42,7 +42,7 @@ The safe view is the read path for a member JWT. Server pages use the service ro
 
 ## Sync
 
-Customers, invoices, and payments each get one row in `tenant_quickbooks_record_links`. The external key is `CSC` / `CSI` / `CSP` plus the first 17 hex characters of the id (20 characters, under the QuickBooks DocNumber limit). Triggers enqueue a pending row when a connected workspace changes a customer name, an invoice total or status, or a payment, including a negative refund row and a bounced payment. Draft invoices are not queued until they leave draft. Connecting also runs `enqueue_quickbooks_backfill`.
+Imported invoices and every payment on them stay out of QuickBooks, including later payments collected in cleanScheduler. The invoice shows **Not synced**. Customers, invoices, and payments each get one row in `tenant_quickbooks_record_links`. The external key is `CSC` / `CSI` / `CSP` plus the first 17 hex characters of the id (20 characters, under the QuickBooks DocNumber limit). Triggers enqueue a pending row when a connected workspace changes a customer name, an invoice total or status, or a payment, including a negative refund row and a bounced payment. Draft invoices are not queued until they leave draft. Connecting also runs `enqueue_quickbooks_backfill`.
 
 The worker queries by that key before it creates. A later edit GETs the current SyncToken and POSTs an update with that token. A stale SyncToken (`5010`) is read again once. The QuickBooks id is kept after a failure so the next run cannot create a second record. A void invoice is voided in QuickBooks. A bounced payment is deleted there. A negative payment is a RefundReceipt. If that QuickBooks record is already gone, the next run keeps the saved id and does not create another one.
 

@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canImportTenantServices } from '@/lib/tenant/serviceImport/access';
 import { buildServiceImportErrorCsv } from '@/lib/tenant/serviceImport/errorCsv';
+import { templatesForServiceImportPreview } from '@/lib/tenant/serviceImport/loadExisting';
 import { disposeServiceImportDrafts } from '@/lib/tenant/serviceImport/matchExisting';
 import { parseServiceImportCsv } from '@/lib/tenant/serviceImport/parseServiceImportCsv';
+import { liveServiceImportCounts } from '@/lib/tenant/serviceImport/preview';
 import {
   formatJobTypeSettingsPrice,
   quotePrefillFromJobType,
@@ -117,6 +119,30 @@ describe('service CSV import', () => {
     expect(parsed.parsed.drafts[0]?.error).toMatch(/residential/);
   });
 
+  it('links a built-in name on an empty catalog without writing during preview', () => {
+    const parsed = parse(
+      ['Name,Price', 'Standard cleaning,140', 'Post construction,300'].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const starter = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: templatesForServiceImportPreview([]),
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: false,
+      customCount: 0,
+    });
+    expect(starter[0]?.action).toBe('link');
+    expect(starter[1]?.action).toBe('offer_only');
+    const actions = readFileSync(
+      join(process.cwd(), 'app/tenant/settings/services/importActions.ts'),
+      'utf8',
+    );
+    expect(actions).toContain('templatesForServiceImportPreview(templates)');
+    expect(actions).not.toContain('ensureTenantJobTypeCatalog');
+  });
+
   it('links a matching built-in and creates custom types only on Pro', () => {
     const parsed = parse(
       [
@@ -223,6 +249,54 @@ describe('service CSV import', () => {
     expect(unknown.ok).toBe(true);
     if (!unknown.ok) return;
     expect(unknown.parsed.drafts[0]?.error).toMatch(/not recognized/);
+  });
+
+  it('detects conflicting imported ids even when one row is unchecked', () => {
+    const parsed = parse(
+      ['Name,Price,Previous system ID', 'Kitchen clean,80,S-9', 'Bath clean,90,S-9'].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const drafts = parsed.parsed.drafts.map((draft, index) =>
+      index === 1 ? { ...draft, selected: false } : draft,
+    );
+    const rows = disposeServiceImportDrafts({
+      drafts,
+      templates: [builtIn],
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: true,
+      customCount: 0,
+    });
+    expect(rows[0]?.skipReason).toMatch(/imported id conflicts/);
+  });
+
+  it('skips every row when the same imported id has different names', () => {
+    const parsed = parse(
+      [
+        'Name,Price,Previous system ID',
+        'Kitchen clean,80,S-9',
+        'Bath clean,90,S-9',
+        'Same offer,40,S-8',
+        'Same offer,40,S-8',
+      ].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: [builtIn],
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: true,
+      customCount: 0,
+    });
+    expect(rows[0]?.action).toBe('skip');
+    expect(rows[1]?.action).toBe('skip');
+    expect(rows[0]?.skipReason).toMatch(/imported id conflicts/);
+    expect(rows[1]?.skipReason).toMatch(/imported id conflicts/);
+    expect(rows[2]?.action).toBe('create');
+    expect(rows[3]?.skipReason).toMatch(/repeated/);
   });
 
   it('skips every conflicting duplicate and keeps the first identical row', () => {
@@ -391,6 +465,37 @@ describe('service CSV import', () => {
         bathrooms: null,
       }).hint,
     ).toMatch(/bedrooms/);
+  });
+
+  it('lists only imported unlinked booking offers on job types', () => {
+    const loader = readFileSync(
+      join(process.cwd(), 'lib/tenant/serviceImport/loadQuotePrices.ts'),
+      'utf8',
+    );
+    expect(loader).toContain(".not('imported_at', 'is', null)");
+  });
+
+  it('updates new job type counts as soon as a row is unchecked', () => {
+    const parsed = parse(['Name,Price', 'Post construction,300', 'Window wash,80'].join('\n'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: [builtIn],
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: true,
+      customCount: 0,
+    });
+    expect(liveServiceImportCounts(rows, {}).create).toBe(2);
+    expect(liveServiceImportCounts(rows, { '2': { selected: false } }).create).toBe(1);
+    expect(liveServiceImportCounts(rows, { '2': { selected: false } }).skip).toBe(1);
+  });
+
+  it('counts every preview skip on confirm, not only unchecked rows', () => {
+    const commit = readFileSync(join(process.cwd(), 'lib/tenant/serviceImport/commit.ts'), 'utf8');
+    expect(commit).toContain('skipped: issues.length');
+    expect(commit).not.toContain("issue.reason === 'Unchecked in preview.'");
   });
 
   it('writes a formula-safe error CSV and does not send notifications', () => {

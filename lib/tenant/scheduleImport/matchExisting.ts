@@ -78,7 +78,7 @@ function uniqueMatch(matches: ExistingScheduleCustomer[]): {
   return { customer: unique[0] ?? null, ambiguous: false };
 }
 
-type CustomerIndex = {
+export type CustomerIndex = {
   byRef: Map<string, ExistingScheduleCustomer[]>;
   byEmail: Map<string, ExistingScheduleCustomer[]>;
   byPhoneLast: Map<string, ExistingScheduleCustomer[]>;
@@ -125,6 +125,27 @@ function indexCustomers(existing: ExistingScheduleCustomer[]): CustomerIndex {
     if (full) pushIndex(index.byName, full, customer);
   }
   return index;
+}
+
+export function indexScheduleImportCustomers(existing: ExistingScheduleCustomer[]): CustomerIndex {
+  return indexCustomers(existing);
+}
+
+export function matchScheduleImportCustomer(
+  draft: Pick<
+    ScheduleImportDraft,
+    'customerExternalRef' | 'email' | 'phone' | 'lastName' | 'firstName' | 'fullName' | 'street'
+  >,
+  index: CustomerIndex,
+): { customer: ExistingScheduleCustomer | null; ambiguous: boolean } {
+  return matchCustomer(draft as ScheduleImportDraft, index);
+}
+
+export function matchScheduleImportProperty(
+  customer: ExistingScheduleCustomer,
+  draft: Pick<ScheduleImportDraft, 'street' | 'postalCode'>,
+): { propertyId: string | null; reason: ScheduleImportSkipReason | null; detail: string | null } {
+  return matchProperty(customer, draft as ScheduleImportDraft);
 }
 
 function matchCustomer(

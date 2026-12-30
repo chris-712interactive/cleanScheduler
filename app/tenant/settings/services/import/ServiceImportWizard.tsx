@@ -12,6 +12,7 @@ import {
   buildServiceImportTemplateCsv,
 } from '@/lib/tenant/serviceImport/errorCsv';
 import { serviceSkipReasonLabel } from '@/lib/tenant/serviceImport/matchExisting';
+import { liveServiceImportCounts } from '@/lib/tenant/serviceImport/preview';
 import {
   SERVICE_IMPORT_FIELDS,
   type ServiceImportColumnMap,
@@ -125,10 +126,13 @@ export function ServiceImportWizard({
     setResult(next);
   }
 
+  const liveCounts = preview ? liveServiceImportCounts(preview.rows, overrides) : null;
+
   const canCommit =
     preview != null &&
+    liveCounts != null &&
     !mapDirty &&
-    (preview.counts.create > 0 || preview.counts.link > 0 || preview.counts.offerOnly > 0) &&
+    (liveCounts.create > 0 || liveCounts.link > 0 || liveCounts.offerOnly > 0) &&
     pending == null;
 
   const issues: ServiceImportIssue[] = [
@@ -271,20 +275,20 @@ export function ServiceImportWizard({
           ) : null}
           <ul className={styles.counts}>
             <li className={styles.count}>
-              <span className={styles.countValue}>{preview.counts.create}</span>
+              <span className={styles.countValue}>{liveCounts?.create ?? 0}</span>
               <span className={styles.countLabel}>New job types</span>
             </li>
             <li className={styles.count}>
-              <span className={styles.countValue}>{preview.counts.link}</span>
+              <span className={styles.countValue}>{liveCounts?.link ?? 0}</span>
               <span className={styles.countLabel}>Linked</span>
             </li>
             <li className={styles.count}>
-              <span className={styles.countValue}>{preview.counts.offerOnly}</span>
+              <span className={styles.countValue}>{liveCounts?.offerOnly ?? 0}</span>
               <span className={styles.countLabel}>Offers only</span>
             </li>
             <li className={styles.count}>
               <span className={styles.countValue}>
-                {preview.counts.skip + preview.counts.invalid}
+                {(liveCounts?.skip ?? 0) + (liveCounts?.invalid ?? 0)}
               </span>
               <span className={styles.countLabel}>Skipped</span>
             </li>

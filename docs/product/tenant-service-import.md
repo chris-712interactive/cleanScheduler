@@ -30,7 +30,7 @@ A blank duration uses 120 minutes and is flagged. Hourly rows, $0 rows, duration
 
 ## Re-import
 
-Match order is imported service id for that workspace and source, then trimmed case-insensitive name and property kind. Matched rows are skipped, including inactive ones. Nothing is reactivated, deleted, or repriced. A conflicting imported id or an ambiguous name is skipped and listed in the error CSV. Identical duplicates in the file keep the first row. Conflicting duplicates skip every row with that name.
+Match order is imported service id for that workspace and source, then trimmed case-insensitive name and property kind. Matched rows are skipped, including inactive ones. Nothing is reactivated, deleted, or repriced. A conflicting imported id or an ambiguous name is skipped and listed in the error CSV. Identical duplicates in the file keep the first row. Conflicting duplicates skip every row with that name or imported id. On an empty catalog, preview shows a built-in name such as Standard cleaning as a link, matching commit.
 
 ## Out of scope
 

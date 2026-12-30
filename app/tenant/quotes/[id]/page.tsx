@@ -431,7 +431,11 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
       ) : null}
       <PageHeader
         title={row.title}
-        description={`${QUOTE_STATUS_LABEL[row.status]} · ${formatQuoteMoney(row.amount_cents, row.currency)} · Version ${row.version_number}`}
+        description={`${QUOTE_STATUS_LABEL[row.status]} · ${formatQuoteMoney(row.amount_cents, row.currency)} · Version ${row.version_number}${
+          'imported_quote_id' in row && row.imported_quote_id
+            ? ` · Quote ${row.imported_quote_id}${'imported_source' in row && row.imported_source ? ` · ${row.imported_source}` : ''}`
+            : ''
+        }`}
         actions={
           <div className={styles.quoteHeaderActions}>
             {canManageQuotes ? (

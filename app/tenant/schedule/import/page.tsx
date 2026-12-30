@@ -41,7 +41,9 @@ export default async function TenantScheduleImportPage() {
             Import <Link href="/settings/services/import">services and prices</Link> first so job
             type names can supply default durations. After visits are imported,{' '}
             <Link href="/employees/import">import employees</Link> and{' '}
-            <Link href="/employees/import/assign">assign imported visits</Link>.
+            <Link href="/employees/import/assign">assign imported visits</Link>. Open quotes and
+            unpaid invoices can be imported from <Link href="/quotes/import">Quotes</Link> and{' '}
+            <Link href="/billing/invoices/import">Invoices</Link>.
           </p>
         </Card>
       ) : (

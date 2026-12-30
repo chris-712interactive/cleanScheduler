@@ -7,6 +7,7 @@ export interface CustomerActivityQuote {
   status: string;
   amountCents: number;
   createdAt: string;
+  importedQuoteId?: string | null;
 }
 
 export interface CustomerActivityInvoice {
@@ -16,6 +17,7 @@ export interface CustomerActivityInvoice {
   amountCents: number;
   amountPaidCents: number;
   createdAt: string;
+  importedInvoiceId?: string | null;
 }
 
 export interface CustomerActivityVisit {
@@ -48,10 +50,17 @@ export async function getCustomerActivitySnapshot(
   tenantId: string,
   customerId: string,
 ): Promise<CustomerActivitySnapshot> {
-  const [quotesRes, invoicesRes, visitsRes] = await Promise.all([
+  const visitsPromise = db
+    .from('tenant_scheduled_visits')
+    .select('id, title, status, starts_at')
+    .eq('tenant_id', tenantId)
+    .eq('customer_id', customerId)
+    .order('starts_at', { ascending: false })
+    .limit(LIST_LIMIT);
+  let [quotesRes, invoicesRes] = await Promise.all([
     db
       .from('tenant_quotes')
-      .select('id, title, status, amount_cents, created_at')
+      .select('id, title, status, amount_cents, created_at, imported_quote_id')
       .eq('tenant_id', tenantId)
       .eq('customer_id', customerId)
       .is('superseded_by_quote_id', null)
@@ -59,19 +68,33 @@ export async function getCustomerActivitySnapshot(
       .limit(LIST_LIMIT),
     db
       .from('tenant_invoices')
-      .select('id, title, status, amount_cents, amount_paid_cents, created_at')
+      .select('id, title, status, amount_cents, amount_paid_cents, created_at, imported_invoice_id')
       .eq('tenant_id', tenantId)
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false })
       .limit(LIST_LIMIT),
-    db
-      .from('tenant_scheduled_visits')
-      .select('id, title, status, starts_at')
+  ]);
+  const visitsRes = await visitsPromise;
+
+  if (quotesRes.error) {
+    quotesRes = (await db
+      .from('tenant_quotes')
+      .select('id, title, status, amount_cents, created_at')
       .eq('tenant_id', tenantId)
       .eq('customer_id', customerId)
-      .order('starts_at', { ascending: false })
-      .limit(LIST_LIMIT),
-  ]);
+      .is('superseded_by_quote_id', null)
+      .order('created_at', { ascending: false })
+      .limit(LIST_LIMIT)) as typeof quotesRes;
+  }
+  if (invoicesRes.error) {
+    invoicesRes = (await db
+      .from('tenant_invoices')
+      .select('id, title, status, amount_cents, amount_paid_cents, created_at')
+      .eq('tenant_id', tenantId)
+      .eq('customer_id', customerId)
+      .order('created_at', { ascending: false })
+      .limit(LIST_LIMIT)) as typeof invoicesRes;
+  }
 
   const invoices = invoicesRes.data ?? [];
   const invoiceIds = invoices.map((row) => row.id);
@@ -112,6 +135,7 @@ export async function getCustomerActivitySnapshot(
       status: row.status,
       amountCents: row.amount_cents ?? 0,
       createdAt: row.created_at,
+      importedQuoteId: 'imported_quote_id' in row ? (row.imported_quote_id as string | null) : null,
     })),
     invoices: invoices.map((row) => ({
       id: row.id,
@@ -120,6 +144,8 @@ export async function getCustomerActivitySnapshot(
       amountCents: row.amount_cents ?? 0,
       amountPaidCents: row.amount_paid_cents,
       createdAt: row.created_at,
+      importedInvoiceId:
+        'imported_invoice_id' in row ? (row.imported_invoice_id as string | null) : null,
     })),
     visits: (visitsRes.data ?? []).map((row) => ({
       id: row.id,

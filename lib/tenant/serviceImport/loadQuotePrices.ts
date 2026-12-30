@@ -84,10 +84,11 @@ export async function loadUnlinkedOfferPrices(
   const offers = await admin
     .from('tenant_instant_booking_offers')
     .select(
-      'id, name, service_template_id, pricing_method, base_amount_cents, per_sqft_cents, per_bedroom_cents, per_bathroom_cents',
+      'id, name, service_template_id, pricing_method, base_amount_cents, per_sqft_cents, per_bedroom_cents, per_bathroom_cents, imported_at',
     )
     .eq('tenant_id', tenantId)
     .is('service_template_id', null)
+    .not('imported_at', 'is', null)
     .order('name');
   if (offers.error) {
     if (isMissingServiceImportSchema(offers.error)) return [];

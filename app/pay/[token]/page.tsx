@@ -2,6 +2,10 @@ import { notFound } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { formatUsdFromCents } from '@/lib/format/money';
+import {
+  invoicePageTitle,
+  missingImportedInvoiceColumn,
+} from '@/lib/billing/importedInvoiceFields';
 import { GuestPayCheckoutButton } from './GuestPayCheckoutButton';
 import styles from './pay.module.scss';
 
@@ -52,13 +56,27 @@ export default async function GuestInvoicePayPage({
     );
   }
 
-  const [{ data: inv }, { data: tenant }, gate] = await Promise.all([
-    admin
-      .from('tenant_invoices')
-      .select('id, title, status, amount_cents, amount_paid_cents, currency')
-      .eq('id', row.invoice_id)
-      .eq('tenant_id', row.tenant_id)
-      .maybeSingle(),
+  const invoiceSelect =
+    'id, title, status, amount_cents, amount_paid_cents, currency, imported_invoice_id';
+  const invoiceRead = await admin
+    .from('tenant_invoices')
+    .select(invoiceSelect)
+    .eq('id', row.invoice_id)
+    .eq('tenant_id', row.tenant_id)
+    .maybeSingle();
+  const inv =
+    invoiceRead.error && missingImportedInvoiceColumn(invoiceRead.error)
+      ? (
+          await admin
+            .from('tenant_invoices')
+            .select('id, title, status, amount_cents, amount_paid_cents, currency')
+            .eq('id', row.invoice_id)
+            .eq('tenant_id', row.tenant_id)
+            .maybeSingle()
+        ).data
+      : invoiceRead.data;
+
+  const [{ data: tenant }, gate] = await Promise.all([
     admin.from('tenants').select('name, slug').eq('id', row.tenant_id).maybeSingle(),
     requireConnectForOnlinePayments(admin, row.tenant_id),
   ]);
@@ -97,7 +115,7 @@ export default async function GuestInvoicePayPage({
     <main className={styles.page}>
       <p className={styles.eyebrow}>{tenantName}</p>
       <h1 className={styles.title}>Pay invoice</h1>
-      <p className={styles.invoiceTitle}>{inv.title}</p>
+      <p className={styles.invoiceTitle}>{invoicePageTitle(inv)}</p>
       <p className={styles.amount}>{formatUsdFromCents(remaining)} due</p>
       {error ? (
         <p className={styles.body} role="alert">

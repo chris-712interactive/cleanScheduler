@@ -14,6 +14,7 @@ export type CustomerQuoteListRow = {
   version_number: number;
   customer_id: string | null;
   tenants: { name: string } | null;
+  imported_quote_id?: string | null;
 };
 
 type AdminClient = SupabaseClient<Database>;
@@ -40,6 +41,7 @@ export async function fetchCustomerQuoteList(
       valid_until,
       version_number,
       customer_id,
+      imported_quote_id,
       tenants:tenants!inner ( name )
     `,
     )
@@ -47,6 +49,32 @@ export async function fetchCustomerQuoteList(
     .neq('status', 'draft')
     .is('superseded_by_quote_id', null)
     .order('updated_at', { ascending: false });
+
+  if (error && error.message.toLowerCase().includes('imported_quote_id')) {
+    const fallback = await admin
+      .from('tenant_quotes')
+      .select(
+        `
+      id,
+      title,
+      status,
+      amount_cents,
+      currency,
+      created_at,
+      updated_at,
+      valid_until,
+      version_number,
+      customer_id,
+      tenants:tenants!inner ( name )
+    `,
+      )
+      .in('customer_id', customerIds)
+      .neq('status', 'draft')
+      .is('superseded_by_quote_id', null)
+      .order('updated_at', { ascending: false });
+    if (fallback.error) return { rows: [], error: fallback.error.message };
+    return { rows: (fallback.data ?? []) as CustomerQuoteListRow[], error: null };
+  }
 
   if (error) {
     return { rows: [], error: error.message };

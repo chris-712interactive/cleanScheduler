@@ -4,6 +4,7 @@ import { customerPortalUrlForTenant } from '@/lib/portal/customerPortalOrigin';
 import { isOutboundSuppressed, suppressedProviderResult } from '@/lib/outbound/suppression';
 import { sendTransactionalSms } from '@/lib/sms/sendTransactionalSms';
 import type { QuoteNotificationEvent } from '@/lib/tenant/quoteNotifications';
+import { quoteNotificationTitle } from '@/lib/billing/importedQuoteFields';
 
 type Admin = SupabaseClient<Database>;
 
@@ -108,6 +109,12 @@ export async function sendQuoteNotificationSms(
   if (!flags) return { ok: true };
 
   const tname = await tenantName(admin, params.tenantId);
+  const quoteTitle = await quoteNotificationTitle(
+    admin,
+    params.tenantId,
+    params.quoteId,
+    params.quoteTitle,
+  );
 
   if (event === 'quote_sent' && flags.sms_sent) {
     const { phone, prefersEmailOnly } = await customerPhoneAndContactPref(admin, params.customerId);
@@ -122,7 +129,7 @@ export async function sendQuoteNotificationSms(
       payload: {
         purpose: 'quote_sent',
         tenantName: tname,
-        quoteTitle: params.quoteTitle,
+        quoteTitle,
         link,
       },
     });
@@ -143,7 +150,7 @@ export async function sendQuoteNotificationSms(
       payload: {
         purpose: 'quote_accepted',
         tenantName: tname,
-        quoteTitle: params.quoteTitle,
+        quoteTitle,
       },
     });
     if (!sent.ok) {
@@ -161,7 +168,7 @@ export async function sendQuoteNotificationSms(
       payload: {
         purpose: 'quote_declined',
         tenantName: tname,
-        quoteTitle: params.quoteTitle,
+        quoteTitle,
       },
     });
     if (!sent.ok) {

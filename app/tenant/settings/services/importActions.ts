@@ -11,6 +11,7 @@ import {
   countCustomServiceTypes,
   loadExistingServiceOffers,
   loadExistingServiceTemplates,
+  templatesForServiceImportPreview,
 } from '@/lib/tenant/serviceImport/loadExisting';
 import { disposeServiceImportDrafts } from '@/lib/tenant/serviceImport/matchExisting';
 import {
@@ -142,7 +143,7 @@ async function planServiceImport(
   const customTypesEnabled = isFeatureEnabled(tier, 'customServiceTypes');
   const dispositions = disposeServiceImportDrafts({
     drafts,
-    templates,
+    templates: templatesForServiceImportPreview(templates),
     offers,
     source: parsedCsv.parsed.source,
     customTypesEnabled,

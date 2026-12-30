@@ -31,6 +31,10 @@ import {
   customerInvoicePayUnavailableMessage,
 } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { formatInvoiceDueDate } from '@/lib/billing/invoiceCalendarDate';
+import {
+  invoicePageTitle,
+  missingImportedInvoiceColumn,
+} from '@/lib/billing/importedInvoiceFields';
 import styles from '../invoices.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +55,7 @@ type InvoiceDetailRow = {
   hosted_invoice_url: string | null;
   invoice_pdf_url: string | null;
   source: string | null;
+  imported_invoice_id?: string | null;
   applied_promo_code: string | null;
   promo_discount_cents: number;
   wallet_credit_applied_cents: number;
@@ -109,6 +114,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
       hosted_invoice_url,
       invoice_pdf_url,
       source,
+      imported_invoice_id,
       applied_promo_code,
       promo_discount_cents,
       wallet_credit_applied_cents,
@@ -120,7 +126,40 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
     .maybeSingle();
 
   let invoiceRow: InvoiceDetailRow | null = inv as InvoiceDetailRow | null;
-  if (error) {
+  if (error && missingImportedInvoiceColumn(error)) {
+    const importedFallback = await admin
+      .from('tenant_invoices')
+      .select(
+        `
+      id,
+      title,
+      status,
+      amount_cents,
+      amount_paid_cents,
+      due_date,
+      notes,
+      line_items,
+      created_at,
+      property_id,
+      tenant_id,
+      customer_id,
+      hosted_invoice_url,
+      invoice_pdf_url,
+      source,
+      applied_promo_code,
+      promo_discount_cents,
+      wallet_credit_applied_cents,
+      tenants:tenants!inner ( name, stripe_connect_status, timezone, business_email, business_phone )
+    `,
+      )
+      .eq('id', id)
+      .in('customer_id', ctx.customerIds)
+      .maybeSingle();
+    invoiceRow = importedFallback.data as InvoiceDetailRow | null;
+    if (importedFallback.error) {
+      invoiceRow = null;
+    }
+  } else if (error) {
     const fallback = await admin
       .from('tenant_invoices')
       .select(
@@ -212,7 +251,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
   return (
     <>
       <PageHeader
-        title={row.title}
+        title={invoicePageTitle(row)}
         description={`${tenants?.name ?? 'Provider'} · ${row.status}`}
       />
 
