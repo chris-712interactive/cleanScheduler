@@ -4,13 +4,13 @@ Tenant-managed **service zones** organize customer locations by community or are
 
 ## Surfaces
 
-| Surface            | Route                     | Behavior                                                                     |
-| ------------------ | ------------------------- | ---------------------------------------------------------------------------- |
-| Settings           | `/settings/service-zones` | Owners/admins create, rename, activate/deactivate, and delete unused zones   |
-| Settings hub       | `/settings`               | Card under “Your workspace” with active zone count                           |
-| Customer create    | `/customers/new`          | Optional zone on the primary service location                                |
-| Customer detail    | `/customers/[id]`         | Zone select on each service location                                         |
-| Customer directory | `/customers`              | Filter dropdown + text search matches zone names; primary zone shown on rows |
+| Surface            | Route                     | Behavior                                                                                                                                                                                                             |
+| ------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings           | `/settings/service-zones` | Owners/admins create, rename, activate/deactivate, and delete unused zones. Database writes are limited to owners and admins of that workspace. Every active member can still read them. Apply migration **`0186`**. |
+| Settings hub       | `/settings`               | Card under “Your workspace” with active zone count                                                                                                                                                                   |
+| Customer create    | `/customers/new`          | Optional zone on the primary service location                                                                                                                                                                        |
+| Customer detail    | `/customers/[id]`         | Zone select on each service location                                                                                                                                                                                 |
+| Customer directory | `/customers`              | Filter dropdown + text search matches zone names; primary zone shown on rows                                                                                                                                         |
 
 ## Data model
 
