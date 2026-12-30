@@ -233,6 +233,7 @@ async function runDockerStack() {
     must(process.execPath, [path.join(__dirname, 'seed.mjs')], { env });
     must(process.execPath, [path.join(repoRoot, 'scripts/check-rls-smoke.mjs')], { env });
     must(process.execPath, [path.join(__dirname, 'founding-offer-db.mjs')], { env });
+    must('npx', ['vitest', 'run', 'scripts/local-stack/founding-offer-handlers.test.ts'], { env });
     if (!skipBuild) {
       must('npm', ['run', 'build'], { env });
     }

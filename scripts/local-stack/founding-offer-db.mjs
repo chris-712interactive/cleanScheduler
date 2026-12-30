@@ -61,6 +61,9 @@ try {
   if (!sixth.includes('cap')) {
     throw new Error(`expected cap after concurrent marks, got ${sixth}`);
   }
+  for (const id of ids) {
+    psql(`DELETE FROM public.tenants WHERE id = '${id}'`);
+  }
   console.log('founding-offer-db: concurrent cap passed');
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
