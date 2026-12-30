@@ -5,7 +5,13 @@ import { DataRetentionScheduleTable } from '@/components/marketing/DataRetention
 import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { buildMarketingPageMetadata } from '@/lib/marketing/marketingPageMetadata';
 import { ACTIVE_THIRD_PARTY_SERVICES } from '@/lib/legal/thirdPartyServices';
-import { LEGAL_CONTACT_EMAIL, LEGAL_LAST_UPDATED, PRODUCT_NAME } from '@/lib/legal/site';
+import {
+  DATA_RETENTION_LAST_UPDATED,
+  formatLegalBusinessAddress,
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_OPERATOR_NAME,
+  PRODUCT_NAME,
+} from '@/lib/legal/site';
 import styles from '../legal.module.scss';
 
 export const metadata = buildMarketingPageMetadata({
@@ -27,12 +33,13 @@ export default function DataRetentionPolicyPage() {
           />
 
           <article className={styles.doc}>
-            <p className={styles.meta}>Last updated: {LEGAL_LAST_UPDATED}</p>
+            <p className={styles.meta}>Last updated: {DATA_RETENTION_LAST_UPDATED}</p>
 
             <p>
               This Data Retention and Disposal Policy (&quot;Retention Policy&quot;) explains how{' '}
-              {PRODUCT_NAME} retains, archives, and disposes of information processed through the
-              Service. It supplements our <Link href="/privacy">Privacy Policy</Link> and{' '}
+              {LEGAL_OPERATOR_NAME}, which operates {PRODUCT_NAME}, retains, archives, and disposes
+              of information processed through the Service. It supplements our{' '}
+              <Link href="/privacy">Privacy Policy</Link> and{' '}
               <Link href="/terms">Terms of Service</Link>. Capitalized terms not defined here have
               the meanings given in those documents.
             </p>
@@ -231,7 +238,8 @@ export default function DataRetentionPolicyPage() {
             <p>
               Retention or deletion questions:{' '}
               <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>. You may also use
-              our <Link href="/contact">contact form</Link>.
+              our <Link href="/contact">contact form</Link>. Mail: {LEGAL_OPERATOR_NAME},{' '}
+              {formatLegalBusinessAddress()}.
             </p>
           </article>
         </Container>
