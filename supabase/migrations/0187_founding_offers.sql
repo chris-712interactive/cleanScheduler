@@ -15,6 +15,8 @@
 -- Rollback:
 --   drop trigger if exists launch_program_awards_block_founding on public.launch_program_awards;
 --   drop function if exists public.launch_program_awards_block_founding();
+--   drop table if exists public.founding_offer_email_deliveries;
+--   drop function if exists public.release_founding_checkout(uuid, text);
 --   drop function if exists public.claim_founding_yes(uuid, text);
 --   drop function if exists public.claim_founding_checkout(uuid, text, text, text);
 --   drop function if exists public.unmark_founding_offer(uuid);
@@ -34,12 +36,18 @@ create table public.founding_offers (
   paid_started_at timestamptz,
   prepaid_checkout_session_id text,
   prepaid_payment_intent_id text,
+  checkout_session_id text,
+  checkout_session_expires_at timestamptz,
+  yes_checkout_session_id text,
   stripe_subscription_id text,
   stripe_schedule_id text,
+  stripe_payment_method_id text,
   checkout_claim_token text,
   checkout_claimed_at timestamptz,
   yes_claim_token text,
   yes_claimed_at timestamptz,
+  extra_charge_alert_at timestamptz,
+  extra_charge_alert_detail text,
   continue_yes_at timestamptz,
   continue_yes_by uuid,
   continue_yes_price_cents integer,
@@ -86,6 +94,29 @@ alter table public.founding_offers force row level security;
 
 revoke all on table public.founding_offers from public, anon, authenticated;
 grant select, insert, update, delete on table public.founding_offers to service_role;
+
+create table public.founding_offer_email_deliveries (
+  tenant_id uuid not null
+    references public.founding_offers (tenant_id) on delete cascade,
+  kind text not null,
+  recipient text not null,
+  sent_at timestamptz,
+  last_error text,
+  updated_at timestamptz not null default now(),
+  primary key (tenant_id, kind, recipient),
+  constraint founding_offer_email_deliveries_kind
+    check (kind in ('reminder_21', 'reminder_3', 'locked', 'deletion_warning')),
+  constraint founding_offer_email_deliveries_recipient_len
+    check (char_length(recipient) between 3 and 320)
+);
+
+comment on table public.founding_offer_email_deliveries is
+  'Per-recipient founding email state. One successful send does not hide another recipient failure.';
+
+alter table public.founding_offer_email_deliveries enable row level security;
+alter table public.founding_offer_email_deliveries force row level security;
+revoke all on table public.founding_offer_email_deliveries from public, anon, authenticated;
+grant select, insert, update, delete on table public.founding_offer_email_deliveries to service_role;
 
 create or replace function public.mark_founding_offer(p_tenant uuid, p_actor uuid)
 returns jsonb
@@ -160,6 +191,12 @@ begin
     return jsonb_build_object('ok', false, 'error', 'already_paid');
   end if;
 
+  if existing.status = 'checkout_pending'
+     or existing.checkout_session_id is not null
+     or existing.prepaid_checkout_session_id is not null then
+    return jsonb_build_object('ok', false, 'error', 'checkout_pending');
+  end if;
+
   delete from public.founding_offers where tenant_id = p_tenant;
   return jsonb_build_object('ok', true, 'idempotent', false);
 end;
@@ -181,7 +218,7 @@ set search_path = public
 as $$
 declare
   existing public.founding_offers%rowtype;
-  stale_before timestamptz := now() - interval '30 minutes';
+  stale_before timestamptz := now() - interval '24 hours';
 begin
   if p_tenant is null or p_token is null or length(trim(p_token)) < 8 then
     return jsonb_build_object('ok', false, 'error', 'missing_args');
@@ -206,10 +243,20 @@ begin
   end if;
 
   if existing.checkout_claim_token is not null
-     and existing.checkout_claimed_at is not null
-     and existing.checkout_claimed_at > stale_before
-     and existing.checkout_claim_token <> p_token then
-    return jsonb_build_object('ok', false, 'error', 'in_progress');
+     and existing.checkout_claim_token <> p_token
+     and (
+       (existing.checkout_session_expires_at is not null and existing.checkout_session_expires_at > now())
+       or (
+         existing.checkout_session_expires_at is null
+         and existing.checkout_claimed_at is not null
+         and existing.checkout_claimed_at > stale_before
+       )
+     ) then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'in_progress',
+      'checkout_session_id', existing.checkout_session_id
+    );
   end if;
 
   update public.founding_offers
@@ -238,7 +285,7 @@ set search_path = public
 as $$
 declare
   existing public.founding_offers%rowtype;
-  stale_before timestamptz := now() - interval '30 minutes';
+  stale_before timestamptz := now() - interval '24 hours';
 begin
   if p_tenant is null or p_token is null or length(trim(p_token)) < 8 then
     return jsonb_build_object('ok', false, 'error', 'missing_args');
@@ -263,7 +310,11 @@ begin
      and existing.yes_claimed_at is not null
      and existing.yes_claimed_at > stale_before
      and existing.yes_claim_token <> p_token then
-    return jsonb_build_object('ok', false, 'error', 'in_progress');
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'in_progress',
+      'checkout_session_id', existing.yes_checkout_session_id
+    );
   end if;
 
   update public.founding_offers
@@ -280,6 +331,51 @@ $$;
 comment on function public.claim_founding_yes(uuid, text) is
   'Claims the founding continue-yes so two tabs cannot create two subscriptions. Service role only.';
 
+create or replace function public.release_founding_checkout(p_tenant uuid, p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  existing public.founding_offers%rowtype;
+begin
+  if p_tenant is null or p_token is null then
+    return jsonb_build_object('ok', false, 'error', 'missing_args');
+  end if;
+
+  perform pg_advisory_xact_lock(87187001);
+
+  select * into existing from public.founding_offers where tenant_id = p_tenant for update;
+  if not found then
+    return jsonb_build_object('ok', true, 'idempotent', true);
+  end if;
+
+  if existing.paid_started_at is not null then
+    return jsonb_build_object('ok', true, 'idempotent', true);
+  end if;
+
+  if existing.checkout_claim_token is not null and existing.checkout_claim_token <> p_token then
+    return jsonb_build_object('ok', false, 'error', 'in_progress');
+  end if;
+
+  update public.founding_offers
+  set
+    checkout_claim_token = null,
+    checkout_claimed_at = null,
+    checkout_session_id = null,
+    checkout_session_expires_at = null,
+    status = case when status = 'checkout_pending' then 'marked' else status end,
+    updated_at = now()
+  where tenant_id = p_tenant;
+
+  return jsonb_build_object('ok', true, 'idempotent', false);
+end;
+$$;
+
+comment on function public.release_founding_checkout(uuid, text) is
+  'Releases a founding checkout claim after a Stripe failure, before payment. Service role only.';
+
 create or replace function public.launch_program_awards_block_founding()
 returns trigger
 language plpgsql
@@ -287,6 +383,7 @@ security definer
 set search_path = public
 as $$
 begin
+  perform pg_advisory_xact_lock(87187001);
   if exists (
     select 1 from public.founding_offers f where f.tenant_id = new.tenant_id
   ) then
@@ -310,9 +407,11 @@ revoke all on function public.mark_founding_offer(uuid, uuid) from public, anon,
 revoke all on function public.unmark_founding_offer(uuid) from public, anon, authenticated;
 revoke all on function public.claim_founding_checkout(uuid, text, text, text) from public, anon, authenticated;
 revoke all on function public.claim_founding_yes(uuid, text) from public, anon, authenticated;
+revoke all on function public.release_founding_checkout(uuid, text) from public, anon, authenticated;
 revoke all on function public.launch_program_awards_block_founding() from public, anon, authenticated;
 
 grant execute on function public.mark_founding_offer(uuid, uuid) to service_role;
 grant execute on function public.unmark_founding_offer(uuid) to service_role;
 grant execute on function public.claim_founding_checkout(uuid, text, text, text) to service_role;
 grant execute on function public.claim_founding_yes(uuid, text) to service_role;
+grant execute on function public.release_founding_checkout(uuid, text) to service_role;

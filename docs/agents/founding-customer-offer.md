@@ -7,7 +7,7 @@ Migration `0187_founding_offers.sql` is not applied from an agent. Until it is a
 - Cap of 5 is `mark_founding_offer`, which takes `pg_advisory_xact_lock(87187001)` and counts rows. Unmark deletes the row only when `paid_started_at`, payment intent, and subscription id are empty.
 - Launch award and founding mark refuse each other in the mark function, a trigger on `launch_program_awards`, and `awardLaunchWinner`.
 - Free month uses `extendTenantTrial`. `setFoundingThirtyDayTrialAction` computes the days so the trial ends 30 days after signup. Other workspaces keep the old extension form.
-- Monthly checkout uses the normal monthly price plus coupon `cs_founding_starter_half_6mo` or `cs_founding_business_half_6mo` (50% repeating, 6 months, one product). After Checkout, the webhook creates a subscription schedule with `iterations: 6` and `end_behavior: cancel`. If that schedule cannot be written, the subscription is canceled.
+- Monthly choice collects a card with Checkout in setup mode. The server then creates one subscription schedule with idempotency key `founding-schedule-` plus the tenant id. The paid phase starts at the end of the free days, or now if they are over, carries the 50% coupon for that phase only, lasts `duration` 6 months, and uses `end_behavior: cancel`. A retry looks up the existing schedule and does not cancel a good subscription.
 - Prepaid Checkout is `mode: payment` with `STRIPE_FOUNDING_PREPAID_PRICE_STARTER` ($97.50) and `STRIPE_FOUNDING_PREPAID_PRICE_BUSINESS` ($322.50). No subscription is created.
 - Early choice sets monthly `trial_end` to the free-day end. Prepaid stays trialing until that date, then the daily expire-stale-trials cron promotes it. `expireStaleDbOnlyTrials` skips paid founding rows so the free-day end does not cancel a prepaid workspace that already paid.
 - Access overlay in `foundingAccess.ts` locks at `offer_ends_at` even if the cron has not run. `canAccessStripeConnect` still blocks trials.
@@ -29,4 +29,4 @@ Do not create live objects from an agent. Label any sandbox object as test-only.
 
 ## Tests
 
-No sandbox Stripe key was present in this environment. Invoice count, month-end dates, schedule fail-closed, webhook replay, refund lock, cap lock, and retention use precise stubs.
+No sandbox Stripe key was present in this environment. `scripts/founding-offer-stripe-test-clock.mts` runs the test-clock checks only with an `sk_test_` key. Local-stack CI runs `supabase/tests/rls/founding_offers.sql` and `scripts/local-stack/founding-offer-db.mjs` against disposable Postgres.

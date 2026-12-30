@@ -22,6 +22,10 @@ describe('0187_founding_offers.sql', () => {
     );
     expect(sql).toContain('Do not apply it from an agent');
     expect(sql).toContain('already_paid');
+    expect(sql).toContain('checkout_pending');
+    expect(sql).toContain("interval '24 hours'");
+    expect(sql).toContain('founding_offer_email_deliveries');
+    expect(sql).toContain('release_founding_checkout');
     expect(sql).not.toContain(
       'grant execute on function public.mark_founding_offer(uuid, uuid) to authenticated',
     );

@@ -159,6 +159,20 @@ export async function foundingPaidTenantIds(admin: Admin): Promise<Set<string>> 
   );
 }
 
+export async function foundingOfferEndsAtByTenant(admin: Admin): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const { data, error } = await admin
+    .from('founding_offers')
+    .select('tenant_id, offer_ends_at, paid_started_at')
+    .not('paid_started_at', 'is', null)
+    .not('offer_ends_at', 'is', null);
+  if (error) return map;
+  for (const row of data ?? []) {
+    if (row.offer_ends_at) map.set(row.tenant_id, row.offer_ends_at);
+  }
+  return map;
+}
+
 export async function foundingRetentionDaysForTenant(
   admin: Admin,
   tenantId: string,

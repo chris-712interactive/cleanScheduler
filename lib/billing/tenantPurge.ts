@@ -158,7 +158,11 @@ export async function findTenantIdsForUnconvertedTrialAutoPurge(
     throw new Error(error.message);
   }
 
-  return [...new Set((data ?? []).map((row) => row.tenant_id))];
+  const { foundingPaidTenantIds } = await import('@/lib/billing/foundingLifecycle');
+  const paidFounding = await foundingPaidTenantIds(admin);
+  return [
+    ...new Set((data ?? []).map((row) => row.tenant_id).filter((id) => !paidFounding.has(id))),
+  ];
 }
 
 export async function findTenantIdsForCanceledWorkspaceAutoPurge(
@@ -175,24 +179,28 @@ export async function findTenantIdsForCanceledWorkspaceAutoPurge(
     .select('tenant_id, canceled_at')
     .eq('status', 'canceled')
     .not('activated_at', 'is', null)
-    .not('canceled_at', 'is', null)
-    .lte('canceled_at', cutoff.toISOString());
+    .not('canceled_at', 'is', null);
 
   if (error) {
     throw new Error(error.message);
   }
 
-  const { foundingPaidTenantIds } = await import('@/lib/billing/foundingLifecycle');
+  const { foundingPaidTenantIds, foundingOfferEndsAtByTenant } =
+    await import('@/lib/billing/foundingLifecycle');
   const paidFounding = await foundingPaidTenantIds(admin);
+  const foundingEnds = await foundingOfferEndsAtByTenant(admin);
   const ids = new Set<string>();
   for (const row of data ?? []) {
     if (paidFounding.has(row.tenant_id)) {
-      if (row.canceled_at && new Date(row.canceled_at).getTime() <= foundingCutoff.getTime()) {
+      const ends = foundingEnds.get(row.tenant_id) ?? row.canceled_at;
+      if (ends && new Date(ends).getTime() <= foundingCutoff.getTime()) {
         ids.add(row.tenant_id);
       }
       continue;
     }
-    ids.add(row.tenant_id);
+    if (row.canceled_at && new Date(row.canceled_at).getTime() <= cutoff.getTime()) {
+      ids.add(row.tenant_id);
+    }
   }
   return [...ids];
 }
@@ -244,15 +252,28 @@ export async function purgeTenantWorkspace(
   }
 
   if (options.reason === 'auto_unconverted_trial') {
+    const { foundingUsesNinetyDayRetention, loadFoundingOffer } =
+      await import('@/lib/billing/foundingOffer');
+    const founding = await loadFoundingOffer(admin, tenantId);
+    if (foundingUsesNinetyDayRetention(founding.offer)) {
+      return { deleted: false, slug: tenant.slug };
+    }
     if (!billing || !isEligibleForUnconvertedTrialAutoPurge(billing)) {
       return { deleted: false, slug: tenant.slug };
     }
   }
 
   if (options.reason === 'auto_canceled_retention') {
-    const { foundingRetentionDaysForTenant } = await import('@/lib/billing/foundingLifecycle');
+    const { foundingRetentionDaysForTenant, foundingOfferEndsAtByTenant } =
+      await import('@/lib/billing/foundingLifecycle');
     const graceDays = await foundingRetentionDaysForTenant(admin, tenantId);
-    if (!billing || !isEligibleForCanceledWorkspaceAutoPurge(billing, new Date(), graceDays)) {
+    const foundingEnds = await foundingOfferEndsAtByTenant(admin);
+    const retentionStart = foundingEnds.get(tenantId) ?? billing?.canceled_at ?? null;
+    const billingForPurge = billing ? { ...billing, canceled_at: retentionStart } : billing;
+    if (
+      !billingForPurge ||
+      !isEligibleForCanceledWorkspaceAutoPurge(billingForPurge, new Date(), graceDays)
+    ) {
       return { deleted: false, slug: tenant.slug };
     }
   }

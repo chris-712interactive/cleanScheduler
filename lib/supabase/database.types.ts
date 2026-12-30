@@ -1177,6 +1177,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      founding_offer_email_deliveries: {
+        Row: {
+          tenant_id: string;
+          kind: 'reminder_21' | 'reminder_3' | 'locked' | 'deletion_warning';
+          recipient: string;
+          sent_at: string | null;
+          last_error: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          tenant_id: string;
+          kind: 'reminder_21' | 'reminder_3' | 'locked' | 'deletion_warning';
+          recipient: string;
+          sent_at?: string | null;
+          last_error?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          tenant_id?: string;
+          kind?: 'reminder_21' | 'reminder_3' | 'locked' | 'deletion_warning';
+          recipient?: string;
+          sent_at?: string | null;
+          last_error?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       founding_offers: {
         Row: {
           tenant_id: string;
@@ -1190,8 +1217,14 @@ export type Database = {
           paid_started_at: string | null;
           prepaid_checkout_session_id: string | null;
           prepaid_payment_intent_id: string | null;
+          checkout_session_id: string | null;
+          checkout_session_expires_at: string | null;
+          yes_checkout_session_id: string | null;
           stripe_subscription_id: string | null;
           stripe_schedule_id: string | null;
+          stripe_payment_method_id: string | null;
+          extra_charge_alert_at: string | null;
+          extra_charge_alert_detail: string | null;
           checkout_claim_token: string | null;
           checkout_claimed_at: string | null;
           yes_claim_token: string | null;
@@ -1225,8 +1258,14 @@ export type Database = {
           paid_started_at?: string | null;
           prepaid_checkout_session_id?: string | null;
           prepaid_payment_intent_id?: string | null;
+          checkout_session_id?: string | null;
+          checkout_session_expires_at?: string | null;
+          yes_checkout_session_id?: string | null;
           stripe_subscription_id?: string | null;
           stripe_schedule_id?: string | null;
+          stripe_payment_method_id?: string | null;
+          extra_charge_alert_at?: string | null;
+          extra_charge_alert_detail?: string | null;
           checkout_claim_token?: string | null;
           checkout_claimed_at?: string | null;
           yes_claim_token?: string | null;
@@ -1260,8 +1299,14 @@ export type Database = {
           paid_started_at?: string | null;
           prepaid_checkout_session_id?: string | null;
           prepaid_payment_intent_id?: string | null;
+          checkout_session_id?: string | null;
+          checkout_session_expires_at?: string | null;
+          yes_checkout_session_id?: string | null;
           stripe_subscription_id?: string | null;
           stripe_schedule_id?: string | null;
+          stripe_payment_method_id?: string | null;
+          extra_charge_alert_at?: string | null;
+          extra_charge_alert_detail?: string | null;
           checkout_claim_token?: string | null;
           checkout_claimed_at?: string | null;
           yes_claim_token?: string | null;
@@ -9057,6 +9102,10 @@ export type Database = {
         Returns: Json;
       };
       claim_founding_yes: {
+        Args: { p_tenant: string; p_token: string };
+        Returns: Json;
+      };
+      release_founding_checkout: {
         Args: { p_tenant: string; p_token: string };
         Returns: Json;
       };

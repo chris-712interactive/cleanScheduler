@@ -19,6 +19,7 @@ export function AdminFoundingOfferPanel({
   marked,
   paid,
   reminderError,
+  extraChargeAlert,
   schemaMissing,
   launchAward,
   slotCount,
@@ -28,6 +29,7 @@ export function AdminFoundingOfferPanel({
   marked: boolean;
   paid: boolean;
   reminderError: string | null;
+  extraChargeAlert: string | null;
   schemaMissing: boolean;
   launchAward: boolean;
   slotCount: number | null;
@@ -66,6 +68,9 @@ export function AdminFoundingOfferPanel({
       </p>
       {reminderError ? (
         <p className={styles.hint}>Reminder or lock email failed: {reminderError}</p>
+      ) : null}
+      {extraChargeAlert ? (
+        <p className={styles.hint}>Extra founding charge needs a refund: {extraChargeAlert}</p>
       ) : null}
       {launchAward && !marked ? (
         <p className={styles.hint}>

@@ -468,6 +468,7 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                 foundingPanel.offer?.deletion_warning_error ||
                 null
               }
+              extraChargeAlert={foundingPanel.offer?.extra_charge_alert_detail ?? null}
               schemaMissing={foundingPanel.schemaMissing}
               launchAward={foundingPanel.launchAward}
               slotCount={foundingPanel.slotCount}

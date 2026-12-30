@@ -5,6 +5,9 @@ import { escapeHtmlLite } from '@/lib/email/escapeHtml';
 import { sendTransactionalEmail } from '@/lib/email/resend';
 import { emailButtonHtml, wrapTransactionalEmailHtml } from '@/lib/email/transactionalEmailLayout';
 import { publicEnv } from '@/lib/env';
+import { canManagePlatformBilling } from '@/lib/billing/platformBillingAccess';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import type { TenantRole } from '@/lib/auth/types';
 import {
   FOUNDING_REMINDER_DAYS,
   foundingRegularPriceMonthlyLabel,
@@ -13,6 +16,7 @@ import {
 } from '@/lib/billing/foundingOffer';
 
 type Admin = SupabaseClient<Database>;
+type EmailKind = 'reminder_21' | 'reminder_3' | 'locked' | 'deletion_warning';
 
 function tenantBillingUrl(slug: string): string {
   const host = publicEnv.NEXT_PUBLIC_APP_DOMAIN;
@@ -43,12 +47,17 @@ export async function foundingRecipientEmails(admin: Admin, tenantId: string): P
 
   const { data: members } = await admin
     .from('tenant_memberships')
-    .select('user_id, role')
+    .select('user_id, role, role_id')
     .eq('tenant_id', tenantId)
-    .eq('is_active', true)
-    .in('role', ['owner', 'admin']);
+    .eq('is_active', true);
 
   for (const member of members ?? []) {
+    const permissions = await resolveMembershipPermissions(admin, {
+      tenantId,
+      role: member.role as TenantRole,
+      roleId: member.role_id,
+    });
+    if (!canManagePlatformBilling({ role: member.role as TenantRole, permissions })) continue;
     const { data } = await admin.auth.admin.getUserById(member.user_id);
     const email = data.user?.email?.trim().toLowerCase();
     if (email) emails.add(email);
@@ -56,43 +65,49 @@ export async function foundingRecipientEmails(admin: Admin, tenantId: string): P
   return [...emails];
 }
 
-async function sendToRecipients(
+async function deliveryState(
   admin: Admin,
   tenantId: string,
-  subject: string,
-  text: string,
-  html: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const recipients = await foundingRecipientEmails(admin, tenantId);
-  if (recipients.length === 0) return { ok: false, error: 'No owner or billing email is on file.' };
-  const errors: string[] = [];
-  for (const to of recipients) {
-    const result = await sendTransactionalEmail({
-      to,
-      subject,
-      text,
-      html,
-      ...emailDeliveryFields(platformEmailBrand()),
-    });
-    if (!result.ok) errors.push(result.error);
-  }
-  if (errors.length === recipients.length) {
-    return { ok: false, error: errors[0] ?? 'Email send failed.' };
-  }
-  return { ok: true };
+  kind: EmailKind,
+  recipient: string,
+): Promise<{ sent: boolean }> {
+  const { data } = await admin
+    .from('founding_offer_email_deliveries')
+    .select('sent_at')
+    .eq('tenant_id', tenantId)
+    .eq('kind', kind)
+    .eq('recipient', recipient)
+    .maybeSingle();
+  return { sent: Boolean(data?.sent_at) };
+}
+
+async function recordDelivery(
+  admin: Admin,
+  input: { tenantId: string; kind: EmailKind; recipient: string; sent: boolean; error?: string },
+): Promise<void> {
+  await admin.from('founding_offer_email_deliveries').upsert({
+    tenant_id: input.tenantId,
+    kind: input.kind,
+    recipient: input.recipient,
+    sent_at: input.sent ? new Date().toISOString() : null,
+    last_error: input.sent ? null : (input.error ?? 'Email send failed.'),
+    updated_at: new Date().toISOString(),
+  });
 }
 
 export async function sendFoundingLifecycleEmail(
   admin: Admin,
   input: {
     tenantId: string;
-    kind: 'reminder_21' | 'reminder_3' | 'locked' | 'deletion_warning';
+    kind: EmailKind;
     offer: FoundingOfferRow;
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const [{ data: tenant }] = await Promise.all([
-    admin.from('tenants').select('slug, name').eq('id', input.tenantId).maybeSingle(),
-  ]);
+  const { data: tenant } = await admin
+    .from('tenants')
+    .select('slug, name')
+    .eq('id', input.tenantId)
+    .maybeSingle();
   if (!tenant?.slug) return { ok: false, error: 'Workspace not found.' };
   const plan = parseFoundingPlan(input.offer.plan) ?? 'starter';
   const regular = foundingRegularPriceMonthlyLabel(plan);
@@ -105,10 +120,8 @@ export async function sendFoundingLifecycleEmail(
   let subject = '';
   let lead = '';
   if (input.kind === 'reminder_21' || input.kind === 'reminder_3') {
-    const days = input.kind === 'reminder_21' ? 21 : 3;
     subject = `${workspace}: founding offer ends ${endLabel}`;
     lead = `Your founding offer for ${workspace} ends on ${endLabel}. Nothing more is charged unless you say yes. After that date the regular price is ${regular}.`;
-    void days;
   } else if (input.kind === 'locked') {
     subject = `${workspace}: founding access has ended`;
     lead = `Founding access for ${workspace} ended on ${endLabel}. The workspace is locked. Data is kept for 90 days. Say yes on Billing to restore access at ${regular}.`;
@@ -126,7 +139,32 @@ export async function sendFoundingLifecycleEmail(
       ${emailButtonHtml({ href: billingUrl, label: 'Open billing' })}
     `.trim(),
   });
-  return sendToRecipients(admin, input.tenantId, subject, text, html);
+
+  const recipients = await foundingRecipientEmails(admin, input.tenantId);
+  if (recipients.length === 0) return { ok: false, error: 'No owner or billing email is on file.' };
+
+  const errors: string[] = [];
+  for (const to of recipients) {
+    const state = await deliveryState(admin, input.tenantId, input.kind, to);
+    if (state.sent) continue;
+    const result = await sendTransactionalEmail({
+      to,
+      subject,
+      text,
+      html,
+      ...emailDeliveryFields(platformEmailBrand()),
+    });
+    await recordDelivery(admin, {
+      tenantId: input.tenantId,
+      kind: input.kind,
+      recipient: to,
+      sent: result.ok,
+      error: result.ok ? undefined : result.error,
+    });
+    if (!result.ok) errors.push(result.error);
+  }
+  if (errors.length > 0) return { ok: false, error: errors[0] ?? 'Email send failed.' };
+  return { ok: true };
 }
 
 export async function sendFoundingOfferReminders(
@@ -150,16 +188,10 @@ export async function sendFoundingOfferReminders(
     if (!offer.offer_ends_at) continue;
     const endMs = new Date(offer.offer_ends_at).getTime();
     const daysLeft = (endMs - now.getTime()) / (1000 * 60 * 60 * 24);
+    if (daysLeft < 0) continue;
 
     for (const windowDays of FOUNDING_REMINDER_DAYS) {
-      const sentAt = windowDays === 21 ? offer.reminder_21_sent_at : offer.reminder_3_sent_at;
-      if (sentAt) continue;
-      const inWindow = daysLeft <= windowDays && daysLeft > windowDays - 1.5;
-      const retryFailed =
-        windowDays === 21 ? Boolean(offer.reminder_21_error) : Boolean(offer.reminder_3_error);
-      if (!inWindow && !retryFailed) continue;
-      if (daysLeft < 0) continue;
-
+      if (daysLeft > windowDays) continue;
       const kind = windowDays === 21 ? 'reminder_21' : 'reminder_3';
       const sent = await sendFoundingLifecycleEmail(admin, {
         tenantId: offer.tenant_id,
@@ -169,11 +201,11 @@ export async function sendFoundingOfferReminders(
       const patch =
         windowDays === 21
           ? {
-              reminder_21_sent_at: sent.ok ? now.toISOString() : null,
+              reminder_21_sent_at: sent.ok ? now.toISOString() : offer.reminder_21_sent_at,
               reminder_21_error: sent.ok ? null : sent.error,
             }
           : {
-              reminder_3_sent_at: sent.ok ? now.toISOString() : null,
+              reminder_3_sent_at: sent.ok ? now.toISOString() : offer.reminder_3_sent_at,
               reminder_3_error: sent.ok ? null : sent.error,
             };
       await admin

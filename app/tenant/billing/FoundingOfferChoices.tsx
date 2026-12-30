@@ -29,7 +29,8 @@ export function FoundingOfferChoices({
   canManage: boolean;
   showYes: boolean;
 }) {
-  const endLabel = formatDay(offer.offer_ends_at ?? offer.free_ends_at);
+  const paid = Boolean(offer.paid_started_at);
+  const freeEnd = formatDay(offer.free_ends_at);
   const plans: FoundingPlan[] = ['starter', 'business'];
 
   return (
@@ -40,7 +41,11 @@ export function FoundingOfferChoices({
         shown on each option. Nothing more is charged unless you say yes. Choosing before the free
         days end keeps the rest of those free days.
       </p>
-      {!canManage ? (
+      {paid ? (
+        <p className={styles.subscribeBlockLead}>
+          This founding choice is paid. The paid period ends {formatDay(offer.offer_ends_at)}.
+        </p>
+      ) : !canManage ? (
         <p className={styles.subscribeBlockLead}>
           Ask an owner or someone who can manage billing to choose.
         </p>
@@ -51,8 +56,8 @@ export function FoundingOfferChoices({
               {plan === 'starter' ? 'Starter' : 'Business'}
             </h4>
             <p className={styles.subscribeBlockLead}>
-              Regular price {foundingRegularPriceLabel(plan)}/month. Offer ends {endLabel}. Nothing
-              more is charged without a yes.
+              Regular price {foundingRegularPriceLabel(plan)}/month. Free days end {freeEnd}. The
+              six paid months start after that. Nothing more is charged without a yes.
             </p>
             <form action={startFoundingCheckout}>
               <input type="hidden" name="tenant_slug" value={tenantSlug} />

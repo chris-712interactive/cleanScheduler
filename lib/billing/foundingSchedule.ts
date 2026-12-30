@@ -2,6 +2,7 @@ import type Stripe from 'stripe';
 import { resolvePlatformPriceId } from '@/lib/billing/platformPlans';
 import {
   foundingCouponId,
+  foundingPaidAccessStartsAt,
   parseFoundingPlan,
   type FoundingPlan,
 } from '@/lib/billing/foundingOffer';
@@ -10,106 +11,180 @@ export type FoundingScheduleStripe = {
   subscriptions: {
     retrieve: (id: string) => Promise<Stripe.Subscription>;
     cancel: (id: string) => Promise<unknown>;
-    update: (id: string, params: { cancel_at?: number | null }) => Promise<unknown>;
+    update: (id: string, params: Stripe.SubscriptionUpdateParams) => Promise<unknown>;
   };
   subscriptionSchedules: {
-    create: (params: Stripe.SubscriptionScheduleCreateParams) => Promise<{ id: string }>;
+    create: (
+      params: Stripe.SubscriptionScheduleCreateParams,
+      options?: { idempotencyKey?: string },
+    ) => Promise<Stripe.SubscriptionSchedule>;
     update: (
       id: string,
       params: Stripe.SubscriptionScheduleUpdateParams,
-    ) => Promise<{ id: string }>;
-    retrieve: (
-      id: string,
-    ) => Promise<{ id: string; subscription?: string | { id: string } | null }>;
+    ) => Promise<Stripe.SubscriptionSchedule>;
+    retrieve: (id: string) => Promise<Stripe.SubscriptionSchedule>;
+    release: (id: string) => Promise<unknown>;
   };
 };
 
-function subscriptionIdFromSchedule(schedule: {
-  subscription?: string | { id: string } | null;
-}): string | null {
+export function foundingMonthlyScheduleCreateParams(input: {
+  customerId: string;
+  plan: FoundingPlan;
+  priceId: string;
+  paymentMethodId: string;
+  tenantId: string;
+  tenantSlug: string;
+  freeEndsAt: string | null;
+  now: Date;
+}): Stripe.SubscriptionScheduleCreateParams {
+  const paidStarts = foundingPaidAccessStartsAt({
+    now: input.now,
+    freeEndsAt: input.freeEndsAt,
+  });
+  const startDate: number | 'now' =
+    paidStarts.getTime() > input.now.getTime() + 60_000
+      ? Math.floor(paidStarts.getTime() / 1000)
+      : 'now';
+  const couponId = foundingCouponId(input.plan);
+  const params: Stripe.SubscriptionScheduleCreateParams = {
+    customer: input.customerId,
+    start_date: startDate,
+    end_behavior: 'cancel',
+    default_settings: {
+      default_payment_method: input.paymentMethodId,
+    },
+    metadata: {
+      tenant_id: input.tenantId,
+      tenant_slug: input.tenantSlug,
+      platform_plan: input.plan,
+      billing_interval: 'month',
+      checkout_kind: 'founding',
+      founding_choice: 'monthly_half',
+    },
+    phases: [
+      {
+        items: [{ price: input.priceId, quantity: 1 }],
+        discounts: [{ coupon: couponId }],
+        duration: { interval: 'month', interval_count: 6 },
+        metadata: {
+          tenant_id: input.tenantId,
+          platform_plan: input.plan,
+          founding_choice: 'monthly_half',
+        },
+      },
+    ],
+  };
+  return params;
+}
+
+function subscriptionIdFromSchedule(schedule: Stripe.SubscriptionSchedule): string | null {
   if (!schedule.subscription) return null;
   return typeof schedule.subscription === 'string'
     ? schedule.subscription
     : schedule.subscription.id;
 }
 
+export async function findExistingFoundingSchedule(
+  stripe: FoundingScheduleStripe,
+  input: { scheduleId?: string | null; subscriptionId?: string | null },
+): Promise<Stripe.SubscriptionSchedule | null> {
+  if (input.scheduleId) {
+    try {
+      return await stripe.subscriptionSchedules.retrieve(input.scheduleId);
+    } catch {
+      // Look up from the subscription next.
+    }
+  }
+  if (input.subscriptionId) {
+    try {
+      const subscription = await stripe.subscriptions.retrieve(input.subscriptionId);
+      const scheduleId =
+        typeof subscription.schedule === 'string'
+          ? subscription.schedule
+          : (subscription.schedule?.id ?? null);
+      if (scheduleId) return await stripe.subscriptionSchedules.retrieve(scheduleId);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
- * Puts a 6-period founding schedule on the subscription with end_behavior cancel.
- * If the schedule cannot be created, the subscription is canceled so a later
- * job cannot leave a full-price renewal in place.
+ * Creates the founding monthly schedule with the end already set.
+ * A retry looks up the existing schedule and does not cancel a good subscription.
  */
-export async function attachFoundingMonthlyScheduleFailClosed(
+export async function createFoundingMonthlySchedule(
   stripe: FoundingScheduleStripe,
   input: {
-    subscriptionId: string;
+    customerId: string;
     plan: FoundingPlan;
+    paymentMethodId: string;
+    tenantId: string;
+    tenantSlug: string;
+    freeEndsAt: string | null;
     existingScheduleId?: string | null;
-    trialEndUnix?: number | null;
+    now?: Date;
   },
-): Promise<{ ok: true; scheduleId: string } | { ok: false; error: string; canceled: boolean }> {
-  if (input.existingScheduleId) {
-    try {
-      const existing = await stripe.subscriptionSchedules.retrieve(input.existingScheduleId);
-      if (subscriptionIdFromSchedule(existing) === input.subscriptionId) {
-        return { ok: true, scheduleId: existing.id };
-      }
-    } catch {
-      // Recreate below.
-    }
+): Promise<
+  { ok: true; scheduleId: string; subscriptionId: string | null } | { ok: false; error: string }
+> {
+  const existing = await findExistingFoundingSchedule(stripe, {
+    scheduleId: input.existingScheduleId,
+  });
+  if (existing) {
+    return {
+      ok: true,
+      scheduleId: existing.id,
+      subscriptionId: subscriptionIdFromSchedule(existing),
+    };
   }
 
   const priceId = resolvePlatformPriceId(input.plan, { interval: 'month' });
-  if (!priceId) {
-    await cancelQuietly(stripe, input.subscriptionId);
-    return { ok: false, error: 'Monthly price is not configured.', canceled: true };
-  }
+  if (!priceId) return { ok: false, error: 'Monthly price is not configured.' };
 
   try {
-    const created = await stripe.subscriptionSchedules.create({
-      from_subscription: input.subscriptionId,
-    });
-    const couponId = foundingCouponId(input.plan);
-    const paidPhase = {
-      items: [{ price: priceId, quantity: 1 }],
-      discounts: [{ coupon: couponId }],
-      iterations: 6,
+    const created = await stripe.subscriptionSchedules.create(
+      foundingMonthlyScheduleCreateParams({
+        customerId: input.customerId,
+        plan: input.plan,
+        priceId,
+        paymentMethodId: input.paymentMethodId,
+        tenantId: input.tenantId,
+        tenantSlug: input.tenantSlug,
+        freeEndsAt: input.freeEndsAt,
+        now: input.now ?? new Date(),
+      }),
+      { idempotencyKey: `founding-schedule-${input.tenantId}` },
+    );
+    return {
+      ok: true,
+      scheduleId: created.id,
+      subscriptionId: subscriptionIdFromSchedule(created),
     };
-    const phases =
-      input.trialEndUnix && input.trialEndUnix * 1000 > Date.now() + 60_000
-        ? [
-            {
-              items: [{ price: priceId, quantity: 1 }],
-              trial: true,
-              end_date: input.trialEndUnix,
-            },
-            paidPhase,
-          ]
-        : [paidPhase];
-    await stripe.subscriptionSchedules.update(created.id, {
-      end_behavior: 'cancel',
-      phases,
-    });
-    return { ok: true, scheduleId: created.id };
   } catch (error) {
-    await cancelQuietly(stripe, input.subscriptionId);
+    const again = await findExistingFoundingSchedule(stripe, {
+      scheduleId: input.existingScheduleId,
+    });
+    if (again) {
+      return {
+        ok: true,
+        scheduleId: again.id,
+        subscriptionId: subscriptionIdFromSchedule(again),
+      };
+    }
     return {
       ok: false,
-      error:
-        error instanceof Error ? error.message : 'Could not set the founding subscription end.',
-      canceled: true,
+      error: error instanceof Error ? error.message : 'Could not create the founding schedule.',
     };
   }
 }
 
-async function cancelQuietly(
+export async function releaseFoundingScheduleForYes(
   stripe: FoundingScheduleStripe,
-  subscriptionId: string,
+  scheduleId: string,
 ): Promise<void> {
-  try {
-    await stripe.subscriptions.cancel(subscriptionId);
-  } catch {
-    // Best effort. Access overlay still locks if the offer end is reached.
-  }
+  await stripe.subscriptionSchedules.release(scheduleId);
 }
 
 export function foundingPlanFromSubscription(

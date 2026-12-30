@@ -152,7 +152,12 @@ export async function dispatchStripeWebhookEvent(
           ? charge.payment_intent
           : (charge.payment_intent?.id ?? null);
       const { handleFoundingPrepaidRefund } = await import('@/lib/billing/foundingWebhook');
-      await handleFoundingPrepaidRefund(admin, paymentIntentId);
+      await handleFoundingPrepaidRefund(admin, {
+        paymentIntentId,
+        amountRefunded: charge.amount_refunded,
+        amountCaptured: charge.amount_captured ?? charge.amount,
+        fullyRefunded: charge.refunded,
+      });
       break;
     }
     case 'refund.created':
