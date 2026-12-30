@@ -1,6 +1,11 @@
 import { PLATFORM_TIER_ENTITLEMENTS } from '@/lib/billing/entitlements';
 import { MARKETING_PLAN_ORDER } from '@/lib/billing/marketingPlanCatalog';
-import { LEGAL_BUSINESS_ADDRESS, LEGAL_CONTACT_EMAIL, PRODUCT_NAME } from '@/lib/legal/site';
+import {
+  LEGAL_BUSINESS_ADDRESS,
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_OPERATOR_NAME,
+  PRODUCT_NAME,
+} from '@/lib/legal/site';
 import type { MarketingFaqItem } from '@/lib/marketing/homepageContent';
 import { DEFAULT_OG_IMAGE } from '@/lib/marketing/marketingPageMetadata';
 import type { HelpGuideArticle, SeoMarketingPage } from '@/lib/marketing/seoContent/types';
@@ -78,7 +83,7 @@ function buildOrganization(origin: string): JsonLdNode {
     '@type': 'Organization',
     '@id': `${origin}/#organization`,
     name: PRODUCT_NAME,
-    legalName: PRODUCT_NAME,
+    legalName: LEGAL_OPERATOR_NAME,
     url: origin,
     description: ORGANIZATION_DESCRIPTION,
     email: SUPPORT_EMAIL,

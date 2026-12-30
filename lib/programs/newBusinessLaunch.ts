@@ -1,3 +1,5 @@
+import { LEGAL_OPERATOR_NAME } from '@/lib/legal/site';
+
 /**
  * New Business Launch Program.
  * Rename the program in NEW_BUSINESS_LAUNCH_PROGRAM_NAME only.
@@ -9,7 +11,7 @@ export const NEW_BUSINESS_LAUNCH_PROGRAM_NAME = 'New Business Launch Program';
 /** Official Rules date. This is copy, not a billing or selection rule. */
 export const NEW_BUSINESS_LAUNCH_TERMS_UPDATED = 'December 8, 2026';
 
-export const NEW_BUSINESS_LAUNCH_SPONSOR_NAME = 'Carline Dad Enterprises, LLC';
+export const NEW_BUSINESS_LAUNCH_SPONSOR_NAME = LEGAL_OPERATOR_NAME;
 
 export const NEW_BUSINESS_LAUNCH_SPONSOR_PLACE = 'Fort Myers, Florida';
 
