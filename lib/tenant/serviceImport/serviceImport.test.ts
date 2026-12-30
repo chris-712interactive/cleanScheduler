@@ -418,6 +418,12 @@ describe('service CSV import', () => {
     ).toMatch(/bedrooms/);
   });
 
+  it('counts every preview skip on confirm, not only unchecked rows', () => {
+    const commit = readFileSync(join(process.cwd(), 'lib/tenant/serviceImport/commit.ts'), 'utf8');
+    expect(commit).toContain('skipped: issues.length');
+    expect(commit).not.toContain("issue.reason === 'Unchecked in preview.'");
+  });
+
   it('writes a formula-safe error CSV and does not send notifications', () => {
     const csv = buildServiceImportErrorCsv([{ sourceRow: 2, name: '=cmd', reason: 'Skipped' }]);
     expect(csv).toContain("'=cmd");
