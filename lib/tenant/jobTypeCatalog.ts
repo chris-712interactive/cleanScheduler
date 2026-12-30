@@ -27,6 +27,8 @@ export type JobTypeCatalogEntry = {
   default_crew_size: number;
   checklist_items?: ChecklistTemplateItem[];
   consultation_checklist_items?: ChecklistTemplateItem[];
+  description?: string | null;
+  pricing_method?: 'flat' | 'hourly' | 'per_sqft';
 };
 
 export async function ensureTenantJobTypeCatalog(admin: Admin, tenantId: string): Promise<void> {
@@ -92,6 +94,8 @@ export async function loadJobTypeCatalog(
     return [];
   }
 
+  const extras = await loadJobTypeImportExtras(admin, tenantId);
+
   return (data ?? [])
     .filter((row) => row.job_type && row.estimated_hours != null && row.service_label)
     .map((row) => ({
@@ -114,7 +118,37 @@ export async function loadJobTypeCatalog(
           : 1,
       checklist_items: parseChecklistTemplateItems(row.checklist_items),
       consultation_checklist_items: parseChecklistTemplateItems(row.consultation_checklist_items),
+      description: extras.get(row.id)?.description ?? null,
+      pricing_method: extras.get(row.id)?.pricing_method ?? 'flat',
     }));
+}
+
+async function loadJobTypeImportExtras(
+  admin: Admin,
+  tenantId: string,
+): Promise<
+  Map<string, { description: string | null; pricing_method: 'flat' | 'hourly' | 'per_sqft' }>
+> {
+  const extras = new Map<
+    string,
+    { description: string | null; pricing_method: 'flat' | 'hourly' | 'per_sqft' }
+  >();
+  const { data, error } = await admin
+    .from('tenant_service_templates')
+    .select('id, description, pricing_method')
+    .eq('tenant_id', tenantId)
+    .eq('kind', 'service_line');
+  if (error) {
+    // 0183 adds description. Existing catalog reads keep working before that file is applied.
+    return extras;
+  }
+  for (const row of data ?? []) {
+    extras.set(row.id, {
+      description: row.description,
+      pricing_method: row.pricing_method ?? 'flat',
+    });
+  }
+  return extras;
 }
 
 /** One label per job type name. Catalog rows repeat the same name per property kind. */

@@ -73,8 +73,10 @@ test('pro office saves a crew and assigns it to one visit', async ({ page }) => 
   await expect(page.getByRole('checkbox', { name: 'Sam Route (employee)' })).toBeChecked();
 
   await page.goto(`${proOrigin}/schedule?view=day&date=${day}`);
-  await page.getByLabel('Saved crew').selectOption({ label: 'Team A' });
-  await expect(page.getByLabel('Saved crew').locator('option:checked')).toHaveText('Team A');
+  const crewFilter = page.locator('#main').getByLabel('Saved crew');
+  await expect(crewFilter).toHaveCount(1);
+  await crewFilter.selectOption({ label: 'Team A' });
+  await expect(crewFilter.locator('option:checked')).toHaveText('Team A');
   await expect(page.getByRole('link', { name: /Lane Sample/ }).first()).toBeVisible();
 });
 

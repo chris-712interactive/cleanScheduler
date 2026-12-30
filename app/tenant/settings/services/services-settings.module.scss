@@ -351,3 +351,14 @@
     grid-column: 1 / -1;
   }
 }
+
+.importLink {
+  color: var(--color-text);
+}
+
+.priceReadout,
+.descriptionReadout {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}

@@ -50,6 +50,7 @@ import { QuoteLiveTotalSidebar } from './QuoteLiveTotalSidebar';
 import { QuoteCrewSizeField } from './QuoteCrewSizeField';
 import type { CustomerPropertyGroup, QuoteCustomerOption } from './quoteFormTypes';
 import type { JobTypeCatalogEntry } from '@/lib/tenant/jobTypeCatalog';
+import type { JobTypeQuotePrice } from '@/lib/tenant/serviceImport/quotePrefill';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
 import type { ConsultationQuotePrefill } from '@/lib/visits/consultationIntake';
 import {
@@ -90,6 +91,7 @@ export function QuoteCreateWizard({
   customerOptions,
   customerPropertyGroups,
   jobTypeCatalog = [],
+  jobTypePrices = {},
   autoScheduleEnabled = false,
   consultationByCustomerId = {},
   defaults,
@@ -102,6 +104,7 @@ export function QuoteCreateWizard({
   customerOptions: QuoteCustomerOption[];
   customerPropertyGroups: CustomerPropertyGroup[];
   jobTypeCatalog?: JobTypeCatalogEntry[];
+  jobTypePrices?: Record<string, JobTypeQuotePrice>;
   autoScheduleEnabled?: boolean;
   consultationByCustomerId?: Record<string, QuoteConsultationPromptInfo>;
   serviceSegment?: TenantServiceSegment;
@@ -1307,6 +1310,22 @@ export function QuoteCreateWizard({
                   ? Number(quotePropertySqft)
                   : null
               }
+              jobTypePrices={jobTypePrices}
+              defaultBedrooms={
+                quotePropertyBedrooms.trim() !== '' &&
+                Number.isInteger(Number(quotePropertyBedrooms)) &&
+                Number(quotePropertyBedrooms) >= 0
+                  ? Number(quotePropertyBedrooms)
+                  : null
+              }
+              defaultBathrooms={
+                quotePropertyBathrooms.trim() !== '' &&
+                Number.isFinite(Number(quotePropertyBathrooms)) &&
+                Number(quotePropertyBathrooms) >= 0
+                  ? Number(quotePropertyBathrooms)
+                  : null
+              }
+              prefillPrices
             />
             {capabilities.addons.length > 0 ? (
               <>

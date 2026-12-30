@@ -52,6 +52,7 @@ export const rlsSmokeSqlPaths = [
   path.join(repoRoot, 'supabase/tests/rls/customer_support_threads.sql'),
   path.join(repoRoot, 'supabase/tests/rls/security_advisor_cleanup.sql'),
   path.join(repoRoot, 'supabase/tests/rls/employee_import.sql'),
+  path.join(repoRoot, 'supabase/tests/rls/service_import.sql'),
 ];
 
 function runRlsSmokeCheck() {

@@ -8,6 +8,7 @@ import type { Tables } from '@/lib/supabase/database.types';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 import { loadJobTypeCatalog } from '@/lib/tenant/jobTypeCatalog';
+import { loadJobTypeQuotePrices } from '@/lib/tenant/serviceImport/loadQuotePrices';
 import { loadTenantOperationalSettings } from '@/lib/tenant/loadTenantOperationalSettings';
 import { isTenantAutoScheduleEnabled } from '@/lib/tenant/operationalSettings';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -198,6 +199,7 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
     : null;
   const [
     jobTypeCatalog,
+    jobTypePrices,
     ops,
     consultationByCustomerId,
     serviceSegment,
@@ -205,6 +207,7 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
     requireConsultation,
   ] = await Promise.all([
     loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
+    loadJobTypeQuotePrices(admin, membership.tenantId).catch(() => ({})),
     loadTenantOperationalSettings(admin, membership.tenantId),
     loadQuoteConsultationPromptsByCustomer(
       admin,
@@ -244,6 +247,7 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
           customerOptions={customerOptions}
           customerPropertyGroups={customerPropertyGroups}
           jobTypeCatalog={jobTypeCatalog}
+          jobTypePrices={jobTypePrices}
           autoScheduleEnabled={autoScheduleEnabled}
           consultationByCustomerId={consultationByCustomerId}
           serviceSegment={serviceSegment}

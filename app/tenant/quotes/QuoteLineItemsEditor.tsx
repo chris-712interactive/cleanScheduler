@@ -28,6 +28,10 @@ import {
   type JobTypeCatalogEntry,
 } from '@/lib/tenant/jobTypeCatalog';
 import type { CustomerPropertyKind } from '@/lib/tenant/propertyKindLabels';
+import {
+  quotePrefillFromJobType,
+  type JobTypeQuotePrice,
+} from '@/lib/tenant/serviceImport/quotePrefill';
 import styles from './quotes.module.scss';
 
 export type QuoteLineItemDraft = {
@@ -504,6 +508,10 @@ function JobTypeFields({
   propertyKind,
   sqftBidsEnabled = false,
   defaultSqft = null,
+  jobTypePrices,
+  defaultBedrooms = null,
+  defaultBathrooms = null,
+  prefillPrices = false,
 }: {
   row: QuoteLineItemDraft;
   updateRow: (key: string, patch: Partial<QuoteLineItemDraft>) => void;
@@ -512,7 +520,12 @@ function JobTypeFields({
   propertyKind?: CustomerPropertyKind | null;
   sqftBidsEnabled?: boolean;
   defaultSqft?: number | null;
+  jobTypePrices?: Record<string, JobTypeQuotePrice>;
+  defaultBedrooms?: number | null;
+  defaultBathrooms?: number | null;
+  prefillPrices?: boolean;
 }) {
+  const [priceHint, setPriceHint] = useState<string | null>(null);
   const jobTypes = catalogEntriesForProperty(catalog, propertyKind);
   const pricingOptions = QUOTE_LINE_PRICING_METHOD_OPTIONS.filter(
     (option) => option.value !== 'per_sqft' || sqftBidsEnabled,
@@ -537,10 +550,29 @@ function JobTypeFields({
           serviceTemplateId: service_template_id,
           propertyKind,
         });
-        updateRow(row.key, {
+        const patch: Partial<QuoteLineItemDraft> = {
           service_template_id,
           service_label: entry?.service_label ?? entry?.name ?? '',
-        });
+        };
+        if (prefillPrices && entry && !row.amount_dollars.trim()) {
+          const filled = quotePrefillFromJobType({
+            entry,
+            price: jobTypePrices?.[entry.id] ?? null,
+            durationHours: entry.estimated_hours,
+            sqft: defaultSqft,
+            bedrooms: defaultBedrooms,
+            bathrooms: defaultBathrooms,
+          });
+          patch.pricing_method = filled.pricing_method;
+          patch.amount_dollars = filled.amount_dollars;
+          patch.estimated_hours = filled.estimated_hours || row.estimated_hours;
+          patch.sqft_rate_dollars = filled.sqft_rate_dollars;
+          patch.billable_sqft = filled.billable_sqft;
+          setPriceHint(filled.hint);
+        } else {
+          setPriceHint(null);
+        }
+        updateRow(row.key, patch);
       }}
       aria-label="Job type"
     >
@@ -588,6 +620,7 @@ function JobTypeFields({
           Job type
         </label>
         {jobTypeSelect}
+        {priceHint ? <p className={styles.hint}>{priceHint}</p> : null}
         {displayTitleField}
         {hiddenService}
         <p className={styles.lineItemAutoScheduleHint}>
@@ -748,6 +781,7 @@ function JobTypeFields({
   return (
     <>
       {jobTypeSelect}
+      {priceHint ? <p className={styles.hint}>{priceHint}</p> : null}
       {displayTitleField}
       {hiddenService}
       <select
@@ -865,6 +899,10 @@ export function QuoteLineItemsEditor({
   autoScheduleEnabled = false,
   sqftBidsEnabled = false,
   defaultSqft = null,
+  jobTypePrices,
+  defaultBedrooms = null,
+  defaultBathrooms = null,
+  prefillPrices = false,
 }: {
   initialRows?: QuoteLineItemRow[] | null;
   layout?: 'grid' | 'cards';
@@ -879,6 +917,11 @@ export function QuoteLineItemsEditor({
   /** Commercial segment and a commercial property. Hides per-sq-ft pricing otherwise. */
   sqftBidsEnabled?: boolean;
   defaultSqft?: number | null;
+  jobTypePrices?: Record<string, JobTypeQuotePrice>;
+  defaultBedrooms?: number | null;
+  defaultBathrooms?: number | null;
+  /** New quotes only. Existing quotes keep their saved prices. */
+  prefillPrices?: boolean;
 }) {
   const [internalRows, setInternalRows] = useState<QuoteLineItemDraft[]>(() => {
     const fromDb = draftsFromQuoteLineRows(initialRows ?? null);
@@ -993,6 +1036,10 @@ export function QuoteLineItemsEditor({
                     propertyKind={quotePropertyKind}
                     sqftBidsEnabled={sqftBidsEnabled}
                     defaultSqft={defaultSqft}
+                    jobTypePrices={jobTypePrices}
+                    defaultBedrooms={defaultBedrooms}
+                    defaultBathrooms={defaultBathrooms}
+                    prefillPrices={prefillPrices}
                   />
                   <div className={styles.lineItemActions}>
                     <button
@@ -1042,6 +1089,10 @@ export function QuoteLineItemsEditor({
                 propertyKind={quotePropertyKind}
                 sqftBidsEnabled={sqftBidsEnabled}
                 defaultSqft={defaultSqft}
+                jobTypePrices={jobTypePrices}
+                defaultBedrooms={defaultBedrooms}
+                defaultBathrooms={defaultBathrooms}
+                prefillPrices={prefillPrices}
               />
               <AutoScheduleFields
                 row={row}

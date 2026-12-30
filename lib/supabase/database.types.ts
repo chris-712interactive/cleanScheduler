@@ -4114,6 +4114,10 @@ export type Database = {
           default_crew_size: number;
           checklist_items: Json;
           consultation_checklist_items: Json;
+          description: string | null;
+          imported_service_id: string | null;
+          imported_service_source: string | null;
+          imported_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -4139,6 +4143,10 @@ export type Database = {
           default_crew_size?: number;
           checklist_items?: Json;
           consultation_checklist_items?: Json;
+          description?: string | null;
+          imported_service_id?: string | null;
+          imported_service_source?: string | null;
+          imported_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -4164,6 +4172,10 @@ export type Database = {
           default_crew_size?: number;
           checklist_items?: Json;
           consultation_checklist_items?: Json;
+          description?: string | null;
+          imported_service_id?: string | null;
+          imported_service_source?: string | null;
+          imported_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -7831,6 +7843,9 @@ export type Database = {
           zone_ids: string[];
           is_active: boolean;
           sort_order: number;
+          imported_service_id: string | null;
+          imported_service_source: string | null;
+          imported_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -7851,6 +7866,9 @@ export type Database = {
           zone_ids?: string[];
           is_active?: boolean;
           sort_order?: number;
+          imported_service_id?: string | null;
+          imported_service_source?: string | null;
+          imported_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -7871,6 +7889,9 @@ export type Database = {
           zone_ids?: string[];
           is_active?: boolean;
           sort_order?: number;
+          imported_service_id?: string | null;
+          imported_service_source?: string | null;
+          imported_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -8867,6 +8888,15 @@ export type Database = {
           p_tenant_id: string;
           p_old_rule_id: string;
           p_split: Json;
+        };
+        Returns: Json;
+      };
+      import_tenant_services: {
+        Args: {
+          p_tenant_id: string;
+          p_source: string;
+          p_allow_custom: boolean;
+          p_rows: Json;
         };
         Returns: Json;
       };
