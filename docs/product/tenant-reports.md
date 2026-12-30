@@ -45,7 +45,7 @@ Each report page ships with **suggested default ranges** (Today, Last 7 days, MT
 | `collections-summary`  | Collections summary             | Last 7 days   | Payments + invoices                                   | **All tiers** |
 | `quote-pipeline`       | Quote pipeline                  | Last 30 days  | `tenant_quotes`, line items                           | **All tiers** |
 
-**Outstanding balances** — open invoices grouped by customer with buckets **0–30 / 31–60 / 61–90 / 90+** days (extends `lib/billing/outstandingInvoices.ts`).
+**Outstanding balances** — open invoices grouped by customer with buckets **0–30 / 31–60 / 61–90 / 90+** days (extends `lib/billing/outstandingInvoices.ts`). The hub total and this report page `tenant_invoices` by id so a workspace with more than 1,000 open invoices still shows the full balance and count.
 
 **Invoice audit** — every invoice in range: status, customer, issued/due/paid dates, days outstanding, total, amount paid, payment methods used.
 

@@ -1,12 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 
+/** PostgREST max_rows. Page by id so a workspace larger than one page is fully scanned. */
+export const OUTSTANDING_INVOICE_PAGE_SIZE = 1000;
+
 type InvoiceBalanceRow = {
   amount_cents: number;
   amount_paid_cents: number;
   status: string;
   due_date: string | null;
 };
+
+type OutstandingInvoiceSummaryRow = InvoiceBalanceRow & { id: string };
 
 export function invoiceRemainingCents(row: {
   amount_cents: number;
@@ -41,19 +46,42 @@ export function sumOutstandingInvoiceBalances(rows: InvoiceBalanceRow[]): {
   return { totalCents, invoiceCount, pastDueCount };
 }
 
+export async function loadPagedTenantInvoiceRows<T extends { id: string }>(
+  fetchPage: (
+    afterId: string | null,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let afterId: string | null = null;
+  for (;;) {
+    const { data, error } = await fetchPage(afterId);
+    if (error) {
+      throw new Error(error.message);
+    }
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length === 0) break;
+    afterId = page[page.length - 1]!.id;
+    if (page.length < OUTSTANDING_INVOICE_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 export async function getTenantOutstandingInvoicesSummary(
   db: SupabaseClient<Database>,
   tenantId: string,
 ): Promise<{ totalCents: number; invoiceCount: number; pastDueCount: number }> {
-  const { data, error } = await db
-    .from('tenant_invoices')
-    .select('amount_cents, amount_paid_cents, status, due_date')
-    .eq('tenant_id', tenantId)
-    .neq('status', 'void');
-
-  if (error || !data) {
-    return { totalCents: 0, invoiceCount: 0, pastDueCount: 0 };
-  }
+  const data = await loadPagedTenantInvoiceRows<OutstandingInvoiceSummaryRow>((afterId) => {
+    let query = db
+      .from('tenant_invoices')
+      .select('id, amount_cents, amount_paid_cents, status, due_date')
+      .eq('tenant_id', tenantId)
+      .neq('status', 'void')
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    return query;
+  });
 
   return sumOutstandingInvoiceBalances(data);
 }
