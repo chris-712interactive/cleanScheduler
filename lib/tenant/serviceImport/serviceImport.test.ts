@@ -251,6 +251,34 @@ describe('service CSV import', () => {
     expect(unknown.parsed.drafts[0]?.error).toMatch(/not recognized/);
   });
 
+  it('skips every row when the same imported id has different names', () => {
+    const parsed = parse(
+      [
+        'Name,Price,Previous system ID',
+        'Kitchen clean,80,S-9',
+        'Bath clean,90,S-9',
+        'Same offer,40,S-8',
+        'Same offer,40,S-8',
+      ].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const rows = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: [builtIn],
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: true,
+      customCount: 0,
+    });
+    expect(rows[0]?.action).toBe('skip');
+    expect(rows[1]?.action).toBe('skip');
+    expect(rows[0]?.skipReason).toMatch(/imported id conflicts/);
+    expect(rows[1]?.skipReason).toMatch(/imported id conflicts/);
+    expect(rows[2]?.action).toBe('create');
+    expect(rows[3]?.skipReason).toMatch(/repeated/);
+  });
+
   it('skips every conflicting duplicate and keeps the first identical row', () => {
     const parsed = parse(['Name,Price', 'Twin,10', 'Twin,12', 'Same,20', 'Same,20'].join('\n'));
     expect(parsed.ok).toBe(true);
