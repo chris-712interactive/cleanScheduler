@@ -419,6 +419,14 @@ describe('service CSV import', () => {
     ).toMatch(/bedrooms/);
   });
 
+  it('lists only imported unlinked booking offers on job types', () => {
+    const loader = readFileSync(
+      join(process.cwd(), 'lib/tenant/serviceImport/loadQuotePrices.ts'),
+      'utf8',
+    );
+    expect(loader).toContain(".not('imported_at', 'is', null)");
+  });
+
   it('updates new job type counts as soon as a row is unchecked', () => {
     const parsed = parse(['Name,Price', 'Post construction,300', 'Window wash,80'].join('\n'));
     expect(parsed.ok).toBe(true);

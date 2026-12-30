@@ -9,6 +9,7 @@ export function isMissingServiceImportSchema(
   if (
     !message.includes('imported_service_id') &&
     !message.includes('imported_service_source') &&
+    !message.includes('imported_at') &&
     !message.includes('import_tenant_services') &&
     !message.includes('description')
   ) {
