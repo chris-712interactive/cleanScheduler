@@ -126,8 +126,12 @@ begin
     RAISE EXCEPTION 'historical imported payment was not marked imported';
   END IF;
 
-  INSERT INTO public.tenant_quickbooks_connections (tenant_id, realm_id, environment)
-  VALUES (tenant_a, '1234567890', 'sandbox');
+  INSERT INTO public.tenant_quickbooks_connections (
+    tenant_id, realm_id, environment, access_token_ciphertext, refresh_token_ciphertext,
+    access_token_expires_at
+  ) VALUES (
+    tenant_a, '1234567890', 'sandbox', 'ciphertext-access', 'ciphertext-refresh', now() + interval '1 hour'
+  );
   PERFORM public.enqueue_quickbooks_backfill(tenant_a);
   SELECT count(*) INTO queued
   FROM public.tenant_quickbooks_record_links
