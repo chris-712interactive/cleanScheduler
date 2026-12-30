@@ -153,9 +153,14 @@ export default async function TenantQuotesPage({
               </Button>
             ) : null}
             {canManageQuotes ? (
-              <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
-                Add quote
-              </Button>
+              <>
+                <Button variant="secondary" as="a" href="/quotes/import">
+                  Import quotes
+                </Button>
+                <Button variant="primary" as="a" href="/quotes/new" iconLeft={<Plus size={16} />}>
+                  Add quote
+                </Button>
+              </>
             ) : null}
           </div>
         }

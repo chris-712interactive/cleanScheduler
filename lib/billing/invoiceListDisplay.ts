@@ -4,8 +4,12 @@ import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
 type InvoiceStatus = 'draft' | 'open' | 'paid' | 'void';
 
 /** Primary line on the customer invoices list (e.g. "Invoice #INV-1005"). */
-export function formatInvoiceListHeading(id: string, title?: string | null): string {
-  const ref = formatInvoiceReference(id, title);
+export function formatInvoiceListHeading(
+  id: string,
+  title?: string | null,
+  importedInvoiceId?: string | null,
+): string {
+  const ref = formatInvoiceReference(id, title, importedInvoiceId);
   if (/^invoice\b/i.test(ref)) return ref;
   return `Invoice #${ref}`;
 }

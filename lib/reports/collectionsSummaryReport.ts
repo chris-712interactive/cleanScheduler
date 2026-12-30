@@ -3,6 +3,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import type { ReportSummaryLine } from '@/lib/reports/types';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { manualPaymentMethodLabel } from '@/lib/billing/manualPaymentAudit';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
 
 export interface CollectionsMethodRow {
   method: string;
@@ -25,13 +26,25 @@ export async function runCollectionsSummaryReport(
 ): Promise<CollectionsSummaryResult> {
   let query = db
     .from('tenant_invoice_payments')
-    .select('method, amount_cents')
-    .eq('tenant_id', tenantId);
+    .select('method, amount_cents, is_imported_payment')
+    .eq('tenant_id', tenantId)
+    .eq('is_imported_payment', false);
 
   if (fromIso) query = query.gte('recorded_at', fromIso);
   if (toIso) query = query.lte('recorded_at', toIso);
 
-  const { data, error } = await query;
+  let { data, error } = await query;
+  if (error && isMissingBillingImportSchema(error)) {
+    let fallback = db
+      .from('tenant_invoice_payments')
+      .select('method, amount_cents')
+      .eq('tenant_id', tenantId);
+    if (fromIso) fallback = fallback.gte('recorded_at', fromIso);
+    if (toIso) fallback = fallback.lte('recorded_at', toIso);
+    const fallbackResult = await fallback;
+    data = fallbackResult.data as typeof data;
+    error = fallbackResult.error;
+  }
   if (error || !data) {
     return { byMethod: [], summary: [{ label: 'Net collected', value: '$0.00' }] };
   }

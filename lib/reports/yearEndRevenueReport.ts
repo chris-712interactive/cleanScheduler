@@ -3,6 +3,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import { customerLabelFromIdentity } from '@/lib/reports/customerLabel';
 import type { ReportSummaryLine } from '@/lib/reports/types';
 import { formatUsdFromCents } from '@/lib/format/money';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
 
 export interface YearEndCustomerRow {
   customerId: string;
@@ -45,12 +46,40 @@ export async function runYearEndRevenueReport(
     `,
     )
     .eq('tenant_id', tenantId)
+    .eq('is_imported_payment', false)
     .gt('amount_cents', 0);
 
   if (fromIso) query = query.gte('recorded_at', fromIso);
   if (toIso) query = query.lte('recorded_at', toIso);
 
-  const { data, error } = await query.limit(5000);
+  let { data, error } = await query.limit(5000);
+  if (error && isMissingBillingImportSchema(error)) {
+    let fallback = db
+      .from('tenant_invoice_payments')
+      .select(
+        `
+      amount_cents,
+      gross_amount_cents,
+      stripe_fee_cents,
+      net_amount_cents,
+      tenant_invoices (
+        customer_id,
+        customers (
+          customer_identities (
+            first_name,
+            last_name,
+            full_name
+          )
+        )
+      )
+    `,
+      )
+      .eq('tenant_id', tenantId)
+      .gt('amount_cents', 0);
+    if (fromIso) fallback = fallback.gte('recorded_at', fromIso);
+    if (toIso) fallback = fallback.lte('recorded_at', toIso);
+    ({ data, error } = await fallback.limit(5000));
+  }
   if (error || !data?.length) {
     return {
       rows: [],

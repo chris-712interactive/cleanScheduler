@@ -7,6 +7,10 @@ import { customerPortalUrlForTenant } from '@/lib/portal/customerPortalOrigin';
 import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
 import { createOrReuseInvoicePayToken, guestInvoicePayUrl } from '@/lib/billing/invoicePayToken';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
+import {
+  invoiceCheckoutName,
+  missingImportedInvoiceColumn,
+} from '@/lib/billing/importedInvoiceFields';
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -21,12 +25,22 @@ export async function sendTenantInvoiceEmailForInvoice(
     };
   }
 
-  const { data: inv, error: invErr } = await admin
+  const invoiceSelect =
+    'id, title, status, amount_cents, amount_paid_cents, due_date, customer_id, imported_invoice_id';
+  let { data: inv, error: invErr } = await admin
     .from('tenant_invoices')
-    .select('id, title, status, amount_cents, amount_paid_cents, due_date, customer_id')
+    .select(invoiceSelect)
     .eq('id', params.invoiceId)
     .eq('tenant_id', params.tenantId)
     .maybeSingle();
+  if (invErr && missingImportedInvoiceColumn(invErr)) {
+    ({ data: inv, error: invErr } = await admin
+      .from('tenant_invoices')
+      .select('id, title, status, amount_cents, amount_paid_cents, due_date, customer_id')
+      .eq('id', params.invoiceId)
+      .eq('tenant_id', params.tenantId)
+      .maybeSingle());
+  }
 
   if (invErr || !inv) {
     return { ok: false, error: 'Invoice not found.' };
@@ -73,7 +87,7 @@ export async function sendTenantInvoiceEmailForInvoice(
 
   const body = buildTenantInvoiceEmailContent({
     tenantName,
-    invoiceTitle: inv.title,
+    invoiceTitle: invoiceCheckoutName(inv),
     totalCents: inv.amount_cents,
     paidCents: inv.amount_paid_cents,
     balanceCents: balance,

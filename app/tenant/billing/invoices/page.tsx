@@ -32,6 +32,7 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
 import { loadInvoicePropertyLabels } from '@/lib/billing/invoiceProperty';
+import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { BillingListPagination } from '../BillingListPagination';
 import { InvoiceListSearchForm } from './InvoiceListSearchForm';
@@ -46,6 +47,7 @@ type InvoiceRow = {
   amount_cents: number;
   created_at: string;
   property_id: string | null;
+  imported_invoice_id?: string | null;
   customers: {
     customer_identities: {
       first_name: string | null;
@@ -103,16 +105,14 @@ export default async function TenantCustomerInvoicesPage({
   let listError = searchError;
 
   if (!searchError) {
-    let invoiceRequest = db
-      .from('tenant_invoices')
-      .select(
-        `
+    const invoiceSelect = `
       id,
       title,
       status,
       amount_cents,
       created_at,
       property_id,
+      imported_invoice_id,
       customers (
         customer_identities (
           first_name,
@@ -120,14 +120,28 @@ export default async function TenantCustomerInvoicesPage({
           full_name
         )
       )
-    `,
-        { count: 'exact' },
-      )
+    `;
+    let invoiceRequest = db
+      .from('tenant_invoices')
+      .select(invoiceSelect, { count: 'exact' })
       .eq('tenant_id', membership.tenantId)
       .order('created_at', { ascending: false });
     if (orFilter) invoiceRequest = invoiceRequest.or(orFilter);
 
-    const { data: invoices, error, count } = await invoiceRequest.range(from, to);
+    let { data: invoices, error, count } = await invoiceRequest.range(from, to);
+    if (error && isMissingColumnError(error, 'imported_invoice_id')) {
+      let fallback = db
+        .from('tenant_invoices')
+        .select(invoiceSelect.replace('imported_invoice_id,', ''), { count: 'exact' })
+        .eq('tenant_id', membership.tenantId)
+        .order('created_at', { ascending: false });
+      const fallbackFilter = orFilter?.replace(/,?imported_invoice_id\.ilike\.[^,]+/, '') ?? null;
+      if (fallbackFilter) fallback = fallback.or(fallbackFilter);
+      const fallbackResult = await fallback.range(from, to);
+      invoices = fallbackResult.data as typeof invoices;
+      error = fallbackResult.error;
+      count = fallbackResult.count;
+    }
     rows = (invoices ?? []) as InvoiceRow[];
     totalCount = count ?? rows.length;
     listError = error?.message ?? null;
@@ -158,9 +172,14 @@ export default async function TenantCustomerInvoicesPage({
               </Button>
             ) : null}
             {canManageBilling ? (
-              <Button variant="primary" as="a" href="/billing/invoices/new">
-                New invoice
-              </Button>
+              <>
+                <Button variant="secondary" as="a" href="/billing/invoices/import">
+                  Import invoices
+                </Button>
+                <Button variant="primary" as="a" href="/billing/invoices/new">
+                  New invoice
+                </Button>
+              </>
             ) : null}
           </>
         }
@@ -203,7 +222,7 @@ export default async function TenantCustomerInvoicesPage({
                   <article className={styles.card}>
                     <div className={styles.cardLeft}>
                       <p className={styles.invoiceHeading}>
-                        {formatInvoiceListHeading(inv.id, inv.title)}
+                        {formatInvoiceListHeading(inv.id, inv.title, inv.imported_invoice_id)}
                       </p>
                       <p className={styles.customerName}>{customerLabelFromRow(inv)}</p>
                       {inv.property_id && propertyLabels.get(inv.property_id) ? (

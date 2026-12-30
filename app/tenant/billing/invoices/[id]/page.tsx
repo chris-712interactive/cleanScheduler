@@ -11,6 +11,7 @@ import { createInvoicePayCheckoutSessionAction } from '@/app/tenant/billing/invo
 import { sendTenantInvoiceEmailAction } from '@/app/tenant/billing/invoiceEmailActions';
 import { refundStripeInvoicePaymentAction } from '@/app/tenant/billing/invoiceRefundActions';
 import { RecordInvoicePaymentForm } from './RecordInvoicePaymentForm';
+import { setImportedInvoiceRemindersAction } from '@/app/tenant/billing/importedInvoiceReminderActions';
 import { loadInvoicePropertyLabels } from '@/lib/billing/invoiceProperty';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { invoiceCollectibleCents } from '@/lib/promotions/invoiceCollectible';
@@ -135,10 +136,18 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
   return (
     <>
       <PageHeader
-        title={inv.title}
+        title={
+          'imported_invoice_id' in inv && inv.imported_invoice_id
+            ? String(inv.imported_invoice_id)
+            : inv.title
+        }
         backHref="/billing/invoices"
         backLabel="Customer invoices"
-        titleHint={`Invoice · ${inv.status}`}
+        titleHint={`Invoice · ${inv.status}${
+          'imported_invoice_id' in inv && inv.imported_invoice_id
+            ? ' · Not synced to QuickBooks'
+            : ''
+        }`}
       />
 
       <FeedbackToasts
@@ -185,6 +194,34 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 Balance due
                 <strong>{formatUsdFromCents(Math.max(0, remaining))}</strong>
               </p>
+
+              {canManageBilling && 'imported_invoice_id' in inv && inv.imported_invoice_id ? (
+                <div className={styles.invoiceActionGroup}>
+                  <p className={styles.invoiceActionLabel}>Automatic overdue reminders</p>
+                  <p className={styles.invoiceActionHint}>
+                    Imported invoices stay out of the daily reminder job until you turn this on.
+                    QuickBooks does not receive this invoice or any payment on it.
+                  </p>
+                  <form action={setImportedInvoiceRemindersAction}>
+                    <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
+                    <input type="hidden" name="invoice_id" value={inv.id} />
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="enabled"
+                        defaultChecked={
+                          'imported_reminders_enabled' in inv &&
+                          Boolean(inv.imported_reminders_enabled)
+                        }
+                      />{' '}
+                      Send automatic overdue reminders
+                    </label>
+                    <Button type="submit" variant="secondary" fullWidth>
+                      Save reminder setting
+                    </Button>
+                  </form>
+                </div>
+              ) : null}
 
               {canManageBilling ? (
                 <div className={styles.invoiceActionGroup}>
@@ -296,6 +333,12 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                   value: inv.due_date ? new Date(String(inv.due_date)).toLocaleDateString() : '—',
                 },
                 { key: 'Notes', value: inv.notes?.trim() || '—' },
+                ...('imported_invoice_id' in inv && inv.imported_invoice_id
+                  ? [
+                      { key: 'Previous number', value: String(inv.imported_invoice_id) },
+                      { key: 'QuickBooks', value: 'Not synced' },
+                    ]
+                  : []),
                 ...(inv.source === 'stripe_billing'
                   ? [{ key: 'Source', value: 'Stripe Billing subscription' }]
                   : []),
