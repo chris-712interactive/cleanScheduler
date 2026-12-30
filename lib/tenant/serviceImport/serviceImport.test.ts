@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canImportTenantServices } from '@/lib/tenant/serviceImport/access';
 import { buildServiceImportErrorCsv } from '@/lib/tenant/serviceImport/errorCsv';
+import { templatesForServiceImportPreview } from '@/lib/tenant/serviceImport/loadExisting';
 import { disposeServiceImportDrafts } from '@/lib/tenant/serviceImport/matchExisting';
 import { parseServiceImportCsv } from '@/lib/tenant/serviceImport/parseServiceImportCsv';
 import {
@@ -115,6 +116,30 @@ describe('service CSV import', () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.parsed.drafts[0]?.error).toMatch(/residential/);
+  });
+
+  it('links a built-in name on an empty catalog without writing during preview', () => {
+    const parsed = parse(
+      ['Name,Price', 'Standard cleaning,140', 'Post construction,300'].join('\n'),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const starter = disposeServiceImportDrafts({
+      drafts: parsed.parsed.drafts,
+      templates: templatesForServiceImportPreview([]),
+      offers: [],
+      source: 'generic',
+      customTypesEnabled: false,
+      customCount: 0,
+    });
+    expect(starter[0]?.action).toBe('link');
+    expect(starter[1]?.action).toBe('offer_only');
+    const actions = readFileSync(
+      join(process.cwd(), 'app/tenant/settings/services/importActions.ts'),
+      'utf8',
+    );
+    expect(actions).toContain('templatesForServiceImportPreview(templates)');
+    expect(actions).not.toContain('ensureTenantJobTypeCatalog');
   });
 
   it('links a matching built-in and creates custom types only on Pro', () => {
