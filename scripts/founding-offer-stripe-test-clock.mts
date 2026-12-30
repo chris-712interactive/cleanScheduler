@@ -7,7 +7,7 @@
  *   STRIPE_PLATFORM_PRICE_BUSINESS_MONTHLY=price_... \
  *   npx tsx scripts/founding-offer-stripe-test-clock.mts
  */
-import Stripe from 'stripe';
+import { getStripe } from '../lib/stripe/server';
 import { foundingMonthlyScheduleCreateParams } from '../lib/billing/foundingSchedule';
 import { ensureFoundingHalfCoupon } from '../lib/billing/foundingCoupon';
 import { foundingMonthlyPriceMatches } from '../lib/billing/foundingPrices';
@@ -31,7 +31,11 @@ if (!starterPrice || !businessPrice) {
   process.exit(1);
 }
 
-const stripe = new Stripe(key);
+const stripe = getStripe();
+if (!stripe) {
+  console.error('Stripe is not configured. No Stripe test-clock checks ran.');
+  process.exit(1);
+}
 const failures: string[] = [];
 
 function assert(condition: unknown, message: string) {
