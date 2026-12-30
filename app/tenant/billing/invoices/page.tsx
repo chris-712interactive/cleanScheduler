@@ -161,7 +161,11 @@ export default async function TenantCustomerInvoicesPage({
       );
   const collidingInvoiceIds = listError
     ? new Set<string>()
-    : await collidingImportedInvoiceIds(db, membership.tenantId);
+    : await collidingImportedInvoiceIds(
+        db,
+        membership.tenantId,
+        rows.map((row) => row.imported_invoice_id ?? ''),
+      );
   const totalPages = Math.max(1, Math.ceil(totalCount / BILLING_LIST_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
 

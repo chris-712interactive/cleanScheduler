@@ -8,6 +8,7 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { rowsToCsv, type CsvColumn } from '@/lib/reports/toCsv';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
 
 type InvoiceExportRow = {
   reference: string;
@@ -98,10 +99,7 @@ export async function exportTransactionsCsv(
   db: SupabaseClient<Database>,
   tenantId: string,
 ): Promise<string> {
-  const { data } = await db
-    .from('tenant_invoice_payments')
-    .select(
-      `
+  const paymentSelect = `
       amount_cents,
       method,
       recorded_at,
@@ -118,11 +116,26 @@ export async function exportTransactionsCsv(
           )
         )
       )
-    `,
-    )
+    `;
+  const first = await db
+    .from('tenant_invoice_payments')
+    .select(paymentSelect)
     .eq('tenant_id', tenantId)
     .order('recorded_at', { ascending: false })
     .limit(5000);
+  let data = first.data;
+  if (first.error && isMissingBillingImportSchema(first.error)) {
+    const fallback = await db
+      .from('tenant_invoice_payments')
+      .select(paymentSelect.replace('imported_invoice_id,', ''))
+      .eq('tenant_id', tenantId)
+      .order('recorded_at', { ascending: false })
+      .limit(5000);
+    if (fallback.error) throw new Error(fallback.error.message);
+    data = fallback.data as unknown as typeof data;
+  } else if (first.error) {
+    throw new Error(first.error.message);
+  }
 
   const rows: TransactionExportRow[] = (data ?? []).map((row) => {
     const inv = row.tenant_invoices as {

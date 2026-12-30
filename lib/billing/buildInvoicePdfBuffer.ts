@@ -5,7 +5,7 @@ import { customerLabelFromIdentity } from '@/lib/reports/customerLabel';
 import { renderInvoicePdf } from '@/lib/billing/renderInvoicePdf';
 import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
-import { invoiceCheckoutName } from '@/lib/billing/importedInvoiceFields';
+import { importedInvoiceIdFromRow } from '@/lib/billing/importedInvoiceFields';
 
 type Admin = SupabaseClient<Database>;
 
@@ -81,7 +81,7 @@ export async function buildInvoicePdfBuffer(
   const propertyLabels = await loadInvoicePropertyLabels(admin, params.tenantId, [inv.property_id]);
   const buffer = await renderInvoicePdf({
     tenantName: tenant?.name?.trim() || tenant?.slug || 'Workspace',
-    invoiceTitle: invoiceCheckoutName(inv),
+    invoiceTitle: importedInvoiceIdFromRow(inv) || inv.title,
     status: inv.status,
     customerLabel: customerLabelFromIdentity(ident),
     propertyLabel: inv.property_id ? propertyLabels.get(inv.property_id) : null,

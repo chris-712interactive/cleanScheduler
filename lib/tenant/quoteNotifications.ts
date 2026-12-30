@@ -118,7 +118,12 @@ export async function sendQuoteNotificationEmail(
   const flags = await loadOpsFlags(admin, params.tenantId);
   if (!flags) return { ok: true };
 
-  const quoteTitle = await quoteNotificationTitle(admin, params.quoteId, params.quoteTitle);
+  const quoteTitle = await quoteNotificationTitle(
+    admin,
+    params.tenantId,
+    params.quoteId,
+    params.quoteTitle,
+  );
   const loadedBrand = await loadTenantEmailBrand(admin, params.tenantId);
   const tname = loadedBrand?.name || (await tenantName(admin, params.tenantId));
   const brand = loadedBrand ?? tenantEmailBrand({ name: tname });

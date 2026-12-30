@@ -141,7 +141,11 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
               product_data: {
                 name: invoiceCheckoutName({
                   ...inv,
-                  imported_invoice_id: await loadInvoiceImportedNumber(admin, invoiceId),
+                  imported_invoice_id: await loadInvoiceImportedNumber(
+                    admin,
+                    invoiceId,
+                    inv.tenant_id,
+                  ),
                 }),
               },
             },

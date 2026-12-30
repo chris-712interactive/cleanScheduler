@@ -32,7 +32,7 @@ import {
 } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { formatInvoiceDueDate } from '@/lib/billing/invoiceCalendarDate';
 import {
-  invoiceCheckoutName,
+  invoicePageTitle,
   missingImportedInvoiceColumn,
 } from '@/lib/billing/importedInvoiceFields';
 import styles from '../invoices.module.scss';
@@ -251,7 +251,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
   return (
     <>
       <PageHeader
-        title={invoiceCheckoutName(row)}
+        title={invoicePageTitle(row)}
         description={`${tenants?.name ?? 'Provider'} · ${row.status}`}
       />
 

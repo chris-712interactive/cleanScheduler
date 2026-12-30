@@ -26,5 +26,5 @@ export function invoiceDisplayName(params: {
     const source = params.importedSourceLabel?.trim() ?? '';
     return source ? `${imported} · ${source}` : imported;
   }
-  return params.title?.trim() || formatInvoiceReference(params.id, params.title);
+  return params.title ?? '';
 }

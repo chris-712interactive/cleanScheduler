@@ -355,7 +355,7 @@ export default async function CustomerQuoteDetailPage({ params }: PageProps) {
       <PageHeader
         title={quoteDisplayLabel({
           title: row.title,
-          importedQuoteId: await loadImportedQuoteNumber(admin, id),
+          importedQuoteId: await loadImportedQuoteNumber(admin, id, row.tenant_id),
         })}
         backHref="/quotes"
         backLabel="All quotes"

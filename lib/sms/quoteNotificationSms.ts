@@ -109,7 +109,12 @@ export async function sendQuoteNotificationSms(
   if (!flags) return { ok: true };
 
   const tname = await tenantName(admin, params.tenantId);
-  const quoteTitle = await quoteNotificationTitle(admin, params.quoteId, params.quoteTitle);
+  const quoteTitle = await quoteNotificationTitle(
+    admin,
+    params.tenantId,
+    params.quoteId,
+    params.quoteTitle,
+  );
 
   if (event === 'quote_sent' && flags.sms_sent) {
     const { phone, prefersEmailOnly } = await customerPhoneAndContactPref(admin, params.customerId);

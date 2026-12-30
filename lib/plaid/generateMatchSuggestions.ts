@@ -1,7 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
-import { loadMatchablePaymentsForBank } from '@/lib/billing/importedPaymentQuery';
-
 type Admin = SupabaseClient<Database>;
 
 /** Plaid amounts: negative = money in (credit). */
@@ -38,14 +36,6 @@ export async function generatePaymentMatchSuggestions(
 
   if (!invoices?.length) return 0;
 
-  const matchablePayments = await loadMatchablePaymentsForBank(admin, tenantId);
-  const matchableByInvoice = new Map<string, number[]>();
-  for (const payment of matchablePayments) {
-    const list = matchableByInvoice.get(payment.invoice_id) ?? [];
-    list.push(payment.amount_cents);
-    matchableByInvoice.set(payment.invoice_id, list);
-  }
-
   let created = 0;
 
   for (const tx of transactions) {
@@ -77,11 +67,6 @@ export async function generatePaymentMatchSuggestions(
       const title = normalizeText(inv.title);
       if (title && txText.includes(title.replace(/[^a-z0-9]/g, ''))) {
         score += 0.15;
-      }
-
-      const matchable = matchableByInvoice.get(inv.id) ?? [];
-      if (matchable.some((amount) => amount === creditCents)) {
-        score += 0.1;
       }
 
       if (score >= 0.5 && (!best || score > best.score)) {

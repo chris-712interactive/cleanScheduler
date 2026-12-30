@@ -20,7 +20,7 @@ import type { QuoteListEmbedRow } from '@/lib/tenant/quoteEmbedTypes';
 import nextDynamic from 'next/dynamic';
 import { PortalRouteLoading } from '@/components/portal/PortalRouteLoading';
 import { QuotePipelineLiveSync } from './QuotePipelineLiveSync';
-import { collidingImportedRefs } from '@/lib/billing/importedQuoteFields';
+import { collidingImportedQuoteIds } from '@/lib/billing/importedQuoteFields';
 import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 import styles from './quotes.module.scss';
 
@@ -147,11 +147,10 @@ export default async function TenantQuotesPage({
     quotes = fallback.data ?? [];
     quotesError = fallback.error;
   }
-  const collidingQuoteIds = collidingImportedRefs(
-    quotes.map((quote) => ({
-      importedId: quote.imported_quote_id,
-      source: quote.imported_source,
-    })),
+  const collidingQuoteIds = await collidingImportedQuoteIds(
+    supabase,
+    membership.tenantId,
+    quotes.map((quote) => quote.imported_quote_id ?? ''),
   );
   quotes = quotes.map((quote) => ({
     ...quote,

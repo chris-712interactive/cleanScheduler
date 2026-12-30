@@ -17,6 +17,7 @@ import {
 } from '@/lib/tenant/customerIdentityName';
 import { canExportReports } from '@/lib/tenant/reportPermissions';
 import { formatUsdFromCents } from '@/lib/format/money';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
 import { BillingListPagination } from '../BillingListPagination';
 import { TransactionsTable, type TransactionRow } from './TransactionsTable';
 import styles from './transactions.module.scss';
@@ -131,7 +132,7 @@ export default async function TenantBillingTransactionsPage({
   let paymentRows = (payments ?? []) as PaymentRow[];
   let listError = error;
   let totalCount = count ?? paymentRows.length;
-  if (error && error.message.toLowerCase().includes('is_imported_payment')) {
+  if (error && isMissingBillingImportSchema(error)) {
     const fallback = await db
       .from('tenant_invoice_payments')
       .select(

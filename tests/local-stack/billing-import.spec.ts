@@ -89,7 +89,12 @@ test('owner imports an open quote and an unpaid invoice without duplicates', asy
   await expect(page.getByText(/Imported 1 invoice/)).toBeVisible();
 
   await page.goto(`${origin}/billing/invoices?q=00${stamp}`);
-  await expect(page.getByText(`00${stamp}`)).toBeVisible();
+  await expect(
+    page
+      .locator('#main')
+      .getByRole('link')
+      .filter({ hasText: `Invoice #00${stamp}` }),
+  ).toHaveCount(1);
 });
 
 test('a field employee cannot open quote or invoice import', async ({ page }) => {

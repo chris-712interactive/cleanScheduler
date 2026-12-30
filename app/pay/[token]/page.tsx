@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { formatUsdFromCents } from '@/lib/format/money';
 import {
-  invoiceCheckoutName,
+  invoicePageTitle,
   missingImportedInvoiceColumn,
 } from '@/lib/billing/importedInvoiceFields';
 import { GuestPayCheckoutButton } from './GuestPayCheckoutButton';
@@ -115,7 +115,7 @@ export default async function GuestInvoicePayPage({
     <main className={styles.page}>
       <p className={styles.eyebrow}>{tenantName}</p>
       <h1 className={styles.title}>Pay invoice</h1>
-      <p className={styles.invoiceTitle}>{invoiceCheckoutName(inv)}</p>
+      <p className={styles.invoiceTitle}>{invoicePageTitle(inv)}</p>
       <p className={styles.amount}>{formatUsdFromCents(remaining)} due</p>
       {error ? (
         <p className={styles.body} role="alert">

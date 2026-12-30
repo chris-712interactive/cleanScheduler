@@ -6,6 +6,7 @@ import {
   formatCustomerDisplayName,
 } from '@/lib/tenant/customerIdentityName';
 import type { RelatedRecordsSnapshot } from '@/lib/tenant/relatedRecordsTypes';
+import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
 
 export async function getInvoiceRelatedRecords(
   db: SupabaseClient<Database>,
@@ -133,19 +134,32 @@ export async function getVisitRelatedRecords(
 
   const invoiceId = visit.completion_invoice_id;
   if (invoiceId) {
-    const { data: invoice } = await db
+    const invoiceRead = await db
       .from('tenant_invoices')
       .select('id, title, imported_invoice_id')
       .eq('tenant_id', tenantId)
       .eq('id', invoiceId)
       .maybeSingle();
+    const invoice =
+      invoiceRead.error && isMissingBillingImportSchema(invoiceRead.error)
+        ? (
+            await db
+              .from('tenant_invoices')
+              .select('id, title')
+              .eq('tenant_id', tenantId)
+              .eq('id', invoiceId)
+              .maybeSingle()
+          ).data
+        : invoiceRead.data;
     if (invoice) {
       links.push({
         label: 'Invoice',
         detail: formatInvoiceReference(
           invoice.id,
           invoice.title,
-          'imported_invoice_id' in invoice ? invoice.imported_invoice_id : null,
+          'imported_invoice_id' in invoice
+            ? ((invoice.imported_invoice_id as string | null) ?? null)
+            : null,
         ),
         href: `/billing/invoices/${invoice.id}`,
       });

@@ -8,7 +8,7 @@ import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/en
 import { createOrReuseInvoicePayToken, guestInvoicePayUrl } from '@/lib/billing/invoicePayToken';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import {
-  invoiceCheckoutName,
+  importedInvoiceIdFromRow,
   missingImportedInvoiceColumn,
 } from '@/lib/billing/importedInvoiceFields';
 
@@ -87,7 +87,7 @@ export async function sendTenantInvoiceEmailForInvoice(
 
   const body = buildTenantInvoiceEmailContent({
     tenantName,
-    invoiceTitle: invoiceCheckoutName(inv),
+    invoiceTitle: importedInvoiceIdFromRow(inv) || inv.title,
     totalCents: inv.amount_cents,
     paidCents: inv.amount_paid_cents,
     balanceCents: balance,

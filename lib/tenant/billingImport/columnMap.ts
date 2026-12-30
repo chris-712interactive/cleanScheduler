@@ -144,6 +144,38 @@ function splitName(fullName: string | null): { firstName: string | null; lastNam
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const US_DATE_ONLY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+const MONTH_DATE =
+  /^(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2}),?\s+(\d{4})$/i;
+const MONTH_INDEX: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+function hasTimeComponent(value: string): boolean {
+  return /(?:T|\s)\d{1,2}:\d{2}/.test(value);
+}
 
 function plausibleYear(year: number): boolean {
   return year >= 1990 && year <= 2100;
@@ -175,13 +207,18 @@ export function parseDateValue(raw: string): string | null {
   if (usDate) {
     return noonUtc(Number(usDate[3]), Number(usDate[1]), Number(usDate[2]));
   }
+  const monthDate = value.match(MONTH_DATE);
+  if (monthDate) {
+    const month = MONTH_INDEX[monthDate[1]!.toLowerCase()];
+    if (!month) return null;
+    return noonUtc(Number(monthDate[3]), month, Number(monthDate[2]));
+  }
 
   const parsed = Date.parse(value);
   if (Number.isNaN(parsed)) return null;
   const date = new Date(parsed);
   if (!plausibleYear(date.getUTCFullYear())) return null;
-  const hasTime = /t|\d:\d/i.test(value);
-  if (!hasTime) {
+  if (!hasTimeComponent(value)) {
     return noonUtc(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
   }
   return date.toISOString();

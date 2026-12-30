@@ -24,6 +24,12 @@ describe('imported document display', () => {
       }),
     ).toBe('Kitchen');
     expect(
+      invoiceCheckoutName({
+        id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        title: '',
+      }),
+    ).toBe('Invoice');
+    expect(
       formatInvoiceReference('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'Kitchen', '0042', 'Jobber'),
     ).toBe('0042 · Jobber');
   });
