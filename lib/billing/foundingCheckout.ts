@@ -458,7 +458,7 @@ export async function createFoundingYesCheckoutUrl(
       { idempotencyKey: `founding-yes-setup-${input.tenantId}-${token}` },
     );
     if (!session.url) throw new Error('Could not collect a working card.');
-    await admin
+    const { error: saveError } = await admin
       .from('founding_offers')
       .update({
         yes_checkout_session_id: session.id,
@@ -468,6 +468,10 @@ export async function createFoundingYesCheckoutUrl(
         updated_at: now.toISOString(),
       })
       .eq('tenant_id', input.tenantId);
+    if (saveError) {
+      await stripe.checkout.sessions.expire(session.id);
+      throw new Error(saveError.message);
+    }
     return session.url;
   };
 
@@ -546,7 +550,7 @@ export async function createFoundingYesCheckoutUrl(
       await releaseYesClaim(admin, input.tenantId, token);
       return { ok: false, error: 'Could not start checkout.' };
     }
-    await admin
+    const { error: saveError } = await admin
       .from('founding_offers')
       .update({
         yes_checkout_session_id: session.id,
@@ -556,6 +560,11 @@ export async function createFoundingYesCheckoutUrl(
         updated_at: now.toISOString(),
       })
       .eq('tenant_id', input.tenantId);
+    if (saveError) {
+      await stripe.checkout.sessions.expire(session.id);
+      await releaseYesClaim(admin, input.tenantId, token);
+      return { ok: false, error: saveError.message };
+    }
     return { ok: true, url: session.url };
   } catch (err) {
     await releaseYesClaim(admin, input.tenantId, token);

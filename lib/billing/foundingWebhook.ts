@@ -16,6 +16,50 @@ import { getStripe } from '@/lib/stripe/server';
 
 type Admin = SupabaseClient<Database>;
 
+async function findFoundingOfferForInvoice(
+  admin: Admin,
+  invoice: Stripe.Invoice,
+  subscriptionId: string | null,
+) {
+  if (subscriptionId) {
+    const { data } = await admin
+      .from('founding_offers')
+      .select('*')
+      .eq('stripe_subscription_id', subscriptionId)
+      .maybeSingle();
+    if (data) return data;
+  }
+  const tenantId = invoice.metadata?.tenant_id?.trim();
+  if (tenantId) {
+    const loaded = await loadFoundingOffer(admin, tenantId);
+    if (loaded.offer) return loaded.offer;
+  }
+  const customerId = resolveStripeResourceId(invoice.customer);
+  if (!customerId) return null;
+  const { data: billing } = await admin
+    .from('tenant_billing_accounts')
+    .select('tenant_id')
+    .eq('stripe_customer_id', customerId)
+    .maybeSingle();
+  if (!billing?.tenant_id) return null;
+  const loaded = await loadFoundingOffer(admin, billing.tenant_id);
+  return loaded.offer;
+}
+
+export async function foundingMonthlyAwaitingFirstPayment(
+  admin: Admin,
+  subscription: Stripe.Subscription,
+): Promise<boolean> {
+  const tenantId = subscription.metadata?.tenant_id?.trim();
+  if (!tenantId) return false;
+  const loaded = await loadFoundingOffer(admin, tenantId);
+  if (loaded.schemaMissing || !loaded.offer) return false;
+  const monthly =
+    subscription.metadata?.founding_choice === 'monthly_half' ||
+    loaded.offer.choice === 'monthly_half';
+  return monthly && !loaded.offer.first_paid_at;
+}
+
 function foundingInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
   const direct = resolveStripeResourceId(
     (invoice as Stripe.Invoice & { subscription?: string | { id: string } | null }).subscription,
@@ -283,12 +327,7 @@ export async function handleFoundingInvoicePaid(
   now: Date = new Date(),
 ): Promise<void> {
   const subscriptionId = foundingInvoiceSubscriptionId(invoice);
-  if (!subscriptionId) return;
-  const { data } = await admin
-    .from('founding_offers')
-    .select('*')
-    .eq('stripe_subscription_id', subscriptionId)
-    .maybeSingle();
+  const data = await findFoundingOfferForInvoice(admin, invoice, subscriptionId);
   if (!data || data.choice !== 'monthly_half') return;
   if (invoice.status !== 'paid') return;
   if ((invoice.amount_paid ?? 0) <= 0) return;
@@ -311,11 +350,20 @@ export async function handleFoundingInvoicePaid(
       status: 'active',
       platform_plan: data.plan === 'business' ? 'business' : 'starter',
       billing_interval: 'month',
-      stripe_subscription_id: subscriptionId,
+      stripe_subscription_id: subscriptionId ?? data.stripe_subscription_id,
       activated_at: now.toISOString(),
       canceled_at: null,
     });
     await admin.from('tenants').update({ is_active: true }).eq('id', data.tenant_id);
+  }
+  if (subscriptionId && data.stripe_subscription_id !== subscriptionId) {
+    await admin
+      .from('founding_offers')
+      .update({
+        stripe_subscription_id: subscriptionId,
+        updated_at: now.toISOString(),
+      })
+      .eq('tenant_id', data.tenant_id);
   }
 }
 
@@ -355,28 +403,35 @@ export async function handleFoundingSubscription(
 
   const foundingChoice = subscription.metadata?.founding_choice;
   if (foundingChoice === 'continue_yes') {
-    if (
-      loaded.offer.stripe_subscription_id &&
-      loaded.offer.stripe_subscription_id !== subscription.id
-    ) {
+    const recordedContinueId = loaded.offer.continue_subscription_id;
+    if (recordedContinueId && recordedContinueId !== subscription.id) {
+      let recordedLive = true;
       try {
-        await stripe.subscriptions.cancel(subscription.id);
+        const recorded = await stripe.subscriptions.retrieve(recordedContinueId);
+        recordedLive = recorded.status !== 'canceled' && recorded.status !== 'incomplete_expired';
       } catch {
-        // Alert below.
+        recordedLive = false;
       }
-      await alertExtraCharge(
-        admin,
-        tenantId,
-        `Second continue subscription ${subscription.id} arrived. It was canceled. Check for a refund.`,
-        now,
-      );
-      return;
+      if (recordedLive) {
+        try {
+          await stripe.subscriptions.cancel(subscription.id);
+        } catch {
+          // Alert below.
+        }
+        await alertExtraCharge(
+          admin,
+          tenantId,
+          `Second continue subscription ${subscription.id} arrived. It was canceled. Check for a refund.`,
+          now,
+        );
+        return;
+      }
     }
-    if (!loaded.offer.stripe_subscription_id) {
+    if (subscription.status !== 'incomplete_expired') {
       await admin
         .from('founding_offers')
         .update({
-          stripe_subscription_id: subscription.id,
+          continue_subscription_id: subscription.id,
           updated_at: now.toISOString(),
         })
         .eq('tenant_id', tenantId);
@@ -399,6 +454,7 @@ export async function handleFoundingSubscription(
           subscription.metadata?.founding_yes_shown_price ?? loaded.offer.continue_yes_shown_price,
         status: 'continued',
         stripe_subscription_id: subscription.id,
+        continue_subscription_id: subscription.id,
         yes_claim_token: null,
         yes_checkout_session_id: null,
         yes_checkout_session_expires_at: null,

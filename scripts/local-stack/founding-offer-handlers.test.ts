@@ -15,8 +15,9 @@ import {
   findTenantIdsForCanceledWorkspaceAutoPurge,
   findTenantIdsForUnconvertedTrialAutoPurge,
 } from '@/lib/billing/tenantPurge';
-import { overlayFoundingSubscriptionAccess } from '@/lib/billing/foundingAccess';
-import { resolveTenantSubscriptionAccess } from '@/lib/billing/tenantSubscriptionAccess';
+import { resolveTenantSubscriptionAccessWithFounding } from '@/lib/billing/foundingAccess';
+import { foundingMonthlyAwaitingFirstPayment } from '@/lib/billing/foundingWebhook';
+import { syncTenantFromStripeSubscription } from '@/lib/billing/syncTenantPlatformSubscription';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -61,7 +62,7 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       subscriptions: {
         retrieve: async (id: string) => ({
           id,
-          status: 'incomplete',
+          status: id === 'sub_yes_1' ? 'incomplete' : 'active',
           metadata: {},
           schedule: 'sub_sched_retry',
           trial_end: null,
@@ -245,18 +246,80 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .single();
     expect(declined?.first_payment_pending_at).toBeTruthy();
     expect(declined?.first_paid_at).toBeNull();
-    const declinedAccess = overlayFoundingSubscriptionAccess(
-      resolveTenantSubscriptionAccess({
-        billingStatus: 'trialing',
-        trialEndsAt: '2026-01-01T00:00:00.000Z',
-        tenantIsActive: true,
-        stripeSubscriptionId: 'sub_monthly',
-        now: new Date('2026-02-15T00:00:00.000Z'),
-      }),
-      declined,
-      new Date('2026-02-15T00:00:00.000Z'),
+    async function accessFor(tenantId: string, now: Date) {
+      const [{ data: billing }, { data: tenant }] = await Promise.all([
+        admin
+          .from('tenant_billing_accounts')
+          .select('status, trial_ends_at, stripe_subscription_id')
+          .eq('tenant_id', tenantId)
+          .maybeSingle(),
+        admin.from('tenants').select('is_active').eq('id', tenantId).maybeSingle(),
+      ]);
+      return resolveTenantSubscriptionAccessWithFounding(admin as never, tenantId, {
+        billingStatus: billing?.status,
+        trialEndsAt: billing?.trial_ends_at,
+        tenantIsActive: tenant?.is_active !== false,
+        stripeSubscriptionId: billing?.stripe_subscription_id,
+        now,
+      });
+    }
+
+    async function applyFoundingSubscriptionWebhook(
+      tenantId: string,
+      subscription: Record<string, unknown>,
+    ) {
+      const awaiting = await foundingMonthlyAwaitingFirstPayment(
+        admin as never,
+        subscription as never,
+      );
+      if (!awaiting) {
+        await syncTenantFromStripeSubscription(admin as never, subscription as never);
+      }
+      await handleFoundingSubscription(admin as never, stripeStub as never, subscription as never);
+      void tenantId;
+    }
+
+    await admin.from('tenant_billing_accounts').upsert(
+      {
+        tenant_id: monthlyId,
+        status: 'trialing',
+        trial_ends_at: '2026-01-01T00:00:00.000Z',
+        stripe_subscription_id: 'sub_monthly',
+        activated_at: null,
+      },
+      { onConflict: 'tenant_id' },
     );
-    expect(declinedAccess).not.toBe('active');
+    await applyFoundingSubscriptionWebhook(monthlyId, {
+      id: 'sub_monthly',
+      status: 'incomplete',
+      customer: 'cus_monthly',
+      metadata: {
+        tenant_id: monthlyId,
+        founding_choice: 'monthly_half',
+        platform_plan: 'starter',
+        checkout_kind: 'founding',
+      },
+      trial_start: null,
+      trial_end: null,
+      items: { data: [] },
+    });
+    expect(await accessFor(monthlyId, new Date('2026-02-15T00:00:00.000Z'))).toBe('trial_expired');
+
+    await applyFoundingSubscriptionWebhook(monthlyId, {
+      id: 'sub_monthly',
+      status: 'past_due',
+      customer: 'cus_monthly',
+      metadata: {
+        tenant_id: monthlyId,
+        founding_choice: 'monthly_half',
+        platform_plan: 'starter',
+        checkout_kind: 'founding',
+      },
+      trial_start: null,
+      trial_end: null,
+      items: { data: [] },
+    });
+    expect(await accessFor(monthlyId, new Date('2026-02-15T00:00:00.000Z'))).toBe('trial_expired');
 
     const pendingPurge = await findTenantIdsForUnconvertedTrialAutoPurge(
       admin as never,
@@ -280,6 +343,50 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .single();
     expect(retried?.first_paid_at).toBeTruthy();
     expect(retried?.status).toBe('paid');
+    expect(await accessFor(monthlyId, new Date('2026-02-16T00:00:00.000Z'))).toBe('active');
+
+    const earlyInvoiceId = await insertTenant(`founding-h-invoice-${stamp}`);
+    await mark(earlyInvoiceId);
+    await admin.from('tenant_billing_accounts').upsert(
+      {
+        tenant_id: earlyInvoiceId,
+        status: 'trialing',
+        trial_ends_at: '2026-01-01T00:00:00.000Z',
+        stripe_customer_id: 'cus_early_invoice',
+        activated_at: null,
+      },
+      { onConflict: 'tenant_id' },
+    );
+    await admin
+      .from('founding_offers')
+      .update({
+        plan: 'starter',
+        choice: 'monthly_half',
+        free_ends_at: '2026-01-01T00:00:00.000Z',
+        offer_ends_at: '2026-07-01T00:00:00.000Z',
+        stripe_subscription_id: null,
+        status: 'checkout_pending',
+      })
+      .eq('tenant_id', earlyInvoiceId);
+    await handleFoundingInvoicePaid(
+      admin as never,
+      {
+        status: 'paid',
+        amount_paid: 1950,
+        subscription: 'sub_early_invoice',
+        customer: 'cus_early_invoice',
+        metadata: { tenant_id: earlyInvoiceId },
+      } as never,
+      new Date('2026-02-16T00:00:00.000Z'),
+    );
+    const { data: earlyPaid } = await admin
+      .from('founding_offers')
+      .select('first_paid_at, stripe_subscription_id')
+      .eq('tenant_id', earlyInvoiceId)
+      .single();
+    expect(earlyPaid?.first_paid_at).toBeTruthy();
+    expect(earlyPaid?.stripe_subscription_id).toBe('sub_early_invoice');
+    expect(await accessFor(earlyInvoiceId, new Date('2026-02-16T00:00:00.000Z'))).toBe('active');
 
     const unmarkedId = await insertTenant(`founding-h-unmark-${stamp}`);
     await mark(unmarkedId);
@@ -459,10 +566,80 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
     );
     const { data: keptYes } = await admin
       .from('founding_offers')
-      .select('stripe_subscription_id, extra_charge_alert_detail')
+      .select('continue_subscription_id, extra_charge_alert_detail')
       .eq('tenant_id', prepaidId)
       .single();
-    expect(keptYes?.stripe_subscription_id).toBe('sub_yes_1');
+    expect(keptYes?.continue_subscription_id).toBe('sub_yes_1');
+
+    const lateYesId = await insertTenant(`founding-h-late-yes-${stamp}`);
+    await mark(lateYesId);
+    await admin
+      .from('founding_offers')
+      .update({
+        plan: 'starter',
+        choice: 'monthly_half',
+        free_ends_at: '2026-01-01T00:00:00.000Z',
+        offer_ends_at: '2026-07-01T00:00:00.000Z',
+        first_paid_at: '2026-01-02T00:00:00.000Z',
+        paid_started_at: '2026-01-02T00:00:00.000Z',
+        stripe_subscription_id: 'sub_founding_original',
+        status: 'locked',
+      })
+      .eq('tenant_id', lateYesId);
+    await admin.from('tenant_billing_accounts').upsert(
+      {
+        tenant_id: lateYesId,
+        status: 'canceled',
+        trial_ends_at: '2026-01-01T00:00:00.000Z',
+        activated_at: '2026-01-02T00:00:00.000Z',
+        canceled_at: '2026-07-01T00:00:00.000Z',
+        stripe_subscription_id: null,
+      },
+      { onConflict: 'tenant_id' },
+    );
+    let canceledLate = false;
+    await handleFoundingSubscription(
+      admin as never,
+      {
+        ...stripeStub,
+        subscriptions: {
+          retrieve: async (id: string) => ({
+            id,
+            status: id === 'sub_founding_original' ? 'canceled' : 'active',
+            metadata: {},
+            schedule: null,
+            trial_end: null,
+          }),
+          cancel: async () => {
+            canceledLate = true;
+            return {};
+          },
+        },
+      } as never,
+      {
+        id: 'sub_late_yes',
+        status: 'active',
+        customer: 'cus_late',
+        metadata: {
+          tenant_id: lateYesId,
+          founding_choice: 'continue_yes',
+          platform_plan: 'starter',
+        },
+        schedule: null,
+        trial_end: null,
+        items: { data: [] },
+      } as never,
+    );
+    expect(canceledLate).toBe(false);
+    const { data: lateYes } = await admin
+      .from('founding_offers')
+      .select('continue_subscription_id, stripe_subscription_id, status')
+      .eq('tenant_id', lateYesId)
+      .single();
+    expect(lateYes?.continue_subscription_id).toBe('sub_late_yes');
+    expect(lateYes?.stripe_subscription_id).toBe('sub_late_yes');
+    expect(lateYes?.status).toBe('continued');
+    expect(await accessFor(lateYesId, new Date('2026-07-02T00:00:00.000Z'))).toBe('active');
 
     await admin
       .from('founding_offers')
@@ -500,5 +677,7 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
     await admin.from('tenants').delete().eq('id', unmarkedId);
     await admin.from('tenants').delete().eq('id', completeId);
     await admin.from('tenants').delete().eq('id', switchId);
+    await admin.from('tenants').delete().eq('id', earlyInvoiceId);
+    await admin.from('tenants').delete().eq('id', lateYesId);
   });
 });

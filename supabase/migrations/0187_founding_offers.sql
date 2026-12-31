@@ -44,6 +44,7 @@ create table public.founding_offers (
   yes_checkout_session_id text,
   yes_checkout_session_expires_at timestamptz,
   stripe_subscription_id text,
+  continue_subscription_id text,
   stripe_schedule_id text,
   stripe_payment_method_id text,
   checkout_claim_token text,

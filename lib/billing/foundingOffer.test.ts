@@ -46,6 +46,7 @@ function offer(partial: Partial<FoundingOfferRow>): FoundingOfferRow {
     yes_checkout_session_id: null,
     yes_checkout_session_expires_at: null,
     stripe_subscription_id: null,
+    continue_subscription_id: null,
     stripe_schedule_id: null,
     stripe_payment_method_id: null,
     extra_charge_alert_at: null,

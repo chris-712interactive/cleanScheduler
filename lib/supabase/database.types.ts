@@ -1224,6 +1224,7 @@ export type Database = {
           yes_checkout_session_id: string | null;
           yes_checkout_session_expires_at: string | null;
           stripe_subscription_id: string | null;
+          continue_subscription_id: string | null;
           stripe_schedule_id: string | null;
           stripe_payment_method_id: string | null;
           extra_charge_alert_at: string | null;
@@ -1268,6 +1269,7 @@ export type Database = {
           yes_checkout_session_id?: string | null;
           yes_checkout_session_expires_at?: string | null;
           stripe_subscription_id?: string | null;
+          continue_subscription_id?: string | null;
           stripe_schedule_id?: string | null;
           stripe_payment_method_id?: string | null;
           extra_charge_alert_at?: string | null;
@@ -1312,6 +1314,7 @@ export type Database = {
           yes_checkout_session_id?: string | null;
           yes_checkout_session_expires_at?: string | null;
           stripe_subscription_id?: string | null;
+          continue_subscription_id?: string | null;
           stripe_schedule_id?: string | null;
           stripe_payment_method_id?: string | null;
           extra_charge_alert_at?: string | null;

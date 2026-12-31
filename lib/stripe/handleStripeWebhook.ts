@@ -134,12 +134,19 @@ export async function dispatchStripeWebhookEvent(
         }
         break;
       }
-      await syncTenantFromStripeSubscription(admin, subscription);
+      const { foundingMonthlyAwaitingFirstPayment, handleFoundingSubscription } =
+        await import('@/lib/billing/foundingWebhook');
+      const awaitingFirstFoundingPayment = await foundingMonthlyAwaitingFirstPayment(
+        admin,
+        subscription,
+      );
+      if (!awaitingFirstFoundingPayment) {
+        await syncTenantFromStripeSubscription(admin, subscription);
+      }
       if (
         subscription.metadata?.checkout_kind === 'founding' ||
         subscription.metadata?.founding_choice
       ) {
-        const { handleFoundingSubscription } = await import('@/lib/billing/foundingWebhook');
         await handleFoundingSubscription(admin, stripe, subscription);
       }
       break;
