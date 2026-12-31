@@ -29,7 +29,7 @@ async function findFoundingOfferForInvoice(
       .maybeSingle();
     if (data) return data;
   }
-  const tenantId = invoice.metadata?.tenant_id?.trim();
+  const tenantId = foundingInvoiceMetadata(invoice).tenant_id?.trim();
   if (tenantId) {
     const loaded = await loadFoundingOffer(admin, tenantId);
     if (loaded.offer) return loaded.offer;
@@ -58,6 +58,20 @@ export async function foundingMonthlyAwaitingFirstPayment(
     subscription.metadata?.founding_choice === 'monthly_half' ||
     loaded.offer.choice === 'monthly_half';
   return monthly && !loaded.offer.first_paid_at;
+}
+
+function foundingInvoiceMetadata(invoice: Stripe.Invoice): Record<string, string> {
+  const parent = (
+    invoice as Stripe.Invoice & {
+      parent?: { subscription_details?: { metadata?: Record<string, string> | null } };
+    }
+  ).parent;
+  return parent?.subscription_details?.metadata ?? invoice.metadata ?? {};
+}
+
+function foundingInvoiceHasFoundingMetadata(invoice: Stripe.Invoice): boolean {
+  const metadata = foundingInvoiceMetadata(invoice);
+  return metadata.checkout_kind === 'founding' || metadata.founding_choice === 'monthly_half';
 }
 
 function foundingInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
@@ -327,10 +341,15 @@ export async function handleFoundingInvoicePaid(
   now: Date = new Date(),
 ): Promise<void> {
   const subscriptionId = foundingInvoiceSubscriptionId(invoice);
-  const data = await findFoundingOfferForInvoice(admin, invoice, subscriptionId);
-  if (!data || data.choice !== 'monthly_half') return;
   if (invoice.status !== 'paid') return;
   if ((invoice.amount_paid ?? 0) <= 0) return;
+  const data = await findFoundingOfferForInvoice(admin, invoice, subscriptionId);
+  if (!data || data.choice !== 'monthly_half') {
+    if (foundingInvoiceHasFoundingMetadata(invoice)) {
+      throw new Error('Founding invoice arrived before the offer could be matched.');
+    }
+    return;
+  }
 
   const { start } = paidStartAndEnd(data.free_ends_at, now);
   const stillFree = start.getTime() > now.getTime();
@@ -350,13 +369,13 @@ export async function handleFoundingInvoicePaid(
       status: 'active',
       platform_plan: data.plan === 'business' ? 'business' : 'starter',
       billing_interval: 'month',
-      stripe_subscription_id: subscriptionId ?? data.stripe_subscription_id,
+      stripe_subscription_id: data.stripe_subscription_id ?? subscriptionId,
       activated_at: now.toISOString(),
       canceled_at: null,
     });
     await admin.from('tenants').update({ is_active: true }).eq('id', data.tenant_id);
   }
-  if (subscriptionId && data.stripe_subscription_id !== subscriptionId) {
+  if (subscriptionId && !data.stripe_subscription_id) {
     await admin
       .from('founding_offers')
       .update({
@@ -405,13 +424,9 @@ export async function handleFoundingSubscription(
   if (foundingChoice === 'continue_yes') {
     const recordedContinueId = loaded.offer.continue_subscription_id;
     if (recordedContinueId && recordedContinueId !== subscription.id) {
-      let recordedLive = true;
-      try {
-        const recorded = await stripe.subscriptions.retrieve(recordedContinueId);
-        recordedLive = recorded.status !== 'canceled' && recorded.status !== 'incomplete_expired';
-      } catch {
-        recordedLive = false;
-      }
+      const recorded = await stripe.subscriptions.retrieve(recordedContinueId);
+      const recordedLive =
+        recorded.status !== 'canceled' && recorded.status !== 'incomplete_expired';
       if (recordedLive) {
         try {
           await stripe.subscriptions.cancel(subscription.id);

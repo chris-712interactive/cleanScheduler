@@ -85,12 +85,11 @@ export function isMissingFoundingSchema(
   const text = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
   return (
     error.code === '42P01' ||
+    error.code === '42703' ||
     error.code === 'PGRST205' ||
-    error.code === 'PGRST202' ||
-    text.includes('founding_offers') ||
-    text.includes('mark_founding_offer') ||
+    error.code === 'PGRST204' ||
     text.includes('could not find the table') ||
-    text.includes('could not find the function')
+    (text.includes('could not find the') && text.includes('column'))
   );
 }
 
@@ -105,11 +104,17 @@ export async function loadFoundingOffer(
       .eq('tenant_id', tenantId)
       .maybeSingle();
     if (error) {
-      return { offer: null, schemaMissing: true };
+      if (isMissingFoundingSchema(error)) {
+        return { offer: null, schemaMissing: true };
+      }
+      throw error;
     }
     return { offer: data, schemaMissing: false };
-  } catch {
-    return { offer: null, schemaMissing: true };
+  } catch (error) {
+    if (isMissingFoundingSchema(error as { code?: string | null; message?: string | null })) {
+      return { offer: null, schemaMissing: true };
+    }
+    throw error;
   }
 }
 

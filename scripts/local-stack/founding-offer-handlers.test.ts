@@ -345,6 +345,7 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
     expect(retried?.status).toBe('paid');
     expect(await accessFor(monthlyId, new Date('2026-02-16T00:00:00.000Z'))).toBe('active');
 
+    await admin.from('tenants').delete().eq('id', monthlyId);
     const earlyInvoiceId = await insertTenant(`founding-h-invoice-${stamp}`);
     await mark(earlyInvoiceId);
     await admin.from('tenant_billing_accounts').upsert(
@@ -352,11 +353,36 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
         tenant_id: earlyInvoiceId,
         status: 'trialing',
         trial_ends_at: '2026-01-01T00:00:00.000Z',
-        stripe_customer_id: 'cus_early_invoice',
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
         activated_at: null,
       },
       { onConflict: 'tenant_id' },
     );
+    const earlyInvoice = {
+      status: 'paid',
+      amount_paid: 1950,
+      customer: null,
+      metadata: {},
+      parent: {
+        subscription_details: {
+          subscription: 'sub_early_invoice',
+          metadata: {
+            checkout_kind: 'founding',
+            founding_choice: 'monthly_half',
+            tenant_id: earlyInvoiceId,
+            platform_plan: 'starter',
+          },
+        },
+      },
+    };
+    await expect(
+      handleFoundingInvoicePaid(
+        admin as never,
+        earlyInvoice as never,
+        new Date('2026-02-16T00:00:00.000Z'),
+      ),
+    ).rejects.toThrow(/before the offer could be matched/);
     await admin
       .from('founding_offers')
       .update({
@@ -370,13 +396,7 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .eq('tenant_id', earlyInvoiceId);
     await handleFoundingInvoicePaid(
       admin as never,
-      {
-        status: 'paid',
-        amount_paid: 1950,
-        subscription: 'sub_early_invoice',
-        customer: 'cus_early_invoice',
-        metadata: { tenant_id: earlyInvoiceId },
-      } as never,
+      earlyInvoice as never,
       new Date('2026-02-16T00:00:00.000Z'),
     );
     const { data: earlyPaid } = await admin
