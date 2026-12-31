@@ -345,7 +345,6 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
     expect(retried?.status).toBe('paid');
     expect(await accessFor(monthlyId, new Date('2026-02-16T00:00:00.000Z'))).toBe('active');
 
-    await admin.from('tenants').delete().eq('id', monthlyId);
     const earlyInvoiceId = await insertTenant(`founding-h-invoice-${stamp}`);
     await mark(earlyInvoiceId);
     await admin.from('tenant_billing_accounts').upsert(
