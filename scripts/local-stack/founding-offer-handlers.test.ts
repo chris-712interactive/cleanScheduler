@@ -440,6 +440,8 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .eq('tenant_id', completeId)
       .single();
     expect(completeRow?.checkout_session_id).toBe('cs_complete');
+    await admin.from('tenants').delete().eq('id', unmarkedId);
+    await admin.from('tenants').delete().eq('id', completeId);
 
     const yesId = monthlyId;
     await admin
@@ -524,6 +526,7 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       p_plan: 'starter',
     });
     expect((afterExpiry as { ok?: boolean }).ok).toBe(true);
+    await admin.from('tenants').delete().eq('id', switchId);
 
     await handleFoundingSubscription(
       admin as never,
