@@ -8,6 +8,7 @@ import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import { loadTenantTimezone } from '@/lib/schedule/memberScheduleProfile';
 import { firstNameFromDisplayName } from '@/lib/profile/displayName';
 import { TimeOffReviewRow } from './TimeOffReviewRow';
+import { groupTimeOffByPerson } from '@/lib/schedule/groupTimeOff';
 import styles from '../time-off/timeOff.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -58,26 +59,39 @@ export default async function TimeOffRequestsPage() {
         {(rows ?? []).length === 0 ? (
           <p className={styles.rowMeta}>No pending time off requests.</p>
         ) : (
-          <ul className={styles.list}>
-            {(rows ?? []).map((row) => {
-              const windowLabel = `${formatDateTimeInTimeZone(row.starts_at, timezone, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })} – ${formatDateTimeInTimeZone(row.ends_at, timezone, {
-                timeStyle: 'short',
-              })}`;
-              return (
-                <TimeOffReviewRow
-                  key={row.id}
-                  tenantSlug={membership.tenantSlug}
-                  requestId={row.id}
-                  employeeName={nameByUser.get(row.user_id) ?? 'Team member'}
-                  windowLabel={windowLabel}
-                  requestNote={row.request_note}
-                />
-              );
-            })}
-          </ul>
+          <>
+            {groupTimeOffByPerson(
+              (rows ?? []).map((row) => ({
+                ...row,
+                userId: row.user_id,
+                personName: nameByUser.get(row.user_id) ?? 'Team member',
+              })),
+            ).map((group) => (
+              <div key={group.userId}>
+                <p className={styles.rowMeta}>{group.personName}</p>
+                <ul className={styles.list}>
+                  {group.rows.map((row) => {
+                    const windowLabel = `${formatDateTimeInTimeZone(row.starts_at, timezone, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })} – ${formatDateTimeInTimeZone(row.ends_at, timezone, {
+                      timeStyle: 'short',
+                    })}`;
+                    return (
+                      <TimeOffReviewRow
+                        key={row.id}
+                        tenantSlug={membership.tenantSlug}
+                        requestId={row.id}
+                        employeeName={group.personName}
+                        windowLabel={windowLabel}
+                        requestNote={row.request_note}
+                      />
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </>
         )}
       </Card>
     </>

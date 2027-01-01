@@ -443,15 +443,17 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         }
       />
 
-      <VisitAlertBanner
-        alerts={await loadOpenVisitAlerts(admin, {
-          tenantId: membership.tenantId,
-          userId: currentUserId,
-          office:
-            hasPermission(permissions, 'schedule.view') ||
-            hasPermission(permissions, 'schedule.manage'),
-        })}
-      />
+      {isFieldEmployee ? null : (
+        <VisitAlertBanner
+          alerts={await loadOpenVisitAlerts(admin, {
+            tenantId: membership.tenantId,
+            userId: currentUserId,
+            office:
+              hasPermission(permissions, 'schedule.view') ||
+              hasPermission(permissions, 'schedule.manage'),
+          })}
+        />
+      )}
 
       {!isFieldEmployee ? (
         <nav className={styles.scheduleTabs} aria-label="Schedule views">
@@ -504,8 +506,9 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         />
       ) : null}
 
-      {dayHelpers.length > 0 ? <ScheduleDayHelpers helpers={dayHelpers} /> : null}
-      {isFieldEmployee ? milesBanner : null}
+      {isFieldEmployee ? null : dayHelpers.length > 0 ? (
+        <ScheduleDayHelpers helpers={dayHelpers} />
+      ) : null}
 
       {tab === 'issues' && !isFieldEmployee ? (
         <ScheduleIssuesList items={scheduleIssues} tenantTimezone={tenantTimezone} />
@@ -535,6 +538,16 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
             }
             canManageVisits={canManageSchedule}
           />
+          {isFieldEmployee ? (
+            <VisitAlertBanner
+              alerts={await loadOpenVisitAlerts(admin, {
+                tenantId: membership.tenantId,
+                userId: currentUserId,
+                office: false,
+              })}
+            />
+          ) : null}
+          {isFieldEmployee ? milesBanner : null}
         </>
       )}
     </div>

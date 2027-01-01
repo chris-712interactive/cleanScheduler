@@ -14,7 +14,14 @@ export interface PlatformDashboardStats {
   connectCompleteTenants: number;
   connectTrackedTenants: number;
   overdueTrials: OverdueTrialRow[];
+  overdueTrialsError: string | null;
+  overdueTrialsTruncated: boolean;
+  foundingOffersError: string | null;
+  statsError: string | null;
 }
+
+export const OVERDUE_TRIAL_LIST_LIMIT = 50;
+export const AUDIT_WORKSPACE_DROPDOWN_LIMIT = 200;
 
 export interface OverdueTrialRow {
   tenantId: string;
@@ -76,24 +83,25 @@ export function monthlyRecurringCentsForAccount(row: {
   return Math.round(monthlyUsd * 100);
 }
 
-async function loadFoundingOffersByTenant(
-  db: ReturnType<typeof createAdminClient>,
-): Promise<Map<string, { first_paid_at: string | null; offer_ends_at: string | null }>> {
-  const map = new Map<string, { first_paid_at: string | null; offer_ends_at: string | null }>();
+async function loadFoundingOffersByTenant(db: ReturnType<typeof createAdminClient>): Promise<{
+  offers: Map<string, { first_paid_at: string | null; offer_ends_at: string | null }>;
+  error: string | null;
+}> {
+  const offers = new Map<string, { first_paid_at: string | null; offer_ends_at: string | null }>();
   const { data, error } = await db
     .from('founding_offers')
     .select('tenant_id, first_paid_at, offer_ends_at');
   if (error) {
-    if (isMissingFoundingSchema(error)) return map;
-    return map;
+    if (isMissingFoundingSchema(error)) return { offers, error: null };
+    return { offers, error: error.message };
   }
   for (const row of data ?? []) {
-    map.set(row.tenant_id, {
+    offers.set(row.tenant_id, {
       first_paid_at: row.first_paid_at,
       offer_ends_at: row.offer_ends_at,
     });
   }
-  return map;
+  return { offers, error: null };
 }
 
 function normalizeBillingAccount<T>(raw: T | T[] | null | undefined): T | null {
@@ -117,7 +125,7 @@ export async function getPlatformDashboardStats(): Promise<PlatformDashboardStat
     billingRowsRes,
     connectRes,
     overdueRes,
-    foundingByTenant,
+    foundingLoad,
   ] = await Promise.all([
     db.from('tenants').select('*', { count: 'exact', head: true }).eq('is_active', true),
     db
@@ -145,18 +153,22 @@ export async function getPlatformDashboardStats(): Promise<PlatformDashboardStat
       )
       .eq('status', 'trialing')
       .lt('trial_ends_at', nowIso)
-      .order('trial_ends_at', { ascending: true }),
+      .order('trial_ends_at', { ascending: true })
+      .limit(OVERDUE_TRIAL_LIST_LIMIT + 1),
     loadFoundingOffersByTenant(db),
   ]);
 
   const safe = (res: { count?: number | null; error?: unknown }) =>
     res.error ? 0 : (res.count ?? 0);
 
+  const foundingByTenant = foundingLoad.offers;
+  const foundingOffersError = foundingLoad.error;
   let estimatedMrrCents = 0;
   let activePaidSubscriptions = 0;
   let adminGrantedSubscriptions = 0;
   for (const row of billingRowsRes.data ?? []) {
     if (row.admin_granted_at) adminGrantedSubscriptions += 1;
+    if (foundingOffersError) continue;
     const tier = parsePlatformPlanTier(row.platform_plan) as PlatformPlanTier | null;
     const cents = monthlyRecurringCentsForAccount({
       status: row.status,
@@ -176,7 +188,9 @@ export async function getPlatformDashboardStats(): Promise<PlatformDashboardStat
   }
 
   const overdueTrials: OverdueTrialRow[] = [];
-  for (const row of overdueRes.data ?? []) {
+  const overdueRows = overdueRes.data ?? [];
+  const overdueTrialsTruncated = overdueRows.length > OVERDUE_TRIAL_LIST_LIMIT;
+  for (const row of overdueRows.slice(0, OVERDUE_TRIAL_LIST_LIMIT)) {
     if (!row.trial_ends_at) continue;
     const tenant = normalizeBillingAccount(
       row.tenants as
@@ -208,6 +222,14 @@ export async function getPlatformDashboardStats(): Promise<PlatformDashboardStat
     connectCompleteTenants,
     connectTrackedTenants: connectRows.length,
     overdueTrials,
+    overdueTrialsError: overdueRes.error?.message ?? null,
+    overdueTrialsTruncated,
+    foundingOffersError,
+    statsError:
+      activeTenantsRes.error?.message ||
+      trialRes.error?.message ||
+      billingRowsRes.error?.message ||
+      foundingOffersError,
   };
 }
 
@@ -237,6 +259,7 @@ export interface PlatformAccountingSummary {
   activePaidSubscriptions: number;
   estimatedRevenueYtdCents: number;
   tenantSubscriptions: PlatformTenantSubscriptionRow[];
+  foundingOffersError: string | null;
 }
 
 const MS_PER_MONTH = 30.4375 * 24 * 60 * 60 * 1000;
@@ -272,7 +295,7 @@ export async function getPlatformAccountingSummary(): Promise<PlatformAccounting
   const db = createAdminClient();
   const nowMs = Date.now();
 
-  const [{ data, error }, foundingByTenant] = await Promise.all([
+  const [{ data, error }, foundingLoad] = await Promise.all([
     db
       .from('tenants')
       .select(
@@ -303,8 +326,21 @@ export async function getPlatformAccountingSummary(): Promise<PlatformAccounting
       activePaidSubscriptions: 0,
       estimatedRevenueYtdCents: 0,
       tenantSubscriptions: [],
+      foundingOffersError: foundingLoad.error,
     };
   }
+
+  if (foundingLoad.error) {
+    return {
+      estimatedMrrCents: 0,
+      activePaidSubscriptions: 0,
+      estimatedRevenueYtdCents: 0,
+      tenantSubscriptions: [],
+      foundingOffersError: foundingLoad.error,
+    };
+  }
+
+  const foundingByTenant = foundingLoad.offers;
 
   let estimatedMrrCents = 0;
   let activePaidSubscriptions = 0;
@@ -367,5 +403,6 @@ export async function getPlatformAccountingSummary(): Promise<PlatformAccounting
     activePaidSubscriptions,
     estimatedRevenueYtdCents,
     tenantSubscriptions,
+    foundingOffersError: null,
   };
 }

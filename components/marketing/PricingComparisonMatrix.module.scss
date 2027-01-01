@@ -42,7 +42,7 @@
 
   tbody th {
     text-align: left;
-    color: var(--color-text-muted);
+    color: var(--color-text);
     font-weight: 600;
   }
 
@@ -85,6 +85,12 @@
 
 @include mq.down(md) {
   .table {
-    font-size: var(--font-size-xs);
+    min-width: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-2);
   }
 }

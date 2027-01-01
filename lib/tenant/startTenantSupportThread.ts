@@ -39,6 +39,24 @@ export async function startTenantSupportThread(
     return { ok: false, error: 'That customer could not be found.' };
   }
 
+  const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data: recentThread } = await admin
+    .from('customer_support_threads')
+    .select('id')
+    .eq('tenant_id', input.tenantId)
+    .eq('customer_id', input.customerId)
+    .eq('subject', subject)
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (recentThread?.id) {
+    return {
+      ok: false,
+      error: 'A matching conversation was just started. Open that thread instead of sending again.',
+    };
+  }
+
   const identityRaw = customer.customer_identities as
     | { email: string | null; auth_user_id: string | null }
     | { email: string | null; auth_user_id: string | null }[]
@@ -101,6 +119,7 @@ export async function startTenantSupportThread(
   });
 
   let invited = Boolean(inviteUrl) && email.status === 'sent';
+  let inviteNotEmailed = false;
   if (!portalLinked && inviteUrl && email.status !== 'sent') {
     const mailedInvite = await ensureCustomerPortalInvite({
       admin,
@@ -111,7 +130,8 @@ export async function startTenantSupportThread(
       sendEmail: true,
     });
     invited = mailedInvite.ok && !mailedInvite.alreadyLinked && mailedInvite.emailed;
-    if (!invited) inviteFailed = true;
+    inviteNotEmailed = mailedInvite.ok && !mailedInvite.alreadyLinked && !mailedInvite.emailed;
+    if (!invited && !inviteNotEmailed) inviteFailed = true;
   }
 
   await notifyCustomerOfStaffSupportReply(admin, {
@@ -132,6 +152,7 @@ export async function startTenantSupportThread(
       emailReason: email.status === 'skipped' ? email.reason : undefined,
       invited,
       inviteFailed: inviteFailed && !invited,
+      inviteNotEmailed,
     }),
   };
 }

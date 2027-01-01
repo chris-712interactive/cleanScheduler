@@ -27,7 +27,13 @@ export interface CampaignDirectoryRow {
   sent_at: string | null;
 }
 
-export function CampaignDirectoryTableRow({ row }: { row: CampaignDirectoryRow }) {
+export function CampaignDirectoryTableRow({
+  row,
+  tenantTimezone,
+}: {
+  row: CampaignDirectoryRow;
+  tenantTimezone: string;
+}) {
   const router = useRouter();
   const href = `/campaigns/${row.id}`;
 
@@ -70,7 +76,7 @@ export function CampaignDirectoryTableRow({ row }: { row: CampaignDirectoryRow }
       <td>{formatCampaignRate(row.clicked_count, row.delivered_count || row.sent_count)}</td>
       <td>
         {row.sent_at
-          ? formatDateTimeInTimeZone(row.sent_at, 'America/New_York', {
+          ? formatDateTimeInTimeZone(row.sent_at, tenantTimezone, {
               month: 'short',
               day: 'numeric',
               year: 'numeric',

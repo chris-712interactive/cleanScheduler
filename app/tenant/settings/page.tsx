@@ -86,8 +86,8 @@ const HUB_GROUPS: HubGroup[] = [
       },
       {
         href: '/settings/services',
-        label: 'Job types',
-        description: 'Built-in and custom job types, durations, and checklists for the schedule.',
+        label: 'Services',
+        description: 'Built-in and custom services, durations, and checklists for the schedule.',
         icon: ClipboardList,
       },
       {

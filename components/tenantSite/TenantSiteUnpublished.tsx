@@ -16,15 +16,14 @@ export function TenantSiteUnpublished({
       <div className={styles.unpublished}>
         <h1 className={styles.unpublishedTitle}>{name}</h1>
         <p className={styles.unpublishedCopy}>This website is not published yet.</p>
+        <p className={styles.unpublishedCopy}>Please check back soon.</p>
         {bookingOpen ? (
           <p className={styles.unpublishedCta}>
             <Link href="/book" className={styles.unpublishedCtaLink}>
               {TENANT_SITE_BOOKING_CTA_LABEL}
             </Link>
           </p>
-        ) : (
-          <p className={styles.unpublishedCopy}>Please check back soon.</p>
-        )}
+        ) : null}
       </div>
     </Container>
   );

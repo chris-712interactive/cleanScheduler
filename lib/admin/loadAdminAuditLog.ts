@@ -25,12 +25,23 @@ export interface AdminAuditLogRow {
   payload: unknown;
 }
 
-export async function loadAdminAuditWorkspaces(admin: Admin): Promise<AdminAuditWorkspaceOption[]> {
-  const { data } = await admin
+export const AUDIT_WORKSPACE_DROPDOWN_LIMIT = 200;
+
+export async function loadAdminAuditWorkspaces(
+  admin: Admin,
+): Promise<{ workspaces: AdminAuditWorkspaceOption[]; error: string | null; truncated: boolean }> {
+  const { data, error } = await admin
     .from('tenants')
     .select('id, slug, name')
-    .order('name', { ascending: true });
-  return data ?? [];
+    .order('name', { ascending: true })
+    .limit(AUDIT_WORKSPACE_DROPDOWN_LIMIT + 1);
+  if (error) return { workspaces: [], error: error.message, truncated: false };
+  const rows = data ?? [];
+  return {
+    workspaces: rows.slice(0, AUDIT_WORKSPACE_DROPDOWN_LIMIT),
+    error: null,
+    truncated: rows.length > AUDIT_WORKSPACE_DROPDOWN_LIMIT,
+  };
 }
 
 export async function loadAdminAuditLog(

@@ -3,6 +3,7 @@ import type { Database, Json } from '@/lib/supabase/database.types';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { computeEmployeeCompensationTotals } from '@/lib/reports/compensationPayout';
 import type { ReportSummaryLine } from '@/lib/reports/types';
+import { cleanerPayRateMissing } from '@/lib/reports/cleanerPayMissingRate';
 
 export type CleanerPayType = 'hourly' | 'per_job' | 'commission';
 export type CleanerPayPeriodStatus = 'open' | 'approved' | 'paid';
@@ -39,6 +40,7 @@ export interface CleanerPayLine {
   jobs: number;
   hours: number;
   estimated: boolean;
+  missingRate: boolean;
   hourlyCents: number;
   flatCents: number;
   commissionCents: number;
@@ -230,6 +232,7 @@ export function buildCleanerPayLines(input: {
         jobs: row.jobs,
         hours: Math.round((row.milliseconds / 3_600_000) * 100) / 100,
         estimated: row.estimated,
+        missingRate: cleanerPayRateMissing(profiles.get(userId)),
         hourlyCents,
         flatCents,
         commissionCents,
@@ -269,6 +272,7 @@ export function parseCleanerPaySnapshot(raw: unknown): CleanerPayLine[] | null {
       jobs: Number(row.jobs) || 0,
       hours: Number(row.hours) || 0,
       estimated: Boolean(row.estimated),
+      missingRate: Boolean(row.missingRate),
       hourlyCents: Number(row.hourlyCents) || 0,
       flatCents: Number(row.flatCents) || 0,
       commissionCents: Number(row.commissionCents) || 0,

@@ -20,6 +20,7 @@ Founder console health view. No migration. Do not change a tenant's billing or t
 
 ## Pitfalls
 
+- Tenant user lists page at 25. Granted-label lookups chunk `.in()` ids and surface errors. Overdue trials stop at 50. A founding-offers read failure hides MRR instead of counting those workspaces.
 - Do not auto-close overdue trials.
 - Do not add a `granted` pipeline stage without a CHECK migration.
 - Do not treat a missing `ended_at` as Open after the one-hour session clock.

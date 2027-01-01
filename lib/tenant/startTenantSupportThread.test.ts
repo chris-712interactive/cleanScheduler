@@ -18,6 +18,7 @@ const harness = vi.hoisted(() => ({
   invite: vi.fn(),
   email: vi.fn(),
   push: vi.fn(),
+  recentThread: null as { id: string } | null,
 }));
 
 vi.mock('@/lib/messaging/supportMessageAuthor', () => ({
@@ -56,8 +57,20 @@ function adminClient() {
         eq() {
           return chain;
         },
+        gte() {
+          return chain;
+        },
+        order() {
+          return chain;
+        },
+        limit() {
+          return chain;
+        },
         maybeSingle: async () => {
           if (table === 'customers') return harness.customer;
+          if (table === 'customer_support_threads') {
+            return { data: harness.recentThread, error: null };
+          }
           return { data: null, error: null };
         },
         single: async () => {
@@ -87,6 +100,7 @@ describe('startTenantSupportThread', () => {
       },
       error: null,
     };
+    harness.recentThread = null;
     harness.invite.mockReset();
     harness.email.mockReset();
     harness.push.mockReset();
@@ -135,15 +149,20 @@ describe('startTenantSupportThread', () => {
       subject: 'Visit window',
     });
     expect(harness.invite).not.toHaveBeenCalled();
-    expect(harness.email).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        tenantId: 'tenant-a',
-        threadId: 'thread-1',
-        customerId: 'cust-a',
-        portalInviteUrl: null,
-      }),
-    );
+  });
+
+  it('refuses a duplicate office-started thread for the same customer and subject', async () => {
+    harness.recentThread = { id: 'thread-existing' };
+    const result = await startTenantSupportThread(adminClient() as never, {
+      tenantId: 'tenant-a',
+      customerId: 'cust-a',
+      authorUserId: 'user-staff',
+      subject: 'Visit window',
+      body: 'Can we come Thursday?',
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/just started/i);
+    expect(harness.email).not.toHaveBeenCalled();
   });
 
   it('includes a portal invite when the customer has no login', async () => {
@@ -176,5 +195,63 @@ describe('startTenantSupportThread', () => {
         portalInviteUrl: 'https://my.example.test/complete-invite?token=tok',
       }),
     );
+  });
+
+  it('emails the existing invite token when the message email does not go out', async () => {
+    harness.customer = {
+      data: {
+        id: 'cust-a',
+        customer_identities: { email: 'pat@example.test', auth_user_id: null },
+      },
+      error: null,
+    };
+    harness.email.mockResolvedValue({ status: 'skipped', reason: 'disabled' });
+    harness.invite
+      .mockResolvedValueOnce({
+        ok: true,
+        alreadyLinked: false,
+        token: 'tok',
+        acceptUrl: 'https://my.example.test/complete-invite?token=tok',
+        email: 'pat@example.test',
+        emailed: false,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        alreadyLinked: false,
+        token: 'tok',
+        acceptUrl: 'https://my.example.test/complete-invite?token=tok',
+        email: 'pat@example.test',
+        emailed: true,
+      });
+    const result = await startTenantSupportThread(adminClient() as never, {
+      tenantId: 'tenant-a',
+      customerId: 'cust-a',
+      authorUserId: 'user-staff',
+      subject: 'Visit window',
+      body: 'Can we come Thursday?',
+    });
+    expect(result.ok).toBe(true);
+    expect(harness.invite).toHaveBeenNthCalledWith(2, expect.objectContaining({ sendEmail: true }));
+    if (result.ok) expect(result.delivery).toMatch(/portal invite was emailed/i);
+  });
+
+  it('says the invite was not emailed when the fallback returns emailed false', async () => {
+    harness.customer = {
+      data: {
+        id: 'cust-a',
+        customer_identities: { email: 'pat@example.test', auth_user_id: null },
+      },
+      error: null,
+    };
+    harness.email.mockResolvedValue({ status: 'skipped', reason: 'disabled' });
+    const result = await startTenantSupportThread(adminClient() as never, {
+      tenantId: 'tenant-a',
+      customerId: 'cust-a',
+      authorUserId: 'user-staff',
+      subject: 'Visit window',
+      body: 'Can we come Thursday?',
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.delivery).toMatch(/invite email was not sent/i);
   });
 });

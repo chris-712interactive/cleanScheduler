@@ -51,7 +51,10 @@ import {
   createTenantInvoiceAction,
   recordInvoicePaymentAction,
 } from '@/lib/admin/tenantInvoiceActions';
-import { sendTenantInvoiceEmailAction } from '@/app/tenant/billing/invoiceEmailActions';
+import {
+  sendTenantInvoiceEmailAction,
+  sendTenantInvoiceReminderAction,
+} from '@/app/tenant/billing/invoiceEmailActions';
 
 describe('invoice write invoices.manage guards', () => {
   beforeEach(() => {
@@ -72,6 +75,13 @@ describe('invoice write invoices.manage guards', () => {
     form.set('tenant_slug', 'acme');
     form.set('invoice_id', 'inv-1');
     await expect(sendTenantInvoiceEmailAction(form)).rejects.toThrow(/invoices\.manage/);
+  });
+
+  it('blocks invoice reminder without invoices.manage', async () => {
+    const form = new FormData();
+    form.set('tenant_slug', 'acme');
+    form.set('invoice_id', 'inv-1');
+    await expect(sendTenantInvoiceReminderAction(form)).rejects.toThrow(/invoices\.manage/);
   });
 
   it('blocks recording a payment without invoices.manage', async () => {

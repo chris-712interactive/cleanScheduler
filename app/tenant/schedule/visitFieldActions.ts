@@ -16,6 +16,10 @@ import {
 } from '@/lib/schedule/visitFieldWork';
 import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { applyVisitCompletionBilling } from '@/lib/billing/completeVisitWithBilling';
+import {
+  claimVisitCompletion,
+  releaseVisitCompletionClaim,
+} from '@/lib/visits/claimVisitCompletion';
 import { previewVisitCoverage } from '@/lib/billing/applySubscriptionCoverage';
 import { parseCentsFromDollars } from '@/lib/billing/parseMoney';
 import { parseVisitTipCents } from '@/lib/visits/visitTip';
@@ -584,6 +588,31 @@ export async function completeVisitWithPaymentAction(
     }
   }
 
+  const claimNow = new Date().toISOString();
+  const claim = await claimVisitCompletion(admin, {
+    tenantId: membership.tenantId,
+    visitId,
+    completedAt: claimNow,
+    actorUserId: auth.user.id,
+  });
+  if (claim.error) {
+    return {
+      error: plainVisitActionError(claim.error, 'Could not mark this job complete. Try again.'),
+    };
+  }
+  if (!claim.claimed) {
+    return {
+      success: 'This job is already complete.',
+      invoiceId: loaded.visit.completion_invoice_id ?? null,
+      visitPatch: {
+        status: 'completed',
+        checkedInAt: loaded.visit.checked_in_at,
+        completedAt: loaded.visit.completed_at ?? loaded.visit.checked_in_at,
+        completionInvoiceId: loaded.visit.completion_invoice_id ?? null,
+      },
+    };
+  }
+
   const billing =
     loaded.visit.visit_purpose === 'consultation'
       ? {
@@ -619,6 +648,10 @@ export async function completeVisitWithPaymentAction(
         });
 
   if ('error' in billing) {
+    await releaseVisitCompletionClaim(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+    });
     return {
       error: plainVisitActionError(
         billing.error,
@@ -658,7 +691,13 @@ export async function completeVisitWithPaymentAction(
     const intake = storedIntake ?? parseConsultationIntakeForm(new FormData(), propertyKind);
     const requiredFields = await loadConsultationRequiredFields(admin, membership.tenantId);
     const intakeErrors = consultationIntakeErrors(intake, requiredFields);
-    if (intakeErrors.length > 0) return { error: intakeErrors[0] };
+    if (intakeErrors.length > 0) {
+      await releaseVisitCompletionClaim(admin, {
+        tenantId: membership.tenantId,
+        visitId,
+      });
+      return { error: intakeErrors[0] };
+    }
   }
 
   const consultationNotes = consultationComplete
@@ -728,6 +767,10 @@ export async function completeVisitWithPaymentAction(
     upErr = retry.error;
   }
   if (upErr) {
+    await releaseVisitCompletionClaim(admin, {
+      tenantId: membership.tenantId,
+      visitId,
+    });
     return {
       error: plainVisitActionError(upErr.message, 'Could not mark this job complete. Try again.'),
     };

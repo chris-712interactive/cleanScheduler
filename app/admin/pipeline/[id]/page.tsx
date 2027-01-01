@@ -64,10 +64,11 @@ export default async function SalesLeadDetailPage({ params, searchParams }: Page
 
   const { lead, activities, tasks } = detail;
   const stage = lead.stage as SalesLeadStage;
-  const grantedTenantIds = lead.tenant_id
+  const grantedLookup = lead.tenant_id
     ? await loadAdminGrantedTenantIds(admin, [lead.tenant_id])
-    : new Set<string>();
-  const adminGrantedAt = lead.tenant_id && grantedTenantIds.has(lead.tenant_id) ? 'granted' : null;
+    : { granted: new Set<string>(), error: null };
+  const adminGrantedAt =
+    lead.tenant_id && grantedLookup.granted.has(lead.tenant_id) ? 'granted' : null;
   const stageLabel = pipelineLeadStageLabel({
     stage,
     stageLabel: SALES_LEAD_STAGE_LABEL[stage] ?? stage,

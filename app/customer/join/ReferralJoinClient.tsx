@@ -31,8 +31,9 @@ function ReferralJoinEmailStep({
   return (
     <>
       <p className={styles.lead}>
-        You were referred by <strong>{landing.referrerName}</strong>. Enter your email to get
-        started with {landing.tenantName} and claim your referral.
+        You were referred by <strong>{landing.referrerName}</strong>. This page creates a customer
+        portal account with {landing.tenantName} so you can view quotes, visits, and invoices. Enter
+        your email to get started and claim your referral.
       </p>
 
       {landing.refereeRewardLabel ? (
