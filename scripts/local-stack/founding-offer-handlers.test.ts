@@ -427,7 +427,6 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .single();
     expect(keptSubscription?.stripe_subscription_id).toBe('sub_early_invoice');
 
-
     const unmarkedId = await insertTenant(`founding-h-unmark-${stamp}`);
     await mark(unmarkedId);
     await admin
