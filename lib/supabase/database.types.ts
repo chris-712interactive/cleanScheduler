@@ -1177,6 +1177,139 @@ export type Database = {
         };
         Relationships: [];
       };
+
+      founding_card_alerts: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          kind: string;
+          detail: string;
+          created_at: string;
+          sent_at: string | null;
+          last_error: string | null;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          kind: string;
+          detail: string;
+          created_at?: string;
+          sent_at?: string | null;
+          last_error?: string | null;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          kind?: string;
+          detail?: string;
+          created_at?: string;
+          sent_at?: string | null;
+          last_error?: string | null;
+        };
+        Relationships: [];
+      };
+      founding_card_controls: {
+        Row: {
+          tenant_id: string;
+          state: 'off' | 'enabled' | 'paused' | 'converted';
+          pause_reason: string | null;
+          paused_at: string | null;
+          restored_at: string | null;
+          converted_at: string | null;
+          verified_at: string | null;
+          verified_by: string | null;
+          verification_items: string | null;
+          verification_note: string | null;
+          failure_reset_at: string | null;
+          month_cap_cents: number;
+          shutdown_pending: boolean;
+          shutdown_error: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          tenant_id: string;
+          state?: 'off' | 'enabled' | 'paused' | 'converted';
+          pause_reason?: string | null;
+          paused_at?: string | null;
+          restored_at?: string | null;
+          converted_at?: string | null;
+          verified_at?: string | null;
+          verified_by?: string | null;
+          verification_items?: string | null;
+          verification_note?: string | null;
+          failure_reset_at?: string | null;
+          month_cap_cents?: number;
+          shutdown_pending?: boolean;
+          shutdown_error?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          tenant_id?: string;
+          state?: 'off' | 'enabled' | 'paused' | 'converted';
+          pause_reason?: string | null;
+          paused_at?: string | null;
+          restored_at?: string | null;
+          converted_at?: string | null;
+          verified_at?: string | null;
+          verified_by?: string | null;
+          verification_items?: string | null;
+          verification_note?: string | null;
+          failure_reset_at?: string | null;
+          month_cap_cents?: number;
+          shutdown_pending?: boolean;
+          shutdown_error?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      founding_card_events: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          kind: string;
+          status: string;
+          attempt_key: string;
+          stripe_id: string | null;
+          invoice_id: string | null;
+          amount_cents: number;
+          ip_hash: string | null;
+          office_started: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          kind: string;
+          status: string;
+          attempt_key: string;
+          stripe_id?: string | null;
+          invoice_id?: string | null;
+          amount_cents?: number;
+          ip_hash?: string | null;
+          office_started?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          kind?: string;
+          status?: string;
+          attempt_key?: string;
+          stripe_id?: string | null;
+          invoice_id?: string | null;
+          amount_cents?: number;
+          ip_hash?: string | null;
+          office_started?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       founding_offer_email_deliveries: {
         Row: {
           tenant_id: string;
@@ -9100,6 +9233,70 @@ export type Database = {
           p_rows: Json;
         };
         Returns: Json;
+      };
+
+      ensure_founding_card_controls: {
+        Args: { p_tenant: string };
+        Returns: Json;
+      };
+      set_founding_card_verification: {
+        Args: { p_tenant: string; p_actor: string; p_items: string; p_note: string };
+        Returns: Json;
+      };
+      set_founding_card_switch: {
+        Args: { p_tenant: string; p_actor: string; p_enabled: boolean };
+        Returns: Json;
+      };
+      reserve_founding_card_payment: {
+        Args: {
+          p_tenant: string;
+          p_attempt_key: string;
+          p_amount_cents: number;
+          p_invoice: string | null;
+          p_ip_hash: string | null;
+          p_office_started: boolean;
+          p_kind: string;
+          p_reuse_key: string | null;
+        };
+        Returns: Json;
+      };
+      release_founding_card_reservation: {
+        Args: { p_tenant: string; p_attempt_key: string };
+        Returns: Json;
+      };
+      complete_founding_card_reservation: {
+        Args: { p_tenant: string; p_attempt_key: string; p_stripe_id: string | null };
+        Returns: Json;
+      };
+      record_founding_card_failure: {
+        Args: {
+          p_tenant: string;
+          p_attempt_key: string;
+          p_invoice: string | null;
+          p_ip_hash: string | null;
+          p_office_started: boolean;
+        };
+        Returns: Json;
+      };
+      pause_founding_card_payments: {
+        Args: { p_tenant: string; p_reason: string; p_fraud: boolean };
+        Returns: Json;
+      };
+      restore_founding_card_payments: {
+        Args: { p_tenant: string; p_actor: string };
+        Returns: Json;
+      };
+      founding_card_claim_alerts: {
+        Args: { p_limit: number };
+        Returns: {
+          id: string;
+          tenant_id: string;
+          kind: string;
+          detail: string;
+          created_at: string;
+          sent_at: string | null;
+          last_error: string | null;
+        }[];
       };
       mark_founding_offer: {
         Args: { p_tenant: string; p_actor: string };

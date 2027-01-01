@@ -199,6 +199,7 @@ export type SavedPaymentMethodDb = {
     amountCents: number;
     source: 'checkout' | 'saved_card';
   }): Promise<void>;
+  foundingBlocksBank?(tenantId: string): Promise<boolean>;
 };
 
 export type SavedCardDeps = {
@@ -523,6 +524,7 @@ export async function createCardSetupIntent(
   deps: SavedCardDeps,
   tenantId: string,
   customerId: string,
+  foundingAttemptKey?: string | null,
 ): Promise<{ ok: true; clientSecret: string; stripeAccountId: string } | Fail> {
   const account = await accountFor(deps, tenantId);
   if (!account.ok) return account;
@@ -539,6 +541,7 @@ export async function createCardSetupIntent(
           kind: SETUP_KIND,
           tenant_id: tenantId,
           customer_id: customerId,
+          ...(foundingAttemptKey ? { founding_card_attempt_key: foundingAttemptKey } : {}),
         },
       },
       { stripeAccount: account.stripeAccountId },
@@ -561,6 +564,9 @@ export async function createBankSetupIntent(
 ): Promise<{ ok: true; clientSecret: string; stripeAccountId: string } | Fail> {
   const account = await accountFor(deps, tenantId);
   if (!account.ok) return account;
+  if (deps.db.foundingBlocksBank && (await deps.db.foundingBlocksBank(tenantId))) {
+    return { ok: false, error: 'Bank payments stay off during the founding free month.' };
+  }
   const customer = await ensureStripeCustomer(deps, tenantId, customerId, account.stripeAccountId);
   if (!customer.ok) return customer;
 
@@ -981,6 +987,7 @@ export async function chargeInvoiceWithSavedCard(
     invoiceId: string;
     cardId: string;
     customerPresent: boolean;
+    foundingAttemptKey?: string | null;
   },
 ): Promise<
   | { ok: true; processing?: boolean }
@@ -1003,6 +1010,13 @@ export async function chargeInvoiceWithSavedCard(
   const methodType = methodTypeOf(loaded.card);
   if (methodType === 'us_bank_account' && currency !== 'usd') {
     return { ok: false, error: ACH_USD_ONLY };
+  }
+  if (
+    methodType === 'us_bank_account' &&
+    deps.db.foundingBlocksBank &&
+    (await deps.db.foundingBlocksBank(input.tenantId))
+  ) {
+    return { ok: false, error: 'Bank payments stay off during the founding free month.' };
   }
   const claim = await deps.db.claimCardAttempt({
     tenantId: input.tenantId,
@@ -1036,6 +1050,7 @@ export async function chargeInvoiceWithSavedCard(
       customer_id: input.customerId,
       invoice_id: input.invoiceId,
       attempt_id: claim.attemptId,
+      ...(input.foundingAttemptKey ? { founding_card_attempt_key: input.foundingAttemptKey } : {}),
     },
     ...(fee ? { application_fee_amount: fee } : {}),
     expand: ['latest_charge.balance_transaction'],
@@ -1266,6 +1281,10 @@ export function savedPaymentMethodDb(admin: Admin): SavedPaymentMethodDb {
         return { ok: false, error: 'Stripe Connect is not linked.' };
       }
       return { ok: true, stripeAccountId: data.stripe_account_id };
+    },
+    async foundingBlocksBank(tenantId) {
+      const { foundingFreeMonthCardOnly } = await import('@/lib/billing/connectChargeGuard');
+      return foundingFreeMonthCardOnly(admin, tenantId);
     },
     async stripeCustomerId(tenantId, customerId) {
       const { data } = await admin

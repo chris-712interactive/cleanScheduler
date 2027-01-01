@@ -197,6 +197,8 @@ async function activatePrepaid(
   if (!stillFree) {
     await admin.from('tenants').update({ is_active: true }).eq('id', input.tenantId);
   }
+  const { convertFoundingCardControls } = await import('@/lib/billing/foundingCardSafeguards');
+  await convertFoundingCardControls(admin, input.tenantId);
 }
 
 async function completeMonthlySetup(
@@ -394,6 +396,8 @@ export async function handleFoundingInvoicePaid(
     });
     await admin.from('tenants').update({ is_active: true }).eq('id', data.tenant_id);
   }
+  const { convertFoundingCardControls } = await import('@/lib/billing/foundingCardSafeguards');
+  await convertFoundingCardControls(admin, data.tenant_id);
   if (subscriptionId && !data.stripe_subscription_id) {
     await admin
       .from('founding_offers')

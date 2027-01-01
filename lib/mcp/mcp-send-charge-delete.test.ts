@@ -45,6 +45,10 @@ vi.mock('@/lib/billing/connectPaymentVelocity', () => ({
   assertConnectPaymentVelocityAllowed: (...args: unknown[]) => velocity(...args),
 }));
 
+vi.mock('@/lib/billing/connectChargeGuard', () => ({
+  assertConnectChargeAllowed: (...args: unknown[]) => velocity(...args),
+}));
+
 vi.mock('@/lib/billing/applySubscriptionCoverage', () => ({
   propertyHasCoverageSubscription: (...args: unknown[]) => coverageNeeded(...args),
   recordCoverageCancellation: (...args: unknown[]) => recordCoverage(...args),

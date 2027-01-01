@@ -12,7 +12,7 @@ export const LEGAL_LAST_UPDATED = 'July 30, 2026';
 export const PRIVACY_TERMS_LAST_UPDATED = 'December 31, 2026';
 
 /** Data retention policy. Separate from LEGAL_LAST_UPDATED so SMS, help, and security pages keep their date. */
-export const DATA_RETENTION_LAST_UPDATED = 'December 31, 2026';
+export const DATA_RETENTION_LAST_UPDATED = 'January 1, 2027';
 
 /** Primary channel for privacy and legal requests (also reachable via /contact). */
 export const LEGAL_CONTACT_EMAIL = 'legal@712int.com';

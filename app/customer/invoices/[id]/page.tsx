@@ -211,7 +211,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
   const collectible = invoiceCollectibleCents(row);
   const payGate = await requireConnectForOnlinePayments(admin, row.tenant_id);
   const canPayOnline = payGate.ok && collectible > 0 && row.status !== 'void';
-  const stripeHostedPay = Boolean(row.hosted_invoice_url?.trim());
+  const stripeHostedPay = Boolean(row.hosted_invoice_url?.trim()) && payGate.ok;
   const showPromotions =
     canPayOnline &&
     !stripeHostedPay &&

@@ -4,7 +4,7 @@ Hand-picked first 5 workspaces. Not shown on public pricing. Published prices an
 
 ## What the customer gets
 
-A platform admin marks the workspace. The free month uses the existing trial extension, with a control that reaches exactly 30 days from signup. Trial limits stay: card payments through Stripe Connect remain blocked.
+A platform admin marks the workspace. The free month uses the existing trial extension, with a control that reaches exactly 30 days from signup. Card payments stay off until the business is verified and a platform admin turns cards on for that workspace.
 
 After the free days, billing managers choose:
 

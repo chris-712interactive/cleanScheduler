@@ -8,6 +8,7 @@ import {
   CONNECT_CHARGES_FROZEN_MESSAGE,
   isConnectChargesFrozen,
 } from '@/lib/admin/tenantRiskControls';
+import { FOUNDING_CARD_PAUSED_MESSAGE } from '@/lib/billing/foundingCardLimits';
 
 export type TenantStripeConnectStatus = Database['public']['Enums']['tenant_stripe_connect_status'];
 
@@ -63,6 +64,8 @@ export function evaluateConnectOnlinePaymentsGate(options: {
   billingStatus: TenantBillingStatus | null | undefined;
   connectStatus: TenantStripeConnectStatus;
   connectChargesFrozen?: boolean;
+  foundingCardsAllowed?: boolean;
+  foundingCardsPaused?: boolean;
 }): ConnectGateResult {
   if (options.connectChargesFrozen) {
     return {
@@ -72,7 +75,15 @@ export function evaluateConnectOnlinePaymentsGate(options: {
     };
   }
 
-  if (!canUsePaidSubscriptionFeatures(options.billingStatus)) {
+  if (options.foundingCardsPaused) {
+    return {
+      ok: false,
+      status: options.connectStatus,
+      message: FOUNDING_CARD_PAUSED_MESSAGE,
+    };
+  }
+
+  if (!canUsePaidSubscriptionFeatures(options.billingStatus) && !options.foundingCardsAllowed) {
     return {
       ok: false,
       status: options.connectStatus,
@@ -110,10 +121,33 @@ export async function requireConnectForOnlinePayments(
   ]);
 
   const status = tenantRes.data?.stripe_connect_status ?? 'not_started';
+  const billingStatus = billingRes.data?.status;
+  let foundingAllowed = false;
+  let foundingPaused = false;
+  try {
+    const { foundingCardsAllowConnect } = await import('@/lib/billing/foundingCardSafeguards');
+    const founding = await foundingCardsAllowConnect(admin, tenantId);
+    foundingAllowed = founding.founding ? founding.allowed : false;
+    foundingPaused = founding.founding ? founding.paused : false;
+  } catch (error) {
+    console.error('[founding-card] connect gate read failed', {
+      tenantId,
+      error: error instanceof Error ? error.message : 'unknown',
+    });
+    if (!canUsePaidSubscriptionFeatures(billingStatus)) {
+      return {
+        ok: false,
+        status,
+        message: STRIPE_CONNECT_REQUIRES_PAID_SUBSCRIPTION_MESSAGE,
+      };
+    }
+  }
 
   return evaluateConnectOnlinePaymentsGate({
-    billingStatus: billingRes.data?.status,
+    billingStatus,
     connectStatus: status,
     connectChargesFrozen: isConnectChargesFrozen(tenantRes.data),
+    foundingCardsAllowed: foundingAllowed,
+    foundingCardsPaused: foundingPaused,
   });
 }

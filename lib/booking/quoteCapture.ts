@@ -96,6 +96,7 @@ async function chargeSavedCard(
     tenantId: string;
     idempotencyKey: string;
     manual: boolean;
+    foundingAttemptKey?: string | null;
   },
 ): Promise<{ id: string; status: string }> {
   const applicationFee = fee(input.amountCents);
@@ -112,6 +113,9 @@ async function chargeSavedCard(
         kind: input.manual ? 'instant_booking_authorization' : 'instant_booking_balance',
         tenant_id: input.tenantId,
         booking_id: input.bookingId,
+        ...(input.foundingAttemptKey
+          ? { founding_card_attempt_key: input.foundingAttemptKey }
+          : {}),
       },
       ...(applicationFee ? { application_fee_amount: applicationFee } : {}),
     },
@@ -131,6 +135,7 @@ export async function executeQuoteCapture(
     bookingId: string;
     tenantId: string;
     idempotencyKey?: string;
+    foundingAttemptKey?: string | null;
   },
 ): Promise<CaptureResult | { error: string }> {
   if (isOutboundSuppressed()) return { error: OUTBOUND_SUPPRESSED_MESSAGE };
@@ -156,6 +161,7 @@ export async function executeQuoteCapture(
         idempotencyKey:
           input.idempotencyKey ?? `booking-charge-${input.bookingId}-${input.plan.amountCents}`,
         manual: false,
+        foundingAttemptKey: input.foundingAttemptKey,
       });
       if (created.status !== 'succeeded') {
         return {
@@ -224,6 +230,7 @@ export async function executeQuoteCapture(
       tenantId: input.tenantId,
       idempotencyKey: `booking-extra-${input.bookingId}-${input.plan.extraCents}`,
       manual: false,
+      foundingAttemptKey: input.foundingAttemptKey,
     });
     if (extra.status !== 'succeeded') {
       return {
@@ -266,6 +273,7 @@ export async function createManualAuthorization(
     tenantId: string;
     previousPaymentIntentId?: string | null;
     nowMs?: number;
+    foundingAttemptKey?: string | null;
   },
 ): Promise<
   { paymentIntentId: string; amountCents: number; expiresAt: string } | { error: string }
@@ -288,6 +296,7 @@ export async function createManualAuthorization(
       tenantId: input.tenantId,
       idempotencyKey: `booking-auth-${input.bookingId}-${input.amountCents}`,
       manual: true,
+      foundingAttemptKey: input.foundingAttemptKey,
     });
     if (created.status !== 'requires_capture') {
       return { error: 'The card authorization did not start.' };
