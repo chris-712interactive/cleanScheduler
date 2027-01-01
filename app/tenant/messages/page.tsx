@@ -137,6 +137,14 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
   const threadDetail = selectedThread
     ? await loadTenantSupportThreadDetail(supabase, membership.tenantId, selectedThread)
     : null;
+  const { data: portalRequest } = selectedThread
+    ? await supabase
+        .from('customer_portal_requests')
+        .select('status')
+        .eq('thread_id', selectedThread)
+        .eq('tenant_id', membership.tenantId)
+        .maybeSingle()
+    : { data: null };
 
   const smsPage = fallbackConversation
     ? await loadSmsConversationPage(admin, membership.tenantId, fallbackConversation)
@@ -251,6 +259,13 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
               permissions={permissions}
               returnTo={returnTo}
               replyAuthorName={replyAuthorName}
+              requestStatus={
+                portalRequest?.status === 'new' ||
+                portalRequest?.status === 'handled' ||
+                portalRequest?.status === 'declined'
+                  ? portalRequest.status
+                  : null
+              }
               tenantTimezone={tenantTimezone}
             />
           ) : smsPage?.thread && fallbackConversation ? (

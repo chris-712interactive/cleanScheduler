@@ -263,6 +263,16 @@ export default async function CustomerPropertiesPage({
                               <FactList facts={details.household} />
                             </DetailBlock>
                           ) : null}
+                          <p>
+                            <Button
+                              as={Link}
+                              href={`/properties/request-change?property=${location.id}`}
+                              variant="secondary"
+                              size="sm"
+                            >
+                              Request a change
+                            </Button>
+                          </p>
                           {details.access.length > 0 || details.notes ? (
                             <DetailBlock title="Notes">
                               {details.access.length > 0 ? (

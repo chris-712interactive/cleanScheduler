@@ -1,6 +1,6 @@
 # Customer portal home
 
-The signed-in customer home lists the next visit, a quote waiting for review, and recent invoices for every cleaning company linked to that login.
+The signed-in customer home lists the next visit, a quote waiting for review, an accepted quote that is waiting to be scheduled, a cleaning request or instant-book button, and recent invoices for every cleaning company linked to that login. See `docs/product/customer-portal-visits-requests.md`.
 
 ## Amount due
 

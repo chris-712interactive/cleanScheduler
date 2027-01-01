@@ -9,6 +9,7 @@ import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
 import { canReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
 import {
   closeTenantSupportThreadAction,
+  markTenantPortalRequestAction,
   reopenTenantSupportThreadAction,
   replyToTenantSupportThreadAction,
 } from './actions';
@@ -20,6 +21,7 @@ export function TenantSupportConversation({
   permissions,
   returnTo,
   replyAuthorName,
+  requestStatus,
   tenantTimezone,
 }: {
   thread: SupportThreadDetail;
@@ -27,6 +29,7 @@ export function TenantSupportConversation({
   permissions: ReadonlySet<PermissionKey>;
   returnTo: string;
   replyAuthorName: string;
+  requestStatus?: 'new' | 'handled' | 'declined' | null;
   tenantTimezone?: string | null;
 }) {
   const canReply = canReplyToSupportThreads(permissions);
@@ -69,6 +72,28 @@ export function TenantSupportConversation({
             <Link href={`/customers/${thread.customer_id}`}>{thread.customerName}</Link>
           </p>
         </div>
+        {canReply && requestStatus === 'new' ? (
+          <div className={styles.headerActions}>
+            <form action={markTenantPortalRequestAction}>
+              <input type="hidden" name="tenant_slug" value={tenantSlug} />
+              <input type="hidden" name="thread_id" value={thread.id} />
+              <input type="hidden" name="return_to" value={returnTo} />
+              <input type="hidden" name="status" value="handled" />
+              <Button type="submit" variant="secondary" size="sm">
+                Mark handled
+              </Button>
+            </form>
+            <form action={markTenantPortalRequestAction}>
+              <input type="hidden" name="tenant_slug" value={tenantSlug} />
+              <input type="hidden" name="thread_id" value={thread.id} />
+              <input type="hidden" name="return_to" value={returnTo} />
+              <input type="hidden" name="status" value="declined" />
+              <Button type="submit" variant="secondary" size="sm">
+                Decline request
+              </Button>
+            </form>
+          </div>
+        ) : null}
         {canReply ? (
           <div className={styles.headerActions}>
             {isOpen ? (
