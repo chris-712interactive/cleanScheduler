@@ -211,7 +211,7 @@ export default async function TenantLayout({ children }: { children: React.React
           />
         ) : null}
         <PortalShell
-          brandLabel={slug}
+          brandLabel="Workspace"
           brandHref={brandHref}
           sidebarNav={
             <Suspense fallback={navSuspenseFallback}>

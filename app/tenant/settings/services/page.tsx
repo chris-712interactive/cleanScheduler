@@ -40,7 +40,7 @@ export default async function TenantServicesSettingsPage() {
   return (
     <>
       <PageHeader
-        title="Job types"
+        title="Services"
         titleHint="Duration, minimum crew, schedule role, prices, and checklists for each property type."
         backHref="/settings"
         backLabel="Settings"

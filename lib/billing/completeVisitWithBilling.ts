@@ -22,6 +22,10 @@ import {
   parseCompletionPaymentReference,
   type CompletionPaymentMethod,
 } from '@/lib/visits/visitCompletionPayment';
+import {
+  cappedCompletionPaymentCents,
+  completionPaymentAlreadyRecorded,
+} from '@/lib/billing/completionPaymentGuard';
 
 type AdminClient = SupabaseClient<Database>;
 type PaymentMethod = Database['public']['Enums']['tenant_payment_method'];
@@ -388,22 +392,45 @@ export async function applyVisitCompletionBilling(
           quoteId: params.quoteId,
         })
       : null;
+    const invoiceAmountCents = existingInvoice?.amount_cents ?? amountCents;
+    const invoicePaidCents = existingInvoice?.amount_paid_cents ?? 0;
+    const remainingCents = Math.max(0, invoiceAmountCents - invoicePaidCents);
     const alreadyPaid =
-      existingInvoice != null &&
-      (existingInvoice.status === 'paid' ||
-        existingInvoice.amount_paid_cents >= existingInvoice.amount_cents);
+      existingInvoice != null && (existingInvoice.status === 'paid' || remainingCents <= 0);
 
     const reference = parsedReference.reference;
     const notes = completionPaymentNotes(method, reference);
+    const paymentCents = cappedCompletionPaymentCents(parsedAmount.cents, remainingCents);
 
-    if (!alreadyPaid) {
+    if (!alreadyPaid && paymentCents > 0) {
+      const { data: existingPayments, error: paymentLookupError } = await admin
+        .from('tenant_invoice_payments')
+        .select('id, notes')
+        .eq('tenant_id', params.tenantId)
+        .eq('invoice_id', created.invoiceId);
+      if (paymentLookupError) {
+        return { error: 'Could not check payments already recorded for this job.' };
+      }
+      if (completionPaymentAlreadyRecorded(existingPayments ?? [])) {
+        return {
+          invoiceId: created.invoiceId,
+          addonInvoiceId: null,
+          emailed: false,
+          amountCents,
+          collectedAmountCents: parsedAmount.cents,
+          coverageStatus: null,
+          coverageGrantId: null,
+          coverageMakeupId: null,
+          reusedInvoice: true,
+        };
+      }
       const now = new Date().toISOString();
       const { data: paymentRow, error: payErr } = await admin
         .from('tenant_invoice_payments')
         .insert({
           tenant_id: params.tenantId,
           invoice_id: created.invoiceId,
-          amount_cents: parsedAmount.cents,
+          amount_cents: paymentCents,
           method: method as PaymentMethod,
           notes,
           check_number: method === 'check' ? reference : null,
@@ -438,7 +465,7 @@ export async function applyVisitCompletionBilling(
       addonInvoiceId: null,
       emailed: false,
       amountCents,
-      collectedAmountCents: parsedAmount.cents,
+      collectedAmountCents: alreadyPaid ? invoicePaidCents : paymentCents,
       coverageStatus: null,
       coverageGrantId: null,
       coverageMakeupId: null,

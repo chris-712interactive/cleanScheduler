@@ -80,7 +80,7 @@ export function PortalShell({
   headerNotices,
   deferredSessionNotice,
   searchSlot,
-  hideThemeToggleOnNarrow = false,
+  hideThemeToggleOnNarrow = true,
   compactBrandOnNarrow = false,
   hideMobileNav = false,
   hideBrandMarkOnNarrow = false,

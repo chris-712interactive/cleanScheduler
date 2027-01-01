@@ -7,6 +7,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import { loadTenantTimezone } from '@/lib/schedule/memberScheduleProfile';
 import { CancelTimeOffButton, TimeOffRequestForm } from './TimeOffRequestForm';
+import { groupTimeOffByStatus } from '@/lib/schedule/groupTimeOff';
 import styles from './timeOff.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -44,29 +45,41 @@ export default async function TimeOffPage() {
         {(rows ?? []).length === 0 ? (
           <p className={styles.rowMeta}>No time off requests yet.</p>
         ) : (
-          <ul className={styles.list}>
-            {(rows ?? []).map((row) => (
-              <li key={row.id} className={styles.row}>
-                <strong>
-                  {formatDateTimeInTimeZone(row.starts_at, timezone, {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                  })}{' '}
-                  –{' '}
-                  {formatDateTimeInTimeZone(row.ends_at, timezone, {
-                    timeStyle: 'short',
-                  })}
-                </strong>
-                {row.request_note ? <p className={styles.rowMeta}>{row.request_note}</p> : null}
-                <span className={styles.status}>{row.status}</span>
-                {row.status === 'pending' ? (
-                  <div>
-                    <CancelTimeOffButton tenantSlug={membership.tenantSlug} requestId={row.id} />
-                  </div>
-                ) : null}
-              </li>
+          <>
+            {groupTimeOffByStatus(rows ?? []).map((group) => (
+              <div key={group.status}>
+                <p className={styles.rowMeta}>{group.status}</p>
+                <ul className={styles.list}>
+                  {group.rows.map((row) => (
+                    <li key={row.id} className={styles.row}>
+                      <strong>
+                        {formatDateTimeInTimeZone(row.starts_at, timezone, {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}{' '}
+                        –{' '}
+                        {formatDateTimeInTimeZone(row.ends_at, timezone, {
+                          timeStyle: 'short',
+                        })}
+                      </strong>
+                      {row.request_note ? (
+                        <p className={styles.rowMeta}>{row.request_note}</p>
+                      ) : null}
+                      <span className={styles.status}>{row.status}</span>
+                      {row.status === 'pending' ? (
+                        <div>
+                          <CancelTimeOffButton
+                            tenantSlug={membership.tenantSlug}
+                            requestId={row.id}
+                          />
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </>
         )}
       </Card>
       {isAdmin ? (

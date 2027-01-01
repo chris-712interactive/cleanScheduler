@@ -43,13 +43,14 @@ interface DepositMatchingWorkspaceProps {
   deposits: DepositCandidateRow[];
   suggestedTransactionIds: string[];
   openInvoices: OpenInvoiceOption[];
+  tenantTimezone: string;
 }
 
-function formatLastSynced(iso: string | null): string | null {
+function formatLastSynced(iso: string | null, timeZone: string): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return formatWorkspaceDateTime(iso, 'America/New_York');
+  return formatWorkspaceDateTime(iso, timeZone);
 }
 
 function accountLabel(link: BankLinkView): string {
@@ -77,6 +78,7 @@ export function DepositMatchingWorkspace({
   deposits,
   suggestedTransactionIds,
   openInvoices,
+  tenantTimezone,
 }: DepositMatchingWorkspaceProps) {
   const manageSectionId = useId();
   const manageDetailsRef = useRef<HTMLDetailsElement>(null);
@@ -86,7 +88,7 @@ export function DepositMatchingWorkspace({
   const notConnected = !link || link.status === 'disconnected';
   const showMatching = isConnected || reconnectNeeded;
   const canUsePlaid = plaidReady && canManageBank && !mfaBlocksPlaid;
-  const lastSyncedLabel = formatLastSynced(link?.lastSyncedAt ?? null);
+  const lastSyncedLabel = formatLastSynced(link?.lastSyncedAt ?? null, tenantTimezone);
 
   const openManage = () => {
     const details = manageDetailsRef.current;

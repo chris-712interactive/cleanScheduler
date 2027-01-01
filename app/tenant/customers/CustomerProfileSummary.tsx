@@ -119,7 +119,7 @@ export function CustomerProfileSummary({
       <div className={styles.profileSummaryLocation}>
         <div className={styles.profileSummaryLocationHeader}>
           <MapPin size={16} aria-hidden />
-          <span>Primary service location</span>
+          <span>Main service address</span>
         </div>
         {primaryLabel ? <p className={styles.profileSummaryLocationLabel}>{primaryLabel}</p> : null}
         <p className={styles.profileSummaryLocationAddress}>

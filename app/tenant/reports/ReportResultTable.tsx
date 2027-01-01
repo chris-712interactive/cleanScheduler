@@ -503,6 +503,15 @@ export function ReportResultTable({
               ? `This period is ${result.data.period.status}. The amounts are the approved snapshot.`
               : 'Hours use check-in to completion when both are saved. Otherwise the scheduled length is used and marked estimated. Tips and pay rates split leftover cents to the first assignee.'}
           </p>
+          {rows.some((row) => row.missingRate) ? (
+            <p className={styles.hint} role="status">
+              Some team members have no pay rate. Open{' '}
+              <Link href="/employees" className={styles.actionLink}>
+                Team
+              </Link>{' '}
+              and set a rate before you approve this period.
+            </p>
+          ) : null}
           <TableShell
             total={rows.length}
             start={slice.start}
@@ -528,6 +537,7 @@ export function ReportResultTable({
                     <td>
                       {row.employeeName}
                       {row.estimated ? ' (estimated)' : ''}
+                      {row.missingRate ? ' (rate missing)' : ''}
                     </td>
                     <td>{row.jobs}</td>
                     <td>{row.hours.toFixed(2)}</td>

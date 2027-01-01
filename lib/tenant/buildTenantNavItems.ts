@@ -19,7 +19,7 @@ const NAV_ITEMS_BASE: NavItem[] = [
     href: '/schedule/reschedule-requests',
     icon: 'rescheduleRequests',
   },
-  { label: 'Employees', href: '/employees', icon: 'work' },
+  { label: 'Team', href: '/employees', icon: 'work' },
   { label: 'Hiring', href: '/hiring', icon: 'users' },
   { label: 'Campaigns', href: '/campaigns', icon: 'campaigns' },
   { label: 'Reports', href: '/reports', icon: 'reports' },

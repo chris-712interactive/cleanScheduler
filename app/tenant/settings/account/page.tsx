@@ -295,7 +295,7 @@ export default async function TenantAccountSettingsPage({
                   <dd className={styles.infoValue}>{membership.tenantName}</dd>
                 </div>
                 <div className={styles.infoRow}>
-                  <dt className={styles.infoLabel}>Slug</dt>
+                  <dt className={styles.infoLabel}>Web address</dt>
                   <dd className={styles.infoValue}>{membership.tenantSlug}</dd>
                 </div>
                 <div className={styles.infoRow}>
@@ -384,7 +384,7 @@ export default async function TenantAccountSettingsPage({
                   <dd className={styles.infoValue}>{membership.tenantName}</dd>
                 </div>
                 <div className={styles.infoRow}>
-                  <dt className={styles.infoLabel}>Slug</dt>
+                  <dt className={styles.infoLabel}>Web address</dt>
                   <dd className={styles.infoValue}>{membership.tenantSlug}</dd>
                 </div>
                 <div className={styles.infoRow}>

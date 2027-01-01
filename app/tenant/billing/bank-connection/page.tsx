@@ -59,6 +59,12 @@ export default async function TenantBankConnectionPage({ searchParams }: PagePro
 
   const db = createTenantPortalDbClient();
   const monthStart = monthStartIso();
+  const { data: tenantTzRow } = await db
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const tenantTimezone = tenantTzRow?.timezone?.trim() || 'America/New_York';
 
   const [
     { data: link },
@@ -235,6 +241,7 @@ export default async function TenantBankConnectionPage({ searchParams }: PagePro
           deposits={depositRows}
           suggestedTransactionIds={suggestedTransactionIds}
           openInvoices={invoiceOptions}
+          tenantTimezone={tenantTimezone}
         />
       )}
     </>

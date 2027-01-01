@@ -5,10 +5,16 @@ export function parseBillingListPage(raw: string | undefined): number {
   return Number.isFinite(n) && n > 0 ? n : 1;
 }
 
-export function buildBillingListSearchParams(params: { page?: number; q?: string }): string {
+export function buildBillingListSearchParams(params: {
+  page?: number;
+  q?: string;
+  status?: string;
+}): string {
   const search = new URLSearchParams();
   const query = params.q?.trim();
   if (query) search.set('q', query);
+  const status = params.status?.trim();
+  if (status) search.set('status', status);
   if (params.page && params.page > 1) search.set('page', String(params.page));
   const s = search.toString();
   return s ? `?${s}` : '';

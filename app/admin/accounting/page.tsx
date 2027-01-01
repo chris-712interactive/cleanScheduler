@@ -29,6 +29,23 @@ export default async function AdminAccountingPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const summary = await getPlatformAccountingSummary();
 
+  if (summary.foundingOffersError) {
+    return (
+      <>
+        <PageHeader
+          title="Accounting"
+          description="Platform subscription revenue, estimated MRR, and per-tenant billing status."
+        />
+        <Card title="Could not load founding offers">
+          <p>
+            Estimated MRR is hidden because founding-offer rows could not be read.{' '}
+            {summary.foundingOffersError}
+          </p>
+        </Card>
+      </>
+    );
+  }
+
   if (firstParam(sp.export) === 'csv') {
     const csv = platformAccountingSummaryToCsv(summary);
     return new Response(csv, {
