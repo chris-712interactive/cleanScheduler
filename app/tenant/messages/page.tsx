@@ -137,11 +137,11 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
   const threadDetail = selectedThread
     ? await loadTenantSupportThreadDetail(supabase, membership.tenantId, selectedThread)
     : null;
-  const { data: portalRequest } = effectiveThreadId
+  const { data: portalRequest } = selectedThread
     ? await supabase
         .from('customer_portal_requests')
         .select('status')
-        .eq('thread_id', effectiveThreadId)
+        .eq('thread_id', selectedThread)
         .eq('tenant_id', membership.tenantId)
         .maybeSingle()
     : { data: null };
