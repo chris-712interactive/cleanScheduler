@@ -245,7 +245,7 @@ export async function markTenantPortalRequestAction(formData: FormData): Promise
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
   }
 
