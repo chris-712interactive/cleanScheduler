@@ -3,6 +3,10 @@ import { startOfCalendarMonthInTimeZone } from '@/lib/datetime/tenantCalendarDay
 import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
 import type { Database } from '@/lib/supabase/database.types';
 import { QUOTE_STATUS_OPTIONS, type QuoteStatus } from '@/lib/tenant/quoteLabels';
+import {
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
 
 export type QuoteStatusCount = {
   status: QuoteStatus;
@@ -73,13 +77,20 @@ export async function getTenantPaidInvoicesLast30DaysCents(
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 30);
 
-  const { data, error } = await db
-    .from('tenant_invoices')
-    .select('amount_paid_cents, updated_at, status')
-    .eq('tenant_id', tenantId)
-    .eq('status', 'paid')
-    .gte('updated_at', since.toISOString());
-
-  if (error || !data) return 0;
+  const data = await loadPagedTenantInvoiceRows<{
+    id: string;
+    amount_paid_cents: number | null;
+  }>((afterId) => {
+    let query = db
+      .from('tenant_invoices')
+      .select('id, amount_paid_cents')
+      .eq('tenant_id', tenantId)
+      .eq('status', 'paid')
+      .gte('updated_at', since.toISOString())
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    return query;
+  });
   return data.reduce((sum, row) => sum + (row.amount_paid_cents ?? 0), 0);
 }

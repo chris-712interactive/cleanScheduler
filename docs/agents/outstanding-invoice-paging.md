@@ -6,6 +6,15 @@ Query errors throw. They no longer return a zero or empty total.
 
 The outstanding-balances report still loads the customer identity through the invoice join on each page. It does not pass a long id list.
 
-## Same limit left unchanged
+## Other report reads
 
-These reads still stop at the PostgREST page size and are out of scope for this change: `lib/reports/invoiceAuditReport.ts`, `lib/reports/quotePipelineReport.ts`, `lib/reports/collectionsSummaryReport.ts`, `lib/reports/hubMetrics.ts` payment totals, `lib/tenant/dashboardMetrics.ts` paid-invoice totals, `lib/reports/revenueByServiceReport.ts`, `lib/reports/salesTaxSummaryReport.ts`, and `lib/reports/loadQualityProfitReport.ts`.
+These reads now use the same `loadPagedTenantInvoiceRows` helper: pages of 1000, ordered by id, scoped to the tenant. Query errors throw instead of returning a zero or empty total. `lib/reports/loadQualityProfitReport.ts` catches that throw and returns the error message.
+
+- `lib/reports/invoiceAuditReport.ts`
+- `lib/reports/quotePipelineReport.ts`
+- `lib/reports/collectionsSummaryReport.ts`
+- `lib/reports/hubMetrics.ts` payment totals
+- `lib/tenant/dashboardMetrics.ts` paid-invoice totals
+- `lib/reports/revenueByServiceReport.ts`
+- `lib/reports/salesTaxSummaryReport.ts`
+- `lib/reports/loadQualityProfitReport.ts`

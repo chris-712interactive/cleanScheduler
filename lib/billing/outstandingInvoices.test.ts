@@ -88,7 +88,11 @@ function fakeDb(
         },
         then(resolve: (value: unknown) => unknown) {
           if (table === 'tenant_invoice_payments') {
-            return Promise.resolve(resolve({ data: options?.payments ?? [], error: null }));
+            const payments = (options?.payments ?? []) as Array<{ id?: string }>;
+            const page = payments
+              .filter((row) => (state.afterId && row.id ? row.id > state.afterId : true))
+              .slice(0, state.limit);
+            return Promise.resolve(resolve({ data: page, error: null }));
           }
           invoicePages += 1;
           if (options?.failOnPage === invoicePages) {

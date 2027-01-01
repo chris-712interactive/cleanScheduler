@@ -178,6 +178,15 @@ describe('loadQualityProfitReport', () => {
           lte() {
             return chain;
           },
+          order() {
+            return chain;
+          },
+          limit() {
+            return chain;
+          },
+          gt() {
+            return chain;
+          },
           maybeSingle() {
             return Promise.resolve({
               data: null,

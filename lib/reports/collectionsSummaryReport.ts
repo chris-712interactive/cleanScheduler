@@ -4,6 +4,10 @@ import type { ReportSummaryLine } from '@/lib/reports/types';
 import { formatUsdFromCents } from '@/lib/format/money';
 import { manualPaymentMethodLabel } from '@/lib/billing/manualPaymentAudit';
 import { isMissingBillingImportSchema } from '@/lib/tenant/billingImport/schema';
+import {
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
 
 export interface CollectionsMethodRow {
   method: string;
@@ -24,29 +28,50 @@ export async function runCollectionsSummaryReport(
   fromIso: string | null,
   toIso: string | null,
 ): Promise<CollectionsSummaryResult> {
-  let query = db
-    .from('tenant_invoice_payments')
-    .select('method, amount_cents, is_imported_payment')
-    .eq('tenant_id', tenantId)
-    .eq('is_imported_payment', false);
+  const loadPayments = (includeImportedFlag: boolean) =>
+    loadPagedTenantInvoiceRows<{
+      id: string;
+      method: string;
+      amount_cents: number;
+      is_imported_payment?: boolean | null;
+    }>((afterId) => {
+      let query = db
+        .from('tenant_invoice_payments')
+        .select(
+          includeImportedFlag
+            ? 'id, method, amount_cents, is_imported_payment'
+            : 'id, method, amount_cents',
+        )
+        .eq('tenant_id', tenantId)
+        .order('id', { ascending: true })
+        .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+      if (includeImportedFlag) query = query.eq('is_imported_payment', false);
+      if (fromIso) query = query.gte('recorded_at', fromIso);
+      if (toIso) query = query.lte('recorded_at', toIso);
+      if (afterId) query = query.gt('id', afterId);
+      return query as PromiseLike<{
+        data: Array<{
+          id: string;
+          method: string;
+          amount_cents: number;
+          is_imported_payment?: boolean | null;
+        }> | null;
+        error: { message: string } | null;
+      }>;
+    });
 
-  if (fromIso) query = query.gte('recorded_at', fromIso);
-  if (toIso) query = query.lte('recorded_at', toIso);
-
-  let { data, error } = await query;
-  if (error && isMissingBillingImportSchema(error)) {
-    let fallback = db
-      .from('tenant_invoice_payments')
-      .select('method, amount_cents')
-      .eq('tenant_id', tenantId);
-    if (fromIso) fallback = fallback.gte('recorded_at', fromIso);
-    if (toIso) fallback = fallback.lte('recorded_at', toIso);
-    const fallbackResult = await fallback;
-    data = fallbackResult.data as typeof data;
-    error = fallbackResult.error;
-  }
-  if (error || !data) {
-    return { byMethod: [], summary: [{ label: 'Net collected', value: '$0.00' }] };
+  let data: Array<{
+    id: string;
+    method: string;
+    amount_cents: number;
+    is_imported_payment?: boolean | null;
+  }>;
+  try {
+    data = await loadPayments(true);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (!isMissingBillingImportSchema({ message })) throw error;
+    data = await loadPayments(false);
   }
 
   const map = new Map<string, { gross: number; refund: number; count: number }>();

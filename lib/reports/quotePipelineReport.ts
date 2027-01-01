@@ -2,6 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import type { ReportSummaryLine } from '@/lib/reports/types';
 import { formatUsdFromCents } from '@/lib/format/money';
+import {
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
 
 export interface QuotePipelineStatusRow {
   status: string;
@@ -28,19 +32,23 @@ export async function runQuotePipelineReport(
   fromIso: string | null,
   toIso: string | null,
 ): Promise<QuotePipelineResult> {
-  let query = db
-    .from('tenant_quotes')
-    .select('status, amount_cents')
-    .eq('tenant_id', tenantId)
-    .is('superseded_by_quote_id', null);
-
-  if (fromIso) query = query.gte('created_at', fromIso);
-  if (toIso) query = query.lte('created_at', toIso);
-
-  const { data, error } = await query;
-  if (error || !data) {
-    return { byStatus: [], summary: [{ label: 'Quotes', value: '0' }] };
-  }
+  const data = await loadPagedTenantInvoiceRows<{
+    id: string;
+    status: string;
+    amount_cents: number | null;
+  }>((afterId) => {
+    let query = db
+      .from('tenant_quotes')
+      .select('id, status, amount_cents')
+      .eq('tenant_id', tenantId)
+      .is('superseded_by_quote_id', null)
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (fromIso) query = query.gte('created_at', fromIso);
+    if (toIso) query = query.lte('created_at', toIso);
+    if (afterId) query = query.gt('id', afterId);
+    return query;
+  });
 
   const map = new Map<string, { count: number; total: number }>();
   for (const row of data) {

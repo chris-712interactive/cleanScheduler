@@ -3,6 +3,15 @@ import type { Database } from '@/lib/supabase/database.types';
 import { computeQuoteTotals } from '@/lib/tenant/quoteTotals';
 import type { ReportSummaryLine } from '@/lib/reports/types';
 import { formatUsdFromCents } from '@/lib/format/money';
+import {
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
+import type {
+  QuoteDiscountKind,
+  QuoteLineDiscountKind,
+  QuoteTaxMode,
+} from '@/lib/tenant/quoteTotals';
 
 export interface SalesTaxJurisdictionRow {
   jurisdictionKey: string;
@@ -30,10 +39,20 @@ export async function runSalesTaxSummaryReport(
   fromIso: string | null,
   toIso: string | null,
 ): Promise<SalesTaxSummaryResult> {
-  let quoteQuery = db
-    .from('tenant_quotes')
-    .select(
-      `
+  const quotes = await loadPagedTenantInvoiceRows<{
+    id: string;
+    tax_mode: QuoteTaxMode;
+    tax_rate_bps: number;
+    quote_discount_kind: QuoteDiscountKind;
+    quote_discount_value: number;
+    amount_cents: number;
+    property_id: string | null;
+    tenant_customer_properties: { state: string | null; postal_code: string | null } | null;
+  }>((afterId) => {
+    let query = db
+      .from('tenant_quotes')
+      .select(
+        `
       id,
       tax_mode,
       tax_rate_bps,
@@ -46,16 +65,30 @@ export async function runSalesTaxSummaryReport(
         postal_code
       )
     `,
-    )
-    .eq('tenant_id', tenantId)
-    .eq('status', 'accepted')
-    .is('superseded_by_quote_id', null);
-
-  if (fromIso) quoteQuery = quoteQuery.gte('accepted_at', fromIso);
-  if (toIso) quoteQuery = quoteQuery.lte('accepted_at', toIso);
-
-  const { data: quotes, error } = await quoteQuery;
-  if (error || !quotes?.length) {
+      )
+      .eq('tenant_id', tenantId)
+      .eq('status', 'accepted')
+      .is('superseded_by_quote_id', null)
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (fromIso) query = query.gte('accepted_at', fromIso);
+    if (toIso) query = query.lte('accepted_at', toIso);
+    if (afterId) query = query.gt('id', afterId);
+    return query as PromiseLike<{
+      data: Array<{
+        id: string;
+        tax_mode: QuoteTaxMode;
+        tax_rate_bps: number;
+        quote_discount_kind: QuoteDiscountKind;
+        quote_discount_value: number;
+        amount_cents: number;
+        property_id: string | null;
+        tenant_customer_properties: { state: string | null; postal_code: string | null } | null;
+      }> | null;
+      error: { message: string } | null;
+    }>;
+  });
+  if (!quotes.length) {
     return {
       rows: [],
       missingPropertyCount: 0,
@@ -66,12 +99,25 @@ export async function runSalesTaxSummaryReport(
     };
   }
 
-  const quoteIds = quotes.map((q) => q.id);
-  const { data: lines } = await db
-    .from('tenant_quote_line_items')
-    .select('quote_id, amount_cents, line_discount_kind, line_discount_value')
-    .eq('tenant_id', tenantId)
-    .in('quote_id', quoteIds);
+  const quoteIds = new Set(quotes.map((q) => q.id));
+  const lines = (
+    await loadPagedTenantInvoiceRows<{
+      id: string;
+      quote_id: string;
+      amount_cents: number;
+      line_discount_kind: QuoteLineDiscountKind;
+      line_discount_value: number;
+    }>((afterId) => {
+      let query = db
+        .from('tenant_quote_line_items')
+        .select('id, quote_id, amount_cents, line_discount_kind, line_discount_value')
+        .eq('tenant_id', tenantId)
+        .order('id', { ascending: true })
+        .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+      if (afterId) query = query.gt('id', afterId);
+      return query;
+    })
+  ).filter((line) => quoteIds.has(line.quote_id));
 
   const linesByQuote = new Map<string, typeof lines>();
   for (const line of lines ?? []) {
