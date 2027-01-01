@@ -12,6 +12,7 @@ import {
 import { isResendConfigured } from '@/lib/email/resend';
 import type { TenantRole } from '@/lib/auth/types';
 import { EmployeeInviteForm } from '../EmployeeInviteForm';
+import { RoleComparisonTable } from '../RoleComparisonTable';
 import { createAdminClient } from '@/lib/supabase/server';
 import { loadTenantRoles } from '@/lib/tenant/loadTenantRoles';
 import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
@@ -41,6 +42,7 @@ export default async function TenantEmployeeInvitePage() {
     .map((role) => ({
       id: role.id,
       name: role.name,
+      slug: role.slug,
       baseRole: role.baseRole,
       isSystem: role.isSystem,
     }));
@@ -60,6 +62,7 @@ export default async function TenantEmployeeInvitePage() {
       />
 
       <Stack gap={6}>
+        <RoleComparisonTable />
         <Card
           title="Invite details"
           description="Work email and permission level for this teammate."

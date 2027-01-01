@@ -4,6 +4,10 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
+import {
   loadTenantReferralAudit,
   referralAttributionCsvRows,
 } from '@/lib/referrals/loadTenantReferralAudit';
@@ -21,6 +25,10 @@ export async function GET(): Promise<Response> {
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/referrals/export');
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!hasPermission(permissions, 'customers.view')) {
+    return NextResponse.json({ error: 'You cannot view referrals.' }, { status: 403 });
+  }
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
 
   if (!isFeatureEnabled(tier, 'customerReferralProgram')) {

@@ -118,15 +118,11 @@ export function mcpToolsFor(actor: McpActor): McpToolName[] {
     if (actor.permissions.has('quotes.manage')) {
       tools.push('create_quote', 'update_quote');
     }
+    if (actor.permissions.has('invoices.manage') || actor.permissions.has('billing.manage')) {
+      tools.push('create_invoice', 'update_invoice', 'record_payment', 'send_invoice');
+    }
     if (actor.permissions.has('billing.manage')) {
-      tools.push(
-        'create_invoice',
-        'update_invoice',
-        'record_payment',
-        'send_invoice',
-        'charge_saved_payment_method',
-        'delete_invoice',
-      );
+      tools.push('charge_saved_payment_method', 'delete_invoice');
     }
     if (actor.permissions.has('messages.reply')) {
       tools.push('create_message', 'send_message');

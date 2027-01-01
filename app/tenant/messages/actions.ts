@@ -7,7 +7,10 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { tenantNavBadgesTag } from '@/lib/portal/cacheTags';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
-import { canReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
+import {
+  canReplyToSupportThreads,
+  membershipCanReplyToSupportThreads,
+} from '@/lib/tenant/supportMessagingAccess';
 import { sendStaffSupportReplyNotification } from '@/lib/tenant/supportMessageNotifications';
 import { notifyCustomerOfStaffSupportReply } from '@/lib/messaging/supportPushNotifications';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -87,7 +90,7 @@ export async function replyToTenantSupportThreadAction(
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     return { error: 'Your role can view conversations but not reply.' };
   }
 
@@ -157,7 +160,7 @@ export async function closeTenantSupportThreadAction(formData: FormData): Promis
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
   }
 
@@ -199,7 +202,7 @@ export async function reopenTenantSupportThreadAction(formData: FormData): Promi
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
   }
 

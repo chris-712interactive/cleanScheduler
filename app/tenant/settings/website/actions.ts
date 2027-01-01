@@ -14,6 +14,7 @@ import {
   minimumTierLabelForFeature,
 } from '@/lib/billing/tenantFeatureGate';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { ensureTenantMarketingSiteSeeded } from '@/lib/tenantSite/seedTenantSite';
 import { syncSupabaseAuthRedirectForHostname } from '@/lib/portal/customerPortalDomainActivation';
 import type { Database } from '@/lib/supabase/database.types';
@@ -353,7 +354,13 @@ export async function updateWebsiteLeadStatusAction(
   formData: FormData,
 ): Promise<WebsiteActionState> {
   try {
-    const { membership, admin } = await membershipForAction(formData);
+    const tenantSlug = String(formData.get('tenant_slug') ?? '')
+      .trim()
+      .toLowerCase();
+    const membership = await requireTenantPortalAccess(tenantSlug, '/settings/website/leads');
+    const admin = createAdminClient();
+    const denied = await denyUnlessMembershipPermission(membership, 'customers.manage');
+    if (denied) return { error: denied };
     const leadId = String(formData.get('lead_id') ?? '').trim();
     const status = String(formData.get('status') ?? '').trim();
 

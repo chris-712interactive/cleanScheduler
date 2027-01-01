@@ -12,7 +12,10 @@ import {
 import { formatPropertyAddressLine, formatVisitSiteLine } from '@/lib/tenant/formatPropertyAddress';
 import { normalizeAssigneeRows } from '@/lib/schedule/mapAssigneeChips';
 import { canManageScheduledVisit, isVisitAssignee } from '@/lib/schedule/visitFieldWork';
-import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { clearVisitAtRiskAction } from '../actions';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import type { TenantRole } from '@/lib/auth/types';
@@ -417,7 +420,7 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
         await loadJobTypeCatalog(admin, membership.tenantId, { activeOnly: true }),
       );
 
-  const canLogQuality = canManageTeamInvitesAndRoles(actorRole);
+  const canLogQuality = hasPermission(new Set(actorPermissions), 'schedule.manage');
   const canReadQuality = canLogQuality || isFieldEmployee;
   const qualityLoad = canReadQuality
     ? await loadCustomerQualityEvents(admin, membership.tenantId, row.customer_id)

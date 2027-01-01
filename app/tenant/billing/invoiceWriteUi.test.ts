@@ -7,22 +7,22 @@ function read(relativePath: string): string {
 }
 
 describe('invoice write UI gates', () => {
-  it('hides New invoice without billing.manage', () => {
+  it('hides New invoice without invoice manage permission', () => {
     const source = read('app/tenant/billing/invoices/page.tsx');
-    expect(source).toContain("hasPermission(permissions, 'billing.manage')");
-    expect(source).toContain('{canManageBilling ? (');
+    expect(source).toContain('canManageCustomerInvoices(permissions)');
+    expect(source).toContain('{canManageInvoices ? (');
     expect(source).toContain('New invoice');
     expect(source).toContain('Create invoice');
   });
 
-  it('hides invoice-detail send, payment setup, and record payment without billing.manage', () => {
+  it('hides invoice-detail send and record payment without invoice manage, and payment setup without billing.manage', () => {
     const source = read('app/tenant/billing/invoices/[id]/page.tsx');
     expect(source).toContain("hasPermission(permissions, 'billing.manage')");
-    expect(source).toContain('canManageBilling');
-    expect(source).toContain('{canManageBilling ? (');
+    expect(source).toContain('canManageInvoices');
+    expect(source).toContain('{canManageInvoices ? (');
     expect(source).toContain('Send invoice email');
     expect(source).toContain('Open payment setup');
-    expect(source).toContain('remaining > 0 && canManageBilling');
+    expect(source).toContain('remaining > 0 && canManageInvoices');
     expect(source).toContain('RecordInvoicePaymentForm');
   });
 });
