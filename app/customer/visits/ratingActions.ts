@@ -15,7 +15,7 @@ export async function saveCustomerVisitRatingAction(formData: FormData): Promise
   if (!ctx?.customerIds.length) redirect('/access-denied?reason=no_customer_profile');
 
   const visitId = String(formData.get('visit_id') ?? '').trim();
-  if (!UUID_RE.test(visitId)) redirect('/visits?rated=invalid');
+  if (!UUID_RE.test(visitId)) redirect('/visits?tab=past&rated=invalid');
 
   const admin = createAdminClient();
   const { data: visit } = await admin
@@ -24,7 +24,7 @@ export async function saveCustomerVisitRatingAction(formData: FormData): Promise
     .eq('id', visitId)
     .in('customer_id', ctx.customerIds)
     .maybeSingle();
-  if (!visit) redirect('/visits?rated=invalid');
+  if (!visit) redirect('/visits?tab=past&rated=invalid');
 
   const saved = await saveVisitRating(admin, {
     tenantId: visit.tenant_id,
@@ -35,5 +35,5 @@ export async function saveCustomerVisitRatingAction(formData: FormData): Promise
     source: 'portal',
   });
   revalidatePath('/visits');
-  redirect(saved.ok ? '/visits?rated=saved' : `/visits?rated=${saved.reason}`);
+  redirect(saved.ok ? '/visits?tab=past&rated=saved' : `/visits?tab=past&rated=${saved.reason}`);
 }

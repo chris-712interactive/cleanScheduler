@@ -8,6 +8,10 @@ import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { parseBrowserDatetimeLocalToIso } from '@/lib/datetime/parseBrowserDatetimeLocal';
 import { notifyTenantRescheduleSubmitted } from '@/lib/email/rescheduleNotifications';
+import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
+import { sendCustomerSupportMessageNotification } from '@/lib/tenant/supportMessageNotifications';
+import { notifyTenantOfficeOfCustomerSupportMessage } from '@/lib/messaging/supportPushNotifications';
+import { formatVisitWhenRange } from '@/lib/datetime/formatInTimeZone';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -145,6 +149,54 @@ export async function submitCustomerVisitRescheduleRequest(
     preferredStartsAt,
     preferredEndsAt,
   });
+
+  const { data: tenant } = await admin
+    .from('tenants')
+    .select('timezone')
+    .eq('id', visit.tenant_id)
+    .maybeSingle();
+  const subject = 'Request: reschedule';
+  const body = [
+    'The customer asked to reschedule a visit.',
+    `Visit: ${formatVisitWhenRange(visit.starts_at, visit.ends_at, tenant?.timezone)}`,
+    preferredStartsAt ? `Preferred start: ${preferredStartsAt}` : null,
+    customerNote || null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const { data: thread } = await admin
+    .from('customer_support_threads')
+    .insert({
+      tenant_id: visit.tenant_id,
+      customer_id: visit.customer_id,
+      subject,
+    })
+    .select('id')
+    .single();
+  if (thread) {
+    const authorDisplayName = await loadSupportAuthorDisplayName(admin, auth.user.id);
+    await admin.from('customer_support_messages').insert({
+      thread_id: thread.id,
+      author_user_id: auth.user.id,
+      author_display_name: authorDisplayName,
+      body,
+      is_from_customer: true,
+    });
+    await sendCustomerSupportMessageNotification(admin, 'thread_created', {
+      tenantId: visit.tenant_id,
+      threadId: thread.id,
+      customerId: visit.customer_id,
+      subject,
+      body,
+    });
+    await notifyTenantOfficeOfCustomerSupportMessage(admin, {
+      tenantId: visit.tenant_id,
+      threadId: thread.id,
+      authorUserId: auth.user.id,
+      subject,
+      body,
+    });
+  }
 
   revalidatePath('/visits');
   revalidatePath('/');

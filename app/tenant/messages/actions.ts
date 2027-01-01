@@ -231,3 +231,41 @@ export async function reopenTenantSupportThreadAction(formData: FormData): Promi
   revalidateSupportMessaging(membership.tenantId, threadId, thread.customer_id);
   redirect(returnTo);
 }
+
+export async function markTenantPortalRequestAction(formData: FormData): Promise<void> {
+  const tenantSlug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const threadId = String(formData.get('thread_id') ?? '').trim();
+  const status = String(formData.get('status') ?? '').trim();
+  const returnTo = String(formData.get('return_to') ?? '/messages').trim() || '/messages';
+
+  if (!tenantSlug || !threadId || (status !== 'handled' && status !== 'declined')) {
+    redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=missing`);
+  }
+
+  const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
+    redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
+  }
+
+  const supabase = createTenantPortalDbClient();
+  const { data: thread } = await supabase
+    .from('customer_support_threads')
+    .select('id, tenant_id, customer_id')
+    .eq('id', threadId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (!thread) {
+    redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=missing`);
+  }
+
+  await supabase
+    .from('customer_portal_requests')
+    .update({ status, handled_at: new Date().toISOString() })
+    .eq('thread_id', threadId)
+    .eq('tenant_id', membership.tenantId);
+
+  revalidateSupportMessaging(membership.tenantId, threadId, thread.customer_id);
+  redirect(returnTo);
+}

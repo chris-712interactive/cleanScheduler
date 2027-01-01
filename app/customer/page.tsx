@@ -15,6 +15,8 @@ import {
   pendingCustomerQuotes,
   type CustomerQuoteListRow,
 } from '@/lib/customer/customerQuoteList';
+import { acceptedQuotesWaitingToSchedule } from '@/lib/customer/acceptedQuoteWaiting';
+import { loadCustomerCleaningCtas } from '@/lib/customer/customerInstantBookingCta';
 import { formatQuoteMoney } from '@/lib/tenant/quoteMoney';
 import {
   combinedAmountDueByCurrency,
@@ -287,10 +289,23 @@ export default async function CustomerHomePage({
   const openInvoicePayOnline = Boolean(openInvoicePayGate?.ok);
 
   let pendingQuote: CustomerQuoteListRow | null = null;
+  let acceptedWaitingQuote: CustomerQuoteListRow | null = null;
   if (ctx.customerIds.length > 0) {
     const { rows: quoteRows } = await fetchCustomerQuoteList(admin, ctx.customerIds);
     pendingQuote = pendingCustomerQuotes(quoteRows)[0] ?? null;
+    const acceptedIds = quoteRows.filter((row) => row.status === 'accepted').map((row) => row.id);
+    const { data: quoteVisits } =
+      acceptedIds.length > 0
+        ? await admin
+            .from('tenant_scheduled_visits')
+            .select('quote_id, status')
+            .in('customer_id', ctx.customerIds)
+            .in('quote_id', acceptedIds)
+        : { data: [] as { quote_id: string | null; status: string }[] };
+    acceptedWaitingQuote = acceptedQuotesWaitingToSchedule(quoteRows, quoteVisits ?? [])[0] ?? null;
   }
+
+  const cleaningCtas = await loadCustomerCleaningCtas(admin, ctx.links, auth.user.id);
 
   const nextSite = nextVisit
     ? resolveVisitSiteLine(
@@ -477,6 +492,45 @@ export default async function CustomerHomePage({
           ) : null}
 
           <CustomerWalletBalanceCard wallets={walletSummaries} />
+
+          {acceptedWaitingQuote ? (
+            <section className={`${styles.card} ${styles.quoteAwaitingCard}`}>
+              <div className={styles.cardBody}>
+                <p className={`${styles.eyebrow} ${styles.quoteAwaitingEyebrow}`}>
+                  Accepted, waiting to be scheduled
+                </p>
+                <div className={styles.quoteAwaitingInner}>
+                  <div>
+                    <p className={styles.quoteAwaitingAmount}>{acceptedWaitingQuote.title}</p>
+                    <p className={styles.nextMeta}>
+                      From {acceptedWaitingQuote.tenants?.name ?? 'your provider'}
+                    </p>
+                    <p className={styles.nextMeta}>
+                      Your provider has the accepted quote and has not scheduled the visit yet.
+                    </p>
+                  </div>
+                  <Button variant="primary" as="a" href={`/quotes/${acceptedWaitingQuote.id}`}>
+                    View quote
+                  </Button>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {cleaningCtas.length > 0 ? (
+            <section className={styles.card}>
+              <div className={styles.cardBody}>
+                <p className={styles.eyebrow}>Need a cleaning?</p>
+                <div className={styles.nextActions}>
+                  {cleaningCtas.map((cta) => (
+                    <Button key={cta.customerId} variant="secondary" as="a" href={cta.href}>
+                      {ctx.links.length > 1 ? `${cta.label} · ${cta.tenantName}` : cta.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           {pendingQuote ? (
             <section className={`${styles.card} ${styles.quoteAwaitingCard}`}>

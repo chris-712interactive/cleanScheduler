@@ -16,6 +16,7 @@ import {
 import { createAdminClient } from '@/lib/supabase/server';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { CustomerSchedulePreferencesForm } from './CustomerSchedulePreferencesForm';
+import { Button } from '@/components/ui/Button';
 import styles from './settings.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,14 @@ export default async function CustomerSettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Profile details come from your customer record. Ask your provider to update anything that looks wrong."
+        description="Profile details come from your customer record. Request a change if something looks wrong."
+        actions={
+          links.length > 0 ? (
+            <Button as={Link} href="/settings/request-change" variant="secondary">
+              Request a change
+            </Button>
+          ) : null
+        }
       />
 
       <Stack gap={6}>
