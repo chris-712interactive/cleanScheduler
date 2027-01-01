@@ -98,6 +98,28 @@ describe('booking hold and capture gate', () => {
     );
   });
 
+  it('forwards the hold-capture collapse flag', async () => {
+    requireConnect.mockResolvedValue({ ok: true, status: 'complete' });
+    findHold.mockResolvedValue('booking_hold-booking-1-10000');
+    foundingGuard.mockResolvedValue({
+      ok: true,
+      founding: true,
+      freeMonth: true,
+      reservationKey: 'booking_capture-booking-1-10000',
+    });
+    await requireBookingCardCharge({} as never, {
+      tenantId: 'tenant-1',
+      amountCents: 10000,
+      bookingId: 'booking-1',
+      kind: 'booking_capture',
+      collapseHoldDuplicate: true,
+    });
+    expect(foundingGuard).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ collapseHoldDuplicate: true }),
+    );
+  });
+
   it('returns the reused hold reservation key for a capture', async () => {
     requireConnect.mockResolvedValue({ ok: true, status: 'complete' });
     findHold.mockResolvedValue('booking_hold-booking-1-12000');
