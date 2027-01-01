@@ -22,6 +22,7 @@ import {
   payOfficeInvoiceWithSavedCard,
 } from '@/app/tenant/billing/savedCardPayActions';
 import { publicEnv } from '@/lib/env';
+import { canManageCustomerInvoices } from '@/lib/tenant/permissionCatalog';
 import {
   hasPermission,
   resolveMembershipPermissions,
@@ -118,6 +119,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
   const connectComplete = tenantRow?.stripe_connect_status === 'complete';
   const permissions = await resolveMembershipPermissions(db, membership);
   const canManageBilling = hasPermission(permissions, 'billing.manage');
+  const canManageInvoices = canManageCustomerInvoices(permissions);
   const canChargeSavedCard = canManageBilling;
 
   const remaining = inv.amount_cents - inv.amount_paid_cents;
@@ -224,7 +226,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 </div>
               ) : null}
 
-              {canManageBilling ? (
+              {canManageInvoices ? (
                 <div className={styles.invoiceActionGroup}>
                   <p className={styles.invoiceActionLabel}>Resend invoice</p>
                   {isResendConfigured() ? (
@@ -290,7 +292,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 </div>
               ) : null}
 
-              {remaining > 0 && canManageBilling ? (
+              {remaining > 0 && canManageInvoices ? (
                 <div className={styles.invoiceActionGroup}>
                   <p className={styles.invoiceActionLabel}>Record a payment</p>
                   <p className={styles.invoiceActionHint}>

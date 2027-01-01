@@ -10,6 +10,11 @@ import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { ensureTenantMarketingSiteSeeded } from '@/lib/tenantSite/seedTenantSite';
 import { loadTenantMarketingLeads } from '@/lib/tenantSite/loadTenantSiteData';
 import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
+import { redirect } from 'next/navigation';
+import {
   formatHomeSizeLine,
   formatLeadAddress,
   formatLeadPreferredDate,
@@ -24,6 +29,12 @@ export default async function TenantWebsiteLeadsPage() {
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/settings/website/leads');
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!hasPermission(permissions, 'customers.view')) {
+    redirect('/');
+  }
+  const canManageLeads = hasPermission(permissions, 'customers.manage');
+  const canOpenSettings = hasPermission(permissions, 'settings.view');
   const plan = await resolveTenantEntitlementPlan(admin, membership.tenantId);
   const websiteEnabled = isFeatureEnabled(plan, 'tenantMarketingSite');
   const bookingEnabled = isFeatureEnabled(plan, 'publicBookingRequest');
@@ -50,10 +61,16 @@ export default async function TenantWebsiteLeadsPage() {
       <PageHeader
         title="Leads"
         titleHint="Quote requests and contact form submissions from your public forms."
-        backHref={websiteEnabled ? '/settings/website' : '/settings/booking-requests'}
-        backLabel={websiteEnabled ? 'Website' : 'Online booking'}
+        backHref={
+          canOpenSettings
+            ? websiteEnabled
+              ? '/settings/website'
+              : '/settings/booking-requests'
+            : '/customers'
+        }
+        backLabel={canOpenSettings ? (websiteEnabled ? 'Website' : 'Online booking') : 'Customers'}
         actions={
-          leadsAccess ? (
+          leadsAccess && canOpenSettings ? (
             <Link
               href={websiteEnabled ? '/settings/website' : '/settings/booking-requests'}
               className={styles.inlineLink}
@@ -73,13 +90,16 @@ export default async function TenantWebsiteLeadsPage() {
         ) : !showLeads ? (
           <p className={styles.readOnlyNotice} role="status">
             Publish your website or enable the booking request form to start receiving leads.{' '}
-            <Link href="/settings/booking-requests" className={styles.inlineLink}>
-              Online booking
-            </Link>
+            {canOpenSettings ? (
+              <Link href="/settings/booking-requests" className={styles.inlineLink}>
+                Online booking
+              </Link>
+            ) : null}
           </p>
         ) : (
           <WebsiteLeadsPanel
             tenantSlug={membership.tenantSlug}
+            canManage={canManageLeads}
             leads={leads.map((lead) => {
               const parsed = parseBookingLeadMessage(lead.message);
               return {

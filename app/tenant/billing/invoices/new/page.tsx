@@ -7,10 +7,8 @@ import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/se
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createTenantInvoiceAction } from '@/lib/admin/tenantInvoiceActions';
-import {
-  hasPermission,
-  resolveMembershipPermissions,
-} from '@/lib/tenant/resolveMembershipPermissions';
+import { canManageCustomerInvoices } from '@/lib/tenant/permissionCatalog';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { invoicePropertyLabel } from '@/lib/billing/invoiceProperty';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import { InvoiceCustomerPropertyFields } from '../InvoiceCustomerPropertyFields';
@@ -40,7 +38,7 @@ export default async function NewTenantInvoicePage({ searchParams }: PageProps) 
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices/new');
   const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
-  if (!hasPermission(permissions, 'billing.manage')) {
+  if (!canManageCustomerInvoices(permissions)) {
     redirect('/billing/invoices');
   }
   const db = createTenantPortalDbClient();

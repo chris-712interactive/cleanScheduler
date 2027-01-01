@@ -17,6 +17,7 @@ import { getNonProdPortalBanner } from '@/lib/portal/nonProdBanner';
 import type { IdentityChipModel } from '@/components/portal/types';
 import { getAuthContext } from '@/lib/auth/session';
 import { getTenantBillingSnapshot, getTenantPortalMembership } from '@/lib/portal/requestContext';
+import { teamRoleLabelFromAssignment } from '@/lib/tenant/teamMemberDisplay';
 import { buildTenantBottomNavItems } from '@/lib/tenant/buildTenantNavItems';
 import {
   fieldEmployeeHomePath,
@@ -124,9 +125,24 @@ export default async function TenantLayout({ children }: { children: React.React
       if (prof?.avatar_url) identityAvatar = prof.avatar_url;
     }
 
+    let identitySubtitle = identitySubtitleForRole(membership.role);
+    if (membership.roleId) {
+      const { data: assignedRole } = await createAdminClient()
+        .from('tenant_roles')
+        .select('name, slug')
+        .eq('id', membership.roleId)
+        .eq('tenant_id', membership.tenantId)
+        .maybeSingle();
+      identitySubtitle = teamRoleLabelFromAssignment({
+        role: membership.role,
+        roleName: assignedRole?.name,
+        roleSlug: assignedRole?.slug,
+      });
+    }
+
     const identity: IdentityChipModel = {
       name: identityName,
-      subtitle: identitySubtitleForRole(membership.role),
+      subtitle: identitySubtitle,
       initials: identityInitials,
       avatarUrl: identityAvatar,
     };

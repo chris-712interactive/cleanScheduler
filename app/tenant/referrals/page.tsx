@@ -10,6 +10,11 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
+import { redirect } from 'next/navigation';
 import { loadTenantReferralAudit } from '@/lib/referrals/loadTenantReferralAudit';
 import { ReferralAttributionVoidButton } from './ReferralAttributionVoidButton';
 import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
@@ -36,6 +41,10 @@ export default async function TenantReferralsAuditPage({ searchParams }: PagePro
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/referrals');
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!hasPermission(permissions, 'customers.view')) {
+    redirect('/');
+  }
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
   const referralsEnabled = isFeatureEnabled(tier, 'customerReferralProgram');
   const canEdit = canManageTeamInvitesAndRoles(membership.role);

@@ -385,7 +385,10 @@ export function TenantRolesSettingsPanel({
                           <span className={styles.customBadge}>Custom</span>
                         )}
                       </h3>
-                      {canManageRoles && role.slug !== 'owner' && role.baseRole !== 'owner' ? (
+                      {canManageRoles &&
+                      role.slug !== 'owner' &&
+                      role.slug !== 'office-staff' &&
+                      role.baseRole !== 'owner' ? (
                         <div className={styles.roleCardActions}>
                           <Button
                             type="button"
