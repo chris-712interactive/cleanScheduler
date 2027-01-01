@@ -185,6 +185,7 @@ export async function sendStaffSupportReplyNotification(
     customerId: string;
     subject: string;
     body: string;
+    portalInviteUrl?: string | null;
   },
 ): Promise<StaffSupportReplyEmailOutcome> {
   if (!isResendConfigured()) {
@@ -213,8 +214,13 @@ export async function sendStaffSupportReplyNotification(
   const brand = brandLoaded ?? tenantEmailBrand({ name: 'Your provider' });
   const provider = brand.name;
   const preview = previewBody(params.body);
+  const inviteUrl = params.portalInviteUrl?.trim() || null;
+  const openUrl = inviteUrl || inboxUrl;
   const subjectLine = `${provider} sent you a message`;
-  const text = `${provider} replied in your customer portal.\n\nSubject: ${params.subject}\n\n${preview}\n\nOpen the conversation: ${inboxUrl}\n`;
+  const inviteLine = inviteUrl
+    ? '\n\nCreate your customer portal account or sign in to read the full conversation. This invite link expires in 7 days.'
+    : '';
+  const text = `${provider} replied in your customer portal.\n\nSubject: ${params.subject}\n\n${preview}\n\nOpen the conversation: ${openUrl}${inviteLine}\n`;
   const html = wrapTransactionalEmailHtml({
     brand,
     preheader: `${provider} replied in your portal`,
@@ -222,7 +228,16 @@ export async function sendStaffSupportReplyNotification(
       <p><strong>${escapeHtml(provider)}</strong> replied in your customer portal.</p>
       <p><strong>${escapeHtml(params.subject)}</strong></p>
       <p>${escapeHtml(preview)}</p>
-      ${emailButtonHtml({ href: inboxUrl, label: 'Open the conversation', color: brand.brandColor })}
+      ${emailButtonHtml({
+        href: openUrl,
+        label: inviteUrl ? 'Join and open the conversation' : 'Open the conversation',
+        color: brand.brandColor,
+      })}
+      ${
+        inviteUrl
+          ? '<p>Create your customer portal account or sign in to read the full conversation. This invite link expires in 7 days.</p>'
+          : ''
+      }
     `.trim(),
   });
 

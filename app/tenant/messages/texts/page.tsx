@@ -63,8 +63,7 @@ export default async function TenantSmsTextsPage({ searchParams }: PageProps) {
         <div>
           <h1 className={styles.title}>Text messages</h1>
           <p className={styles.hint}>
-            Replies customers send to your text number.{' '}
-            <Link href="/messages">Portal messages</Link>
+            Replies customers send to your text number. <Link href="/messages">All messages</Link>
           </p>
         </div>
       </header>
