@@ -15,6 +15,6 @@ These reads now use the same `loadPagedTenantInvoiceRows` helper: pages of 1000,
 - `lib/reports/collectionsSummaryReport.ts`
 - `lib/reports/hubMetrics.ts` payment totals
 - `lib/tenant/dashboardMetrics.ts` paid-invoice totals
-- `lib/reports/revenueByServiceReport.ts`
-- `lib/reports/salesTaxSummaryReport.ts`
-- `lib/reports/loadQualityProfitReport.ts`
+- `lib/reports/revenueByServiceReport.ts` loads line items for the accepted quote ids in the date range, in chunks of 200, still paged.
+- `lib/reports/salesTaxSummaryReport.ts` does the same for accepted quote line items.
+- `lib/reports/loadQualityProfitReport.ts` loads invoices for the in-range payment ids. Assignee, customer, and cleaner lookups use chunks of 200 and are paged.
