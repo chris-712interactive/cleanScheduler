@@ -105,15 +105,20 @@ test('office staff on a trial-expired workspace stays on the paused billing scre
     await page.goto(`${trialOrigin}/schedule`);
     await expect(page).toHaveURL(/\/billing/, { timeout: 20_000 });
     await expect(page.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible();
-    await expect(
-      page.getByText('This workspace is paused. Ask an owner or admin to renew the plan.'),
-    ).toBeVisible();
+    const pausedCopy = page
+      .locator('#main')
+      .getByText('This workspace is paused. Ask an owner or admin to renew the plan.')
+      .filter({ visible: true });
+    await expect(pausedCopy).toBeVisible();
     await expect(page.getByRole('button', { name: 'Subscribe now' })).toHaveCount(0);
 
     await page.goto(`${trialOrigin}/billing/invoices`);
     await expect(page).toHaveURL(/\/billing\/?(\?|$)/, { timeout: 20_000 });
     await expect(
-      page.getByText('This workspace is paused. Ask an owner or admin to renew the plan.'),
+      page
+        .locator('#main')
+        .getByText('This workspace is paused. Ask an owner or admin to renew the plan.')
+        .filter({ visible: true }),
     ).toBeVisible();
   } finally {
     await admin
