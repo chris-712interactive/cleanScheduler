@@ -23,7 +23,11 @@ import {
 import styles from './tenants.module.scss';
 import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
 import { billingStatusShowsTrialEnd } from '@/lib/billing/trialCopy';
-import { adminBillingStatusLabel, adminTenantStatusLabel } from '@/lib/admin/adminTenantDisplay';
+import {
+  adminBillingStatusLabel,
+  adminPlanPriceLabel,
+  adminTenantStatusLabel,
+} from '@/lib/admin/adminTenantDisplay';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +49,7 @@ type TenantListRow = {
     trial_ends_at: string | null;
     stripe_subscription_id: string | null;
     platform_plan: string | null;
+    admin_granted_at: string | null;
   } | null;
 };
 
@@ -108,7 +113,8 @@ async function fetchTenantsByIds(tenantIds: string[]): Promise<{
         status,
         trial_ends_at,
         stripe_subscription_id,
-        platform_plan
+        platform_plan,
+        admin_granted_at
       )
     `,
     )
@@ -144,7 +150,8 @@ async function fetchTenantsByIds(tenantIds: string[]): Promise<{
         status,
         trial_ends_at,
         stripe_subscription_id,
-        platform_plan
+        platform_plan,
+        admin_granted_at
       )
     `,
     )
@@ -190,7 +197,8 @@ async function fetchAllTenants(): Promise<{
         status,
         trial_ends_at,
         stripe_subscription_id,
-        platform_plan
+        platform_plan,
+        admin_granted_at
       )
     `,
     )
@@ -222,7 +230,8 @@ async function fetchAllTenants(): Promise<{
         status,
         trial_ends_at,
         stripe_subscription_id,
-        platform_plan
+        platform_plan,
+        admin_granted_at
       )
     `,
     )
@@ -375,6 +384,10 @@ export default async function AdminTenantsPage({ searchParams }: PageProps) {
                   const planPrice = parsedPlan
                     ? getEntitlementsForTier(parsedPlan).monthlyPriceUsd
                     : null;
+                  const priceLabel = adminPlanPriceLabel({
+                    adminGrantedAt: billing?.admin_granted_at,
+                    monthlyPriceUsd: planPrice,
+                  });
 
                   return (
                     <li key={t.id} className={styles.row}>
@@ -395,7 +408,7 @@ export default async function AdminTenantsPage({ searchParams }: PageProps) {
                           <StatusPill tone="warning">charges frozen</StatusPill>
                         ) : null}
                         {planLabel ? <span className={styles.badge}>{planLabel}</span> : null}
-                        {planPrice ? <span className={styles.badge}>${planPrice}/mo</span> : null}
+                        {priceLabel ? <span className={styles.badge}>{priceLabel}</span> : null}
                         {adminBillingStatusLabel(billing?.status) ? (
                           <span className={styles.badge}>
                             {adminBillingStatusLabel(billing?.status)}
