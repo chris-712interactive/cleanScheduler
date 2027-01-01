@@ -88,8 +88,10 @@ export function isMissingFoundingSchema(
     error.code === '42703' ||
     error.code === 'PGRST205' ||
     error.code === 'PGRST204' ||
+    error.code === 'PGRST202' ||
     text.includes('could not find the table') ||
-    (text.includes('could not find the') && text.includes('column'))
+    (text.includes('could not find the') && text.includes('column')) ||
+    (text.includes('could not find the function') && text.includes('founding'))
   );
 }
 
@@ -104,18 +106,35 @@ export async function loadFoundingOffer(
       .eq('tenant_id', tenantId)
       .maybeSingle();
     if (error) {
-      if (isMissingFoundingSchema(error)) {
+      if (isMissingFoundingTableOrColumn(error)) {
         return { offer: null, schemaMissing: true };
       }
       throw error;
     }
     return { offer: data, schemaMissing: false };
   } catch (error) {
-    if (isMissingFoundingSchema(error as { code?: string | null; message?: string | null })) {
+    if (
+      isMissingFoundingTableOrColumn(error as { code?: string | null; message?: string | null })
+    ) {
       return { offer: null, schemaMissing: true };
     }
     throw error;
   }
+}
+
+function isMissingFoundingTableOrColumn(
+  error: { code?: string | null; message?: string | null } | null,
+): boolean {
+  if (!error) return false;
+  const text = `${error.code ?? ''} ${error.message ?? ''}`.toLowerCase();
+  return (
+    error.code === '42P01' ||
+    error.code === '42703' ||
+    error.code === 'PGRST205' ||
+    error.code === 'PGRST204' ||
+    text.includes('could not find the table') ||
+    (text.includes('could not find the') && text.includes('column'))
+  );
 }
 
 export async function loadFoundingOffersByTenantIds(

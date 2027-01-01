@@ -28,6 +28,12 @@ async function findFoundingOfferForInvoice(
       .eq('stripe_subscription_id', subscriptionId)
       .maybeSingle();
     if (data) return data;
+    const { data: continued } = await admin
+      .from('founding_offers')
+      .select('*')
+      .eq('continue_subscription_id', subscriptionId)
+      .maybeSingle();
+    if (continued) return continued;
   }
   const tenantId = foundingInvoiceMetadata(invoice).tenant_id?.trim();
   if (tenantId) {
@@ -69,9 +75,13 @@ function foundingInvoiceMetadata(invoice: Stripe.Invoice): Record<string, string
   return parent?.subscription_details?.metadata ?? invoice.metadata ?? {};
 }
 
-function foundingInvoiceHasFoundingMetadata(invoice: Stripe.Invoice): boolean {
+function foundingInvoiceIsFirstMonthlyPayment(invoice: Stripe.Invoice): boolean {
   const metadata = foundingInvoiceMetadata(invoice);
-  return metadata.checkout_kind === 'founding' || metadata.founding_choice === 'monthly_half';
+  return metadata.founding_choice === 'monthly_half';
+}
+
+function foundingInvoiceIsContinuePayment(invoice: Stripe.Invoice): boolean {
+  return foundingInvoiceMetadata(invoice).founding_choice === 'continue_yes';
 }
 
 function foundingInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
@@ -344,8 +354,14 @@ export async function handleFoundingInvoicePaid(
   if (invoice.status !== 'paid') return;
   if ((invoice.amount_paid ?? 0) <= 0) return;
   const data = await findFoundingOfferForInvoice(admin, invoice, subscriptionId);
+  if (
+    foundingInvoiceIsContinuePayment(invoice) ||
+    data?.continue_subscription_id === subscriptionId
+  ) {
+    return;
+  }
   if (!data || data.choice !== 'monthly_half') {
-    if (foundingInvoiceHasFoundingMetadata(invoice)) {
+    if (foundingInvoiceIsFirstMonthlyPayment(invoice)) {
       throw new Error('Founding invoice arrived before the offer could be matched.');
     }
     return;
@@ -382,7 +398,8 @@ export async function handleFoundingInvoicePaid(
         stripe_subscription_id: subscriptionId,
         updated_at: now.toISOString(),
       })
-      .eq('tenant_id', data.tenant_id);
+      .eq('tenant_id', data.tenant_id)
+      .is('stripe_subscription_id', null);
   }
 }
 
