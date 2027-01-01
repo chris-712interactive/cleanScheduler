@@ -24,6 +24,7 @@ export function BillingListPagination({
   fromIndex,
   toIndex,
   query,
+  status,
   layout = 'embedded',
 }: {
   basePath: string;
@@ -33,6 +34,7 @@ export function BillingListPagination({
   fromIndex: number;
   toIndex: number;
   query?: string;
+  status?: string;
   /** `standalone` sits under a card list and stays hidden until a second page exists. */
   layout?: 'embedded' | 'standalone';
 }) {
@@ -40,7 +42,7 @@ export function BillingListPagination({
   if (layout === 'standalone' && totalPages <= 1) return null;
 
   const pageHref = (page: number) =>
-    `${basePath}${buildBillingListSearchParams({ page, q: query })}`;
+    `${basePath}${buildBillingListSearchParams({ page, q: query, status })}`;
 
   const prevHref = currentPage > 1 ? pageHref(currentPage - 1) : null;
   const nextHref = currentPage < totalPages ? pageHref(currentPage + 1) : null;

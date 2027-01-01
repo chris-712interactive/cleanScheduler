@@ -24,6 +24,8 @@ import {
   findCustomerIdsForInvoiceSearch,
   parseInvoiceListQuery,
 } from '@/lib/billing/invoiceListSearch';
+import { parseInvoiceListStatus } from '@/lib/billing/invoiceListStatus';
+import { formatInvoiceDueDate } from '@/lib/billing/invoiceCalendarDate';
 import {
   customerHasAnyNameParts,
   formatCustomerDisplayName,
@@ -48,11 +50,13 @@ type InvoiceRow = {
   property_id: string | null;
   imported_invoice_id?: string | null;
   imported_source?: string | null;
+  due_date: string | null;
   customers: {
     customer_identities: {
       first_name: string | null;
       last_name: string | null;
       full_name: string | null;
+      email: string | null;
     } | null;
   } | null;
 };
@@ -77,11 +81,18 @@ export default async function TenantCustomerInvoicesPage({
   const sp = await searchParams;
   const page = parseBillingListPage(firstParam(sp.page));
   const query = parseInvoiceListQuery(firstParam(sp.q));
+  const statusFilter = parseInvoiceListStatus(firstParam(sp.status));
   const { from, to } = billingListRange(page);
 
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices');
   const db = createTenantPortalDbClient();
+  const { data: tenantTzRow } = await db
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const tenantTimezone = tenantTzRow?.timezone?.trim() || 'America/New_York';
   const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
   const canExport = canExportReports(membership.role, permissions);
   const canManageInvoices = canManageCustomerInvoices(permissions);
@@ -112,6 +123,7 @@ export default async function TenantCustomerInvoicesPage({
       status,
       amount_cents,
       created_at,
+      due_date,
       property_id,
       imported_invoice_id,
       imported_source,
@@ -119,7 +131,8 @@ export default async function TenantCustomerInvoicesPage({
         customer_identities (
           first_name,
           last_name,
-          full_name
+          full_name,
+          email
         )
       )
     `;
@@ -128,6 +141,7 @@ export default async function TenantCustomerInvoicesPage({
       .select(invoiceSelect, { count: 'exact' })
       .eq('tenant_id', membership.tenantId)
       .order('created_at', { ascending: false });
+    if (statusFilter) invoiceRequest = invoiceRequest.eq('status', statusFilter);
     if (orFilter) invoiceRequest = invoiceRequest.or(orFilter);
 
     let { data: invoices, error, count } = await invoiceRequest.range(from, to);
@@ -139,6 +153,7 @@ export default async function TenantCustomerInvoicesPage({
         })
         .eq('tenant_id', membership.tenantId)
         .order('created_at', { ascending: false });
+      if (statusFilter) fallback = fallback.eq('status', statusFilter);
       const fallbackFilter = orFilter?.replace(/,?imported_invoice_id\.ilike\.[^,]+/, '') ?? null;
       if (fallbackFilter) fallback = fallback.or(fallbackFilter);
       const fallbackResult = await fallback.range(from, to);
@@ -196,7 +211,7 @@ export default async function TenantCustomerInvoicesPage({
         }
       />
 
-      <InvoiceListSearchForm q={query} />
+      <InvoiceListSearchForm q={query} status={statusFilter} />
 
       {listError ? (
         <div className={styles.errorPanel}>
@@ -250,12 +265,21 @@ export default async function TenantCustomerInvoicesPage({
                         )}
                       </p>
                       <p className={styles.customerName}>{customerLabelFromRow(inv)}</p>
+                      {inv.customers?.customer_identities?.email ? (
+                        <p className={styles.propertyAddress}>
+                          {inv.customers.customer_identities.email}
+                        </p>
+                      ) : null}
                       {inv.property_id && propertyLabels.get(inv.property_id) ? (
                         <p className={styles.propertyAddress}>
                           {propertyLabels.get(inv.property_id)}
                         </p>
                       ) : null}
-                      <p className={styles.invoiceDate}>{formatInvoiceListDate(inv.created_at)}</p>
+                      <p className={styles.invoiceDate}>
+                        {inv.due_date
+                          ? `Due ${formatInvoiceDueDate(inv.due_date, tenantTimezone) ?? formatInvoiceListDate(inv.due_date)}`
+                          : `Created ${formatInvoiceListDate(inv.created_at)}`}
+                      </p>
                     </div>
                     <div className={styles.cardRight}>
                       <span className={styles.amount}>{formatUsdFromCents(inv.amount_cents)}</span>
@@ -277,6 +301,7 @@ export default async function TenantCustomerInvoicesPage({
             totalCount={totalCount}
             fromIndex={totalCount === 0 ? 0 : from + 1}
             toIndex={from + rows.length}
+            status={statusFilter ?? undefined}
           />
         </div>
       )}

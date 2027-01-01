@@ -45,6 +45,7 @@ export function portalDeliverySummary(input: {
   emailReason?: 'not_configured' | 'disabled' | 'no_email' | 'suppressed';
   invited: boolean;
   inviteFailed: boolean;
+  inviteNotEmailed?: boolean;
 }): string {
   const parts = ['Saved in the portal.'];
 
@@ -66,6 +67,8 @@ export function portalDeliverySummary(input: {
 
   if (input.invited && input.emailStatus !== 'sent') {
     parts.push('A portal invite was emailed so they can join and read it.');
+  } else if (input.inviteNotEmailed) {
+    parts.push('A portal invite is ready, but the invite email was not sent.');
   } else if (input.inviteFailed) {
     parts.push('A portal invite could not be sent.');
   }

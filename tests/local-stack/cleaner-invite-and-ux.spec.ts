@@ -60,7 +60,7 @@ test('employee invite handoff replaces a prior owner session on the tenant host'
   const token = await insertEmployeeInvite(email);
 
   await signIn(page, residentialOrigin, accounts.residential.owner.email);
-  await expect(page.getByRole('link', { name: 'Employees' }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Team' }).first()).toBeVisible();
 
   await page.goto(`${apexOrigin}/complete-employee-invite?token=${token}`);
   await expect(page.getByRole('heading', { name: /Join / })).toBeVisible();
@@ -77,7 +77,7 @@ test('employee invite handoff replaces a prior owner session on the tenant host'
   await expect(page).not.toHaveURL(/\/sign-in/);
   await expect(page).not.toHaveURL(/[?&]handoff=/);
   await expect(page.getByRole('heading', { name: 'My jobs' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Employees' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Team' })).toHaveCount(0);
   await expect(page.getByText(accounts.residential.owner.displayName)).toHaveCount(0);
 });
 

@@ -484,28 +484,6 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
         </p>
       ) : null}
 
-      {canReadQuality ? (
-        <section className={styles.qualityRead} aria-label="Complaints">
-          <h2 className={styles.visitPageSubtitle}>Complaints and re-cleans</h2>
-          <VisitQualityEventList
-            events={visitComplaints}
-            status={qualityLoad.status}
-            empty="No complaints for this visit or this service location."
-          />
-        </section>
-      ) : null}
-
-      {canLogQuality ? (
-        <VisitQualityLogForm
-          tenantSlug={membership.tenantSlug}
-          visitId={visitId}
-          cleaners={assignees.map((assignee) => ({
-            id: assignee.userId,
-            label: assignee.displayName,
-          }))}
-        />
-      ) : null}
-
       <VisitDetailCard
         serviceSegment={serviceSegment}
         employeeOptions={employeeOptions}
@@ -583,6 +561,28 @@ export default async function TenantVisitDetailPage({ params, searchParams }: Pa
           recurringRuleId: row.recurring_rule_id,
         }}
       />
+
+      {canReadQuality ? (
+        <section className={styles.qualityRead} aria-label="Complaints">
+          <h2 className={styles.visitPageSubtitle}>Complaints and re-cleans</h2>
+          <VisitQualityEventList
+            events={visitComplaints}
+            status={qualityLoad.status}
+            empty="No complaints for this visit or this service location."
+          />
+        </section>
+      ) : null}
+
+      {canLogQuality ? (
+        <VisitQualityLogForm
+          tenantSlug={membership.tenantSlug}
+          visitId={visitId}
+          cleaners={assignees.map((assignee) => ({
+            id: assignee.userId,
+            label: assignee.displayName,
+          }))}
+        />
+      ) : null}
     </>
   );
 }

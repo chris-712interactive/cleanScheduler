@@ -44,12 +44,13 @@ export default async function AdminPipelinePage({ searchParams }: PageProps) {
   const [leads, tasks, grantedForReview] = await Promise.all([
     listSalesLeads(admin, { stage: 'open', assignedTo }),
     listOpenSalesTasks(admin, assignedTo ? { assignedTo } : undefined),
-    loadGrantedLeadsForReview(admin),
+    loadGrantedLeadsForReview(admin, assignedTo ? { assignedTo } : undefined),
   ]);
-  const grantedTenantIds = await loadAdminGrantedTenantIds(
+  const grantedLookup = await loadAdminGrantedTenantIds(
     admin,
     leads.map((lead) => lead.tenant_id).filter((id): id is string => Boolean(id)),
   );
+  const grantedTenantIds = grantedLookup.granted;
   const grantedLeads = leads.filter(
     (lead) => lead.tenant_id && grantedTenantIds.has(lead.tenant_id),
   );
@@ -88,13 +89,17 @@ export default async function AdminPipelinePage({ searchParams }: PageProps) {
         </Link>
       </div>
 
-      {grantedForReview.length > 0 ? (
+      {grantedLookup.error || grantedForReview.error ? (
+        <Card title="Could not load granted labels">
+          <p className={styles.muted}>{grantedLookup.error || grantedForReview.error}</p>
+        </Card>
+      ) : grantedForReview.leads.length > 0 ? (
         <Card
           title="Granted workspaces still stored as On trial"
           description="These admin-granted workspaces are labeled Granted on the board. The stored stage is unchanged until you review it."
         >
           <ul className={styles.cardList}>
-            {grantedForReview.map((lead) => (
+            {grantedForReview.leads.map((lead) => (
               <li key={lead.leadId}>
                 <Link href={`/pipeline/${lead.leadId}`} className={styles.leadCard}>
                   <span className={styles.leadName}>{lead.businessName}</span>

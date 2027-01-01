@@ -82,8 +82,8 @@ function formatDate(value: string): string {
   });
 }
 
-function formatDateTime(value: string): string {
-  return formatWorkspaceDateTime(value, 'America/New_York');
+function formatDateTime(value: string, timeZone: string): string {
+  return formatWorkspaceDateTime(value, timeZone);
 }
 
 export function IntegrationsPanel({
@@ -94,9 +94,11 @@ export function IntegrationsPanel({
   integrationUsed,
   apiKeys,
   webhookEndpoints,
+  tenantTimezone,
 }: {
   tenantSlug: string;
   canEdit: boolean;
+  tenantTimezone: string;
   apiBaseUrl: string;
   integrationLimit: number;
   integrationUsed: number;
@@ -254,7 +256,9 @@ export function IntegrationsPanel({
                   <p className={styles.itemTitle}>{key.name}</p>
                   <p className={styles.itemMeta}>
                     Key starts with {key.key_prefix}… · Created {formatDate(key.created_at)}
-                    {key.last_used_at ? ` · Last used ${formatDateTime(key.last_used_at)}` : ''}
+                    {key.last_used_at
+                      ? ` · Last used ${formatDateTime(key.last_used_at, tenantTimezone)}`
+                      : ''}
                     {key.allow_writes ? ' · Write access on' : ' · Read-only'}
                   </p>
                 </div>

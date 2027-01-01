@@ -244,7 +244,7 @@ export function WebsitePageEditor({
               <div className={styles.editorDetailsBody}>
                 <div className={styles.stack}>
                   <label className={styles.fieldLabel}>
-                    Slug
+                    Page address
                     <input
                       className={styles.fieldInput}
                       name="slug"

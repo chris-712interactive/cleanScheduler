@@ -75,6 +75,12 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
   }
 
   const supabase = createTenantPortalDbClient();
+  const { data: tenantTzRow } = await supabase
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const tenantTimezone = tenantTzRow?.timezone?.trim() || 'America/New_York';
   let query = supabase
     .from('tenant_email_campaigns')
     .select('*')
@@ -234,6 +240,7 @@ export default async function TenantCampaignsPage({ searchParams }: PageProps) {
                 {pageRows.map((row) => (
                   <CampaignDirectoryTableRow
                     key={row.id}
+                    tenantTimezone={tenantTimezone}
                     row={{
                       id: row.id,
                       name: row.name,

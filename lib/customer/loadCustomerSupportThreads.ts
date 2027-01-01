@@ -17,14 +17,32 @@ export type CustomerSupportThreadListRow = {
  * required because `authenticated` historically had no GRANT on this table,
  * and every query is still scoped to `customerIds`.
  */
+export const CUSTOMER_SUPPORT_THREAD_PAGE_SIZE = 20;
+
 export async function loadCustomerSupportThreads(
   admin: SupabaseClient<Database>,
   customerIds: string[],
-): Promise<{ threads: CustomerSupportThreadListRow[]; error: { message: string } | null }> {
+  page = 1,
+): Promise<{
+  threads: CustomerSupportThreadListRow[];
+  error: { message: string } | null;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}> {
+  const safePage = Math.max(1, Math.trunc(page) || 1);
   if (customerIds.length === 0) {
-    return { threads: [], error: null };
+    return {
+      threads: [],
+      error: null,
+      page: safePage,
+      pageSize: CUSTOMER_SUPPORT_THREAD_PAGE_SIZE,
+      hasMore: false,
+    };
   }
 
+  const from = (safePage - 1) * CUSTOMER_SUPPORT_THREAD_PAGE_SIZE;
+  const to = from + CUSTOMER_SUPPORT_THREAD_PAGE_SIZE;
   const { data, error } = await admin
     .from('customer_support_threads')
     .select(
@@ -39,15 +57,29 @@ export async function loadCustomerSupportThreads(
     `,
     )
     .in('customer_id', customerIds)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .range(from, to);
 
   if (error) {
-    return { threads: [], error: { message: error.message } };
+    return {
+      threads: [],
+      error: { message: error.message },
+      page: safePage,
+      pageSize: CUSTOMER_SUPPORT_THREAD_PAGE_SIZE,
+      hasMore: false,
+    };
   }
 
   const allowed = new Set(customerIds);
-  const threads = ((data ?? []) as CustomerSupportThreadListRow[]).filter((row) =>
+  const rows = ((data ?? []) as CustomerSupportThreadListRow[]).filter((row) =>
     allowed.has(row.customer_id),
   );
-  return { threads, error: null };
+  const hasMore = rows.length > CUSTOMER_SUPPORT_THREAD_PAGE_SIZE;
+  return {
+    threads: rows.slice(0, CUSTOMER_SUPPORT_THREAD_PAGE_SIZE),
+    error: null,
+    page: safePage,
+    pageSize: CUSTOMER_SUPPORT_THREAD_PAGE_SIZE,
+    hasMore,
+  };
 }
