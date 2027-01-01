@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Inbox } from 'lucide-react';
 import type { SupportInboxFilter } from '@/lib/tenant/loadTenantSupportInbox';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import type { UnifiedOfficeInboxRow } from '@/lib/tenant/loadUnifiedOfficeInbox';
 import styles from './support-messages.module.scss';
 
@@ -58,12 +59,14 @@ export function TenantSupportThreadList({
   selectedConversationId,
   filter,
   customerId,
+  tenantTimezone,
 }: {
   threads: UnifiedOfficeInboxRow[];
   selectedThreadId: string | null;
   selectedConversationId: string | null;
   filter: SupportInboxFilter;
   customerId?: string | null;
+  tenantTimezone?: string | null;
 }) {
   const filters: { value: SupportInboxFilter; label: string }[] = [
     { value: 'open', label: 'Open' },
@@ -132,7 +135,7 @@ export function TenantSupportThreadList({
                       <div className={styles.threadTopRow}>
                         <p className={styles.threadSubject}>{thread.subject}</p>
                         <time className={styles.threadTime} dateTime={thread.lastMessageAt}>
-                          {new Date(thread.lastMessageAt).toLocaleString(undefined, {
+                          {formatDateTimeInTimeZone(thread.lastMessageAt, tenantTimezone, {
                             month: 'short',
                             day: 'numeric',
                             hour: 'numeric',

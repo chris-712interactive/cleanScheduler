@@ -46,6 +46,12 @@ export default async function CustomerMessageThreadPage({ params, searchParams }
   const admin = createAdminClient();
   const thread = await loadCustomerSupportThreadDetail(admin, id, ctx.customerIds);
   if (!thread) notFound();
+  const { data: tenantTz } = await admin
+    .from('tenants')
+    .select('timezone')
+    .eq('id', thread.tenant_id)
+    .maybeSingle();
+  const tenantTimezone = tenantTz?.timezone ?? 'America/New_York';
 
   const error = errorMessage(firstParam(sp.error));
   const isOpen = thread.status === 'open';
@@ -97,10 +103,15 @@ export default async function CustomerMessageThreadPage({ params, searchParams }
             placeholder="Write a reply…"
             submitLabel="Send"
             hideSendHintOnNarrow
+            timeZone={tenantTimezone}
           />
         ) : (
           <>
-            <SupportMessageTranscript messages={transcript} customerSide />
+            <SupportMessageTranscript
+              messages={transcript}
+              customerSide
+              timeZone={tenantTimezone}
+            />
             <p className={styles.closedNote}>
               This conversation is closed. <Link href="/messages">Start a new message</Link> if you
               need more help.

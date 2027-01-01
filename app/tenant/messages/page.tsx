@@ -103,10 +103,14 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
   const canReply = canReplyToSupportThreads(permissions);
-  const threads = await loadUnifiedOfficeInbox(admin, membership.tenantId, {
-    filter,
-    customerId,
-  });
+  const [{ data: tenantRow }, threads] = await Promise.all([
+    supabase.from('tenants').select('timezone').eq('id', membership.tenantId).maybeSingle(),
+    loadUnifiedOfficeInbox(admin, membership.tenantId, {
+      filter,
+      customerId,
+    }),
+  ]);
+  const tenantTimezone = tenantRow?.timezone ?? 'America/New_York';
 
   const selectedConversation =
     conversationId && threads.some((row) => row.channel === 'text' && row.id === conversationId)
@@ -204,6 +208,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
             selectedConversationId={fallbackConversation}
             filter={filter}
             customerId={customerId}
+            tenantTimezone={tenantTimezone}
           />
         </div>
 
@@ -246,6 +251,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
               role={membership.role}
               returnTo={returnTo}
               replyAuthorName={replyAuthorName}
+              tenantTimezone={tenantTimezone}
             />
           ) : smsPage?.thread && fallbackConversation ? (
             <TenantSmsConversation

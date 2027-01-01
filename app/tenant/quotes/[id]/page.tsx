@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Calendar, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Stack } from '@/components/layout/Stack';
@@ -57,6 +57,13 @@ import { quoteHeaderPricingDefaultsFromQuote } from '@/lib/tenant/quoteHeaderPri
 import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import { customerPortalUrlForTenant } from '@/lib/portal/customerPortalOrigin';
 import { QuoteCopyCustomerLink } from '../QuoteCopyCustomerLink';
+import { QuoteOfficeActions } from '../QuoteOfficeActions';
+import {
+  quoteDurationMinutes,
+  quoteSchedulePrefillSearch,
+} from '@/lib/tenant/quoteSchedulePrefill';
+import { isOfficeRecordedQuoteAcceptance } from '@/lib/tenant/officeQuoteAcceptance';
+import { findCatalogEntry } from '@/lib/tenant/jobTypeCatalog';
 import styles from '../quotes.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -402,14 +409,20 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
     row.is_locked && row.status === 'accepted' && !row.superseded_by_quote_id;
 
   const showWorkflowActions = row.status === 'accepted' && !row.superseded_by_quote_id;
-  const schedulePrefill = new URLSearchParams({
-    customer_id: row.customer_id ?? '',
-    quote_id: row.id,
-    title: row.title,
+  const catalogMatch = findCatalogEntry(jobTypeCatalog, {
+    serviceTemplateId: quoteLineItems[0]?.service_template_id ?? null,
+    serviceLabel: quoteLineItems[0]?.service_label ?? null,
+    propertyKind: quotePropertyKind,
   });
-  if (row.property_id) {
-    schedulePrefill.set('property_id', row.property_id);
-  }
+  const schedulePrefill = quoteSchedulePrefillSearch({
+    customerId: row.customer_id,
+    propertyId: row.property_id,
+    quoteId: row.id,
+    title: row.title,
+    amountCents: row.amount_cents,
+    jobTypeLabel: catalogMatch?.service_label ?? quoteLineItems[0]?.service_label ?? null,
+    durationMinutes: quoteDurationMinutes(quoteLineItems),
+  });
   const invoicePrefill = new URLSearchParams({
     customer_id: row.customer_id ?? '',
     quote_id: row.id,
@@ -449,17 +462,18 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
               />
             ) : null}
             {customerQuoteUrl ? <QuoteCopyCustomerLink url={customerQuoteUrl} /> : null}
+            {!row.superseded_by_quote_id ? (
+              <QuoteOfficeActions
+                tenantSlug={membership.tenantSlug}
+                quoteId={row.id}
+                status={row.status}
+                scheduleHref={`/schedule/new?${schedulePrefill}`}
+                canManageQuotes={canManageQuotes}
+                canManageSchedule={canManageSchedule}
+              />
+            ) : null}
             {showWorkflowActions ? (
               <>
-                {canManageSchedule ? (
-                  <Button
-                    as="a"
-                    href={`/schedule/new?${schedulePrefill.toString()}`}
-                    iconLeft={<Calendar size={16} />}
-                  >
-                    Schedule visit
-                  </Button>
-                ) : null}
                 <Button
                   as="a"
                   href={`/billing/invoices/new?${invoicePrefill.toString()}`}
@@ -545,7 +559,11 @@ export default async function TenantQuoteDetailPage({ params, searchParams }: Pa
         {eSign && row.status === 'accepted' ? (
           <Card
             title="Electronic signature"
-            description="Captured when the customer accepted this quote in the portal."
+            description={
+              isOfficeRecordedQuoteAcceptance(eSign.user_agent)
+                ? 'Recorded when the office marked this quote accepted on the customer’s behalf, for example after they agreed by phone.'
+                : 'Captured when the customer accepted this quote in the portal.'
+            }
           >
             <KeyValueList
               items={[

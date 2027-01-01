@@ -1,6 +1,6 @@
 # Visit completion extras and on-site payment
 
-Field job completion lives in `app/tenant/schedule/CompleteVisitPaymentModal.tsx` and `completeVisitWithPaymentAction`. Billing stays in `lib/billing/completeVisitWithBilling.ts`.
+Field job completion lives in `app/tenant/schedule/CompleteVisitPaymentModal.tsx` and `completeVisitWithPaymentAction`. Billing stays in `lib/billing/completeVisitWithBilling.ts`. Completion reuses an existing invoice for the visit or quote. See `docs/agents/friction-sweep-blockers-2027-01-01.md`.
 
 ## Extra services
 

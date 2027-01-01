@@ -16,7 +16,8 @@ export type CapturedDeviceLocation =
       accuracyM: null;
     };
 
-const GEO_TIMEOUT_MS = 12_000;
+export const DEVICE_LOCATION_TIMEOUT_MS = 4_000;
+const GEO_TIMEOUT_MS = DEVICE_LOCATION_TIMEOUT_MS;
 
 /**
  * Request a one-shot browser location for visit check-in proof.

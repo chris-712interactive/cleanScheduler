@@ -14,7 +14,7 @@ import type { Tables } from '@/lib/supabase/database.types';
 import { formatCentsAsDollars } from '@/lib/billing/parseMoney';
 import { RecurringConceptCallout } from '@/components/billing/RecurringConceptCallout';
 import { isoToLocalDatetimeLocalValue } from '@/lib/datetime/isoToLocalDatetimeLocalValue';
-import { DEFAULT_TENANT_TIMEZONE } from '@/lib/datetime/formatInTimeZone';
+import { DEFAULT_TENANT_TIMEZONE, formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import { seriesPreviewCleanerName } from '@/lib/schedule/seriesVisitPreview';
 import { describeRecurringRrule } from '@/lib/schedule/describeRecurringRrule';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
@@ -301,7 +301,7 @@ export default async function RecurringScheduleRulesPage({ searchParams }: PageP
                     <div className={styles.rowTitle}>{r.title}</div>
                     <div className={styles.rowMeta}>
                       {r.is_active ? 'active' : 'inactive'} · horizon {r.horizon_days}d · anchor{' '}
-                      {new Date(String(r.anchor_starts_at)).toLocaleString()}
+                      {formatWorkspaceDateTime(String(r.anchor_starts_at), tenantTimezone)}
                       {r.expected_amount_cents != null && r.expected_amount_cents > 0
                         ? ` · $${formatCentsAsDollars(r.expected_amount_cents)}/visit`
                         : ' · no job price'}

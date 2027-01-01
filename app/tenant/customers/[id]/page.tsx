@@ -410,6 +410,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
                 identity={identity}
                 profile={profile}
                 primaryProperty={primary}
+                tenantTimezone={tenantTimezone}
               />
               <div className={styles.customerOverviewActions}>
                 <CustomerAccountEditPanel
@@ -521,7 +522,11 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
         </div>
 
         <div className={styles.detailAside}>
-          <CustomerActivityPanel tenantId={membership.tenantId} customerId={customer.id} />
+          <CustomerActivityPanel
+            tenantId={membership.tenantId}
+            customerId={customer.id}
+            tenantTimezone={tenantTimezone}
+          />
 
           {promotionsEnabled ? (
             <Card title="Account credit" description="Wallet balance and credit codes.">

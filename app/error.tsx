@@ -7,7 +7,10 @@ function messageFor(error: Error): string {
   if (/body exceeded|bodysizelimit|request body/i.test(error.message)) {
     return 'That upload is too large. Choose a smaller JPG, PNG, or WebP and try again.';
   }
-  return 'This page hit a problem and stopped. If you were uploading a photo, try a smaller image.';
+  if (/not signed in|auth session|jwt/i.test(error.message)) {
+    return 'Your session ended. Sign in again to continue.';
+  }
+  return 'This page hit a problem and stopped. Try again, or sign in if you were signed out.';
 }
 
 export default function AppError({

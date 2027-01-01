@@ -6,14 +6,15 @@ type Admin = SupabaseClient<Database>;
 const PAGE_SIZE = 1000;
 
 /**
- * A customer belongs on the new-quote picker when the tenant imported them,
- * or when a consultation form was saved (or that consultation was completed).
+ * Draft quotes can be saved for any active customer. Consultation rules still
+ * apply when the quote is sent.
  */
 export function customerQualifiesForQuotePicker(input: {
   importedAt: string | null;
   consultationFormCompleted: boolean;
 }): boolean {
-  return Boolean(input.importedAt) || input.consultationFormCompleted;
+  void input;
+  return true;
 }
 
 async function loadPagedById<T extends { id: string }>(
@@ -96,30 +97,9 @@ export async function customerQualifiesForNewQuote(
 ): Promise<boolean> {
   const { data: customer, error } = await admin
     .from('customers')
-    .select('imported_at, status')
+    .select('status')
     .eq('id', customerId)
     .eq('tenant_id', tenantId)
     .maybeSingle();
-  if (error || !customer || customer.status !== 'active') return false;
-  if (customer.imported_at) return true;
-
-  const [completedRes, intakeRes] = await Promise.all([
-    admin
-      .from('tenant_scheduled_visits')
-      .select('id', { count: 'exact', head: true })
-      .eq('tenant_id', tenantId)
-      .eq('customer_id', customerId)
-      .eq('visit_purpose', 'consultation')
-      .eq('status', 'completed'),
-    admin
-      .from('tenant_scheduled_visits')
-      .select('id', { count: 'exact', head: true })
-      .eq('tenant_id', tenantId)
-      .eq('customer_id', customerId)
-      .eq('visit_purpose', 'consultation')
-      .neq('status', 'cancelled')
-      .not('consultation_intake', 'is', null),
-  ]);
-  if (completedRes.error || intakeRes.error) return false;
-  return (completedRes.count ?? 0) > 0 || (intakeRes.count ?? 0) > 0;
+  return !error && customer?.status === 'active';
 }

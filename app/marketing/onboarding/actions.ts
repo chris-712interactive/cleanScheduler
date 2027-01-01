@@ -20,6 +20,7 @@ import { upsertSalesLeadFromTrialSignup } from '@/lib/admin/salesLeadFromTrial';
 import { requestFingerprintFromHeaders } from '@/lib/audit/requestFingerprint';
 import { checkRateLimit, getClientIdentifier } from '@/lib/security/rateLimit';
 import { normalizeSlug, validateSlug } from './utils';
+import { trialOwnerEmailError } from '@/lib/marketing/trialSignupValidation';
 import { syncedFullNameFromParts } from '@/lib/people/personName';
 import { parseTenantServiceSegment } from '@/lib/tenant/serviceSegment';
 import { appRoleForNewTenantMember } from '@/lib/auth/tenantMemberAppRole';
@@ -102,6 +103,10 @@ export async function createTenantAndOwner(
   const slugError = validateSlug(slug);
   if (slugError) {
     return { error: slugError };
+  }
+  const emailError = trialOwnerEmailError(email);
+  if (emailError) {
+    return { error: emailError };
   }
   if (password.length < 8) {
     return { error: 'Password must be at least 8 characters.' };
