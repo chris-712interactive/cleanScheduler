@@ -9,6 +9,6 @@ On **Contact support** (`/settings/support`):
 - **End support access** closes every open support session immediately and withdraws any allowance that is still pending.
 - **Support activity** lists each session and what happened during it: the allowance, sign-in, pages opened, and the end of the session.
 
-Platform staff see the same sessions and actions on **Audit log**. They can enter only while the allowance is still open. A support session still ends on its own after one hour.
+Platform staff see the same sessions and actions on **Audit log**. They can enter only while the allowance is still open. A support session still ends on its own after one hour. The audit list shows **Open** only while that hour and the consent grant are live; a session past either limit shows **Expired**. Access rules are unchanged.
 
 Apply migration `0158` before this screen can save an allowance. Until then, support entry stays closed.

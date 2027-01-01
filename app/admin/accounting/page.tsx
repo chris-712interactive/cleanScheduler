@@ -54,7 +54,10 @@ export default async function AdminAccountingPage({ searchParams }: PageProps) {
       <Container size="lg">
         <Stack gap={6}>
           <Grid min="240px" gap={4}>
-            <Card title="MRR" description="Estimated from active platform subscriptions">
+            <Card
+              title="MRR"
+              description="Active Stripe subscriptions only. Trials, admin grants, and founding offers stay out."
+            >
               <div className={metricStyles.metric}>
                 <span className={metricStyles.metricValue}>
                   {formatPlatformMrrLabel(summary.estimatedMrrCents)}
@@ -104,7 +107,9 @@ export default async function AdminAccountingPage({ searchParams }: PageProps) {
                           <span className={styles.badge}>{row.platformPlanLabel}</span>
                         ) : null}
                         <span className={styles.badge}>{row.status}</span>
-                        {row.monthlyRecurringCents > 0 ? (
+                        {row.adminGranted ? (
+                          <span className={styles.badge}>Free (admin grant)</span>
+                        ) : row.monthlyRecurringCents > 0 ? (
                           <span className={styles.badge}>
                             {formatUsdFromCents(row.monthlyRecurringCents)}/mo est.
                           </span>

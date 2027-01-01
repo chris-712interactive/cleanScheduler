@@ -20,6 +20,8 @@ import {
   updateSalesLeadStageAction,
 } from '@/lib/admin/salesActions';
 import { listSalesAssignees, loadSalesLeadDetail } from '@/lib/admin/salesQueries';
+import { loadAdminGrantedTenantIds } from '@/lib/admin/loadGrantedPipelineLeads';
+import { pipelineLeadStageLabel } from '@/lib/admin/pipelineGrantDisplay';
 import {
   SALES_DEMO_OUTCOME_LABEL,
   SALES_DEMO_OUTCOMES,
@@ -62,6 +64,15 @@ export default async function SalesLeadDetailPage({ params, searchParams }: Page
 
   const { lead, activities, tasks } = detail;
   const stage = lead.stage as SalesLeadStage;
+  const grantedTenantIds = lead.tenant_id
+    ? await loadAdminGrantedTenantIds(admin, [lead.tenant_id])
+    : new Set<string>();
+  const adminGrantedAt = lead.tenant_id && grantedTenantIds.has(lead.tenant_id) ? 'granted' : null;
+  const stageLabel = pipelineLeadStageLabel({
+    stage,
+    stageLabel: SALES_LEAD_STAGE_LABEL[stage] ?? stage,
+    adminGrantedAt,
+  });
   const source = lead.source as SalesLeadSource;
   const scheduledDemo = activities.find(
     (row) => row.kind === 'demo' && row.demo_outcome === 'scheduled',
@@ -94,9 +105,17 @@ export default async function SalesLeadDetailPage({ params, searchParams }: Page
         >
           <p>
             <StatusPill
-              tone={stage === 'won' ? 'success' : stage === 'trial' ? 'warning' : 'brand'}
+              tone={
+                adminGrantedAt
+                  ? 'success'
+                  : stage === 'won'
+                    ? 'success'
+                    : stage === 'trial'
+                      ? 'warning'
+                      : 'brand'
+              }
             >
-              {SALES_LEAD_STAGE_LABEL[stage] ?? stage}
+              {stageLabel}
             </StatusPill>
           </p>
           <p className={styles.muted}>

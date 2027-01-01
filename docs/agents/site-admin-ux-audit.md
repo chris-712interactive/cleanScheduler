@@ -16,4 +16,4 @@ The masquerade banner uses warning contrast, names the workspace, and shows rema
 
 Trial-end dates and "Your trial ends today" render only when billing status is `trialing`. Support timestamps on `/settings/support` and the admin tenant Support card use the workspace timezone.
 
-`/tenants` labels `Tenant:` and `Billing:` separately. Founder dashboard copy explains that live/trial counts are not the full tenants list. Empty onboarding fields show `—`. Fraud controls sit below the read-only overview.
+`/tenants` labels `Tenant:` and `Billing:` separately. Founder dashboard copy explains that live/trial counts are not the full tenants list. Empty onboarding fields show `—`. Fraud controls sit below the read-only overview. Tenant health on the founder console is in `docs/agents/platform-admin-tenant-health.md`.
