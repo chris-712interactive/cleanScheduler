@@ -29,10 +29,12 @@ export function customerCleaningCtaTarget(input: {
   instantAllowed: boolean;
   tenantSlug: string;
   customerId: string;
+  tenantBookOrigin?: string;
 }): { href: string; label: string; instantBooking: boolean } {
   if (input.mode === 'instant') {
+    const origin = input.tenantBookOrigin ?? getPublicOrigin(input.tenantSlug);
     return {
-      href: `${getPublicOrigin(input.tenantSlug)}/book`,
+      href: `${origin}/book`,
       label: 'Book a cleaning',
       instantBooking: true,
     };

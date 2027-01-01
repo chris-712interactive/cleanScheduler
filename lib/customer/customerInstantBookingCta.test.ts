@@ -8,10 +8,10 @@ describe('customerCleaningCtaTarget', () => {
       instantAllowed: true,
       tenantSlug: 'acme',
       customerId: 'cust-1',
+      tenantBookOrigin: 'https://acme.example.test',
     });
     expect(target.label).toBe('Book a cleaning');
-    expect(target.href).toContain('/book');
-    expect(target.href).not.toContain('/visits/book');
+    expect(target.href).toBe('https://acme.example.test/book');
   });
 
   it('sends an allowed hybrid customer through the portal handoff route', () => {
