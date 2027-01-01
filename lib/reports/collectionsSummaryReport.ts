@@ -56,7 +56,7 @@ export async function runCollectionsSummaryReport(
           amount_cents: number;
           is_imported_payment?: boolean | null;
         }> | null;
-        error: { message: string } | null;
+        error: { message: string; code?: string } | null;
       }>;
     });
 
@@ -70,7 +70,11 @@ export async function runCollectionsSummaryReport(
     data = await loadPayments(true);
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
-    if (!isMissingBillingImportSchema({ message })) throw error;
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: string }).code ?? '')
+        : undefined;
+    if (!isMissingBillingImportSchema({ code, message })) throw error;
     data = await loadPayments(false);
   }
 

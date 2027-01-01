@@ -298,9 +298,10 @@ export async function guardFoundingCardPayment(
 }
 
 /**
- * After a succeeded hold collapse, the capture attempt key is released. A retry
- * of that same capture must reuse the kept hold instead of calling reserve with
- * the released key.
+ * After a hold collapse, the capture attempt key is released. A retry of that
+ * same capture reuses the kept hold, whether that hold is still open or already
+ * succeeded, and does not call reserve with the released key. An open hold stays
+ * counted.
  */
 async function resolveCollapsedHoldCaptureRetry(
   admin: Admin,

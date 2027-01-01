@@ -51,7 +51,7 @@ export async function getReportsHubMetrics(
           amount_cents: number;
           is_imported_payment?: boolean | null;
         }> | null;
-        error: { message: string } | null;
+        error: { message: string; code?: string } | null;
       }>;
     });
 
@@ -59,7 +59,11 @@ export async function getReportsHubMetrics(
     getTenantOutstandingInvoicesSummary(db, tenantId),
     loadPayments(true).catch(async (error: unknown) => {
       const message = error instanceof Error ? error.message : '';
-      if (!importedPaymentSchemaMissing({ message })) throw error;
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: string }).code ?? '')
+          : undefined;
+      if (!importedPaymentSchemaMissing({ code, message })) throw error;
       return loadPayments(false);
     }),
     loadPagedTenantInvoiceRows<{
