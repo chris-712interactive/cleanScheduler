@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { PLATFORM_TIER_ENTITLEMENTS } from '@/lib/billing/entitlements';
 import { parsePlatformPlanTier, type PlatformPlanTier } from '@/lib/billing/platformPlanTier';
+import { isMissingFoundingSchema } from '@/lib/billing/foundingOffer';
 
 export interface PlatformDashboardStats {
   activeTenants: number;
@@ -9,8 +10,18 @@ export interface PlatformDashboardStats {
   customerRecords: number;
   estimatedMrrCents: number;
   activePaidSubscriptions: number;
+  adminGrantedSubscriptions: number;
   connectCompleteTenants: number;
   connectTrackedTenants: number;
+  overdueTrials: OverdueTrialRow[];
+}
+
+export interface OverdueTrialRow {
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  trialEndsAt: string;
+  hasStripeSubscription: boolean;
 }
 
 function daysAgoIso(days: number): string {
@@ -19,15 +30,43 @@ function daysAgoIso(days: number): string {
   return d.toISOString();
 }
 
+export function isTrialPastEndDate(
+  row: { status: string; trial_ends_at: string | null },
+  nowMs: number,
+): boolean {
+  if (row.status !== 'trialing' || !row.trial_ends_at) return false;
+  const ends = new Date(row.trial_ends_at).getTime();
+  return Number.isFinite(ends) && ends < nowMs;
+}
+
+/**
+ * Founding offers stay out of MRR until the offer window has ended and a first
+ * payment is recorded. A missing founding table is treated as no founding rows.
+ */
+export function foundingOfferExcludedFromMrr(
+  offer: { first_paid_at: string | null; offer_ends_at: string | null } | null | undefined,
+  nowMs: number,
+): boolean {
+  if (!offer) return false;
+  if (!offer.first_paid_at) return true;
+  if (!offer.offer_ends_at) return true;
+  const ends = new Date(offer.offer_ends_at).getTime();
+  return !Number.isFinite(ends) || ends > nowMs;
+}
+
 export function monthlyRecurringCentsForAccount(row: {
   status: string;
   platform_plan: PlatformPlanTier | null;
   billing_interval: 'month' | 'year' | null;
   /** Set when a platform admin activated the plan without Checkout. */
   admin_granted_at: string | null;
+  stripe_subscription_id?: string | null;
+  foundingOfferExcluded?: boolean;
 }): number {
   if (row.admin_granted_at) return 0;
-  if (row.status !== 'active' && row.status !== 'trialing') return 0;
+  if (row.foundingOfferExcluded) return 0;
+  if (row.status !== 'active') return 0;
+  if (!row.stripe_subscription_id?.trim()) return 0;
   const tier = row.platform_plan ?? 'starter';
   const entitlements = PLATFORM_TIER_ENTITLEMENTS[tier];
   const monthlyUsd =
@@ -37,48 +76,120 @@ export function monthlyRecurringCentsForAccount(row: {
   return Math.round(monthlyUsd * 100);
 }
 
+async function loadFoundingOffersByTenant(
+  db: ReturnType<typeof createAdminClient>,
+): Promise<Map<string, { first_paid_at: string | null; offer_ends_at: string | null }>> {
+  const map = new Map<string, { first_paid_at: string | null; offer_ends_at: string | null }>();
+  const { data, error } = await db
+    .from('founding_offers')
+    .select('tenant_id, first_paid_at, offer_ends_at');
+  if (error) {
+    if (isMissingFoundingSchema(error)) return map;
+    return map;
+  }
+  for (const row of data ?? []) {
+    map.set(row.tenant_id, {
+      first_paid_at: row.first_paid_at,
+      offer_ends_at: row.offer_ends_at,
+    });
+  }
+  return map;
+}
+
+function normalizeBillingAccount<T>(raw: T | T[] | null | undefined): T | null {
+  if (raw == null) return null;
+  return Array.isArray(raw) ? (raw[0] ?? null) : raw;
+}
+
 /**
  * Founder dashboard aggregates via service role (trusted admin routes only).
  */
 export async function getPlatformDashboardStats(): Promise<PlatformDashboardStats> {
   const db = createAdminClient();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
 
-  const [activeTenantsRes, trialRes, newTenantsRes, customersRes, billingRowsRes, connectRes] =
-    await Promise.all([
-      db.from('tenants').select('*', { count: 'exact', head: true }).eq('is_active', true),
-      db
-        .from('tenant_billing_accounts')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'trialing'),
-      db
-        .from('tenants')
-        .select('*', { count: 'exact', head: true })
-        .gte('created_at', daysAgoIso(7)),
-      db.from('customers').select('*', { count: 'exact', head: true }),
-      db
-        .from('tenant_billing_accounts')
-        .select('status, platform_plan, billing_interval, admin_granted_at')
-        .in('status', ['active', 'trialing']),
-      db.from('tenants').select('stripe_connect_status').eq('is_active', true),
-    ]);
+  const [
+    activeTenantsRes,
+    trialRes,
+    newTenantsRes,
+    customersRes,
+    billingRowsRes,
+    connectRes,
+    overdueRes,
+    foundingByTenant,
+  ] = await Promise.all([
+    db.from('tenants').select('*', { count: 'exact', head: true }).eq('is_active', true),
+    db
+      .from('tenant_billing_accounts')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'trialing'),
+    db.from('tenants').select('*', { count: 'exact', head: true }).gte('created_at', daysAgoIso(7)),
+    db.from('customers').select('*', { count: 'exact', head: true }),
+    db
+      .from('tenant_billing_accounts')
+      .select(
+        'tenant_id, status, platform_plan, billing_interval, admin_granted_at, stripe_subscription_id',
+      )
+      .in('status', ['active', 'trialing']),
+    db.from('tenants').select('stripe_connect_status').eq('is_active', true),
+    db
+      .from('tenant_billing_accounts')
+      .select(
+        `
+        tenant_id,
+        trial_ends_at,
+        stripe_subscription_id,
+        tenants ( slug, name )
+      `,
+      )
+      .eq('status', 'trialing')
+      .lt('trial_ends_at', nowIso)
+      .order('trial_ends_at', { ascending: true }),
+    loadFoundingOffersByTenant(db),
+  ]);
 
   const safe = (res: { count?: number | null; error?: unknown }) =>
     res.error ? 0 : (res.count ?? 0);
 
   let estimatedMrrCents = 0;
   let activePaidSubscriptions = 0;
+  let adminGrantedSubscriptions = 0;
   for (const row of billingRowsRes.data ?? []) {
+    if (row.admin_granted_at) adminGrantedSubscriptions += 1;
     const tier = parsePlatformPlanTier(row.platform_plan) as PlatformPlanTier | null;
     const cents = monthlyRecurringCentsForAccount({
       status: row.status,
       platform_plan: tier,
       billing_interval: row.billing_interval,
       admin_granted_at: row.admin_granted_at,
+      stripe_subscription_id: row.stripe_subscription_id,
+      foundingOfferExcluded: foundingOfferExcludedFromMrr(
+        foundingByTenant.get(row.tenant_id),
+        nowMs,
+      ),
     });
     if (cents > 0) {
       estimatedMrrCents += cents;
       activePaidSubscriptions += 1;
     }
+  }
+
+  const overdueTrials: OverdueTrialRow[] = [];
+  for (const row of overdueRes.data ?? []) {
+    if (!row.trial_ends_at) continue;
+    const tenant = normalizeBillingAccount(
+      row.tenants as
+        { slug: string; name: string } | { slug: string; name: string }[] | null | undefined,
+    );
+    if (!tenant) continue;
+    overdueTrials.push({
+      tenantId: row.tenant_id,
+      tenantSlug: tenant.slug,
+      tenantName: tenant.name,
+      trialEndsAt: row.trial_ends_at,
+      hasStripeSubscription: Boolean(row.stripe_subscription_id?.trim()),
+    });
   }
 
   const connectRows = connectRes.data ?? [];
@@ -93,8 +204,10 @@ export async function getPlatformDashboardStats(): Promise<PlatformDashboardStat
     customerRecords: safe(customersRes),
     estimatedMrrCents,
     activePaidSubscriptions,
+    adminGrantedSubscriptions,
     connectCompleteTenants,
     connectTrackedTenants: connectRows.length,
+    overdueTrials,
   };
 }
 
@@ -116,6 +229,7 @@ export interface PlatformTenantSubscriptionRow {
   stripeSubscriptionId: string | null;
   trialEndsAt: string | null;
   activatedAt: string | null;
+  adminGranted: boolean;
 }
 
 export interface PlatformAccountingSummary {
@@ -151,21 +265,19 @@ function estimateYtdCentsForAccount(row: {
   return Math.round(row.monthlyRecurringCents * months);
 }
 
-function normalizeBillingAccount<T>(raw: T | T[] | null | undefined): T | null {
-  if (raw == null) return null;
-  return Array.isArray(raw) ? (raw[0] ?? null) : raw;
-}
-
 /**
  * Founder accounting aggregates: MRR, estimated revenue YTD, and per-tenant subscriptions.
  */
 export async function getPlatformAccountingSummary(): Promise<PlatformAccountingSummary> {
   const db = createAdminClient();
+  const nowMs = Date.now();
 
-  const { data, error } = await db
-    .from('tenants')
-    .select(
-      `
+  const [{ data, error }, foundingByTenant] = await Promise.all([
+    db
+      .from('tenants')
+      .select(
+        `
+      id,
       slug,
       name,
       is_active,
@@ -180,8 +292,10 @@ export async function getPlatformAccountingSummary(): Promise<PlatformAccounting
         created_at
       )
     `,
-    )
-    .order('slug', { ascending: true });
+      )
+      .order('slug', { ascending: true }),
+    loadFoundingOffersByTenant(db),
+  ]);
 
   if (error || !data) {
     return {
@@ -206,6 +320,11 @@ export async function getPlatformAccountingSummary(): Promise<PlatformAccounting
           platform_plan: tier,
           billing_interval: billing.billing_interval,
           admin_granted_at: billing.admin_granted_at,
+          stripe_subscription_id: billing.stripe_subscription_id,
+          foundingOfferExcluded: foundingOfferExcludedFromMrr(
+            foundingByTenant.get(tenant.id),
+            nowMs,
+          ),
         })
       : 0;
 
@@ -237,6 +356,7 @@ export async function getPlatformAccountingSummary(): Promise<PlatformAccounting
       stripeSubscriptionId: billing?.stripe_subscription_id ?? null,
       trialEndsAt: billing?.trial_ends_at ?? null,
       activatedAt: billing?.activated_at ?? null,
+      adminGranted: Boolean(billing?.admin_granted_at),
     });
   }
 

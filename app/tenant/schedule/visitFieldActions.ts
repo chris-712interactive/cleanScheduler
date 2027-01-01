@@ -480,8 +480,7 @@ export async function completeVisitWithPaymentAction(
 
   const actorRole = membership.role as TenantRole;
   const permissions = await resolveMembershipPermissions(admin, membership);
-  const permissionStatus =
-    loaded.visit.status === 'completed' ? 'scheduled' : loaded.visit.status;
+  const permissionStatus = loaded.visit.status === 'completed' ? 'scheduled' : loaded.visit.status;
   if (
     !canCompleteVisit({
       status: permissionStatus,

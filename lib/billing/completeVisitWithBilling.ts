@@ -201,7 +201,11 @@ export async function createVisitInvoice(
     if (raced) return { invoiceId: raced.id, reused: true };
     if (insert.quote_id) {
       const withoutQuote = { ...insert, quote_id: null };
-      const retryQuote = await admin.from('tenant_invoices').insert(withoutQuote).select('id').single();
+      const retryQuote = await admin
+        .from('tenant_invoices')
+        .insert(withoutQuote)
+        .select('id')
+        .single();
       if (!retryQuote.error && retryQuote.data) {
         return { invoiceId: retryQuote.data.id, reused: false };
       }

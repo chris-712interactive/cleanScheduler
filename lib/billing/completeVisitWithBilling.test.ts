@@ -64,14 +64,16 @@ function invoiceClient(rows: InvoiceRow[]) {
           return { data: match ?? null, error: null };
         },
         single: async () => {
-          if (mode !== 'insert' || !insertRow) return { data: null, error: { message: 'no insert' } };
+          if (mode !== 'insert' || !insertRow)
+            return { data: null, error: { message: 'no insert' } };
           const quoteId = (insertRow.quote_id as string | null) ?? null;
           if (quoteId && rows.some((row) => row.quote_id === quoteId && row.status !== 'void')) {
             return {
               data: null,
               error: {
                 code: '23505',
-                message: 'duplicate key value violates unique constraint "tenant_invoices_tenant_quote_uidx"',
+                message:
+                  'duplicate key value violates unique constraint "tenant_invoices_tenant_quote_uidx"',
               },
             };
           }

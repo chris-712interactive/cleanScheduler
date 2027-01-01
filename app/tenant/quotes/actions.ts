@@ -307,7 +307,10 @@ export async function markQuoteAcceptedByOffice(
   }
   if (quote.status === 'accepted') return { ok: true };
   if (quote.status !== 'sent') {
-    return { ok: false, error: 'Only a sent quote can be marked accepted on the customer’s behalf.' };
+    return {
+      ok: false,
+      error: 'Only a sent quote can be marked accepted on the customer’s behalf.',
+    };
   }
   if (!quote.customer_id) {
     return { ok: false, error: 'Add a customer before marking this quote accepted.' };
