@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
-import { invoiceRemainingCents } from '@/lib/billing/outstandingInvoices';
+import {
+  invoiceRemainingCents,
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
 import { daysOutstanding } from '@/lib/reports/aging';
 import { customerLabelFromIdentity } from '@/lib/reports/customerLabel';
 import type { ReportSummaryLine } from '@/lib/reports/types';
@@ -34,10 +38,27 @@ export async function runInvoiceAuditReport(
   fromIso: string | null,
   toIso: string | null,
 ): Promise<InvoiceAuditResult> {
-  let query = db
-    .from('tenant_invoices')
-    .select(
-      `
+  const data = await loadPagedTenantInvoiceRows<{
+    id: string;
+    title: string;
+    status: string;
+    created_at: string;
+    due_date: string | null;
+    amount_cents: number;
+    amount_paid_cents: number;
+    customers: {
+      customer_identities: {
+        first_name: string | null;
+        last_name: string | null;
+        full_name: string | null;
+      } | null;
+    } | null;
+    tenant_invoice_payments: Array<{ method: string; amount_cents: number }> | null;
+  }>((afterId) => {
+    let query = db
+      .from('tenant_invoices')
+      .select(
+        `
       id,
       title,
       status,
@@ -57,17 +78,35 @@ export async function runInvoiceAuditReport(
         amount_cents
       )
     `,
-    )
-    .eq('tenant_id', tenantId)
-    .order('created_at', { ascending: false });
-
-  if (fromIso) query = query.gte('created_at', fromIso);
-  if (toIso) query = query.lte('created_at', toIso);
-
-  const { data, error } = await query;
-  if (error || !data) {
-    return { rows: [], summary: [{ label: 'Invoices', value: '0' }] };
-  }
+      )
+      .eq('tenant_id', tenantId)
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (fromIso) query = query.gte('created_at', fromIso);
+    if (toIso) query = query.lte('created_at', toIso);
+    if (afterId) query = query.gt('id', afterId);
+    return query as PromiseLike<{
+      data: Array<{
+        id: string;
+        title: string;
+        status: string;
+        created_at: string;
+        due_date: string | null;
+        amount_cents: number;
+        amount_paid_cents: number;
+        customers: {
+          customer_identities: {
+            first_name: string | null;
+            last_name: string | null;
+            full_name: string | null;
+          } | null;
+        } | null;
+        tenant_invoice_payments: Array<{ method: string; amount_cents: number }> | null;
+      }> | null;
+      error: { message: string } | null;
+    }>;
+  });
+  data.sort((left, right) => right.created_at.localeCompare(left.created_at));
 
   const now = Date.now();
   let billedCents = 0;

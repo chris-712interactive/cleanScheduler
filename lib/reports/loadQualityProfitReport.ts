@@ -1,8 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { buildQualityReport, type QualityReport } from '@/lib/reports/qualityProfitReport';
+import {
+  buildQualityReport,
+  type QualityQuote,
+  type QualityReport,
+} from '@/lib/reports/qualityProfitReport';
 import type { Database } from '@/lib/supabase/database.types';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
+import {
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
 
 type Admin = SupabaseClient<Database>;
 
@@ -30,77 +38,149 @@ export async function loadQualityProfitReport(
   fromIso: string | null,
   toIso: string | null,
 ): Promise<QualityLoadResult> {
-  let quotesQuery = admin
-    .from('tenant_quotes')
-    .select('customer_id, status')
-    .eq('tenant_id', tenantId)
-    .is('superseded_by_quote_id', null)
-    .neq('status', 'draft');
-  if (fromIso) quotesQuery = quotesQuery.gte('created_at', fromIso);
-  if (toIso) quotesQuery = quotesQuery.lte('created_at', toIso);
-
-  let paymentsQuery = admin
-    .from('tenant_invoice_payments')
-    .select('invoice_id, amount_cents, stripe_charge_id')
-    .eq('tenant_id', tenantId);
-  if (fromIso) paymentsQuery = paymentsQuery.gte('recorded_at', fromIso);
-  if (toIso) paymentsQuery = paymentsQuery.lte('recorded_at', toIso);
-
-  let refundsQuery = admin
-    .from('tenant_stripe_refunds')
-    .select('amount_cents, stripe_charge_id')
-    .eq('tenant_id', tenantId);
-  if (fromIso) refundsQuery = refundsQuery.gte('created_at', fromIso);
-  if (toIso) refundsQuery = refundsQuery.lte('created_at', toIso);
-
-  let eventsQuery = admin
-    .from('tenant_visit_quality_events')
-    .select('customer_id, cleaner_user_id, kind')
-    .eq('tenant_id', tenantId);
-  if (fromIso) eventsQuery = eventsQuery.gte('occurred_at', fromIso);
-  if (toIso) eventsQuery = eventsQuery.lte('occurred_at', toIso);
-
-  let ratingsQuery = admin
-    .from('tenant_visit_ratings')
-    .select('visit_id, customer_id, rating, comment, created_at')
-    .eq('tenant_id', tenantId);
-  if (fromIso) ratingsQuery = ratingsQuery.gte('created_at', fromIso);
-  if (toIso) ratingsQuery = ratingsQuery.lte('created_at', toIso);
-
   const thresholdQuery = admin
     .from('tenant_operational_settings')
     .select('client_rating_low_score_threshold')
     .eq('tenant_id', tenantId)
     .maybeSingle();
 
-  const [quotesRes, paymentsRes, refundsRes, eventsRes, invoicesRes, ratingsRes, thresholdRes] =
-    await Promise.all([
-      quotesQuery,
-      paymentsQuery,
-      refundsQuery,
-      eventsQuery,
-      admin.from('tenant_invoices').select('id, customer_id, visit_id').eq('tenant_id', tenantId),
-      ratingsQuery,
+  let quotes: Array<{ id: string; customer_id: string; status: string }>;
+  let payments: Array<{
+    id: string;
+    invoice_id: string;
+    amount_cents: number;
+    stripe_charge_id: string | null;
+  }>;
+  let refunds: Array<{ id: string; amount_cents: number; stripe_charge_id: string | null }>;
+  let events: Array<{
+    id: string;
+    customer_id: string;
+    cleaner_user_id: string | null;
+    kind: string;
+  }>;
+  let invoices: Array<{ id: string; customer_id: string; visit_id: string | null }>;
+  let ratings: Array<{
+    id: string;
+    visit_id: string;
+    customer_id: string;
+    rating: number;
+    comment: string | null;
+    created_at: string;
+  }>;
+  let thresholdRes: Awaited<typeof thresholdQuery>;
+  try {
+    [quotes, payments, refunds, events, invoices, thresholdRes] = await Promise.all([
+      loadPagedTenantInvoiceRows<{ id: string; customer_id: string; status: string }>((afterId) => {
+        let query = admin
+          .from('tenant_quotes')
+          .select('id, customer_id, status')
+          .eq('tenant_id', tenantId)
+          .is('superseded_by_quote_id', null)
+          .neq('status', 'draft')
+          .order('id', { ascending: true })
+          .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+        if (fromIso) query = query.gte('created_at', fromIso);
+        if (toIso) query = query.lte('created_at', toIso);
+        if (afterId) query = query.gt('id', afterId);
+        return query;
+      }),
+      loadPagedTenantInvoiceRows<{
+        id: string;
+        invoice_id: string;
+        amount_cents: number;
+        stripe_charge_id: string | null;
+      }>((afterId) => {
+        let query = admin
+          .from('tenant_invoice_payments')
+          .select('id, invoice_id, amount_cents, stripe_charge_id')
+          .eq('tenant_id', tenantId)
+          .order('id', { ascending: true })
+          .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+        if (fromIso) query = query.gte('recorded_at', fromIso);
+        if (toIso) query = query.lte('recorded_at', toIso);
+        if (afterId) query = query.gt('id', afterId);
+        return query;
+      }),
+      loadPagedTenantInvoiceRows<{
+        id: string;
+        amount_cents: number;
+        stripe_charge_id: string | null;
+      }>((afterId) => {
+        let query = admin
+          .from('tenant_stripe_refunds')
+          .select('id, amount_cents, stripe_charge_id')
+          .eq('tenant_id', tenantId)
+          .order('id', { ascending: true })
+          .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+        if (fromIso) query = query.gte('created_at', fromIso);
+        if (toIso) query = query.lte('created_at', toIso);
+        if (afterId) query = query.gt('id', afterId);
+        return query;
+      }),
+      loadPagedTenantInvoiceRows<{
+        id: string;
+        customer_id: string;
+        cleaner_user_id: string | null;
+        kind: string;
+      }>((afterId) => {
+        let query = admin
+          .from('tenant_visit_quality_events')
+          .select('id, customer_id, cleaner_user_id, kind')
+          .eq('tenant_id', tenantId)
+          .order('id', { ascending: true })
+          .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+        if (fromIso) query = query.gte('occurred_at', fromIso);
+        if (toIso) query = query.lte('occurred_at', toIso);
+        if (afterId) query = query.gt('id', afterId);
+        return query;
+      }),
+      loadPagedTenantInvoiceRows<{ id: string; customer_id: string; visit_id: string | null }>(
+        (afterId) => {
+          let query = admin
+            .from('tenant_invoices')
+            .select('id, customer_id, visit_id')
+            .eq('tenant_id', tenantId)
+            .order('id', { ascending: true })
+            .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+          if (afterId) query = query.gt('id', afterId);
+          return query;
+        },
+      ),
       thresholdQuery,
     ]);
-
-  const failed = [
-    queryError(quotesRes.error, 'quotes'),
-    queryError(paymentsRes.error, 'payments'),
-    queryError(refundsRes.error, 'refunds'),
-    queryError(eventsRes.error, 'quality events'),
-    queryError(invoicesRes.error, 'invoices'),
-  ].find((message) => message != null);
-  if (failed) return { ok: false, error: failed };
-
-  const events = eventsRes.data ?? [];
-  const payments = paymentsRes.data ?? [];
-  const invoices = invoicesRes.data ?? [];
-  const ratings = isMissingRatingsTable(ratingsRes.error) ? [] : (ratingsRes.data ?? []);
-  if (ratingsRes.error && !isMissingRatingsTable(ratingsRes.error)) {
+    try {
+      ratings = await loadPagedTenantInvoiceRows<{
+        id: string;
+        visit_id: string;
+        customer_id: string;
+        rating: number;
+        comment: string | null;
+        created_at: string;
+      }>((afterId) => {
+        let query = admin
+          .from('tenant_visit_ratings')
+          .select('id, visit_id, customer_id, rating, comment, created_at')
+          .eq('tenant_id', tenantId)
+          .order('id', { ascending: true })
+          .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+        if (fromIso) query = query.gte('created_at', fromIso);
+        if (toIso) query = query.lte('created_at', toIso);
+        if (afterId) query = query.gt('id', afterId);
+        return query;
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: string }).code ?? '')
+          : undefined;
+      if (!isMissingRatingsTable({ message, code })) throw error;
+      ratings = [];
+    }
+  } catch (error) {
     return {
       ok: false,
-      error: queryError(ratingsRes.error, 'ratings') ?? 'Could not load ratings.',
+      error: error instanceof Error ? error.message : 'Could not load the quality report.',
     };
   }
   const thresholdRaw = thresholdRes.data?.client_rating_low_score_threshold;
@@ -114,31 +194,35 @@ export async function loadQualityProfitReport(
       ...ratings.map((row) => row.visit_id),
     ]),
   ];
-  let assigneeRows: { visit_id: string; user_id: string }[] = [];
+  const assigneeRows: { visit_id: string; user_id: string }[] = [];
   if (visitIds.length > 0) {
-    const visitRes = await admin
-      .from('tenant_scheduled_visits')
-      .select('id')
-      .eq('tenant_id', tenantId)
-      .in('id', visitIds);
-    const visitError = queryError(visitRes.error, 'visits');
-    if (visitError) return { ok: false, error: visitError };
-    const allowedIds = (visitRes.data ?? []).map((row) => row.id);
-    const assigneeRes =
-      allowedIds.length > 0
-        ? await admin
-            .from('tenant_scheduled_visit_assignees')
-            .select('visit_id, user_id')
-            .in('visit_id', allowedIds)
-        : { data: [] as { visit_id: string; user_id: string }[], error: null };
-    const assigneeError = queryError(assigneeRes.error, 'assignees');
-    if (assigneeError) return { ok: false, error: assigneeError };
-    assigneeRows = assigneeRes.data ?? [];
+    const allowedIds: string[] = [];
+    for (let index = 0; index < visitIds.length; index += OUTSTANDING_INVOICE_PAGE_SIZE) {
+      const chunk = visitIds.slice(index, index + OUTSTANDING_INVOICE_PAGE_SIZE);
+      const visitRes = await admin
+        .from('tenant_scheduled_visits')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .in('id', chunk);
+      const visitError = queryError(visitRes.error, 'visits');
+      if (visitError) return { ok: false, error: visitError };
+      allowedIds.push(...(visitRes.data ?? []).map((row) => row.id));
+    }
+    for (let index = 0; index < allowedIds.length; index += OUTSTANDING_INVOICE_PAGE_SIZE) {
+      const chunk = allowedIds.slice(index, index + OUTSTANDING_INVOICE_PAGE_SIZE);
+      const assigneeRes = await admin
+        .from('tenant_scheduled_visit_assignees')
+        .select('visit_id, user_id')
+        .in('visit_id', chunk);
+      const assigneeError = queryError(assigneeRes.error, 'assignees');
+      if (assigneeError) return { ok: false, error: assigneeError };
+      assigneeRows.push(...(assigneeRes.data ?? []));
+    }
   }
 
   const customerIds = [
     ...new Set([
-      ...(quotesRes.data ?? []).map((row) => row.customer_id),
+      ...quotes.map((row) => row.customer_id),
       ...invoices.map((row) => row.customer_id),
       ...events.map((row) => row.customer_id),
       ...ratings.map((row) => row.customer_id),
@@ -197,9 +281,9 @@ export async function loadQualityProfitReport(
   return {
     ok: true,
     report: buildQualityReport({
-      quotes: (quotesRes.data ?? []).map((row) => ({
+      quotes: quotes.map((row) => ({
         customerId: row.customer_id,
-        status: row.status,
+        status: row.status as QualityQuote['status'],
       })),
       payments: payments.map((row) => ({
         invoiceId: row.invoice_id,
@@ -216,7 +300,7 @@ export async function loadQualityProfitReport(
         cleanerUserId: row.cleaner_user_id,
         kind: row.kind === 'reclean' ? 'reclean' : 'complaint',
       })),
-      refunds: (refundsRes.data ?? []).map((row) => ({
+      refunds: refunds.map((row) => ({
         amountCents: row.amount_cents,
         chargeId: row.stripe_charge_id,
       })),
