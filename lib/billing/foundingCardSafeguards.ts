@@ -254,11 +254,12 @@ export async function guardFoundingCardPayment(
         : FOUNDING_CARD_OFFICE_PAUSED_MESSAGE,
     };
   }
+  const reusedKey = result.reused && input.reuseKey ? input.reuseKey : input.attemptKey;
   return {
     ok: true,
     founding: true,
     freeMonth: true,
-    reservationKey: result.converted ? null : input.attemptKey,
+    reservationKey: result.converted ? null : reusedKey,
   };
 }
 
@@ -268,7 +269,6 @@ export async function findFoundingCardReservation(
     tenantId: string;
     attemptKey?: string | null;
     stripeId?: string | null;
-    invoiceId?: string | null;
   },
 ): Promise<{
   attempt_key: string;
@@ -293,19 +293,6 @@ export async function findFoundingCardReservation(
       .eq('tenant_id', input.tenantId)
       .eq('stripe_id', input.stripeId)
       .in('kind', ['reservation', 'setup'])
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (data) return data;
-  }
-  if (input.invoiceId) {
-    const { data } = await admin
-      .from('founding_card_events')
-      .select('attempt_key, ip_hash, office_started, invoice_id')
-      .eq('tenant_id', input.tenantId)
-      .eq('invoice_id', input.invoiceId)
-      .eq('kind', 'reservation')
-      .in('status', ['open', 'succeeded'])
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -354,20 +341,17 @@ export async function completeFoundingCardReservation(
   tenantId: string,
   attemptKey: string | null | undefined,
   stripeId: string | null | undefined,
-  invoiceId?: string | null,
 ): Promise<void> {
   const match = await findFoundingCardReservation(admin, {
     tenantId,
     attemptKey,
     stripeId,
-    invoiceId,
   });
   if (!match) {
     console.error('[founding-card] complete missed reservation', {
       tenantId,
       attemptKey: attemptKey ?? null,
       stripeId: stripeId ?? null,
-      invoiceId: invoiceId ?? null,
     });
     return;
   }

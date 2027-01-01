@@ -136,6 +136,7 @@ export async function executeQuoteCapture(
     tenantId: string;
     idempotencyKey?: string;
     foundingAttemptKey?: string | null;
+    extraFoundingAttemptKey?: string | null;
   },
 ): Promise<CaptureResult | { error: string }> {
   if (isOutboundSuppressed()) return { error: OUTBOUND_SUPPRESSED_MESSAGE };
@@ -230,7 +231,7 @@ export async function executeQuoteCapture(
       tenantId: input.tenantId,
       idempotencyKey: `booking-extra-${input.bookingId}-${input.plan.extraCents}`,
       manual: false,
-      foundingAttemptKey: input.foundingAttemptKey,
+      foundingAttemptKey: input.extraFoundingAttemptKey ?? input.foundingAttemptKey,
     });
     if (extra.status !== 'succeeded') {
       return {

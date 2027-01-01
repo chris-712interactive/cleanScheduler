@@ -56,7 +56,6 @@ describe('founding card webhook reservation keys', () => {
       'tenant-1',
       'guest-pay-token-1-5000',
       'pi_guest',
-      'inv-1',
     );
   });
 

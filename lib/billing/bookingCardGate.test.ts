@@ -97,4 +97,22 @@ describe('booking hold and capture gate', () => {
       expect.objectContaining({ reuseKey: 'booking-checkout-booking-1-12000' }),
     );
   });
+
+  it('returns the reused hold reservation key for a capture', async () => {
+    requireConnect.mockResolvedValue({ ok: true, status: 'complete' });
+    findHold.mockResolvedValue('booking_hold-booking-1-12000');
+    foundingGuard.mockResolvedValue({
+      ok: true,
+      founding: true,
+      freeMonth: true,
+      reservationKey: 'booking_hold-booking-1-12000',
+    });
+    const result = await requireBookingCardCharge({} as never, {
+      tenantId: 'tenant-1',
+      amountCents: 9000,
+      bookingId: 'booking-1',
+      kind: 'booking_capture',
+    });
+    expect(result).toEqual({ ok: true, reservationKey: 'booking_hold-booking-1-12000' });
+  });
 });
