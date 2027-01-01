@@ -46,6 +46,8 @@ export type VisitCompletionBillingResult = {
   coverageStatus: 'covered' | 'waiting' | 'makeup' | null;
   coverageGrantId: string | null;
   coverageMakeupId: string | null;
+  reusedInvoice?: boolean;
+  emailWarning?: string | null;
 };
 
 /** @deprecated Use resolveVisitExpectedAmountCents — kept for callers loading quote only. */
@@ -67,6 +69,34 @@ function resolveCompletionAmountCents(expectedAmountCents: number | null): numbe
   return null;
 }
 
+async function findExistingVisitInvoice(
+  admin: AdminClient,
+  params: { tenantId: string; visitId: string; quoteId: string | null },
+): Promise<{ id: string; status: string; amount_cents: number; amount_paid_cents: number } | null> {
+  const byVisit = await admin
+    .from('tenant_invoices')
+    .select('id, status, amount_cents, amount_paid_cents')
+    .eq('tenant_id', params.tenantId)
+    .eq('visit_id', params.visitId)
+    .neq('status', 'void')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (byVisit.data?.id) return byVisit.data;
+
+  if (!params.quoteId) return null;
+  const byQuote = await admin
+    .from('tenant_invoices')
+    .select('id, status, amount_cents, amount_paid_cents')
+    .eq('tenant_id', params.tenantId)
+    .eq('quote_id', params.quoteId)
+    .neq('status', 'void')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return byQuote.data?.id ? byQuote.data : null;
+}
+
 async function createVisitInvoice(
   admin: AdminClient,
   params: {
@@ -78,7 +108,16 @@ async function createVisitInvoice(
     amountCents: number;
     lineItems?: InvoiceCompletionLineItem[];
   },
-): Promise<{ invoiceId: string } | { error: string }> {
+): Promise<{ invoiceId: string; reused: boolean } | { error: string }> {
+  const existing = await findExistingVisitInvoice(admin, {
+    tenantId: params.tenantId,
+    visitId: params.visitId,
+    quoteId: params.quoteId,
+  });
+  if (existing) {
+    return { invoiceId: existing.id, reused: true };
+  }
+
   const propertyId = await inferInvoicePropertyId(admin, {
     tenantId: params.tenantId,
     customerId: params.customerId,
@@ -100,18 +139,34 @@ async function createVisitInvoice(
 
   const first = await admin.from('tenant_invoices').insert(insert).select('id').single();
   if (!first.error && first.data) {
-    return { invoiceId: first.data.id };
+    return { invoiceId: first.data.id, reused: false };
+  }
+  if (first.error?.code === '23505') {
+    const raced = await findExistingVisitInvoice(admin, {
+      tenantId: params.tenantId,
+      visitId: params.visitId,
+      quoteId: params.quoteId,
+    });
+    if (raced) return { invoiceId: raced.id, reused: true };
   }
   if (first.error && isMissingColumnError(first.error, 'line_items')) {
     const { line_items: _lineItems, ...withoutLines } = insert;
     void _lineItems;
     const retry = await admin.from('tenant_invoices').insert(withoutLines).select('id').single();
-    if (retry.error || !retry.data) {
-      return { error: retry.error?.message ?? 'Could not create invoice.' };
+    if (!retry.error && retry.data) {
+      return { invoiceId: retry.data.id, reused: false };
     }
-    return { invoiceId: retry.data.id };
+    if (retry.error?.code === '23505') {
+      const raced = await findExistingVisitInvoice(admin, {
+        tenantId: params.tenantId,
+        visitId: params.visitId,
+        quoteId: params.quoteId,
+      });
+      if (raced) return { invoiceId: raced.id, reused: true };
+    }
+    return { error: 'Could not create the invoice for this job.' };
   }
-  return { error: first.error?.message ?? 'Could not create invoice.' };
+  return { error: 'Could not create the invoice for this job.' };
 }
 
 export async function applyVisitCompletionBilling(
@@ -135,6 +190,24 @@ export async function applyVisitCompletionBilling(
   });
 
   if (claimed.kind === 'already') {
+    const existing = await findExistingVisitInvoice(admin, {
+      tenantId: params.tenantId,
+      visitId: params.visitId,
+      quoteId: params.quoteId,
+    });
+    if (existing) {
+      return {
+        invoiceId: existing.id,
+        addonInvoiceId: null,
+        emailed: false,
+        amountCents: existing.amount_cents,
+        collectedAmountCents: existing.amount_paid_cents > 0 ? existing.amount_paid_cents : null,
+        coverageStatus: null,
+        coverageGrantId: null,
+        coverageMakeupId: null,
+        reusedInvoice: true,
+      };
+    }
     return { error: 'This visit is already billed.' };
   }
 
@@ -236,43 +309,57 @@ export async function applyVisitCompletionBilling(
     });
     if ('error' in created) return created;
 
+    const existingInvoice = created.reused
+      ? await findExistingVisitInvoice(admin, {
+          tenantId: params.tenantId,
+          visitId: params.visitId,
+          quoteId: params.quoteId,
+        })
+      : null;
+    const alreadyPaid =
+      existingInvoice != null &&
+      (existingInvoice.status === 'paid' ||
+        existingInvoice.amount_paid_cents >= existingInvoice.amount_cents);
+
     const reference = parsedReference.reference;
     const notes = completionPaymentNotes(method, reference);
 
-    const now = new Date().toISOString();
-    const { data: paymentRow, error: payErr } = await admin
-      .from('tenant_invoice_payments')
-      .insert({
-        tenant_id: params.tenantId,
-        invoice_id: created.invoiceId,
-        amount_cents: parsedAmount.cents,
-        method: method as PaymentMethod,
-        notes,
-        check_number: method === 'check' ? reference : null,
-        zelle_confirmation: method === 'zelle' ? reference : null,
-        received_at: now,
-        received_by_user_id: params.actorUserId ?? null,
-      })
-      .select('id')
-      .single();
+    if (!alreadyPaid) {
+      const now = new Date().toISOString();
+      const { data: paymentRow, error: payErr } = await admin
+        .from('tenant_invoice_payments')
+        .insert({
+          tenant_id: params.tenantId,
+          invoice_id: created.invoiceId,
+          amount_cents: parsedAmount.cents,
+          method: method as PaymentMethod,
+          notes,
+          check_number: method === 'check' ? reference : null,
+          zelle_confirmation: method === 'zelle' ? reference : null,
+          received_at: now,
+          received_by_user_id: params.actorUserId ?? null,
+        })
+        .select('id')
+        .single();
 
-    if (payErr || !paymentRow) {
-      return { error: payErr?.message ?? 'Could not record payment.' };
+      if (payErr || !paymentRow) {
+        return { error: 'Could not record the payment for this job.' };
+      }
+
+      await recordTenantPaymentEvent(admin, {
+        tenantId: params.tenantId,
+        paymentId: paymentRow.id,
+        invoiceId: created.invoiceId,
+        actorUserId: params.actorUserId ?? null,
+        action: 'payment.received',
+        detail: `${method} collected in the field`,
+      });
+
+      await afterInvoicePaymentRecorded(admin, {
+        tenantId: params.tenantId,
+        invoiceId: created.invoiceId,
+      });
     }
-
-    await recordTenantPaymentEvent(admin, {
-      tenantId: params.tenantId,
-      paymentId: paymentRow.id,
-      invoiceId: created.invoiceId,
-      actorUserId: params.actorUserId ?? null,
-      action: 'payment.received',
-      detail: `${method} collected in the field`,
-    });
-
-    await afterInvoicePaymentRecorded(admin, {
-      tenantId: params.tenantId,
-      invoiceId: created.invoiceId,
-    });
 
     return {
       invoiceId: created.invoiceId,
@@ -283,6 +370,7 @@ export async function applyVisitCompletionBilling(
       coverageStatus: null,
       coverageGrantId: null,
       coverageMakeupId: null,
+      reusedInvoice: created.reused,
     };
   }
 
@@ -297,24 +385,31 @@ export async function applyVisitCompletionBilling(
   });
   if ('error' in created) return created;
 
-  const sent = await sendTenantInvoiceEmailForInvoice(admin, {
-    tenantId: params.tenantId,
-    tenantSlug: params.tenantSlug,
-    invoiceId: created.invoiceId,
-  });
-
-  if (!sent.ok) {
-    return { error: sent.error };
+  let emailed = false;
+  let emailWarning: string | null = null;
+  if (!created.reused) {
+    const sent = await sendTenantInvoiceEmailForInvoice(admin, {
+      tenantId: params.tenantId,
+      tenantSlug: params.tenantSlug,
+      invoiceId: created.invoiceId,
+    });
+    emailed = sent.ok;
+    if (!sent.ok) {
+      emailWarning =
+        'The job is complete and the invoice is saved. The invoice email could not be sent.';
+    }
   }
 
   return {
     invoiceId: created.invoiceId,
     addonInvoiceId: null,
-    emailed: true,
+    emailed,
     amountCents,
     collectedAmountCents: null,
     coverageStatus: null,
     coverageGrantId: null,
     coverageMakeupId: null,
+    reusedInvoice: created.reused,
+    emailWarning,
   };
 }

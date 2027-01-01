@@ -733,16 +733,20 @@ export function QuoteCreateWizard({
         customerId,
         customersNeedingConsultation: consultationByCustomerId,
       }) ? (
-        <div className={styles.consultationPrompt} role="status">
-          <div className={styles.consultationPromptCopy}>
-            <strong>Consultation required before sending</strong>
-            <p>
-              This workspace requires a completed consultation before a quote can be sent. You can
-              still save a draft. If you choose Send to customer before the consultation is
-              complete, the quote is saved as a draft so this form is not lost.
-            </p>
-          </div>
-        </div>
+        <QuoteConsultationPrompt
+          customerId={customerSource === 'existing' ? customerId : ''}
+          propertyId={propertyId || null}
+          prompt={
+            customerSource === 'existing' && customerId
+              ? (consultationByCustomerId[customerId] ?? {
+                  status: 'needs_scheduling',
+                  nextConsultationId: null,
+                })
+              : { status: 'needs_scheduling', nextConsultationId: null }
+          }
+          returnTo="/quotes/new"
+          canManageSchedule={canManageSchedule}
+        />
       ) : null}
 
       {state.error && state.schedulePath ? (
@@ -852,7 +856,7 @@ export function QuoteCreateWizard({
                     setPropertySource('existing');
                   }}
                   placeholder="Search by name, email, phone…"
-                  emptyText="No imported or consulted customers match"
+                  emptyText="No customers match"
                 />
                 {effectiveCustomerId ? (
                   <>

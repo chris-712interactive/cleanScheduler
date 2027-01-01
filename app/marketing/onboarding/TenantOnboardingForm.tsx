@@ -20,6 +20,11 @@ import {
   TRIAL_PASSWORD_MIN_LENGTH,
   TRIAL_PASSWORD_REQUIREMENTS,
 } from './passwordStrength';
+import {
+  suggestWorkspaceSlug,
+  trialOwnerEmailError,
+  WORKSPACE_SLUG_HTML_PATTERN,
+} from '@/lib/marketing/trialSignupValidation';
 import styles from './onboarding.module.scss';
 
 const initialState: TenantOnboardingState = {};
@@ -31,7 +36,9 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
   const [state, formAction, pending] = useActionState(createTenantAndOwner, initialState);
   const [step, setStep] = useState(0);
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [businessName, setBusinessName] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [businessType, setBusinessType] = useState('both');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -149,7 +156,7 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
     if (!firstName.trim() || !lastName.trim() || !email.trim()) {
       return 'First name, last name, and email are required.';
     }
-    return null;
+    return trialOwnerEmailError(email);
   }
 
   function validateFinalStep(): string | null {
@@ -186,6 +193,8 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
     }
     if (step === 1) {
       const validationError = validateAccountStep();
+      const nextEmailError = trialOwnerEmailError(email);
+      setEmailError(nextEmailError);
       if (validationError) {
         setStepError(validationError);
         return;
@@ -236,14 +245,18 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
             aria-required="true"
             placeholder="Acme Cleaning Co"
             value={businessName}
-            onChange={(event) => setBusinessName(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              setBusinessName(next);
+              if (!slugTouched) setSlug(suggestWorkspaceSlug(next));
+            }}
           />
         </FormField>
 
         <FormField
           label={
             <>
-              Workspace slug <span className={styles.requiredMark}>*</span>
+              Your web address <span className={styles.requiredMark}>*</span>
             </>
           }
           htmlFor="workspace_slug"
@@ -255,10 +268,13 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
                 name="workspace_slug"
                 required
                 aria-required="true"
-                pattern="^[a-z0-9][a-z0-9\\-]{1,61}[a-z0-9]$"
+                pattern={WORKSPACE_SLUG_HTML_PATTERN}
                 placeholder="acme"
                 value={slug}
-                onChange={(event) => setSlug(event.target.value)}
+                onChange={(event) => {
+                  setSlugTouched(true);
+                  setSlug(event.target.value);
+                }}
                 invalid={slugStatus.tone === 'warn' || slugStatus.tone === 'error'}
                 aria-describedby="workspace_slug_status"
                 aria-busy={slugStatus.tone === 'checking' || undefined}
@@ -325,7 +341,7 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
           </FormField>
         </div>
 
-        <FormField label="Owner email" htmlFor="email">
+        <FormField label="Owner email" htmlFor="email" error={emailError ?? undefined}>
           <Input
             id="email"
             name="email"
@@ -333,7 +349,11 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
             autoComplete="email"
             required
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            invalid={Boolean(emailError)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (emailError) setEmailError(trialOwnerEmailError(event.target.value));
+            }}
           />
         </FormField>
 

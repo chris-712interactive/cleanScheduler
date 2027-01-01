@@ -5,12 +5,14 @@ import Link from 'next/link';
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   closestCorners,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { Check } from 'lucide-react';
@@ -26,7 +28,8 @@ import {
   quoteBoardDisplayStatus,
   quoteIsExpiredForBoard,
 } from '@/lib/tenant/quoteBoardGrouping';
-import { moveTenantQuoteToStage } from './actions';
+import { markQuoteAcceptedByOffice, moveTenantQuoteToStage } from './actions';
+import { quoteBoardDragAnnouncement } from '@/lib/tenant/quoteBoardAnnouncements';
 import { QuoteDeliveryActions } from './QuoteDeliveryActions';
 import { useQuoteDecisionRealtime } from './useQuoteDecisionRealtime';
 import {
@@ -134,12 +137,16 @@ function DraggableQuoteCard({
   needsScheduling,
   tenantSlug,
   canManageQuotes,
+  stages,
+  onMove,
 }: {
   quote: QuoteListEmbedRow;
   pending: boolean;
   needsScheduling?: boolean;
   tenantSlug: string;
   canManageQuotes: boolean;
+  stages: QuotePipelineStage[];
+  onMove: (quoteId: string, stageId: string) => void;
 }) {
   const dragDisabled = quote.is_locked || quoteIsExpiredForBoard(quote);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -174,6 +181,29 @@ function DraggableQuoteCard({
           />
         </div>
       ) : null}
+      {canManageQuotes && !dragDisabled ? (
+        <div className={styles.boardCardMove} onPointerDown={(event) => event.stopPropagation()}>
+          <label className={styles.boardCardMoveLabel} htmlFor={`move_desktop_${quote.id}`}>
+            Move to
+          </label>
+          <select
+            id={`move_desktop_${quote.id}`}
+            className={styles.boardCardMoveSelect}
+            value={quote.pipeline_stage_id ?? ''}
+            disabled={pending}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value && value !== quote.pipeline_stage_id) onMove(quote.id, value);
+            }}
+          >
+            {stages.map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                {stage.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -185,6 +215,8 @@ function BoardColumn({
   needsSchedulingQuoteIds,
   tenantSlug,
   canManageQuotes,
+  stages,
+  onMove,
 }: {
   stage: QuotePipelineStage;
   quotes: QuoteListEmbedRow[];
@@ -192,6 +224,8 @@ function BoardColumn({
   needsSchedulingQuoteIds: Set<string>;
   tenantSlug: string;
   canManageQuotes: boolean;
+  stages: QuotePipelineStage[];
+  onMove: (quoteId: string, stageId: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: stageDroppableId(stage.id),
@@ -220,6 +254,8 @@ function BoardColumn({
               needsScheduling={needsSchedulingQuoteIds.has(q.id)}
               tenantSlug={tenantSlug}
               canManageQuotes={canManageQuotes}
+              stages={stages}
+              onMove={onMove}
             />
           ))
         )}
@@ -323,7 +359,7 @@ function MobileQuoteCard({
           }}
         >
           {stages.map((s) => (
-            <option key={s.id} value={s.id} disabled={isAcceptedSystemStage(s)}>
+            <option key={s.id} value={s.id}>
               {s.name}
             </option>
           ))}
@@ -379,11 +415,17 @@ export function QuotesBoard({
   const [pendingQuoteId, setPendingQuoteId] = useState<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [undoMove, setUndoMove] = useState<{
+    quoteId: string;
+    previousStageId: string;
+    title: string;
+  } | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 8 },
     }),
+    useSensor(KeyboardSensor),
   );
 
   useEffect(() => {
@@ -412,13 +454,39 @@ export function QuotesBoard({
       if (current.pipeline_stage_id === stageId) return;
 
       if (isAcceptedSystemStage(targetStage)) {
-        setBoardError('Accepted is only available when the customer signs in the customer portal.');
+        const confirmed = window.confirm(
+          `Mark “${getQuoteBoardCardDisplay(current).headline}” accepted on the customer’s behalf?`,
+        );
+        if (!confirmed) return;
+        setBoardError(null);
+        setPendingQuoteId(quoteId);
+        startTransition(async () => {
+          const res = await markQuoteAcceptedByOffice(tenantSlug, quoteId);
+          setPendingQuoteId(null);
+          if (!res.ok) {
+            setBoardError(res.error);
+            return;
+          }
+          setLocalQuotes((prev) =>
+            prev.map((q) =>
+              q.id === quoteId ? { ...q, pipeline_stage_id: stageId, status: 'accepted' } : q,
+            ),
+          );
+        });
         return;
+      }
+
+      if (targetStage.system_status === 'declined' || targetStage.on_enter_status === 'declined') {
+        const confirmed = window.confirm(
+          `Move “${getQuoteBoardCardDisplay(current).headline}” to Declined?`,
+        );
+        if (!confirmed) return;
       }
 
       setBoardError(null);
       setPendingQuoteId(quoteId);
       const previousQuotes = localQuotes;
+      const previousStageId = current.pipeline_stage_id;
 
       setLocalQuotes((prev) =>
         prev.map((q) => (q.id === quoteId ? { ...q, pipeline_stage_id: stageId } : q)),
@@ -445,10 +513,67 @@ export function QuotesBoard({
           return;
         }
         setBoardError(null);
+        if (
+          previousStageId &&
+          (targetStage.system_status === 'declined' || targetStage.on_enter_status === 'declined')
+        ) {
+          setUndoMove({
+            quoteId,
+            previousStageId,
+            title: getQuoteBoardCardDisplay(current).headline,
+          });
+        } else {
+          setUndoMove(null);
+        }
       });
     },
     [localQuotes, quoteById, stageById, tenantSlug],
   );
+
+  const announcements: Announcements = {
+    onDragStart({ active }) {
+      const quote = quoteById.get(String(active.id));
+      return quoteBoardDragAnnouncement({
+        quoteTitle: quote ? getQuoteBoardCardDisplay(quote).headline : 'Quote',
+        stageName: '',
+        phase: 'start',
+      });
+    },
+    onDragOver({ active, over }) {
+      const quote = quoteById.get(String(active.id));
+      const overId = over ? String(over.id) : '';
+      const stageId = overId.startsWith('stage-')
+        ? overId.replace('stage-', '')
+        : (quoteById.get(overId)?.pipeline_stage_id ?? '');
+      const stage = stageById.get(stageId);
+      return quoteBoardDragAnnouncement({
+        quoteTitle: quote ? getQuoteBoardCardDisplay(quote).headline : 'Quote',
+        stageName: stage?.name ?? 'this stage',
+        phase: 'over',
+      });
+    },
+    onDragEnd({ active, over }) {
+      const quote = quoteById.get(String(active.id));
+      const overId = over ? String(over.id) : '';
+      const stageId = overId.startsWith('stage-')
+        ? overId.replace('stage-', '')
+        : (quoteById.get(overId)?.pipeline_stage_id ?? '');
+      const stage = stageById.get(stageId);
+      return quoteBoardDragAnnouncement({
+        quoteTitle: quote ? getQuoteBoardCardDisplay(quote).headline : 'Quote',
+        stageName: stage?.name ?? 'this stage',
+        phase: 'end',
+      });
+    },
+    onDragCancel({ active }) {
+      const quote = quoteById.get(String(active.id));
+      return quoteBoardDragAnnouncement({
+        quoteTitle: quote ? getQuoteBoardCardDisplay(quote).headline : 'Quote',
+        stageName: '',
+        phase: 'cancel',
+      });
+    },
+  };
 
   const onDragEndInternal = useCallback(
     (event: DragEndEvent) => {
@@ -493,12 +618,30 @@ export function QuotesBoard({
       needsSchedulingQuoteIds={needsSchedulingQuoteIds}
       tenantSlug={tenantSlug}
       canManageQuotes={canManageQuotes}
+      stages={stages}
+      onMove={runMove}
     />
   ));
 
   return (
     <div className={styles.boardWrap}>
       <FeedbackToasts messages={[boardError ? { title: boardError, variant: 'danger' } : null]} />
+      {undoMove ? (
+        <p className={styles.boardBannerMuted} role="status">
+          Moved {undoMove.title} to Declined.{' '}
+          <button
+            type="button"
+            className={styles.boardUndo}
+            onClick={() => {
+              const next = undoMove;
+              setUndoMove(null);
+              runMove(next.quoteId, next.previousStageId);
+            }}
+          >
+            Undo
+          </button>
+        </p>
+      ) : null}
       {isPending && pendingQuoteId ? (
         <p className={styles.boardBannerMuted} aria-live="polite">
           Updating…
@@ -552,6 +695,7 @@ export function QuotesBoard({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
+          accessibility={{ announcements }}
           onDragStart={(e) => setActiveDragId(String(e.active.id))}
           onDragCancel={() => setActiveDragId(null)}
           onDragEnd={handleDragEnd}

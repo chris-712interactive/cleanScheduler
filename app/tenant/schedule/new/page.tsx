@@ -81,6 +81,9 @@ export default async function TenantScheduleNewPage({ searchParams }: PageProps)
   const defaultQuoteId = firstParam(sp.quote_id)?.trim() ?? '';
   const defaultPropertyId = firstParam(sp.property_id)?.trim() ?? '';
   const defaultTitle = firstParam(sp.title)?.trim() ?? '';
+  const defaultAmountDollars = firstParam(sp.amount_dollars)?.trim() ?? '';
+  const defaultJobType = firstParam(sp.job_type)?.trim() ?? '';
+  const defaultDurationMinutes = Number(firstParam(sp.duration_minutes)?.trim() ?? '');
   const isConsultation = firstParam(sp.purpose)?.trim() === 'consultation';
   const returnToRaw = firstParam(sp.return_to)?.trim() ?? '';
 
@@ -255,6 +258,12 @@ export default async function TenantScheduleNewPage({ searchParams }: PageProps)
             propertyId: defaultPropertyId,
             title: defaultTitle || (isConsultation ? 'Consultation' : undefined),
             purpose: isConsultation ? 'consultation' : 'service',
+            amountDollars: defaultAmountDollars || undefined,
+            jobType: defaultJobType || undefined,
+            durationMinutes:
+              Number.isFinite(defaultDurationMinutes) && defaultDurationMinutes > 0
+                ? defaultDurationMinutes
+                : undefined,
           }}
         />
       </Card>

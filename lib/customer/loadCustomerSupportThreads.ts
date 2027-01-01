@@ -8,7 +8,7 @@ export type CustomerSupportThreadListRow = {
   created_at: string;
   tenant_id: string;
   customer_id: string;
-  tenants: { name: string } | null;
+  tenants: { name: string; timezone?: string | null } | null;
 };
 
 /**
@@ -35,7 +35,7 @@ export async function loadCustomerSupportThreads(
       created_at,
       tenant_id,
       customer_id,
-      tenants:tenants!inner ( name )
+      tenants:tenants!inner ( name, timezone )
     `,
     )
     .in('customer_id', customerIds)

@@ -45,7 +45,6 @@ import {
   type SegmentCapabilities,
 } from '@/lib/tenant/serviceSegment';
 import { assertCustomerEligibleForQuoteSend } from '@/lib/tenant/customerConsultation';
-import { customerQualifiesForNewQuote } from '@/lib/tenant/quoteCustomerPicker';
 import {
   findMatchingCustomerProperty,
   findTenantCustomerByEmail,
@@ -56,6 +55,9 @@ import { sendQuoteNotificationSms } from '@/lib/sms/quoteNotificationSms';
 import { ensureAutoScheduledVisitForAcceptedQuote } from '@/lib/tenant/quoteAutoSchedule';
 import { autoScheduleSkippedMessage } from '@/lib/tenant/quoteAutoScheduleReasons';
 import { loadTenantOperationalSettings } from '@/lib/tenant/loadTenantOperationalSettings';
+import { applyQuoteAcceptanceFollowUp } from '@/lib/tenant/quoteAcceptanceFollowUp';
+import { finalizeQuotePromotionsOnAccept } from '@/lib/promotions/quotePromotions';
+import { OFFICE_QUOTE_ACCEPTANCE_AGENT } from '@/lib/tenant/officeQuoteAcceptance';
 import { isTenantAutoScheduleEnabled } from '@/lib/tenant/operationalSettings';
 import { emitQuoteWebhookEvent } from '@/lib/integrations/emitQuoteWebhook';
 import { parseRequiredCrewSize } from '@/lib/schedule/crewSize';
@@ -264,6 +266,111 @@ export async function moveTenantQuoteStatus(
     if (customerId) invalidateCustomerQuoteBadge(customerId);
   }
   return notifyFailed ? { ok: true, notifyFailed: true } : { ok: true };
+}
+
+/** Owner or admin records that the customer agreed, for example by phone. */
+export async function markQuoteAcceptedByOffice(
+  tenantSlug: string,
+  quoteId: string,
+): Promise<MoveQuoteStatusResult> {
+  const slug = tenantSlug.trim().toLowerCase();
+  if (!slug || !quoteId) {
+    return { ok: false, error: 'Missing workspace or quote.' };
+  }
+
+  const membership = await requireTenantPortalAccess(slug, `/quotes/${quoteId}`);
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  try {
+    assertPermission(permissions, 'quotes.manage');
+  } catch (error) {
+    return {
+      ok: false,
+      error: permissionDeniedMessage(error) ?? 'You cannot accept this quote.',
+    };
+  }
+
+  const { data: quote, error: fetchError } = await admin
+    .from('tenant_quotes')
+    .select(
+      'id, status, is_locked, customer_id, title, amount_cents, currency, superseded_by_quote_id',
+    )
+    .eq('id', quoteId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+
+  if (fetchError || !quote) {
+    return { ok: false, error: 'Quote not found in this workspace.' };
+  }
+  if (quote.superseded_by_quote_id) {
+    return { ok: false, error: 'This quote was replaced by a newer version.' };
+  }
+  if (quote.status === 'accepted') return { ok: true };
+  if (quote.status === 'expired' || quote.status === 'declined') {
+    return { ok: false, error: 'This quote can no longer be marked accepted.' };
+  }
+  if (!quote.customer_id) {
+    return { ok: false, error: 'Add a customer before marking this quote accepted.' };
+  }
+
+  const auth = await getAuthContext();
+  const officeName = auth?.user.email?.trim() || 'Office';
+  const { error: signError } = await admin.from('tenant_quote_acceptance_e_signatures').insert({
+    quote_id: quoteId,
+    signer_auth_user_id: auth?.user.id ?? null,
+    signature_kind: 'typed_name',
+    typed_full_name: `Accepted by the office on the customer's behalf (${officeName})`,
+    user_agent: OFFICE_QUOTE_ACCEPTANCE_AGENT,
+  });
+  if (signError && signError.code !== '23505') {
+    return { ok: false, error: 'Could not record the office acceptance. Try again.' };
+  }
+
+  const upd = await applyQuoteStatusAndStage(admin, membership.tenantId, quoteId, 'accepted');
+  if (upd.error) {
+    return { ok: false, error: 'Could not mark this quote accepted. Try again.' };
+  }
+
+  await finalizeQuotePromotionsOnAccept(admin, {
+    tenantId: membership.tenantId,
+    quoteId,
+    customerId: quote.customer_id,
+  });
+  const ops = await loadTenantOperationalSettings(admin, membership.tenantId);
+  await applyQuoteAcceptanceFollowUp(admin, {
+    tenantId: membership.tenantId,
+    quoteId,
+    customerId: quote.customer_id,
+    quoteTitle: quote.title ?? 'Quote',
+    amountCents: quote.amount_cents,
+    currency: quote.currency ?? 'usd',
+    ops,
+  });
+  await sendQuoteNotificationEmail(admin, 'quote_accepted', {
+    tenantId: membership.tenantId,
+    quoteId,
+    quoteTitle: quote.title ?? 'Quote',
+    customerId: quote.customer_id,
+  });
+  await sendQuoteNotificationSms(admin, 'quote_accepted', {
+    tenantId: membership.tenantId,
+    quoteId,
+    quoteTitle: quote.title ?? 'Quote',
+    customerId: quote.customer_id,
+  });
+  await emitQuoteWebhookEvent(admin, 'quote.accepted', {
+    tenantId: membership.tenantId,
+    quoteId,
+    quoteTitle: quote.title ?? 'Quote',
+    customerId: quote.customer_id,
+    status: 'accepted',
+  });
+
+  revalidatePath('/tenant/quotes', 'page');
+  revalidatePath(`/tenant/quotes/${quoteId}`, 'page');
+  revalidatePath('/tenant/schedule', 'page');
+  invalidateCustomerQuoteBadge(quote.customer_id);
+  return { ok: true };
 }
 
 export async function sendDraftTenantQuote(
@@ -1787,16 +1894,6 @@ export async function createTenantQuote(
     }
     const ok = await assertCustomerInTenant(admin, membership.tenantId, customerRaw);
     if (!ok) return { error: 'Customer not found in this workspace.' };
-    const quoteEligible = await customerQualifiesForNewQuote(
-      admin,
-      membership.tenantId,
-      customerRaw,
-    );
-    if (!quoteEligible) {
-      return {
-        error: 'Choose a customer you imported, or one who has completed a consultation form.',
-      };
-    }
     customerId = customerRaw;
 
     if (propertySource === 'new') {

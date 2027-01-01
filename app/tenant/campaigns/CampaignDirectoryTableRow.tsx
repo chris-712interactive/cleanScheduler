@@ -10,6 +10,7 @@ import {
   formatCampaignRate,
 } from '@/lib/campaigns/campaignDisplay';
 import type { CampaignAudiencePreset, CampaignStatus } from '@/lib/campaigns/types';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import styles from './campaigns.module.scss';
 
 export interface CampaignDirectoryRow {
@@ -69,7 +70,7 @@ export function CampaignDirectoryTableRow({ row }: { row: CampaignDirectoryRow }
       <td>{formatCampaignRate(row.clicked_count, row.delivered_count || row.sent_count)}</td>
       <td>
         {row.sent_at
-          ? new Date(row.sent_at).toLocaleString('en-US', {
+          ? formatDateTimeInTimeZone(row.sent_at, 'America/New_York', {
               month: 'short',
               day: 'numeric',
               year: 'numeric',

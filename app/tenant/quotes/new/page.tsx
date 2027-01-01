@@ -17,7 +17,6 @@ import {
   loadQuoteConsultationPromptsByCustomer,
   loadRequireConsultationBeforeQuote,
 } from '@/lib/tenant/customerConsultation';
-import { loadQuotePickerEligibleCustomerIds } from '@/lib/tenant/quoteCustomerPicker';
 import {
   findMatchingCustomerProperty,
   findTenantCustomerByEmail,
@@ -119,7 +118,7 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
   const supabase = createTenantPortalDbClient();
   const admin = createAdminClient();
 
-  const [customersRes, propertiesRes, eligibleCustomers] = await Promise.all([
+  const [customersRes, propertiesRes] = await Promise.all([
     supabase
       .from('customers')
       .select(
@@ -144,13 +143,12 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
       .eq('tenant_id', membership.tenantId)
       .order('is_primary', { ascending: false })
       .overrideTypes<PropertyPickRow[], { merge: false }>(),
-    loadQuotePickerEligibleCustomerIds(admin, membership.tenantId),
   ]);
 
-  const eligibleIds = eligibleCustomers.ids;
-  const customerRows = (customersRes.data ?? []).filter((row) => eligibleIds.has(row.id));
-  const propertyRows = (propertiesRes.data ?? []).filter((row) => eligibleIds.has(row.customer_id));
-  const defaultCustomerId = eligibleIds.has(requestedCustomerId) ? requestedCustomerId : '';
+  const customerRows = customersRes.data ?? [];
+  const propertyRows = propertiesRes.data ?? [];
+  const customerIds = new Set(customerRows.map((row) => row.id));
+  const defaultCustomerId = customerIds.has(requestedCustomerId) ? requestedCustomerId : '';
   const defaultPropertyId = defaultCustomerId ? requestedPropertyId : '';
 
   const leadRow = leadIdOk
@@ -171,7 +169,7 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
     ? await findTenantCustomerByEmail(admin, membership.tenantId, leadRow.email)
     : null;
   const leadCustomerId =
-    leadEmailMatch && eligibleIds.has(leadEmailMatch.customerId) ? leadEmailMatch.customerId : '';
+    leadEmailMatch && customerIds.has(leadEmailMatch.customerId) ? leadEmailMatch.customerId : '';
   const leadPropertyId =
     leadCustomerId && leadRow
       ? await findMatchingCustomerProperty(admin, membership.tenantId, leadCustomerId, {
@@ -237,11 +235,6 @@ export default async function TenantQuoteNewPage({ searchParams }: PageProps) {
       />
 
       <Stack gap={6}>
-        {eligibleCustomers.error ? (
-          <p className={styles.error} role="alert">
-            The customer list could not be loaded. Try again in a moment.
-          </p>
-        ) : null}
         <QuoteCreateWizard
           tenantSlug={membership.tenantSlug}
           customerOptions={customerOptions}

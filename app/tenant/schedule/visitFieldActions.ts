@@ -43,6 +43,7 @@ import {
 import { featureGateErrorMessage } from '@/lib/billing/tenantFeatureGate';
 import { saveVisitProofPhotosFromForm } from '@/lib/visits/visitProofPhotos';
 import type { VisitDetailPatch } from '@/lib/tenant/visitDetailPatch';
+import { plainVisitActionError } from '@/lib/schedule/plainVisitActionError';
 import { buildCreateQuotePath } from '@/lib/tenant/customerConsultation';
 import {
   FIELD_EMPLOYEE_VISIT_DROPPED_COOKIE,
@@ -78,6 +79,7 @@ export interface VisitFieldActionState {
   error?: string;
   success?: string;
   visitPatch?: VisitDetailPatch;
+  invoiceId?: string | null;
   /** Client navigates here. A server `redirect()` from this action crashes the visit page. */
   redirectTo?: string;
 }
@@ -107,7 +109,7 @@ async function loadVisitForActor(
   const { data: visit, error } = await admin
     .from('tenant_scheduled_visits')
     .select(
-      'id, status, checked_in_at, checked_in_by_user_id, customer_id, property_id, quote_id, quote_line_item_id, expected_amount_cents, title, visit_purpose, notes, consultation_intake',
+      'id, status, checked_in_at, checked_in_by_user_id, completed_at, completion_invoice_id, customer_id, property_id, quote_id, quote_line_item_id, expected_amount_cents, title, visit_purpose, notes, consultation_intake',
     )
     .eq('id', visitId)
     .eq('tenant_id', tenantId)
@@ -407,7 +409,9 @@ export async function checkInToVisitAction(
     })
     .eq('id', visitId)
     .eq('tenant_id', membership.tenantId);
-  if (upErr) return { error: upErr.message };
+  if (upErr) {
+    return { error: plainVisitActionError(upErr.message, 'Could not check in. Try again.') };
+  }
 
   revalidateVisitPaths(visitId);
   return {
@@ -473,6 +477,19 @@ export async function completeVisitWithPaymentAction(
 
   const loaded = await loadVisitForActor(admin, membership.tenantId, visitId);
   if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
+
+  if (loaded.visit.status === 'completed') {
+    return {
+      success: 'This job is already complete.',
+      invoiceId: loaded.visit.completion_invoice_id ?? null,
+      visitPatch: {
+        status: 'completed',
+        checkedInAt: loaded.visit.checked_in_at,
+        completedAt: loaded.visit.completed_at ?? loaded.visit.checked_in_at,
+        completionInvoiceId: loaded.visit.completion_invoice_id ?? null,
+      },
+    };
+  }
 
   const actorRole = membership.role as TenantRole;
   const permissions = await resolveMembershipPermissions(admin, membership);
@@ -601,7 +618,12 @@ export async function completeVisitWithPaymentAction(
         });
 
   if ('error' in billing) {
-    return { error: billing.error };
+    return {
+      error: plainVisitActionError(
+        billing.error,
+        'Could not finish billing for this job. Try again.',
+      ),
+    };
   }
 
   const consultationComplete = loaded.visit.visit_purpose === 'consultation';
@@ -704,7 +726,11 @@ export async function completeVisitWithPaymentAction(
       .eq('tenant_id', membership.tenantId);
     upErr = retry.error;
   }
-  if (upErr) return { error: upErr.message };
+  if (upErr) {
+    return {
+      error: plainVisitActionError(upErr.message, 'Could not mark this job complete. Try again.'),
+    };
+  }
 
   if (!consultationComplete && tipCents && tipCents > 0) {
     const { error: tipError } = await admin.from('tenant_visit_tips').insert({
@@ -714,7 +740,9 @@ export async function completeVisitWithPaymentAction(
       source: 'completion',
       collected_by: auth.user.id,
     });
-    if (tipError) return { error: tipError.message };
+    if (tipError && tipError.code !== '23505') {
+      return { error: 'Could not save the tip. The job is complete; add the tip from payroll.' };
+    }
   }
 
   if (consultationComplete && consultationNotes && loaded.visit.property_id) {
@@ -839,14 +867,26 @@ export async function completeVisitWithPaymentAction(
     };
   }
 
+  if ('emailWarning' in billing && billing.emailWarning) {
+    return {
+      success: billing.emailWarning,
+      visitPatch,
+      invoiceId: billing.invoiceId,
+    };
+  }
   if ('emailed' in billing && billing.emailed) {
     return {
       success: 'Job marked complete. Invoice emailed to the customer.',
       visitPatch,
+      invoiceId: billing.invoiceId,
     };
   }
   if (paymentCollected) {
-    return { success: 'Job marked complete. On-site payment recorded.', visitPatch };
+    return {
+      success: 'Job marked complete. On-site payment recorded.',
+      visitPatch,
+      invoiceId: billing.invoiceId,
+    };
   }
-  return { success: 'Job marked complete.', visitPatch };
+  return { success: 'Job marked complete.', visitPatch, invoiceId: billing.invoiceId };
 }
