@@ -71,6 +71,7 @@ export async function replyToSmsConversationAction(
   if (!sent.ok) return { error: sent.error };
 
   revalidatePath('/messages/texts');
+  revalidatePath('/messages');
   return { success: 'Reply sent.' };
 }
 

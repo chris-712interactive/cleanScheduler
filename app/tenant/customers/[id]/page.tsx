@@ -322,6 +322,14 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
             <Link href={`/messages?customer=${id}&filter=open`} className={styles.headerActionLink}>
               Messages{(openMessageCount ?? 0) > 0 ? ` (${openMessageCount})` : ''}
             </Link>
+            {hasPermission(billingPermissions, 'messages.reply') ? (
+              <Link
+                href={`/messages?compose=1&customer=${id}&filter=open`}
+                className={styles.headerActionLink}
+              >
+                Message customer
+              </Link>
+            ) : null}
             <Link href="/customers" className={styles.backLink}>
               ← All customers
             </Link>

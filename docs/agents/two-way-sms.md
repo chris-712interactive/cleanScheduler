@@ -26,7 +26,7 @@ Default keywords, whole trimmed body, case ignored: STOP, CANCEL, UNSUBSCRIBE, Q
 
 ## Office
 
-`/messages/texts` uses `messages.view`. Replies and the receiving-number field use `messages.reply` (the same permission as portal message replies). Field employees never reach `/messages`. The reply calls `sendConversationReply`, which uses `assertCanSendSmsSegments` (Pro `smsCommunication`, active texting, allowance, then text pack), `OUTBOUND_SUPPRESSED`, and Sent free-form `text` from the saved number when the channel is SMS (`channels.sms[].from`).
+`/messages/texts` uses `messages.view`. Replies and the receiving-number field use `messages.reply` (the same permission as portal message replies). Field employees never reach `/messages`. The reply calls `sendConversationReply`, which uses `assertCanSendSmsSegments` (Pro `smsCommunication`, active texting, allowance, then text pack), `OUTBOUND_SUPPRESSED`, and Sent free-form `text` from the saved number when the channel is SMS (`channels.sms[].from`). Starting a text from `/messages` uses the same send path and also requires `sms_transactional_opt_in`. See `docs/agents/office-messaging.md`.
 
 Outbound rows stay on `tenant_sms_messages` (purpose `conversation_reply` for a typed reply). The thread merges those with inbound `tenant_sms_conversation_messages`. Delivery labels come from `delivery_status`.
 
