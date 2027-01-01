@@ -10,12 +10,16 @@ import styles from './messages.module.scss';
 
 export function CustomerNewMessageForm({
   providers,
+  defaultCustomerId = '',
+  defaultSubject = '',
 }: {
   providers: { customerId: string; tenantName: string }[];
+  defaultCustomerId?: string;
+  defaultSubject?: string;
 }) {
   const onlyProvider = providers.length === 1 ? providers[0] : undefined;
-  const [customerId, setCustomerId] = useState(onlyProvider?.customerId ?? '');
-  const [subject, setSubject] = useState('');
+  const [customerId, setCustomerId] = useState(defaultCustomerId || onlyProvider?.customerId || '');
+  const [subject, setSubject] = useState(defaultSubject);
   const [body, setBody] = useState('');
   const [pendingBody, setPendingBody] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

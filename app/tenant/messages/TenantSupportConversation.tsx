@@ -5,10 +5,11 @@ import { SupportMessageReplyComposer } from '@/components/messaging/SupportMessa
 import { SupportMessageTranscript } from '@/components/messaging/SupportMessageTranscript';
 import { supportMessageSenderLabel } from '@/lib/messaging/supportMessageAuthor';
 import type { SupportThreadDetail } from '@/lib/tenant/loadSupportThreadDetail';
+import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
 import { canReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
-import type { TenantRole } from '@/lib/auth/types';
 import {
   closeTenantSupportThreadAction,
+  markTenantPortalRequestAction,
   reopenTenantSupportThreadAction,
   replyToTenantSupportThreadAction,
 } from './actions';
@@ -17,17 +18,21 @@ import styles from './support-messages.module.scss';
 export function TenantSupportConversation({
   thread,
   tenantSlug,
-  role,
+  permissions,
   returnTo,
   replyAuthorName,
+  requestStatus,
+  tenantTimezone,
 }: {
   thread: SupportThreadDetail;
   tenantSlug: string;
-  role: TenantRole;
+  permissions: ReadonlySet<PermissionKey>;
   returnTo: string;
   replyAuthorName: string;
+  requestStatus?: 'new' | 'handled' | 'declined' | null;
+  tenantTimezone?: string | null;
 }) {
-  const canReply = canReplyToSupportThreads(role);
+  const canReply = canReplyToSupportThreads(permissions);
   const isOpen = thread.status === 'open';
 
   const transcript = thread.messages.map((message) => ({
@@ -67,6 +72,28 @@ export function TenantSupportConversation({
             <Link href={`/customers/${thread.customer_id}`}>{thread.customerName}</Link>
           </p>
         </div>
+        {canReply && requestStatus === 'new' ? (
+          <div className={styles.headerActions}>
+            <form action={markTenantPortalRequestAction}>
+              <input type="hidden" name="tenant_slug" value={tenantSlug} />
+              <input type="hidden" name="thread_id" value={thread.id} />
+              <input type="hidden" name="return_to" value={returnTo} />
+              <input type="hidden" name="status" value="handled" />
+              <Button type="submit" variant="secondary" size="sm">
+                Mark handled
+              </Button>
+            </form>
+            <form action={markTenantPortalRequestAction}>
+              <input type="hidden" name="tenant_slug" value={tenantSlug} />
+              <input type="hidden" name="thread_id" value={thread.id} />
+              <input type="hidden" name="return_to" value={returnTo} />
+              <input type="hidden" name="status" value="declined" />
+              <Button type="submit" variant="secondary" size="sm">
+                Decline request
+              </Button>
+            </form>
+          </div>
+        ) : null}
         {canReply ? (
           <div className={styles.headerActions}>
             {isOpen ? (
@@ -111,9 +138,10 @@ export function TenantSupportConversation({
           placeholder="Write a reply…"
           submitLabel="Send reply"
           footnote="Your customer sees this in their portal."
+          timeZone={tenantTimezone}
         />
       ) : (
-        <SupportMessageTranscript messages={transcript} />
+        <SupportMessageTranscript messages={transcript} timeZone={tenantTimezone} />
       )}
 
       {canReply && isOpen ? null : (

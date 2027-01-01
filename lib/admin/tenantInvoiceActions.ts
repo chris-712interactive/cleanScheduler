@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
-import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
+import { denyUnlessCustomerInvoiceManage } from '@/lib/tenant/assertMembershipPermission';
 import { recordTenantPaymentEvent } from '@/lib/audit/recordTenantPaymentEvent';
 import { inferInvoicePropertyId } from '@/lib/billing/invoiceProperty';
 import { afterInvoicePaymentRecorded } from '@/lib/integrations/emitInvoiceWebhook';
@@ -31,7 +31,7 @@ function parseCentsFromDollars(raw: string): number | null {
 export async function createTenantInvoiceAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices/new');
-  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  const denied = await denyUnlessCustomerInvoiceManage(membership);
   if (denied) {
     redirect(`/billing/invoices/new?error=${encodeURIComponent(denied)}`);
   }
@@ -137,7 +137,9 @@ export async function recordInvoicePaymentAction(formData: FormData): Promise<vo
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
   try {
-    assertPermission(permissions, 'billing.manage');
+    if (!permissions.has('invoices.manage')) {
+      assertPermission(permissions, 'billing.manage');
+    }
   } catch (error) {
     redirect(
       `/billing/invoices/${invoiceId || 'unknown'}?error=${encodeURIComponent(permissionDeniedMessage(error) ?? 'Forbidden')}`,

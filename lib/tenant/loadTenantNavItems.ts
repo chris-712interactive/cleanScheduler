@@ -106,7 +106,7 @@ export const loadTenantNavItemsForShell = cache(
       role,
       permissions,
       subscriptionLocked,
-      billingNavItem: buildTenantBillingNavItem(),
+      billingNavItem: buildTenantBillingNavItem(permissions, { subscriptionLocked }),
       settingsNavItem: buildTenantSettingsNavItem(),
       websiteNavItems,
       campaignsNavEnabled: isFeatureEnabled(planTier, 'campaigns'),

@@ -3,7 +3,11 @@ import { FeedbackToasts } from '@/components/ui/FeedbackToast';
 import { Card } from '@/components/ui/Card';
 import { Stack } from '@/components/layout/Stack';
 import { Button } from '@/components/ui/Button';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { formatUsdFromCents } from '@/lib/format/money';
@@ -32,6 +36,8 @@ export default async function TenantServicePlansPage({ searchParams }: PageProps
   const sp = await searchParams;
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/service-plans');
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  const canManagePlans = hasPermission(permissions, 'billing.manage');
   const db = createTenantPortalDbClient();
   const { data: rows, error } = await db
     .from('service_plans')
@@ -63,71 +69,78 @@ export default async function TenantServicePlansPage({ searchParams }: PageProps
       <Stack gap={6}>
         <RecurringConceptCallout variant="billing" />
 
-        <Card
-          title="Add a plan"
-          description="Amount is billed each billing period (USD). The included count is copied onto each paid charge. Changing it later changes the next charge for every customer on this plan."
-        >
-          <form action={createServicePlanAction} className={styles.invoiceRow}>
-            <label className={styles.field}>
-              Name
-              <input
-                className={styles.input}
-                name="name"
-                required
-                maxLength={120}
-                placeholder="Bi-weekly standard"
-              />
-            </label>
-            <label className={styles.field}>
-              Amount (USD)
-              <input className={styles.input} name="amount_dollars" required placeholder="199.00" />
-            </label>
-            <label className={styles.field}>
-              Interval
-              <select
-                className={styles.select}
-                name="billing_interval"
-                required
-                defaultValue="month"
-              >
-                <option value="week">Weekly</option>
-                <option value="month">Monthly</option>
-                <option value="year">Yearly</option>
-              </select>
-            </label>
-            <label className={styles.field}>
-              Visit cadence
-              <select
-                className={styles.select}
-                name="service_cadence"
-                required
-                defaultValue="biweekly"
-              >
-                <option value="weekly">Weekly</option>
-                <option value="biweekly">Every 2 weeks</option>
-                <option value="monthly">Monthly</option>
-              </select>
-            </label>
-            <label className={styles.field}>
-              Cleans included per charge
-              <input
-                className={styles.input}
-                name="included_cleans"
-                type="number"
-                min={1}
-                required
-                defaultValue={2}
-              />
-            </label>
-            <label className={styles.field}>
-              Extra clean price (optional)
-              <input className={styles.input} name="overage_dollars" placeholder="120.00" />
-            </label>
-            <Button type="submit" variant="primary">
-              Save plan
-            </Button>
-          </form>
-        </Card>
+        {canManagePlans ? (
+          <Card
+            title="Add a plan"
+            description="Amount is billed each billing period (USD). The included count is copied onto each paid charge. Changing it later changes the next charge for every customer on this plan."
+          >
+            <form action={createServicePlanAction} className={styles.invoiceRow}>
+              <label className={styles.field}>
+                Name
+                <input
+                  className={styles.input}
+                  name="name"
+                  required
+                  maxLength={120}
+                  placeholder="Bi-weekly standard"
+                />
+              </label>
+              <label className={styles.field}>
+                Amount (USD)
+                <input
+                  className={styles.input}
+                  name="amount_dollars"
+                  required
+                  placeholder="199.00"
+                />
+              </label>
+              <label className={styles.field}>
+                Interval
+                <select
+                  className={styles.select}
+                  name="billing_interval"
+                  required
+                  defaultValue="month"
+                >
+                  <option value="week">Weekly</option>
+                  <option value="month">Monthly</option>
+                  <option value="year">Yearly</option>
+                </select>
+              </label>
+              <label className={styles.field}>
+                Visit cadence
+                <select
+                  className={styles.select}
+                  name="service_cadence"
+                  required
+                  defaultValue="biweekly"
+                >
+                  <option value="weekly">Weekly</option>
+                  <option value="biweekly">Every 2 weeks</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </label>
+              <label className={styles.field}>
+                Cleans included per charge
+                <input
+                  className={styles.input}
+                  name="included_cleans"
+                  type="number"
+                  min={1}
+                  required
+                  defaultValue={2}
+                />
+              </label>
+              <label className={styles.field}>
+                Extra clean price (optional)
+                <input className={styles.input} name="overage_dollars" placeholder="120.00" />
+              </label>
+              <Button type="submit" variant="primary">
+                Save plan
+              </Button>
+            </form>
+          </Card>
+        ) : null}
 
         <Card
           title="Plans"
@@ -162,7 +175,7 @@ export default async function TenantServicePlansPage({ searchParams }: PageProps
                       {r.is_active ? '' : ' · inactive'}
                     </span>
                   </span>
-                  {r.is_active ? (
+                  {canManagePlans && r.is_active ? (
                     <form action={deactivateServicePlanAction}>
                       <input type="hidden" name="plan_id" value={r.id} />
                       <Button type="submit" variant="secondary">

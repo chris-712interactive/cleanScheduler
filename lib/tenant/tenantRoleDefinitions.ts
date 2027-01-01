@@ -7,6 +7,19 @@ export interface TenantRoleDefinition {
   permissions: string[];
 }
 
+export const OFFICE_STAFF_ROLE_DEFINITION = {
+  slug: 'office-staff',
+  label: 'Office staff',
+  summary:
+    'Day-to-day schedule, customers, quotes, invoices, messages, and leads. No plan, payment setup, team, or settings.',
+  permissions: [
+    'Manage schedule, customers, quotes, and leads',
+    'Create, send, and record payment on customer invoices',
+    'Reply to customer messages',
+    'View the team directory',
+  ],
+};
+
 export const TENANT_ROLE_DEFINITIONS: TenantRoleDefinition[] = [
   {
     role: 'owner',

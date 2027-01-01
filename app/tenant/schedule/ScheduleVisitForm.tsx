@@ -57,6 +57,9 @@ export function ScheduleVisitForm({
     quoteId?: string;
     title?: string;
     purpose?: 'service' | 'consultation';
+    amountDollars?: string;
+    jobType?: string;
+    durationMinutes?: number;
   };
   isConsultation?: boolean;
   consultationDurationMinutes?: number;
@@ -74,7 +77,7 @@ export function ScheduleVisitForm({
   const [crewAvailability, setCrewAvailability] = useState<CrewAvailabilityRow[]>([]);
   const [confirmUnavailable, setConfirmUnavailable] = useState(false);
   const [jobTitle, setJobTitle] = useState(defaults?.title?.trim() || 'Visit');
-  const [selectedJobType, setSelectedJobType] = useState('');
+  const [selectedJobType, setSelectedJobType] = useState(defaults?.jobType?.trim() ?? '');
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [savedCrewId, setSavedCrewId] = useState('');
 
@@ -94,6 +97,16 @@ export function ScheduleVisitForm({
     );
     if (shifted) setEndsAt(shifted);
   }, [consultationDurationMinutes, isConsultation, startsAt, tenantTimezone]);
+
+  useEffect(() => {
+    if (isConsultation || !startsAt || !defaults?.durationMinutes) return;
+    const shifted = shiftEndFromStartAndDuration(
+      startsAt,
+      defaults.durationMinutes / 60,
+      tenantTimezone,
+    );
+    if (shifted) setEndsAt(shifted);
+  }, [defaults?.durationMinutes, isConsultation, startsAt, tenantTimezone]);
 
   useEffect(() => {
     if (!startsAt || !endsAt) {
@@ -358,6 +371,7 @@ export function ScheduleVisitForm({
                 min="0"
                 step="0.01"
                 placeholder="150.00"
+                defaultValue={defaults?.amountDollars ?? ''}
               />
               <p className={styles.crewHint}>{OFFICE_SET_PRICE_HINT}</p>
             </div>
@@ -457,7 +471,7 @@ export function ScheduleVisitForm({
           <DayBookPanel dateKey={dateKeyFromDatetimeLocal(startsAt)} crewUserIds={assigneeIds} />
           <p className={styles.crewHint}>
             Ends automatically {consultationDurationLabel} after start
-            {endsAt ? ` (${new Date(endsAt).toLocaleString()})` : ''}.
+            {endsAt ? ` (${endsAt.replace('T', ' ')})` : ''}.
           </p>
         </div>
       ) : (

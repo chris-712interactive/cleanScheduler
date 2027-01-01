@@ -1093,6 +1093,99 @@ export type Database = {
           },
         ];
       };
+      customer_portal_requests: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          customer_id: string;
+          property_id: string | null;
+          visit_id: string | null;
+          thread_id: string | null;
+          kind: 'cleaning' | 'profile_change' | 'property_change' | 'cancel';
+          change_field: 'name' | 'email' | 'phone' | 'address' | 'other' | null;
+          service_label: string | null;
+          preferred_dates: string | null;
+          details: string;
+          status: 'new' | 'handled' | 'declined';
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+          handled_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          customer_id: string;
+          property_id?: string | null;
+          visit_id?: string | null;
+          thread_id?: string | null;
+          kind: 'cleaning' | 'profile_change' | 'property_change' | 'cancel';
+          change_field?: 'name' | 'email' | 'phone' | 'address' | 'other' | null;
+          service_label?: string | null;
+          preferred_dates?: string | null;
+          details?: string;
+          status?: 'new' | 'handled' | 'declined';
+          created_by_user_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          handled_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          customer_id?: string;
+          property_id?: string | null;
+          visit_id?: string | null;
+          thread_id?: string | null;
+          kind?: 'cleaning' | 'profile_change' | 'property_change' | 'cancel';
+          change_field?: 'name' | 'email' | 'phone' | 'address' | 'other' | null;
+          service_label?: string | null;
+          preferred_dates?: string | null;
+          details?: string;
+          status?: 'new' | 'handled' | 'declined';
+          created_by_user_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          handled_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'customer_portal_requests_customer_id_fkey';
+            columns: ['customer_id'];
+            isOneToOne: false;
+            referencedRelation: 'customers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'customer_portal_requests_property_id_fkey';
+            columns: ['property_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_customer_properties';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'customer_portal_requests_tenant_id_fkey';
+            columns: ['tenant_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenants';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'customer_portal_requests_thread_id_fkey';
+            columns: ['thread_id'];
+            isOneToOne: false;
+            referencedRelation: 'customer_support_threads';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'customer_portal_requests_visit_id_fkey';
+            columns: ['visit_id'];
+            isOneToOne: false;
+            referencedRelation: 'tenant_scheduled_visits';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       employee_invites: {
         Row: {
           token: string;

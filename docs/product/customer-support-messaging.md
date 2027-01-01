@@ -4,11 +4,11 @@ Two-way in-app messaging between customers and tenant staff. Uses the **`0013`**
 
 ## Scope (v1 — PR #115)
 
-| Surface         | Route                         | Capabilities                                                     |
-| --------------- | ----------------------------- | ---------------------------------------------------------------- |
-| Customer portal | `/messages`, `/messages/[id]` | Start thread, list threads, reply on **open** threads            |
-| Tenant portal   | `/messages`                   | Split-pane inbox, reply, close/reopen, filters (open/closed/all) |
-| Customer detail | `/customers/[id]`             | **Messages (N)** link → `/messages?customer=<id>&filter=open`    |
+| Surface         | Route                         | Capabilities                                                                                                       |
+| --------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Customer portal | `/messages`, `/messages/[id]` | Start thread, list threads, reply on **open** threads                                                              |
+| Tenant portal   | `/messages`                   | Split-pane inbox of portal and text conversations, **New message**, reply, close/reopen, filters (open/closed/all) |
+| Customer detail | `/customers/[id]`             | **Messages (N)** link → `/messages?customer=<id>&filter=open`. **Message customer** opens the composer.            |
 
 **Not in v1:** SMS two-way inbox (`phase2Twilio` cancelled — sent.dm is transactional only).
 
@@ -37,7 +37,8 @@ Access helper: `lib/tenant/supportMessagingAccess.ts` → `canReplyToSupportThre
 
 ## UX notes
 
-- **Tenant desktop:** the inbox is a card. The list is about 280–360px, with a segmented Open / Closed / All control. Each row shows the customer’s initials, subject, preview, and time. A thread that still needs a staff reply shows **Needs reply**. An empty filter explains that state in the list and in the conversation pane. The inbox stays inside the viewport. The thread list and transcript scroll inside the pane.
+- **Tenant desktop:** the inbox is a card. The list is about 280–360px, with a segmented Open / Closed / All control. Each row shows the customer’s initials, subject, preview, time, and a **Portal** or **Text** label. A thread that still needs a staff reply shows **Needs reply**. An empty filter explains that state in the list and in the conversation pane. The inbox stays inside the viewport. The thread list and transcript scroll inside the pane.
+- **Start a message:** **New message** on `/messages` and **Message customer** on the customer page. Pick a customer, add a subject and message, and send. Portal and email are the default on every plan. The composer says whether the customer will hear by portal and email, or by text. After send, the office sees what was actually delivered. Customers without a portal login get an invite link in that email.
 - **Tenant mobile:** list by default; `?thread=<uuid>` shows conversation full-screen. On a phone with no thread selected, only the list (including its empty state) is shown.
 - **Conversation:** Open or Closed is a pill beside the subject. Messages are chat bubbles on a muted transcript. The reply box sits on the footer of the pane.
 - **Live alerts:** the “turn on notifications” prompt and a new-message notice are cards with an icon and buttons. The same component is on the customer portal.
@@ -49,22 +50,22 @@ Access helper: `lib/tenant/supportMessagingAccess.ts` → `canReplyToSupportThre
 
 ## Key files
 
-| Path                                                   | Purpose                                                        |
-| ------------------------------------------------------ | -------------------------------------------------------------- |
-| `app/tenant/messages/`                                 | Tenant inbox page, list, conversation, server actions          |
-| `app/customer/messages/`                               | Customer list, thread detail, create + reply actions           |
-| `components/messaging/SupportMessageTranscript.tsx`    | Shared transcript UI                                           |
-| `components/messaging/SupportMessageReplyComposer.tsx` | Reply box with instant send and ⌘/Ctrl + Enter                 |
-| `lib/tenant/loadTenantSupportInbox.ts`                 | Inbox query + filters                                          |
-| `lib/tenant/loadSupportThreadDetail.ts`                | Thread + messages for tenant or customer                       |
-| `lib/tenant/openSupportThreadCount.ts`                 | Open thread + awaiting-reply counts                            |
-| `lib/tenant/supportMessageNotifications.ts`            | Staff email on customer message; customer email on staff reply |
-| `components/messaging/SupportMessageLiveAlerts.tsx`    | In-portal notice, browser notification, live refresh           |
-| `components/messaging/SupportPushToggle.tsx`           | Operator opt-in for closed-tab Web Push                        |
-| `public/support-push-sw.js`                            | Push event and notification click                              |
-| `app/api/messaging/push/route.ts`                      | Subscription read, save, and delete                            |
-| `app/api/messaging/inbound/route.ts`                   | Poll for the newest inbound message                            |
-| `lib/tenant/buildTenantNavItems.ts`                    | Messages nav item + badge                                      |
+| Path                                                   | Purpose                                                                     |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `app/tenant/messages/`                                 | Tenant inbox page, list, conversation, new-message composer, server actions |
+| `app/customer/messages/`                               | Customer list, thread detail, create + reply actions                        |
+| `components/messaging/SupportMessageTranscript.tsx`    | Shared transcript UI                                                        |
+| `components/messaging/SupportMessageReplyComposer.tsx` | Reply box with instant send and ⌘/Ctrl + Enter                              |
+| `lib/tenant/loadTenantSupportInbox.ts`                 | Inbox query + filters                                                       |
+| `lib/tenant/loadSupportThreadDetail.ts`                | Thread + messages for tenant or customer                                    |
+| `lib/tenant/openSupportThreadCount.ts`                 | Open thread + awaiting-reply counts                                         |
+| `lib/tenant/supportMessageNotifications.ts`            | Staff email on customer message; customer email on staff reply              |
+| `components/messaging/SupportMessageLiveAlerts.tsx`    | In-portal notice, browser notification, live refresh                        |
+| `components/messaging/SupportPushToggle.tsx`           | Operator opt-in for closed-tab Web Push                                     |
+| `public/support-push-sw.js`                            | Push event and notification click                                           |
+| `app/api/messaging/push/route.ts`                      | Subscription read, save, and delete                                         |
+| `app/api/messaging/inbound/route.ts`                   | Poll for the newest inbound message                                         |
+| `lib/tenant/buildTenantNavItems.ts`                    | Messages nav item + badge                                                   |
 
 ## Follow-ups (backlog)
 

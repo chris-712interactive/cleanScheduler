@@ -31,6 +31,10 @@ import {
   customerInvoicePayUnavailableMessage,
 } from '@/lib/billing/customerOnlinePaymentsCopy';
 import { formatInvoiceDueDate } from '@/lib/billing/invoiceCalendarDate';
+import { formatInvoiceReference } from '@/lib/billing/formatInvoiceReference';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
+import { loadTenantOperationalSettings } from '@/lib/tenant/loadTenantOperationalSettings';
+import { offlineInvoicePayInstructions } from '@/lib/billing/offlineInvoicePayCopy';
 import {
   invoicePageTitle,
   missingImportedInvoiceColumn,
@@ -219,11 +223,18 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
     row.status !== 'paid' &&
     unpaid > 0;
   const dueDateLabel = formatInvoiceDueDate(row.due_date, tenants?.timezone);
+  const invoiceNumber = formatInvoiceReference(row.id, row.title, row.imported_invoice_id);
+  const ops = await loadTenantOperationalSettings(admin, row.tenant_id);
   const payUnavailableMessage = customerInvoicePayUnavailableMessage({
     companyName: tenants?.name,
     phone: tenants?.business_phone,
     email: tenants?.business_email,
   });
+  const offlinePayInstructions = offlineInvoicePayInstructions({
+    companyName: tenants?.name,
+    methods: ops.allowedCustomerPaymentMethods,
+  });
+  const invoiceMessageHref = `/messages?customer_id=${encodeURIComponent(row.customer_id)}&subject=${encodeURIComponent(`Invoice ${invoiceNumber}`)}`;
 
   const promotionsEnabled = showPromotions
     ? await customerPromotionsEnabledForTenant(admin, row.tenant_id)
@@ -252,7 +263,9 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
     <>
       <PageHeader
         title={invoicePageTitle(row)}
-        description={`${tenants?.name ?? 'Provider'} · ${row.status}`}
+        description={`${tenants?.name ?? 'Provider'} · ${invoiceNumber} · ${row.status}${
+          dueDateLabel ? ` · Due ${dueDateLabel}` : ''
+        }`}
       />
 
       <p className={styles.meta}>
@@ -305,6 +318,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
           Balance due <strong>{formatUsdFromCents(Math.max(0, collectible))}</strong>
         </p>
         {propertyLabel ? <p className={styles.meta}>{propertyLabel}</p> : null}
+        <p className={styles.meta}>Invoice {invoiceNumber}</p>
         {dueDateLabel ? <p className={styles.meta}>Due {dueDateLabel}</p> : null}
 
         {promotionsEnabled && showPromotions ? (
@@ -361,9 +375,13 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
             </form>
           </div>
         ) : collectible > 0 ? (
-          <p className={styles.muted} style={{ marginTop: 'var(--space-3)' }}>
-            {payUnavailableMessage}
-          </p>
+          <div style={{ marginTop: 'var(--space-3)', display: 'grid', gap: 'var(--space-3)' }}>
+            <p className={styles.muted}>{payUnavailableMessage}</p>
+            <p className={styles.meta}>{offlinePayInstructions}</p>
+            <Button as="a" href={invoiceMessageHref} variant="secondary">
+              Message {tenants?.name?.trim() || 'the company'} about this invoice
+            </Button>
+          </div>
         ) : null}
         <p className={styles.meta} style={{ marginTop: 'var(--space-3)' }}>
           <a href={`/api/customer/invoices/${row.id}/pdf`}>Download invoice PDF</a>
@@ -394,7 +412,7 @@ export default async function CustomerInvoiceDetailPage({ params, searchParams }
                 {p.notes ? ` · ${p.notes}` : ''}
                 <span className={styles.muted}>
                   {' '}
-                  · {new Date(String(p.recorded_at)).toLocaleString()}
+                  · {formatWorkspaceDateTime(String(p.recorded_at), tenants?.timezone)}
                 </span>
               </li>
             ))}

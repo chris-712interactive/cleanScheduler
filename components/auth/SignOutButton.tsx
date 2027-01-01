@@ -27,7 +27,11 @@ export function SignOutButton({
       new Promise((resolve) => setTimeout(resolve, 1500)),
     ]).finally(() => {
       form.dataset.offlineCleared = '1';
-      form.requestSubmit();
+      void signOut().finally(() => {
+        // Hard navigation so the signed-out schedule page cannot render the generic error screen.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- session is already cleared
+        window.location.assign('/sign-in');
+      });
     });
   }
 

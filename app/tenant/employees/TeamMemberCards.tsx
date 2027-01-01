@@ -10,6 +10,7 @@ export type TeamMemberCardModel = {
   id: string;
   userId: string;
   role: TenantRole;
+  roleLabel?: string;
   isActive: boolean;
   displayName: string;
   avatarUrl: string | null;
@@ -74,7 +75,7 @@ export function TeamMemberCards({ members }: { members: TeamMemberCardModel[] })
           <dl className={styles.memberCardMeta}>
             <div className={styles.memberCardMetaItem}>
               <dt>Role</dt>
-              <dd>{teamRoleLabel(member.role)}</dd>
+              <dd>{member.roleLabel ?? teamRoleLabel(member.role)}</dd>
             </div>
             <div className={styles.memberCardMetaItem}>
               <dt>Status</dt>

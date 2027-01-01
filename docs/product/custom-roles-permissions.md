@@ -12,7 +12,7 @@ Business+ workspaces (`rolePermissions` entitlement) can define custom roles at 
 | `tenant_role_permissions`    | `(role_id, permission_key)` grants                                     |
 | `tenant_memberships.role_id` | Links a member to their role row                                       |
 
-Four **system roles** (Owner, Admin, Field employee, Viewer) are seeded for every tenant. Custom roles clone a `base_role` template for seat counting and JWT `tenant_role` claims.
+Five **system roles** (Owner, Admin, Office staff, Field employee, Viewer) are seeded for every tenant. Office staff uses the viewer base role and is available on every plan. Custom roles clone a `base_role` template for seat counting and JWT `tenant_role` claims.
 
 A trigger keeps `tenant_memberships.role` (enum) in sync with the assigned role’s `base_role` so existing RLS and auth claims continue to work.
 
@@ -44,7 +44,12 @@ Wired paths:
 - Visit create, reschedule, and office checklist edits → `schedule.manage`
 - Quotes **Schedule consultation** / **Schedule visit** and Schedule **More** consultation → `schedule.manage`
 - Billing writes, refunds, Connect, and subscription resume → `billing.manage`
-- Invoice **New invoice**, send email, payment setup, and record payment → `billing.manage`
+- Invoice **New invoice**, send email, and record payment → `invoices.manage` (or `billing.manage`)
+- Payment setup stays on `billing.manage`
+- A locked workspace keeps `/billing` as the escape path. Members with `billing.view` and not `billing.manage` see an ask-your-owner pause screen there instead of bouncing to invoices.
+- Campaigns → `campaigns.view`
+- Referrals → `customers.view`
+- Visit quality log → `schedule.manage`
 - Operational settings → `settings.operations`
 - Customer message replies → `messages.reply`
 - Sidebar and mobile Billing nav → view permissions per route (`buildTenantNavItems.ts`)
@@ -52,4 +57,4 @@ Wired paths:
 
 ## Entitlement
 
-`rolePermissions` on **Business** tier and above (and trial). Starter sees built-in role documentation only.
+`rolePermissions` on **Business** tier and above (and trial). Starter sees built-in role documentation only, including Office staff.

@@ -112,6 +112,12 @@ export const PERMISSION_AREA_DEFINITIONS: readonly PermissionAreaDefinition[] = 
     capabilities: [
       { key: 'billing.view', label: 'View billing', shortLabel: 'View only' },
       {
+        key: 'invoices.manage',
+        label: 'Manage invoices',
+        shortLabel: 'Manage invoices',
+        requires: ['billing.view'],
+      },
+      {
         key: 'billing.manage',
         label: 'Manage billing',
         shortLabel: 'Manage billing',

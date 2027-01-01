@@ -10,8 +10,14 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
+import { redirect } from 'next/navigation';
 import { loadTenantReferralAudit } from '@/lib/referrals/loadTenantReferralAudit';
 import { ReferralAttributionVoidButton } from './ReferralAttributionVoidButton';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import styles from './referrals.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -35,9 +41,19 @@ export default async function TenantReferralsAuditPage({ searchParams }: PagePro
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/referrals');
   const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!hasPermission(permissions, 'customers.view')) {
+    redirect('/');
+  }
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
   const referralsEnabled = isFeatureEnabled(tier, 'customerReferralProgram');
   const canEdit = canManageTeamInvitesAndRoles(membership.role);
+  const { data: tenantRow } = await admin
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const tenantTimezone = tenantRow?.timezone ?? 'America/New_York';
 
   const snapshot = referralsEnabled
     ? await loadTenantReferralAudit(admin, membership.tenantId)
@@ -184,7 +200,7 @@ export default async function TenantReferralsAuditPage({ searchParams }: PagePro
                     <tbody>
                       {snapshot.rewardEvents.map((row) => (
                         <tr key={row.id}>
-                          <td>{new Date(row.createdAt).toLocaleString()}</td>
+                          <td>{formatWorkspaceDateTime(row.createdAt, tenantTimezone)}</td>
                           <td>{row.recipient === 'referrer' ? 'Referrer' : 'Referee'}</td>
                           <td>
                             <Link href={`/customers/${row.customerId}`} className={styles.rowLink}>

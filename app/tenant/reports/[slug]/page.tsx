@@ -116,16 +116,21 @@ export default async function TenantReportRunPage({ params, searchParams }: Page
             <div className={styles.exportActions}>
               {payrollExportLinks ? (
                 payrollExportLinks.map((link) => (
-                  <Link key={link.label} href={link.href} className={styles.exportLink}>
+                  <Link
+                    key={link.label}
+                    href={link.href}
+                    className={styles.exportLink}
+                    prefetch={false}
+                  >
                     {link.label}
                   </Link>
                 ))
               ) : (
-                <Link href={exportCsvHref} className={styles.exportLink}>
+                <Link href={exportCsvHref} className={styles.exportLink} prefetch={false}>
                   Export CSV
                 </Link>
               )}
-              <Link href={exportPdfHref} className={styles.exportLink}>
+              <Link href={exportPdfHref} className={styles.exportLink} prefetch={false}>
                 Export PDF
               </Link>
             </div>

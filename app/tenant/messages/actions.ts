@@ -7,14 +7,73 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { tenantNavBadgesTag } from '@/lib/portal/cacheTags';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
-import { canReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
+import {
+  canReplyToSupportThreads,
+  membershipCanReplyToSupportThreads,
+} from '@/lib/tenant/supportMessagingAccess';
 import { sendStaffSupportReplyNotification } from '@/lib/tenant/supportMessageNotifications';
 import { notifyCustomerOfStaffSupportReply } from '@/lib/messaging/supportPushNotifications';
+import { createAdminClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import { startTenantSupportThread } from '@/lib/tenant/startTenantSupportThread';
+import { startOfficeSmsConversation } from '@/lib/sms/startOfficeSmsConversation';
 
 function revalidateSupportMessaging(tenantId: string, threadId: string, customerId: string) {
   revalidatePath('/messages');
+  revalidatePath('/messages/texts');
   revalidatePath(`/customers/${customerId}`);
   revalidateTag(tenantNavBadgesTag(tenantId), 'max');
+}
+
+export async function startTenantSupportThreadAction(
+  formData: FormData,
+): Promise<{ error?: string; threadId?: string; conversationId?: string; delivery?: string }> {
+  const tenantSlug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const customerId = String(formData.get('customer_id') ?? '').trim();
+  const subject = String(formData.get('subject') ?? '').trim();
+  const body = String(formData.get('body') ?? '').trim();
+  const channel = String(formData.get('channel') ?? 'portal').trim();
+
+  if (!tenantSlug || !customerId || !body) {
+    return { error: 'Pick a customer and write a message.' };
+  }
+
+  const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canReplyToSupportThreads(permissions)) {
+    return { error: 'Your role can view conversations but not reply.' };
+  }
+
+  const auth = await getAuthContext();
+  if (!auth?.user.id) {
+    return { error: 'Sign in again to send this message.' };
+  }
+
+  if (channel === 'text') {
+    const started = await startOfficeSmsConversation(admin, {
+      tenantId: membership.tenantId,
+      customerId,
+      body,
+    });
+    if (!started.ok) return { error: started.error };
+    revalidateSupportMessaging(membership.tenantId, started.conversationId, started.customerId);
+    return { conversationId: started.conversationId, delivery: started.delivery };
+  }
+
+  const started = await startTenantSupportThread(admin, {
+    tenantId: membership.tenantId,
+    customerId,
+    authorUserId: auth.user.id,
+    subject,
+    body,
+  });
+  if (!started.ok) return { error: started.error };
+
+  revalidateSupportMessaging(membership.tenantId, started.threadId, started.customerId);
+  return { threadId: started.threadId, delivery: started.delivery };
 }
 
 export async function replyToTenantSupportThreadAction(
@@ -31,7 +90,7 @@ export async function replyToTenantSupportThreadAction(
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     return { error: 'Your role can view conversations but not reply.' };
   }
 
@@ -101,7 +160,7 @@ export async function closeTenantSupportThreadAction(formData: FormData): Promis
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
   }
 
@@ -143,7 +202,7 @@ export async function reopenTenantSupportThreadAction(formData: FormData): Promi
   }
 
   const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
-  if (!canReplyToSupportThreads(membership.role)) {
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
     redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
   }
 
@@ -168,6 +227,44 @@ export async function reopenTenantSupportThreadAction(formData: FormData): Promi
   if (error) {
     redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=reopen`);
   }
+
+  revalidateSupportMessaging(membership.tenantId, threadId, thread.customer_id);
+  redirect(returnTo);
+}
+
+export async function markTenantPortalRequestAction(formData: FormData): Promise<void> {
+  const tenantSlug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const threadId = String(formData.get('thread_id') ?? '').trim();
+  const status = String(formData.get('status') ?? '').trim();
+  const returnTo = String(formData.get('return_to') ?? '/messages').trim() || '/messages';
+
+  if (!tenantSlug || !threadId || (status !== 'handled' && status !== 'declined')) {
+    redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=missing`);
+  }
+
+  const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
+  if (!(await membershipCanReplyToSupportThreads(membership))) {
+    redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=readonly`);
+  }
+
+  const supabase = createTenantPortalDbClient();
+  const { data: thread } = await supabase
+    .from('customer_support_threads')
+    .select('id, tenant_id, customer_id')
+    .eq('id', threadId)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  if (!thread) {
+    redirect(`${returnTo}${returnTo.includes('?') ? '&' : '?'}error=missing`);
+  }
+
+  await supabase
+    .from('customer_portal_requests')
+    .update({ status, handled_at: new Date().toISOString() })
+    .eq('thread_id', threadId)
+    .eq('tenant_id', membership.tenantId);
 
   revalidateSupportMessaging(membership.tenantId, threadId, thread.customer_id);
   redirect(returnTo);

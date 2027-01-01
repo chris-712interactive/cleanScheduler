@@ -3,14 +3,14 @@
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
+import { denyUnlessCustomerInvoiceManage } from '@/lib/tenant/assertMembershipPermission';
 import { sendTenantInvoiceEmailForInvoice } from '@/lib/billing/sendTenantInvoiceEmail';
 
 export async function sendTenantInvoiceEmailAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const invoiceId = String(formData.get('invoice_id') ?? '').trim();
   const membership = await requireTenantPortalAccess(tenantSlug, `/billing/invoices/${invoiceId}`);
-  const denied = await denyUnlessMembershipPermission(membership, 'billing.manage');
+  const denied = await denyUnlessCustomerInvoiceManage(membership);
   if (denied) {
     redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(denied)}`);
   }

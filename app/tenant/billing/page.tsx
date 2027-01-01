@@ -21,7 +21,10 @@ import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { canManagePlatformBilling } from '@/lib/billing/platformBillingAccess';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
-import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import type { TenantRole } from '@/lib/auth/types';
 import {
   PLATFORM_PLAN_DESCRIPTIONS,
@@ -386,7 +389,12 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
       />
 
       <Stack gap={6}>
-        {subscribeRequired && mustSubscribe ? (
+        {mustSubscribe && !hasPermission(platformPermissions, 'billing.manage') ? (
+          <p className={styles.bannerError} role="status">
+            This workspace is paused. Ask an owner or admin to renew the plan. Other pages stay
+            unavailable until then.
+          </p>
+        ) : subscribeRequired && mustSubscribe ? (
           <p className={styles.bannerError} role="status">
             {canManageSubscription
               ? 'Subscribe below to continue using this workspace. Other pages are unavailable until your plan is active.'

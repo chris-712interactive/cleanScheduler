@@ -8,7 +8,12 @@ import {
 
 describe('summarizePermissionAreas', () => {
   it('summarizes view-only and full access for two-tier areas', () => {
-    const summaries = summarizePermissionAreas(['quotes.view', 'billing.view', 'billing.manage']);
+    const summaries = summarizePermissionAreas([
+      'quotes.view',
+      'billing.view',
+      'invoices.manage',
+      'billing.manage',
+    ]);
     expect(summaries).toEqual([
       { id: 'quotes', title: 'Quotes', summary: 'View only', level: 'partial' },
       {
@@ -41,7 +46,12 @@ describe('summarizePermissionAreas', () => {
 
 describe('compactAccessLabel', () => {
   it('shortens full and view-only summaries', () => {
-    const summaries = summarizePermissionAreas(['quotes.view', 'billing.view', 'billing.manage']);
+    const summaries = summarizePermissionAreas([
+      'quotes.view',
+      'billing.view',
+      'invoices.manage',
+      'billing.manage',
+    ]);
     expect(compactAccessLabel(summaries[0]!)).toBe('View');
     expect(compactAccessLabel(summaries[1]!)).toBe('Full');
   });

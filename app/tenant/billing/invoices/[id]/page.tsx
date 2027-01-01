@@ -22,6 +22,7 @@ import {
   payOfficeInvoiceWithSavedCard,
 } from '@/app/tenant/billing/savedCardPayActions';
 import { publicEnv } from '@/lib/env';
+import { canManageCustomerInvoices } from '@/lib/tenant/permissionCatalog';
 import {
   hasPermission,
   resolveMembershipPermissions,
@@ -30,6 +31,7 @@ import { isResendConfigured } from '@/lib/email/resend';
 import { getInvoiceRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import { RelatedRecordsPanel } from '@/app/tenant/RelatedRecordsPanel';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import styles from '../../billing.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -110,13 +112,14 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
 
   const { data: tenantRow } = await db
     .from('tenants')
-    .select('stripe_connect_status')
+    .select('stripe_connect_status, timezone')
     .eq('id', membership.tenantId)
     .maybeSingle();
 
   const connectComplete = tenantRow?.stripe_connect_status === 'complete';
   const permissions = await resolveMembershipPermissions(db, membership);
   const canManageBilling = hasPermission(permissions, 'billing.manage');
+  const canManageInvoices = canManageCustomerInvoices(permissions);
   const canChargeSavedCard = canManageBilling;
 
   const remaining = inv.amount_cents - inv.amount_paid_cents;
@@ -223,7 +226,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 </div>
               ) : null}
 
-              {canManageBilling ? (
+              {canManageInvoices ? (
                 <div className={styles.invoiceActionGroup}>
                   <p className={styles.invoiceActionLabel}>Resend invoice</p>
                   {isResendConfigured() ? (
@@ -289,7 +292,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 </div>
               ) : null}
 
-              {remaining > 0 && canManageBilling ? (
+              {remaining > 0 && canManageInvoices ? (
                 <div className={styles.invoiceActionGroup}>
                   <p className={styles.invoiceActionLabel}>Record a payment</p>
                   <p className={styles.invoiceActionHint}>
@@ -397,7 +400,8 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                     <li key={p.id} className={styles.invoicePaymentItem}>
                       <div>
                         <strong>{formatUsdFromCents(p.amount_cents)}</strong> ·{' '}
-                        {paymentMethodLabel(p)} · {new Date(p.recorded_at).toLocaleString()}
+                        {paymentMethodLabel(p)} ·{' '}
+                        {formatWorkspaceDateTime(p.recorded_at, tenantRow?.timezone)}
                         {p.notes ? <span className={styles.muted}> — {p.notes}</span> : null}
                       </div>
                       {refundable ? (
