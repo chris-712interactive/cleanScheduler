@@ -478,24 +478,13 @@ export async function completeVisitWithPaymentAction(
   const loaded = await loadVisitForActor(admin, membership.tenantId, visitId);
   if (loaded.error || !loaded.visit) return { error: loaded.error ?? 'Visit not found.' };
 
-  if (loaded.visit.status === 'completed') {
-    return {
-      success: 'This job is already complete.',
-      invoiceId: loaded.visit.completion_invoice_id ?? null,
-      visitPatch: {
-        status: 'completed',
-        checkedInAt: loaded.visit.checked_in_at,
-        completedAt: loaded.visit.completed_at ?? loaded.visit.checked_in_at,
-        completionInvoiceId: loaded.visit.completion_invoice_id ?? null,
-      },
-    };
-  }
-
   const actorRole = membership.role as TenantRole;
   const permissions = await resolveMembershipPermissions(admin, membership);
+  const permissionStatus =
+    loaded.visit.status === 'completed' ? 'scheduled' : loaded.visit.status;
   if (
     !canCompleteVisit({
-      status: loaded.visit.status,
+      status: permissionStatus,
       checkedInAt: loaded.visit.checked_in_at,
       actorUserId: auth.user.id,
       assigneeUserIds: loaded.assigneeIds,
@@ -511,6 +500,19 @@ export async function completeVisitWithPaymentAction(
       return { error: 'Check in at the property before completing this job.' };
     }
     return { error: 'You cannot complete this visit.' };
+  }
+
+  if (loaded.visit.status === 'completed') {
+    return {
+      success: 'This job is already complete.',
+      invoiceId: loaded.visit.completion_invoice_id ?? null,
+      visitPatch: {
+        status: 'completed',
+        checkedInAt: loaded.visit.checked_in_at,
+        completedAt: loaded.visit.completed_at ?? loaded.visit.checked_in_at,
+        completionInvoiceId: loaded.visit.completion_invoice_id ?? null,
+      },
+    };
   }
 
   const consultationCompleteEarly = loaded.visit.visit_purpose === 'consultation';

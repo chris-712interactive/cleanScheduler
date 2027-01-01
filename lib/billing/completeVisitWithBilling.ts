@@ -69,25 +69,29 @@ function resolveCompletionAmountCents(expectedAmountCents: number | null): numbe
   return null;
 }
 
-async function findExistingVisitInvoice(
-  admin: AdminClient,
-  params: { tenantId: string; visitId: string; quoteId: string | null },
-): Promise<{ id: string; status: string; amount_cents: number; amount_paid_cents: number } | null> {
-  const byVisit = await admin
-    .from('tenant_invoices')
-    .select('id, status, amount_cents, amount_paid_cents')
-    .eq('tenant_id', params.tenantId)
-    .eq('visit_id', params.visitId)
-    .neq('status', 'void')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (byVisit.data?.id) return byVisit.data;
+type ExistingVisitInvoice = {
+  id: string;
+  status: string;
+  amount_cents: number;
+  amount_paid_cents: number;
+  visit_id: string | null;
+};
 
-  if (!params.quoteId) return null;
+/** Reuse a quote invoice only when it is unattached or already belongs to this visit. */
+export function quoteInvoiceReusableForVisit(
+  invoiceVisitId: string | null | undefined,
+  visitId: string,
+): boolean {
+  return invoiceVisitId == null || invoiceVisitId === visitId;
+}
+
+async function findQuoteInvoice(
+  admin: AdminClient,
+  params: { tenantId: string; quoteId: string },
+): Promise<ExistingVisitInvoice | null> {
   const byQuote = await admin
     .from('tenant_invoices')
-    .select('id, status, amount_cents, amount_paid_cents')
+    .select('id, status, amount_cents, amount_paid_cents, visit_id')
     .eq('tenant_id', params.tenantId)
     .eq('quote_id', params.quoteId)
     .neq('status', 'void')
@@ -97,7 +101,48 @@ async function findExistingVisitInvoice(
   return byQuote.data?.id ? byQuote.data : null;
 }
 
-async function createVisitInvoice(
+async function findExistingVisitInvoice(
+  admin: AdminClient,
+  params: { tenantId: string; visitId: string; quoteId: string | null },
+): Promise<ExistingVisitInvoice | null> {
+  const byVisit = await admin
+    .from('tenant_invoices')
+    .select('id, status, amount_cents, amount_paid_cents, visit_id')
+    .eq('tenant_id', params.tenantId)
+    .eq('visit_id', params.visitId)
+    .neq('status', 'void')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (byVisit.data?.id) return byVisit.data;
+
+  if (!params.quoteId) return null;
+  const byQuote = await findQuoteInvoice(admin, {
+    tenantId: params.tenantId,
+    quoteId: params.quoteId,
+  });
+  if (byQuote && quoteInvoiceReusableForVisit(byQuote.visit_id, params.visitId)) {
+    return byQuote;
+  }
+  return null;
+}
+
+async function quoteIdForNewVisitInvoice(
+  admin: AdminClient,
+  params: { tenantId: string; visitId: string; quoteId: string | null },
+): Promise<string | null> {
+  if (!params.quoteId) return null;
+  const byQuote = await findQuoteInvoice(admin, {
+    tenantId: params.tenantId,
+    quoteId: params.quoteId,
+  });
+  if (byQuote && !quoteInvoiceReusableForVisit(byQuote.visit_id, params.visitId)) {
+    return null;
+  }
+  return params.quoteId;
+}
+
+export async function createVisitInvoice(
   admin: AdminClient,
   params: {
     tenantId: string;
@@ -124,11 +169,17 @@ async function createVisitInvoice(
     visitId: params.visitId,
   });
 
+  const quoteId = await quoteIdForNewVisitInvoice(admin, {
+    tenantId: params.tenantId,
+    visitId: params.visitId,
+    quoteId: params.quoteId,
+  });
+
   const insert = {
     tenant_id: params.tenantId,
     customer_id: params.customerId,
     visit_id: params.visitId,
-    quote_id: params.quoteId,
+    quote_id: quoteId,
     property_id: propertyId,
     title: params.title,
     status: 'open' as const,
@@ -148,6 +199,13 @@ async function createVisitInvoice(
       quoteId: params.quoteId,
     });
     if (raced) return { invoiceId: raced.id, reused: true };
+    if (insert.quote_id) {
+      const withoutQuote = { ...insert, quote_id: null };
+      const retryQuote = await admin.from('tenant_invoices').insert(withoutQuote).select('id').single();
+      if (!retryQuote.error && retryQuote.data) {
+        return { invoiceId: retryQuote.data.id, reused: false };
+      }
+    }
   }
   if (first.error && isMissingColumnError(first.error, 'line_items')) {
     const { line_items: _lineItems, ...withoutLines } = insert;
@@ -163,6 +221,16 @@ async function createVisitInvoice(
         quoteId: params.quoteId,
       });
       if (raced) return { invoiceId: raced.id, reused: true };
+      if (withoutLines.quote_id) {
+        const retryQuote = await admin
+          .from('tenant_invoices')
+          .insert({ ...withoutLines, quote_id: null })
+          .select('id')
+          .single();
+        if (!retryQuote.error && retryQuote.data) {
+          return { invoiceId: retryQuote.data.id, reused: false };
+        }
+      }
     }
     return { error: 'Could not create the invoice for this job.' };
   }

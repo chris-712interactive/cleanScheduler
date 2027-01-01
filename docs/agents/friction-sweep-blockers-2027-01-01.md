@@ -4,7 +4,7 @@ Owner, cleaner, customer portal, and start-trial blockers from the Jan 1 browser
 
 ## Job completion
 
-`applyVisitCompletionBilling` looks up an existing non-void invoice for the visit, then for the quote, and reuses it. A unique-constraint race (`23505` on `tenant_invoices_tenant_quote_uidx`) does the same lookup instead of returning the raw Postgres string. Coverage `already` also reuses that invoice so a retry can mark the visit complete. Invoice email failure no longer blocks completion; the action returns a plain warning and the invoice id.
+`applyVisitCompletionBilling` looks up an existing non-void invoice for the visit, then for the quote, and reuses the quote invoice only when its `visit_id` is null or equals this visit. A later visit of a recurring quote gets its own invoice without `quote_id`, because `tenant_invoices_tenant_quote_uidx` allows one invoice per quote. A unique-constraint race (`23505` on `tenant_invoices_tenant_quote_uidx`) does the same lookup instead of returning the raw Postgres string. Coverage `already` also reuses that invoice so a retry can mark the visit complete. Invoice email failure no longer blocks completion; the action returns a plain warning and the invoice id.
 
 The complete-job dialog stays open until the visit is actually completed, then shows the success copy and an **Open invoice** link for office users. Location lookup times out after 4 seconds, and **Continue without location** skips the wait. Check-in uses the same timeout and skip.
 

@@ -27,7 +27,7 @@ export function QuoteOfficeActions({
   const [error, setError] = useState<string | null>(null);
   useFeedbackToast({ error });
 
-  const canMarkAccepted = canManageQuotes && (status === 'draft' || status === 'sent') && !pending;
+  const canMarkAccepted = canManageQuotes && status === 'sent' && !pending;
   const canSchedule =
     canManageSchedule && (status === 'sent' || status === 'accepted' || status === 'draft');
 

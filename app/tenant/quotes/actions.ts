@@ -306,8 +306,8 @@ export async function markQuoteAcceptedByOffice(
     return { ok: false, error: 'This quote was replaced by a newer version.' };
   }
   if (quote.status === 'accepted') return { ok: true };
-  if (quote.status === 'expired' || quote.status === 'declined') {
-    return { ok: false, error: 'This quote can no longer be marked accepted.' };
+  if (quote.status !== 'sent') {
+    return { ok: false, error: 'Only a sent quote can be marked accepted on the customer’s behalf.' };
   }
   if (!quote.customer_id) {
     return { ok: false, error: 'Add a customer before marking this quote accepted.' };
