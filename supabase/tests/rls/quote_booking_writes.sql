@@ -94,6 +94,7 @@ DECLARE
   stage_a uuid;
   stage_b uuid;
   quote_a uuid;
+  quote_open_a uuid;
   quote_b uuid;
   snapshot_a uuid;
   booking_a uuid;
@@ -246,6 +247,9 @@ BEGIN
   VALUES (tenant_a, customer_a, 'Office quote', stage_a)
   RETURNING id INTO quote_a;
   INSERT INTO public.tenant_quotes (tenant_id, customer_id, title, pipeline_stage_id)
+  VALUES (tenant_a, customer_a, 'Open quote', stage_a)
+  RETURNING id INTO quote_open_a;
+  INSERT INTO public.tenant_quotes (tenant_id, customer_id, title, pipeline_stage_id)
   VALUES (tenant_b, customer_b, 'Other quote', stage_b)
   RETURNING id INTO quote_b;
 
@@ -327,8 +331,18 @@ BEGIN
   END;
   BEGIN
     INSERT INTO public.tenant_quote_acceptance_snapshots (quote_id, tenant_id, payload)
-    VALUES (quote_b, tenant_b, '{"title":"stolen"}'::jsonb);
+    VALUES (quote_open_a, tenant_a, '{"title":"stolen"}'::jsonb);
     RAISE EXCEPTION 'employee insert of a snapshot should be rejected';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+  BEGIN
+    INSERT INTO public.tenant_quote_acceptance_e_signatures (
+      quote_id, tenant_id, signature_kind, typed_full_name
+    )
+    VALUES (quote_open_a, tenant_a, 'typed_name', 'Employee Signer');
+    RAISE EXCEPTION 'employee insert of an e-signature should be rejected';
   EXCEPTION
     WHEN insufficient_privilege THEN
       NULL;
@@ -449,13 +463,17 @@ BEGIN
     INSERT INTO public.tenant_quote_acceptance_e_signatures (
       quote_id, tenant_id, signature_kind, typed_full_name
     )
-    VALUES (quote_a, tenant_a, 'typed_name', 'Portal Signer');
+    VALUES (quote_open_a, tenant_a, 'typed_name', 'Portal Signer');
     RAISE EXCEPTION 'customer portal insert of an e-signature should be rejected';
   EXCEPTION
     WHEN insufficient_privilege THEN
       NULL;
-    WHEN unique_violation THEN
-      RAISE EXCEPTION 'customer portal insert of an e-signature should be rejected';
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%quote not found%' THEN
+        NULL;
+      ELSE
+        RAISE;
+      END IF;
   END;
   BEGIN
     INSERT INTO public.tenant_instant_slot_tokens (
@@ -606,7 +624,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'tenant B booking was changed';
   END IF;
-  IF quote_b IS NULL OR booking_b IS NULL OR stage_b IS NULL THEN
+  IF quote_b IS NULL OR quote_open_a IS NULL OR booking_b IS NULL OR stage_b IS NULL THEN
     RAISE EXCEPTION 'quote booking fixture was incomplete';
   END IF;
 END;
