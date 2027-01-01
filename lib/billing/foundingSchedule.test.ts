@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createFoundingMonthlySchedule,
   foundingMonthlyScheduleCreateParams,
+  releaseFoundingScheduleForYes,
 } from '@/lib/billing/foundingSchedule';
 
 vi.mock('@/lib/billing/platformPlans', () => ({
@@ -58,5 +59,106 @@ describe('founding monthly schedule parameters', () => {
     expect(result).toEqual({ ok: true, scheduleId: 'sub_sched_1', subscriptionId: 'sub_1' });
     expect(stripe.subscriptionSchedules.create).not.toHaveBeenCalled();
     expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+  });
+
+  it('clears cancel_at after release and only then treats the yes as ready', async () => {
+    const stripe = {
+      subscriptions: {
+        retrieve: vi
+          .fn()
+          .mockResolvedValue({ id: 'sub_1', cancel_at: null, cancel_at_period_end: false }),
+        cancel: vi.fn(),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      subscriptionSchedules: {
+        create: vi.fn(),
+        update: vi.fn(),
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_sched_1',
+          status: 'active',
+          subscription: 'sub_1',
+          released_subscription: null,
+        }),
+        release: vi.fn().mockResolvedValue({
+          id: 'sub_sched_1',
+          status: 'released',
+          subscription: null,
+          released_subscription: 'sub_1',
+        }),
+      },
+    };
+    await releaseFoundingScheduleForYes(stripe, 'sub_sched_1');
+    expect(stripe.subscriptionSchedules.release).toHaveBeenCalledWith('sub_sched_1', {
+      preserve_cancel_date: false,
+    });
+    expect(stripe.subscriptions.update).toHaveBeenCalledWith('sub_1', {
+      cancel_at: '',
+      cancel_at_period_end: false,
+    });
+  });
+
+  it('does not treat the yes as ready when clearing cancel_at fails', async () => {
+    const stripe = {
+      subscriptions: {
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_1',
+          cancel_at: 1780000000,
+          cancel_at_period_end: false,
+        }),
+        cancel: vi.fn(),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      subscriptionSchedules: {
+        create: vi.fn(),
+        update: vi.fn(),
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_sched_1',
+          status: 'released',
+          subscription: null,
+          released_subscription: 'sub_1',
+        }),
+        release: vi.fn(),
+      },
+    };
+    await expect(releaseFoundingScheduleForYes(stripe, 'sub_sched_1')).rejects.toThrow(
+      /still set to cancel/,
+    );
+    expect(stripe.subscriptionSchedules.release).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.update).toHaveBeenCalled();
+  });
+
+  it('keeps a schedule that has not started and switches it to release', async () => {
+    const stripe = {
+      subscriptions: {
+        retrieve: vi.fn(),
+        cancel: vi.fn(),
+        update: vi.fn(),
+      },
+      subscriptionSchedules: {
+        create: vi.fn(),
+        update: vi.fn().mockResolvedValue({}),
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_sched_1',
+          status: 'not_started',
+          subscription: null,
+          released_subscription: null,
+          phases: [
+            {
+              start_date: 1772400000,
+              items: [{ price: 'price_business_monthly', quantity: 1 }],
+              discounts: [{ coupon: 'cs_founding_business_half_6mo' }],
+              metadata: { founding_choice: 'monthly_half' },
+            },
+          ],
+        }),
+        release: vi.fn(),
+      },
+    };
+    await releaseFoundingScheduleForYes(stripe, 'sub_sched_1');
+    expect(stripe.subscriptionSchedules.release).not.toHaveBeenCalled();
+    expect(stripe.subscriptionSchedules.update).toHaveBeenCalledWith(
+      'sub_sched_1',
+      expect.objectContaining({ end_behavior: 'release' }),
+    );
   });
 });

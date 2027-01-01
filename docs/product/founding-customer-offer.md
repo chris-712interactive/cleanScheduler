@@ -11,7 +11,7 @@ After the free days, billing managers choose:
 - Half-price monthly for 6 months: Starter $19.50, Business $64.50. Regular price $39 or $129.
 - One payment for 6 months: Starter $97.50, Business $322.50.
 
-Both choices show the regular price, the end date, and that nothing more is charged without a yes. Choosing before day 30 keeps the rest of the free days. Paid time starts when the free days end.
+Both choices show the price, the regular price, and the date the six paid months end. That end date is six months after the free days end, or six months from today if the free days are already over. Nothing more is charged without a yes. Choosing before day 30 keeps the rest of the free days. Paid time starts when the free days end.
 
 Monthly: exactly six discounted invoices, then the subscription ends unless the customer says yes. Prepaid: one payment, no subscription, access until the end date.
 

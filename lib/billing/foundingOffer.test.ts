@@ -4,6 +4,7 @@ import {
   foundingDaysToReachThirtyFromSignup,
   foundingHidesStandardPicker,
   foundingMonthlyInvoiceDates,
+  foundingChoicePaidMonthsEnd,
   foundingOfferEndsAt,
   foundingPaidAccessActive,
   foundingPaidAccessStartsAt,
@@ -92,6 +93,21 @@ describe('founding offer amounts and calendar', () => {
     });
     expect(start.toISOString()).toBe('2026-01-31T00:00:00.000Z');
     expect(foundingOfferEndsAt(start).toISOString()).toBe('2026-07-31T00:00:00.000Z');
+  });
+
+  it('shows the six paid months ending from the free-day end, or from today if they are over', () => {
+    expect(
+      foundingChoicePaidMonthsEnd({
+        now: new Date('2026-01-10T00:00:00.000Z'),
+        freeEndsAt: '2026-01-31T00:00:00.000Z',
+      }).toISOString(),
+    ).toBe('2026-07-31T00:00:00.000Z');
+    expect(
+      foundingChoicePaidMonthsEnd({
+        now: new Date('2026-02-15T00:00:00.000Z'),
+        freeEndsAt: '2026-01-31T00:00:00.000Z',
+      }).toISOString(),
+    ).toBe('2026-08-15T00:00:00.000Z');
   });
 
   it('creates exactly six monthly invoice dates from the 31st and no seventh', () => {

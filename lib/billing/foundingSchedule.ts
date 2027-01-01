@@ -23,7 +23,10 @@ export type FoundingScheduleStripe = {
       params: Stripe.SubscriptionScheduleUpdateParams,
     ) => Promise<Stripe.SubscriptionSchedule>;
     retrieve: (id: string) => Promise<Stripe.SubscriptionSchedule>;
-    release: (id: string) => Promise<unknown>;
+    release: (
+      id: string,
+      params?: { preserve_cancel_date?: boolean },
+    ) => Promise<Stripe.SubscriptionSchedule | unknown>;
     list?: (params: {
       customer: string;
       limit?: number;
@@ -210,11 +213,106 @@ export async function createFoundingMonthlySchedule(
   }
 }
 
+function stripeResourceId(value: string | { id: string } | null | undefined): string | null {
+  if (!value) return null;
+  return typeof value === 'string' ? value : value.id;
+}
+
+function phasePriceId(phase: Stripe.SubscriptionSchedule.Phase | undefined): string | null {
+  const price = phase?.items?.[0]?.price;
+  if (!price) return null;
+  return typeof price === 'string' ? price : price.id;
+}
+
+async function continueUnstartedFoundingSchedule(
+  stripe: FoundingScheduleStripe,
+  schedule: Stripe.SubscriptionSchedule,
+): Promise<void> {
+  const phase = schedule.phases[0];
+  const priceId = phasePriceId(phase);
+  if (!phase || !priceId) {
+    throw new Error('The founding schedule has no price to continue.');
+  }
+  await stripe.subscriptionSchedules.update(schedule.id, {
+    end_behavior: 'release',
+    phases: [
+      {
+        items: [{ price: priceId, quantity: phase.items[0]?.quantity ?? 1 }],
+        discounts: phase.discounts?.map((discount) => ({
+          coupon: typeof discount.coupon === 'string' ? discount.coupon : discount.coupon?.id,
+        })),
+        start_date: phase.start_date,
+        duration: { interval: 'month', interval_count: 6 },
+        metadata: phase.metadata ?? undefined,
+      },
+      {
+        items: [{ price: priceId, quantity: 1 }],
+      },
+    ],
+  });
+}
+
+async function clearFoundingSubscriptionCancel(
+  stripe: FoundingScheduleStripe,
+  subscriptionId: string,
+): Promise<void> {
+  await stripe.subscriptions.update(subscriptionId, {
+    cancel_at: '',
+    cancel_at_period_end: false,
+  });
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (subscription.cancel_at || subscription.cancel_at_period_end) {
+    throw new Error(
+      'The subscription is still set to cancel after the founding schedule was released.',
+    );
+  }
+}
+
+/**
+ * Releases the founding schedule and clears cancel_at so billing can continue.
+ * A schedule that has not started yet is kept and switched to release, because
+ * releasing it would drop the subscription that has not been created.
+ * Safe to retry after a release that already happened.
+ */
 export async function releaseFoundingScheduleForYes(
   stripe: FoundingScheduleStripe,
   scheduleId: string,
 ): Promise<void> {
-  await stripe.subscriptionSchedules.release(scheduleId);
+  let schedule = await stripe.subscriptionSchedules.retrieve(scheduleId);
+  let subscriptionId =
+    stripeResourceId(schedule.subscription) ?? stripeResourceId(schedule.released_subscription);
+
+  if (schedule.status === 'not_started' && !subscriptionId) {
+    await continueUnstartedFoundingSchedule(stripe, schedule);
+    return;
+  }
+
+  if (schedule.status === 'not_started' || schedule.status === 'active') {
+    const released = await stripe.subscriptionSchedules.release(scheduleId, {
+      preserve_cancel_date: false,
+    });
+    if (released && typeof released === 'object') {
+      schedule = released as Stripe.SubscriptionSchedule;
+    }
+    subscriptionId =
+      stripeResourceId(schedule.released_subscription) ??
+      stripeResourceId(schedule.subscription) ??
+      subscriptionId;
+  } else if (schedule.status !== 'released') {
+    throw new Error('The founding schedule cannot be released.');
+  }
+
+  if (!subscriptionId) {
+    const again = await stripe.subscriptionSchedules.retrieve(scheduleId);
+    subscriptionId =
+      stripeResourceId(again.released_subscription) ?? stripeResourceId(again.subscription);
+  }
+  if (!subscriptionId) {
+    throw new Error(
+      'The founding subscription could not be found after the schedule was released.',
+    );
+  }
+  await clearFoundingSubscriptionCancel(stripe, subscriptionId);
 }
 
 export function foundingPlanFromSubscription(

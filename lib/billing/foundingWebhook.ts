@@ -11,7 +11,10 @@ import {
   loadFoundingOffer,
   parseFoundingPlan,
 } from '@/lib/billing/foundingOffer';
-import { createFoundingMonthlySchedule } from '@/lib/billing/foundingSchedule';
+import {
+  createFoundingMonthlySchedule,
+  releaseFoundingScheduleForYes,
+} from '@/lib/billing/foundingSchedule';
 import { getStripe } from '@/lib/stripe/server';
 
 type Admin = SupabaseClient<Database>;
@@ -225,7 +228,7 @@ async function completeMonthlySetup(
 
   if (session.metadata?.founding_choice === 'continue_yes') {
     if (loaded.offer.stripe_schedule_id) {
-      await stripe.subscriptionSchedules.release(loaded.offer.stripe_schedule_id);
+      await releaseFoundingScheduleForYes(stripe, loaded.offer.stripe_schedule_id);
     }
     await admin
       .from('founding_offers')

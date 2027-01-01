@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/Button';
 import {
+  foundingChoicePaidMonthsEnd,
   foundingHalfPriceLabel,
   foundingPrepaidLabel,
   foundingRegularPriceLabel,
@@ -32,6 +33,12 @@ export function FoundingOfferChoices({
   const paid = Boolean(offer.first_paid_at);
   const cardSaved = Boolean(offer.stripe_schedule_id) && !paid;
   const freeEnd = formatDay(offer.free_ends_at);
+  const paidMonthsEnd = formatDay(
+    foundingChoicePaidMonthsEnd({
+      now: new Date(),
+      freeEndsAt: offer.free_ends_at,
+    }).toISOString(),
+  );
   const plans: FoundingPlan[] = ['starter', 'business'];
 
   return (
@@ -62,12 +69,17 @@ export function FoundingOfferChoices({
             </h4>
             <p className={styles.subscribeBlockLead}>
               Regular price {foundingRegularPriceLabel(plan)}/month. Free days end {freeEnd}. The
-              six paid months start after that. Nothing more is charged without a yes.
+              six paid months start after that and end {paidMonthsEnd}. Nothing more is charged
+              without a yes.
             </p>
             <form action={startFoundingCheckout}>
               <input type="hidden" name="tenant_slug" value={tenantSlug} />
               <input type="hidden" name="founding_plan" value={plan} />
               <input type="hidden" name="founding_choice" value="monthly_half" />
+              <p className={styles.subscribeBlockLead}>
+                Half-price monthly {foundingHalfPriceLabel(plan)} for 6 months. Regular price{' '}
+                {foundingRegularPriceLabel(plan)}/month. The six paid months end {paidMonthsEnd}.
+              </p>
               <Button type="submit" variant="secondary">
                 Half-price monthly {foundingHalfPriceLabel(plan)} for 6 months
               </Button>
@@ -76,6 +88,10 @@ export function FoundingOfferChoices({
               <input type="hidden" name="tenant_slug" value={tenantSlug} />
               <input type="hidden" name="founding_plan" value={plan} />
               <input type="hidden" name="founding_choice" value="prepaid" />
+              <p className={styles.subscribeBlockLead}>
+                One payment {foundingPrepaidLabel(plan)} for 6 months. Regular price{' '}
+                {foundingRegularPriceLabel(plan)}/month. The six paid months end {paidMonthsEnd}.
+              </p>
               <Button type="submit" variant="secondary">
                 One payment {foundingPrepaidLabel(plan)} for 6 months
               </Button>

@@ -236,6 +236,14 @@ export function foundingOfferEndsAt(paidAccessStartsAt: Date): Date {
   return addUtcMonthsClamped(paidAccessStartsAt, FOUNDING_PAID_MONTHS);
 }
 
+/** Six paid months end from the free-day end, or from today if those days are over. */
+export function foundingChoicePaidMonthsEnd(input: {
+  now: Date;
+  freeEndsAt: string | null | undefined;
+}): Date {
+  return foundingOfferEndsAt(foundingPaidAccessStartsAt(input));
+}
+
 export function foundingPaidAccessStartsAt(input: {
   now: Date;
   freeEndsAt: string | null | undefined;

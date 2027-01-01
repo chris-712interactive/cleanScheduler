@@ -6,9 +6,14 @@
  *   STRIPE_PLATFORM_PRICE_STARTER_MONTHLY=price_... \
  *   STRIPE_PLATFORM_PRICE_BUSINESS_MONTHLY=price_... \
  *   npx tsx scripts/founding-offer-stripe-test-clock.mts
+ *
+ *   npx tsx scripts/founding-offer-stripe-test-clock.mts --remaining
  */
 import { getStripe } from '../lib/stripe/server';
-import { foundingMonthlyScheduleCreateParams } from '../lib/billing/foundingSchedule';
+import {
+  foundingMonthlyScheduleCreateParams,
+  releaseFoundingScheduleForYes,
+} from '../lib/billing/foundingSchedule';
 import { ensureFoundingHalfCoupon } from '../lib/billing/foundingCoupon';
 import { foundingMonthlyPriceMatches } from '../lib/billing/foundingPrices';
 
@@ -38,6 +43,16 @@ if (!stripe) {
 }
 const failures: string[] = [];
 const clocks: string[] = [];
+const remainingOnly = process.argv.includes('--remaining');
+function plusTwoMonths(unix: number): number {
+  const date = new Date(unix * 1000);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + 2);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return Math.floor(date.getTime() / 1000);
+}
 
 function assert(condition: unknown, message: string) {
   if (!condition) failures.push(message);
@@ -53,8 +68,14 @@ async function waitForClock(clockId: string) {
 }
 
 async function advance(clockId: string, unix: number) {
-  await stripe.testHelpers.testClocks.advance(clockId, { frozen_time: unix });
-  await waitForClock(clockId);
+  const clock = await waitForClock(clockId);
+  let current = clock.frozen_time;
+  while (current < unix) {
+    const next = Math.min(unix, plusTwoMonths(current));
+    await stripe.testHelpers.testClocks.advance(clockId, { frozen_time: next });
+    const ready = await waitForClock(clockId);
+    current = ready.frozen_time;
+  }
 }
 
 async function invoicesFor(customerId: string) {
@@ -62,6 +83,19 @@ async function invoicesFor(customerId: string) {
   return list.data
     .filter((invoice) => invoice.status === 'paid' || invoice.status === 'open')
     .sort((a, b) => (a.created ?? 0) - (b.created ?? 0));
+}
+
+async function waitForPaidInvoice(customerId: string, count: number) {
+  for (let i = 0; i < 20; i += 1) {
+    const paid = (await invoicesFor(customerId)).filter(
+      (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
+    );
+    if (paid.length >= count) return paid;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  return (await invoicesFor(customerId)).filter(
+    (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
+  );
 }
 
 async function attachCard(customerId: string, token: string) {
@@ -130,8 +164,7 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
   assert(beforeFreeEnd.length === 0, `${plan}: nothing should be charged before the free days end`);
 
   await advance(clock.id, freeEnds + 60);
-  const afterStart = await invoicesFor(customer.id);
-  const paidAfterStart = afterStart.filter((invoice) => invoice.status === 'paid');
+  const paidAfterStart = await waitForPaidInvoice(customer.id, 1);
   assert(paidAfterStart.length >= 1, `${plan}: first paid invoice missing after free days`);
   if (paidAfterStart[0]) {
     assert(
@@ -150,9 +183,7 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
   for (const iso of monthEnds) {
     await advance(clock.id, Math.floor(Date.parse(iso) / 1000) + 60);
   }
-  const six = (await invoicesFor(customer.id)).filter(
-    (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
-  );
+  const six = await waitForPaidInvoice(customer.id, 6);
   assert(six.length === 6, `${plan}: expected 6 paid invoices, got ${six.length}`);
   for (const invoice of six) {
     assert(
@@ -168,44 +199,87 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
   assert(afterSeventh.length === 6, `${plan}: a seventh paid invoice was created`);
 }
 
-async function runEarlyAndLateYes() {
-  const priceId = businessPrice;
+async function runEarlyYes(
+  plan: 'starter' | 'business',
+  priceId: string,
+  halfCents: number,
+  regularCents: number,
+) {
   const start = Math.floor(Date.parse('2026-01-31T12:00:00.000Z') / 1000);
   const freeEnds = Math.floor(Date.parse('2026-03-02T12:00:00.000Z') / 1000);
-  const offerEnds = Math.floor(Date.parse('2026-09-02T12:00:00.000Z') / 1000);
-
-  const earlyClock = await stripe.testHelpers.testClocks.create({
+  const clock = await stripe.testHelpers.testClocks.create({
     frozen_time: start,
-    name: 'founding-early-yes',
+    name: `founding-early-yes-${plan}`,
   });
-  clocks.push(earlyClock.id);
-  const earlyCustomer = await stripe.customers.create({
-    test_clock: earlyClock.id,
-    email: `founding-early-${earlyClock.id}@example.test`,
+  clocks.push(clock.id);
+  const customer = await stripe.customers.create({
+    test_clock: clock.id,
+    email: `founding-early-${plan}-${clock.id}@example.test`,
   });
-  const earlyPm = await attachCard(earlyCustomer.id, 'tok_visa');
-  const earlySchedule = await stripe.subscriptionSchedules.create(
+  const paymentMethodId = await attachCard(customer.id, 'tok_visa');
+  const schedule = await stripe.subscriptionSchedules.create(
     foundingMonthlyScheduleCreateParams({
-      customerId: earlyCustomer.id,
-      plan: 'business',
+      customerId: customer.id,
+      plan,
       priceId,
-      paymentMethodId: earlyPm,
-      tenantId: 'clock-early',
-      tenantSlug: 'clock-early',
+      paymentMethodId,
+      tenantId: `clock-early-${plan}`,
+      tenantSlug: `clock-early-${plan}`,
       freeEndsAt: new Date(freeEnds * 1000).toISOString(),
       now: new Date(start * 1000),
     }),
   );
-  await advance(earlyClock.id, freeEnds + 60);
-  await stripe.subscriptionSchedules.release(earlySchedule.id);
-  await advance(earlyClock.id, offerEnds + 86400);
-  const earlyPaid = (await invoicesFor(earlyCustomer.id)).filter(
-    (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
+  await advance(clock.id, freeEnds + 60);
+  const firstPaid = await waitForPaidInvoice(customer.id, 1);
+  assert(firstPaid.length >= 1, `${plan} early yes: first invoice should be paid before release`);
+  assert(
+    firstPaid[0]?.amount_paid === halfCents,
+    `${plan} early yes: first invoice should be the discounted price`,
   );
-  assert(earlyPaid.length >= 7, 'early yes should keep billing after the founding months');
-  const lastEarly = earlyPaid[earlyPaid.length - 1];
-  assert(lastEarly?.amount_paid === 12900, 'early yes should charge the regular Business price');
+  await releaseFoundingScheduleForYes(stripe, schedule.id);
+  const subscriptionId =
+    typeof schedule.subscription === 'string'
+      ? schedule.subscription
+      : (schedule.subscription?.id ?? null);
+  if (subscriptionId) {
+    const released = await stripe.subscriptions.retrieve(subscriptionId);
+    assert(!released.cancel_at, `${plan} early yes: cancel_at should be cleared after release`);
+    assert(
+      !released.cancel_at_period_end,
+      `${plan} early yes: cancel_at_period_end should be cleared after release`,
+    );
+  }
 
+  const monthEnds = [
+    '2026-04-02T12:00:00.000Z',
+    '2026-05-02T12:00:00.000Z',
+    '2026-06-02T12:00:00.000Z',
+    '2026-07-02T12:00:00.000Z',
+    '2026-08-02T12:00:00.000Z',
+    '2026-09-02T12:00:00.000Z',
+  ];
+  for (const iso of monthEnds) {
+    await advance(clock.id, Math.floor(Date.parse(iso) / 1000) + 60);
+  }
+  const paid = await waitForPaidInvoice(customer.id, 7);
+  assert(paid.length >= 7, `${plan} early yes should keep billing after the founding months`);
+  for (const invoice of paid.slice(0, 6)) {
+    assert(
+      invoice.amount_paid === halfCents,
+      `${plan} early yes: founding invoice ${invoice.id} was ${invoice.amount_paid}, expected ${halfCents}`,
+    );
+  }
+  assert(
+    paid[6]?.amount_paid === regularCents,
+    `${plan} early yes: the invoice after the sixth discounted one should be ${regularCents}`,
+  );
+}
+
+async function runLateYes() {
+  const priceId = businessPrice;
+  const start = Math.floor(Date.parse('2026-01-31T12:00:00.000Z') / 1000);
+  const freeEnds = Math.floor(Date.parse('2026-03-02T12:00:00.000Z') / 1000);
+  const offerEnds = Math.floor(Date.parse('2026-09-02T12:00:00.000Z') / 1000);
   const lateClock = await stripe.testHelpers.testClocks.create({
     frozen_time: start,
     name: 'founding-late-yes',
@@ -229,18 +303,14 @@ async function runEarlyAndLateYes() {
     }),
   );
   await advance(lateClock.id, offerEnds + 86400);
-  const lateBeforeYes = (await invoicesFor(lateCustomer.id)).filter(
-    (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
-  );
+  const lateBeforeYes = await waitForPaidInvoice(lateCustomer.id, 6);
   assert(lateBeforeYes.length === 6, 'late yes path should stop after six founding invoices');
   await stripe.subscriptions.create({
     customer: lateCustomer.id,
     items: [{ price: priceId }],
     default_payment_method: latePm,
   });
-  const lateAfterYes = (await invoicesFor(lateCustomer.id)).filter(
-    (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
-  );
+  const lateAfterYes = await waitForPaidInvoice(lateCustomer.id, 7);
   assert(lateAfterYes.length === 7, 'late yes should create the first regular invoice');
   assert(
     lateAfterYes[6]?.amount_paid === 12900,
@@ -277,19 +347,26 @@ async function runDeclinedCard() {
     typeof schedule.subscription === 'string'
       ? schedule.subscription
       : (schedule.subscription?.id ?? null);
-  if (subscriptionId) {
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-    assert(
-      subscription.status === 'incomplete' || subscription.status === 'past_due',
-      `declined card should not leave an active subscription, got ${subscription.status}`,
-    );
-  } else {
+  let invoiceStatus: string | null = null;
+  let subscriptionStatus: string | null = null;
+  for (let i = 0; i < 20; i += 1) {
     const invoices = await invoicesFor(customer.id);
-    assert(
-      invoices.every((invoice) => invoice.status !== 'paid'),
-      'declined card should not produce a paid invoice',
-    );
+    invoiceStatus = invoices[0]?.status ?? null;
+    if (subscriptionId) {
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+      subscriptionStatus = subscription.status;
+    }
+    if (invoiceStatus === 'open' && subscriptionStatus === 'past_due') break;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
   }
+  assert(
+    invoiceStatus === 'open',
+    `declined card should leave the invoice open, got ${invoiceStatus}`,
+  );
+  assert(
+    subscriptionStatus === 'past_due',
+    `declined card should leave the subscription past_due, got ${subscriptionStatus}`,
+  );
   const declinedPaid = (await invoicesFor(customer.id)).filter(
     (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
   );
@@ -309,9 +386,13 @@ async function deleteClocks() {
 }
 
 try {
-  await runPlan('business', businessPrice, 6450);
-  await runPlan('starter', starterPrice, 1950);
-  await runEarlyAndLateYes();
+  if (!remainingOnly) {
+    await runPlan('business', businessPrice, 6450);
+    await runPlan('starter', starterPrice, 1950);
+  }
+  await runEarlyYes('business', businessPrice, 6450, 12900);
+  await runEarlyYes('starter', starterPrice, 1950, 3900);
+  await runLateYes();
   await runDeclinedCard();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
