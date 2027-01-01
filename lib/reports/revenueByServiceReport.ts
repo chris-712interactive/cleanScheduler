@@ -4,6 +4,7 @@ import { effectiveLineSubtotalCents } from '@/lib/tenant/quoteTotals';
 import type { ReportSummaryLine } from '@/lib/reports/types';
 import { formatUsdFromCents } from '@/lib/format/money';
 import {
+  loadPagedRowsForIdChunks,
   loadPagedTenantInvoiceRows,
   OUTSTANDING_INVOICE_PAGE_SIZE,
 } from '@/lib/billing/outstandingInvoices';
@@ -55,28 +56,25 @@ export async function runRevenueByServiceReport(
     };
   }
 
-  const quoteIds = new Set(quotes.map((q) => q.id));
-  const lines = (
-    await loadPagedTenantInvoiceRows<{
-      id: string;
-      quote_id: string;
-      service_label: string;
-      amount_cents: number;
-      line_discount_kind: QuoteLineDiscountKind;
-      line_discount_value: number;
-    }>((afterId) => {
-      let query = db
-        .from('tenant_quote_line_items')
-        .select(
-          'id, quote_id, service_label, amount_cents, line_discount_kind, line_discount_value',
-        )
-        .eq('tenant_id', tenantId)
-        .order('id', { ascending: true })
-        .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
-      if (afterId) query = query.gt('id', afterId);
-      return query;
-    })
-  ).filter((line) => quoteIds.has(line.quote_id));
+  const quoteIds = quotes.map((q) => q.id);
+  const lines = await loadPagedRowsForIdChunks<{
+    id: string;
+    quote_id: string;
+    service_label: string;
+    amount_cents: number;
+    line_discount_kind: QuoteLineDiscountKind;
+    line_discount_value: number;
+  }>(quoteIds, (chunk, afterId) => {
+    let query = db
+      .from('tenant_quote_line_items')
+      .select('id, quote_id, service_label, amount_cents, line_discount_kind, line_discount_value')
+      .eq('tenant_id', tenantId)
+      .in('quote_id', chunk)
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    return query;
+  });
 
   const map = new Map<string, { count: number; cents: number }>();
 
