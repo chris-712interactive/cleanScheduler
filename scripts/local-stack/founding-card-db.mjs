@@ -61,8 +61,14 @@ try {
   if (ok > 6) {
     throw new Error(`concurrent reservations exceeded daily count: ${ok}`);
   }
+  await psql(`delete from public.tenants where id = '${tenant}'`);
   console.log(`founding-card-db: concurrent daily count passed (${ok} accepted)`);
 } catch (error) {
+  try {
+    await psql(`delete from public.tenants where id = '${tenant}'`);
+  } catch {
+    // Keep the original failure.
+  }
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 }
