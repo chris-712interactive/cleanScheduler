@@ -215,6 +215,30 @@ export async function ensureCustomerPortalInvite(options: {
     };
   }
 
+  if (sendEmail) {
+    const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const { data: recentInvite } = await options.admin
+      .from('customer_portal_invites')
+      .select('token, created_at')
+      .eq('customer_id', options.customerId)
+      .eq('tenant_id', options.tenantId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (recentInvite?.token) {
+      const portalOrigin = await getCustomerPortalOriginForTenant(options.admin, options.tenantId);
+      return {
+        ok: true,
+        token: recentInvite.token,
+        acceptUrl: buildAcceptUrl(portalOrigin, recentInvite.token, options.returnPath),
+        email,
+        emailed: false,
+        alreadyLinked: false,
+      };
+    }
+  }
+
   let token = sendEmail ? null : await findActiveInviteToken(options.admin, options.customerId);
 
   if (!token) {

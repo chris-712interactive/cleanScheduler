@@ -56,7 +56,7 @@ export function TopBar({
   navItems,
   mobileNav,
   searchSlot,
-  hideThemeToggleOnNarrow = false,
+  hideThemeToggleOnNarrow = true,
   compactBrandOnNarrow = false,
   hideMobileNav = false,
   hideBrandMarkOnNarrow = false,

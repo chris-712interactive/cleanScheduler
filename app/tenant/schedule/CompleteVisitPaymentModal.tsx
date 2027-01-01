@@ -530,7 +530,8 @@ export function CompleteVisitPaymentModal({
                 <p className={styles.stepTitle}>{STEP_LABELS[currentStep]}</p>
               </div>
 
-              {canAttachProofPhotos ? (
+              {canAttachProofPhotos &&
+              (currentStep === 'send-invoice' || currentStep === 'payment-details') ? (
                 <ProofPhotoCapture
                   photos={proofPhotos}
                   onPhotosChange={setProofPhotos}

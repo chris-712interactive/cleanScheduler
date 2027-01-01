@@ -32,6 +32,7 @@ import { getInvoiceRelatedRecords } from '@/lib/tenant/relatedRecords';
 import { parseInvoiceLineItems } from '@/lib/billing/invoiceLineItems';
 import { RelatedRecordsPanel } from '@/app/tenant/RelatedRecordsPanel';
 import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
+import { formatInvoiceDueDate } from '@/lib/billing/invoiceCalendarDate';
 import styles from '../../billing.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -135,6 +136,16 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
     visit_id: inv.visit_id,
     propertyLabel,
   });
+  const { data: recipientRow } = await db
+    .from('customers')
+    .select('customer_identities ( email, full_name, first_name, last_name )')
+    .eq('id', inv.customer_id)
+    .eq('tenant_id', membership.tenantId)
+    .maybeSingle();
+  const recipientIdentity = Array.isArray(recipientRow?.customer_identities)
+    ? recipientRow?.customer_identities[0]
+    : recipientRow?.customer_identities;
+  const recipientEmail = recipientIdentity?.email?.trim() || null;
 
   return (
     <>
@@ -232,7 +243,8 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                   {isResendConfigured() ? (
                     <>
                       <p className={styles.invoiceActionHint}>
-                        Emails a summary and a link to the customer portal invoice.
+                        Emails a summary and a link to the customer portal invoice
+                        {recipientEmail ? ` at ${recipientEmail}` : ''}.
                       </p>
                       <form action={sendTenantInvoiceEmailAction}>
                         <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
@@ -241,6 +253,15 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                           Send invoice email
                         </Button>
                       </form>
+                      {inv.status === 'open' ? (
+                        <form action={sendTenantInvoiceEmailAction}>
+                          <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
+                          <input type="hidden" name="invoice_id" value={inv.id} />
+                          <Button type="submit" variant="secondary" fullWidth>
+                            Send reminder
+                          </Button>
+                        </form>
+                      ) : null}
                     </>
                   ) : (
                     <p className={styles.invoiceActionHint}>
@@ -333,7 +354,14 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                 { key: 'Balance', value: formatUsdFromCents(Math.max(0, remaining)) },
                 {
                   key: 'Due',
-                  value: inv.due_date ? new Date(String(inv.due_date)).toLocaleDateString() : '—',
+                  value: inv.due_date
+                    ? (formatInvoiceDueDate(String(inv.due_date), tenantRow?.timezone) ??
+                      String(inv.due_date))
+                    : '—',
+                },
+                {
+                  key: 'Recipient',
+                  value: recipientEmail ?? 'No email on file',
                 },
                 { key: 'Notes', value: inv.notes?.trim() || '—' },
                 ...('imported_invoice_id' in inv && inv.imported_invoice_id

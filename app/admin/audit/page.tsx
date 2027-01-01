@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
 import { loadAdminAuditLog, loadAdminAuditWorkspaces } from '@/lib/admin/loadAdminAuditLog';
+import { parseUuidParam } from '@/lib/admin/chunkIds';
 import styles from '../tenants/tenants.module.scss';
 import { SupportSessionAudit } from './SupportSessionAudit';
 
@@ -23,12 +24,17 @@ function firstParam(value: string | string[] | undefined): string | null {
 export default async function AdminAuditLogPage({ searchParams }: PageProps) {
   await requirePlatformAdmin('/audit');
   const sp = await searchParams;
-  const workspaceId = firstParam(sp.workspace)?.trim() || null;
+  const workspaceRaw = firstParam(sp.workspace)?.trim() || null;
+  const workspaceId = parseUuidParam(workspaceRaw);
+  const workspaceInvalid = Boolean(workspaceRaw) && !workspaceId;
   const admin = createAdminClient();
-  const [workspaces, audit] = await Promise.all([
+  const [workspaceLoad, audit] = await Promise.all([
     loadAdminAuditWorkspaces(admin),
-    loadAdminAuditLog(admin, workspaceId),
+    workspaceInvalid
+      ? Promise.resolve({ rows: [], error: 'Choose a workspace from the list.' })
+      : loadAdminAuditLog(admin, workspaceId),
   ]);
+  const workspaces = workspaceLoad.workspaces;
 
   return (
     <>
@@ -37,7 +43,7 @@ export default async function AdminAuditLogPage({ searchParams }: PageProps) {
         description="Security-sensitive actions across the platform, including support sessions and account creation fingerprints (IP / user-agent)."
       />
 
-      <SupportSessionAudit />
+      <SupportSessionAudit workspaceId={workspaceInvalid ? null : workspaceId} />
 
       <Card title="Filter by workspace">
         <form action="/audit" method="get" className={styles.searchForm}>
@@ -56,6 +62,13 @@ export default async function AdminAuditLogPage({ searchParams }: PageProps) {
               ))}
             </select>
           </label>
+          {workspaceLoad.error ? <p className={styles.empty}>{workspaceLoad.error}</p> : null}
+          {workspaceLoad.truncated ? (
+            <p className={styles.empty}>Showing the first {workspaces.length} workspaces.</p>
+          ) : null}
+          {workspaceInvalid ? (
+            <p className={styles.empty}>That workspace filter is not a valid workspace id.</p>
+          ) : null}
           <div className={styles.searchActions}>
             <Button type="submit" variant="primary">
               Filter

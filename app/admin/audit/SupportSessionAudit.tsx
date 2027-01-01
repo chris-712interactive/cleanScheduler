@@ -16,14 +16,16 @@ type ActionRow = {
   actorUserId: string | null;
 };
 
-export async function SupportSessionAudit() {
+export async function SupportSessionAudit({ workspaceId }: { workspaceId?: string | null }) {
   const admin = createAdminClient();
   const nowMs = Date.now();
-  const { data: sessions, error: sessionError } = await admin
+  let sessionQuery = admin
     .from('masquerade_sessions')
     .select('id, admin_user_id, target_tenant_id, started_at, ended_at, consent_grant_id')
     .order('started_at', { ascending: false })
     .limit(40);
+  if (workspaceId) sessionQuery = sessionQuery.eq('target_tenant_id', workspaceId);
+  const { data: sessions, error: sessionError } = await sessionQuery;
 
   if (sessionError) {
     if (supportSchemaMissing(sessionError)) {
@@ -42,11 +44,13 @@ export async function SupportSessionAudit() {
     );
   }
 
-  const { data: actions, error: actionError } = await admin
+  let actionQuery = admin
     .from('masquerade_session_actions')
     .select('id, tenant_id, masquerade_session_id, actor_user_id, action, detail, created_at')
     .order('created_at', { ascending: false })
     .limit(200);
+  if (workspaceId) actionQuery = actionQuery.eq('tenant_id', workspaceId);
+  const { data: actions, error: actionError } = await actionQuery;
 
   if (actionError) {
     return (

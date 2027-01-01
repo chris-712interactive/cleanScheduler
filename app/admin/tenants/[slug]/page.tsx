@@ -81,6 +81,7 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
   const entryError = firstParam(sp.error);
   const trialFlash = firstParam(sp.trial);
   const planFlash = firstParam(sp.plan);
+  const usersPage = Math.max(1, Number.parseInt(firstParam(sp.users) ?? '1', 10) || 1);
 
   const admin = createAdminClient();
   const { data: tenant, error } = await admin
@@ -162,7 +163,7 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
   ]);
 
   const [workspaceUsers, recentActivity] = await Promise.all([
-    loadAdminTenantUsers(admin, tenant.id),
+    loadAdminTenantUsers(admin, tenant.id, usersPage),
     loadAdminTenantRecentActivity(admin, tenant.id),
   ]);
 
@@ -378,28 +379,50 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
           </Card>
 
           <Card title="Users" description="People with a membership on this workspace.">
-            {workspaceUsers.length === 0 ? (
+            {workspaceUsers.error ? (
+              <p className={styles.empty}>Could not load workspace users. {workspaceUsers.error}</p>
+            ) : workspaceUsers.users.length === 0 ? (
               <p className={styles.empty}>No workspace users yet.</p>
             ) : (
-              <ul className={styles.list}>
-                {workspaceUsers.map((user) => (
-                  <li key={user.userId} className={styles.row}>
-                    <div className={styles.rowMain}>
-                      <span className={styles.name}>{user.name}</span>
-                      <span className={styles.hint}>{user.email ?? 'No email'}</span>
-                    </div>
-                    <div className={styles.meta}>
-                      <span className={styles.badge}>{user.role}</span>
-                      <span className={styles.badge}>{user.active ? 'Active' : 'Inactive'}</span>
-                      <span className={styles.hint}>
-                        {user.lastSignInAt
-                          ? `Last sign-in ${new Date(user.lastSignInAt).toLocaleString()}`
-                          : 'Never signed in'}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className={styles.list}>
+                  {workspaceUsers.users.map((user) => (
+                    <li key={user.userId} className={styles.row}>
+                      <div className={styles.rowMain}>
+                        <span className={styles.name}>{user.name}</span>
+                        <span className={styles.hint}>{user.email ?? 'No email'}</span>
+                      </div>
+                      <div className={styles.meta}>
+                        <span className={styles.badge}>{user.role}</span>
+                        <span className={styles.badge}>{user.active ? 'Active' : 'Inactive'}</span>
+                        <span className={styles.hint}>
+                          {user.lastSignInAt
+                            ? `Last sign-in ${formatWorkspaceDateTime(user.lastSignInAt, workspaceTimeZone)}`
+                            : 'Never signed in'}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {workspaceUsers.totalCount > workspaceUsers.pageSize ? (
+                  <p className={styles.empty}>
+                    {workspaceUsers.page > 1 ? (
+                      <Link href={`/tenants/${tenant.slug}?users=${workspaceUsers.page - 1}`}>
+                        Previous users
+                      </Link>
+                    ) : null}
+                    {workspaceUsers.page > 1 &&
+                    workspaceUsers.page * workspaceUsers.pageSize < workspaceUsers.totalCount
+                      ? ' · '
+                      : null}
+                    {workspaceUsers.page * workspaceUsers.pageSize < workspaceUsers.totalCount ? (
+                      <Link href={`/tenants/${tenant.slug}?users=${workspaceUsers.page + 1}`}>
+                        Next users
+                      </Link>
+                    ) : null}
+                  </p>
+                ) : null}
+              </>
             )}
           </Card>
 
@@ -418,7 +441,7 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                       <span className={styles.hint}>
                         {event.actorName}
                         {' · '}
-                        {new Date(event.createdAt).toLocaleString()}
+                        {formatWorkspaceDateTime(event.createdAt, workspaceTimeZone)}
                         {event.detail ? ` · ${event.detail}` : ''}
                       </span>
                     </div>
@@ -459,13 +482,13 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                     {
                       key: 'Activated',
                       value: billing.activated_at
-                        ? new Date(String(billing.activated_at)).toLocaleString()
+                        ? formatWorkspaceDateTime(String(billing.activated_at), workspaceTimeZone)
                         : '—',
                     },
                     {
                       key: 'Canceled',
                       value: billing.canceled_at
-                        ? new Date(String(billing.canceled_at)).toLocaleString()
+                        ? formatWorkspaceDateTime(String(billing.canceled_at), workspaceTimeZone)
                         : '—',
                     },
                     {
@@ -498,7 +521,10 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                     {
                       key: 'Admin grant',
                       value: billing.admin_granted_at
-                        ? new Date(String(billing.admin_granted_at)).toLocaleString()
+                        ? formatWorkspaceDateTime(
+                            String(billing.admin_granted_at),
+                            workspaceTimeZone,
+                          )
                         : '—',
                     },
                     {

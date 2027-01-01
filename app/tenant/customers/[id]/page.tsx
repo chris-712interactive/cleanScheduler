@@ -315,7 +315,7 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
         description={
           profile?.company_name?.trim()
             ? `${profile.company_name.trim()} · Contact and locations for this account.`
-            : 'Contact details, primary service location, and workspace notes.'
+            : 'Contact details, main service address, and workspace notes.'
         }
         actions={
           <div className={styles.headerActions}>
@@ -328,6 +328,21 @@ export default async function TenantCustomerDetailPage({ params, searchParams }:
                 className={styles.headerActionLink}
               >
                 Message customer
+              </Link>
+            ) : null}
+            {hasPermission(billingPermissions, 'quotes.manage') ? (
+              <Link href={`/quotes/new?customer_id=${id}`} className={styles.headerActionLink}>
+                Create quote
+              </Link>
+            ) : null}
+            {hasPermission(billingPermissions, 'schedule.manage') ? (
+              <Link
+                href={`/schedule/new?customer_id=${id}${
+                  primary?.id ? `&property_id=${primary.id}` : ''
+                }`}
+                className={styles.headerActionLink}
+              >
+                Schedule
               </Link>
             ) : null}
             <Link href="/customers" className={styles.backLink}>

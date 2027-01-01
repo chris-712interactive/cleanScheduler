@@ -67,7 +67,7 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
   const [slugStatus, setSlugStatus] = useState<{
     tone: 'idle' | 'checking' | 'ok' | 'warn' | 'error';
     message: string;
-  }>({ tone: 'idle', message: 'Choose a unique slug for your workspace URL.' });
+  }>({ tone: 'idle', message: 'Choose a unique web address for your workspace.' });
   const celebratedSlugRef = useRef<string | null>(null);
 
   const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
@@ -89,7 +89,7 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
 
   useEffect(() => {
     if (!slug.trim()) {
-      setSlugStatus({ tone: 'idle', message: 'Choose a unique slug for your workspace URL.' });
+      setSlugStatus({ tone: 'idle', message: 'Choose a unique web address for your workspace.' });
       return;
     }
 
@@ -120,7 +120,7 @@ export function TenantOnboardingForm({ domainSuffix }: { domainSuffix: string })
           message: payload.message,
         });
       } catch {
-        setSlugStatus({ tone: 'error', message: 'Could not check slug right now.' });
+        setSlugStatus({ tone: 'error', message: 'Could not check that web address right now.' });
       }
     }, SLUG_CHECK_DEBOUNCE_MS);
 

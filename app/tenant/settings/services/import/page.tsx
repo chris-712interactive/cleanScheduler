@@ -27,7 +27,7 @@ export default async function TenantServiceImportPage() {
       <PageHeader
         title="Import services"
         description="Upload a Jobber, Housecall Pro, or spreadsheet price list. Preview every row before anything is saved."
-        breadcrumbs={[{ label: 'Job types', href: '/settings/services' }, { label: 'Import' }]}
+        breadcrumbs={[{ label: 'Services', href: '/settings/services' }, { label: 'Import' }]}
         actions={
           <Link href="/settings/services" className={styles.backLink}>
             ← Back to job types

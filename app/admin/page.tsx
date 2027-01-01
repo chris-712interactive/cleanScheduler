@@ -35,13 +35,14 @@ export default async function AdminDashboardPage() {
       countLeadsByStage(admin),
       listSalesLeads(admin, { stage: 'trial' }),
     ]);
-    const grantedTrialTenants = await loadAdminGrantedTenantIds(
+    const grantedLookup = await loadAdminGrantedTenantIds(
       admin,
       trialLeads.map((lead) => lead.tenant_id).filter((id): id is string => Boolean(id)),
     );
-    const grantedTrialCount = trialLeads.filter(
-      (lead) => lead.tenant_id && grantedTrialTenants.has(lead.tenant_id),
-    ).length;
+    const grantedTrialCount = grantedLookup.error
+      ? 0
+      : trialLeads.filter((lead) => lead.tenant_id && grantedLookup.granted.has(lead.tenant_id))
+          .length;
     const trialsOnBoard = Math.max(0, counts.trial - grantedTrialCount);
     const openCount =
       counts.new +
@@ -159,19 +160,30 @@ export default async function AdminDashboardPage() {
               </StatusPill>
             </div>
           </Card>
+          {stats.statsError ? (
+            <Card title="Could not load platform stats">
+              <p>{stats.statsError}</p>
+            </Card>
+          ) : null}
           <Card
             title="MRR"
             description="Active Stripe subscriptions only. Trials, admin grants, and founding offers stay out."
           >
             <div className={styles.metric}>
-              <span className={styles.metricValue}>
-                {formatPlatformMrrLabel(stats.estimatedMrrCents)}
-              </span>
-              <StatusPill tone={stats.estimatedMrrCents > 0 ? 'success' : 'neutral'}>
-                {stats.activePaidSubscriptions > 0
-                  ? `${stats.activePaidSubscriptions} paying`
-                  : 'No paid subscriptions yet'}
-              </StatusPill>
+              {stats.foundingOffersError ? (
+                <p>Could not load founding offers, so MRR is hidden. {stats.foundingOffersError}</p>
+              ) : (
+                <>
+                  <span className={styles.metricValue}>
+                    {formatPlatformMrrLabel(stats.estimatedMrrCents)}
+                  </span>
+                  <StatusPill tone={stats.estimatedMrrCents > 0 ? 'success' : 'neutral'}>
+                    {stats.activePaidSubscriptions > 0
+                      ? `${stats.activePaidSubscriptions} paying`
+                      : 'No paid subscriptions yet'}
+                  </StatusPill>
+                </>
+              )}
               <p className={styles.metricNote}>
                 {stats.tenantsOnTrial} on trial · {stats.adminGrantedSubscriptions} admin grant
                 {stats.adminGrantedSubscriptions === 1 ? '' : 's'}
@@ -217,23 +229,30 @@ export default async function AdminDashboardPage() {
           title="Trials past end date"
           description="Workspaces still marked trialing after the trial end date. Status is not changed from this list."
         >
-          {stats.overdueTrials.length === 0 ? (
+          {stats.overdueTrialsError ? (
+            <p>Could not load overdue trials. {stats.overdueTrialsError}</p>
+          ) : stats.overdueTrials.length === 0 ? (
             <p>No trials are past their end date.</p>
           ) : (
-            <ul className={styles.overdueList}>
-              {stats.overdueTrials.map((trial) => (
-                <li key={trial.tenantId} className={styles.overdueRow}>
-                  <Link href={`/tenants/${trial.tenantSlug}`}>{trial.tenantName}</Link>
-                  <span>
-                    Ended {new Date(trial.trialEndsAt).toLocaleDateString()}
-                    {' · '}
-                    {trial.hasStripeSubscription
-                      ? 'Stripe subscription linked'
-                      : 'No Stripe subscription'}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className={styles.overdueList}>
+                {stats.overdueTrials.map((trial) => (
+                  <li key={trial.tenantId} className={styles.overdueRow}>
+                    <Link href={`/tenants/${trial.tenantSlug}`}>{trial.tenantName}</Link>
+                    <span>
+                      Ended {new Date(trial.trialEndsAt).toLocaleDateString()}
+                      {' · '}
+                      {trial.hasStripeSubscription
+                        ? 'Stripe subscription linked'
+                        : 'No Stripe subscription'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {stats.overdueTrialsTruncated ? (
+                <p>Showing the first {stats.overdueTrials.length} overdue trials.</p>
+              ) : null}
+            </>
           )}
         </Card>
 

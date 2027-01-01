@@ -151,7 +151,7 @@ export function VisitCrewAssignForm({
         />
         {employeeOptions.length === 0 ? (
           <p className={styles.crewEmpty}>
-            No active workspace members yet. Add people under Employees.
+            No active workspace members yet. Add people under Team.
           </p>
         ) : (
           <ul className={styles.crewList}>

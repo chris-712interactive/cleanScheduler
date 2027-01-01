@@ -15,7 +15,9 @@ function mockAdmin(rows: unknown[], error: { message: string } | null = null) {
             calls.column = column;
             calls.values = values;
             return {
-              order: () => Promise.resolve({ data: rows, error }),
+              order: () => ({
+                range: () => Promise.resolve({ data: rows, error }),
+              }),
             };
           },
         }),
@@ -31,6 +33,9 @@ describe('loadCustomerSupportThreads', () => {
     await expect(loadCustomerSupportThreads(admin as never, [])).resolves.toEqual({
       threads: [],
       error: null,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
     });
   });
 

@@ -42,7 +42,7 @@ export default async function TenantIntegrationsSettingsPage({
   const canEdit = canManageTeamInvitesAndRoles(membership.role);
   const admin = createAdminClient();
 
-  const [{ data: billing }, tier, quickBooksAccess] = await Promise.all([
+  const [{ data: billing }, tier, quickBooksAccess, { data: tenantRow }] = await Promise.all([
     admin
       .from('tenant_billing_accounts')
       .select('status')
@@ -50,7 +50,9 @@ export default async function TenantIntegrationsSettingsPage({
       .maybeSingle(),
     resolveTenantEntitlementPlan(admin, membership.tenantId),
     loadQuickBooksSyncAccess(admin, membership.tenantId),
+    admin.from('tenants').select('timezone').eq('id', membership.tenantId).maybeSingle(),
   ]);
+  const tenantTimezone = tenantRow?.timezone?.trim() || 'America/New_York';
 
   const apiTierEnabled = isFeatureEnabled(tier, 'fullApiWebhooks');
   const quickBooksEntitled = quickBooksAccess.allowed;
@@ -158,6 +160,7 @@ export default async function TenantIntegrationsSettingsPage({
             integrationUsed={integrationUsed}
             apiKeys={apiKeys}
             webhookEndpoints={webhookEndpoints}
+            tenantTimezone={tenantTimezone}
           />
         ) : (
           <div className={styles.settingsSection}>

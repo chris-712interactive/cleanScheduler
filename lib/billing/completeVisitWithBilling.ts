@@ -397,6 +397,26 @@ export async function applyVisitCompletionBilling(
     const notes = completionPaymentNotes(method, reference);
 
     if (!alreadyPaid) {
+      const { data: existingPayment } = await admin
+        .from('tenant_invoice_payments')
+        .select('id')
+        .eq('tenant_id', params.tenantId)
+        .eq('invoice_id', created.invoiceId)
+        .limit(1)
+        .maybeSingle();
+      if (existingPayment?.id) {
+        return {
+          invoiceId: created.invoiceId,
+          addonInvoiceId: null,
+          emailed: false,
+          amountCents,
+          collectedAmountCents: parsedAmount.cents,
+          coverageStatus: null,
+          coverageGrantId: null,
+          coverageMakeupId: null,
+          reusedInvoice: true,
+        };
+      }
       const now = new Date().toISOString();
       const { data: paymentRow, error: payErr } = await admin
         .from('tenant_invoice_payments')

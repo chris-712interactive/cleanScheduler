@@ -262,7 +262,7 @@ export async function createTenantCustomer(
   revalidatePath('/tenant', 'page');
   revalidatePath('/tenant/customers', 'page');
   revalidatePath('/tenant/customers/new', 'page');
-  redirect('/customers');
+  redirect(`/customers/${customerId}`);
 }
 
 export async function updateTenantCustomer(

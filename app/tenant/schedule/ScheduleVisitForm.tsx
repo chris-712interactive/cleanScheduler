@@ -174,7 +174,7 @@ export function ScheduleVisitForm({
       messages.push('Select a location for this consultation.');
     }
     if (isConsultation && consultationServiceTypes.length === 0) {
-      messages.push('Add a job type under Settings → Job types before scheduling.');
+      messages.push('Add a service under Settings → Services before scheduling.');
     } else if (isConsultation && !serviceTypeId) {
       messages.push('Select the service type for this consultation.');
     }
@@ -350,7 +350,7 @@ export function ScheduleVisitForm({
               ))}
             </select>
             <p className={styles.crewHint}>
-              Chooses the consultation checklist for this walkthrough (Settings → Job types).
+              Chooses the consultation checklist for this walkthrough (Settings → Services).
             </p>
           </div>
         </div>
@@ -409,7 +409,7 @@ export function ScheduleVisitForm({
                 </select>
                 <p className={styles.crewHint}>
                   Built-in types are included for every business. Custom types are added in Settings
-                  → Job types.
+                  → Services.
                 </p>
               </div>
             </div>
@@ -567,7 +567,7 @@ export function ScheduleVisitForm({
           />
           {employeeOptions.length === 0 ? (
             <p className={styles.crewEmpty}>
-              No active workspace members yet. Add people under Employees.
+              No active workspace members yet. Add people under Team.
             </p>
           ) : (
             <ul className={styles.crewList}>

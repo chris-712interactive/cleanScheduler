@@ -347,6 +347,14 @@ export function TenantScheduleClient({
 
   const todayKey = calendarDateKeyNow(tenantTimezone);
   const isLocalToday = dateKey === todayKey;
+  const weekBoardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (view !== 'week') return;
+    const board = weekBoardRef.current;
+    const todayColumn = board?.querySelector<HTMLElement>('[data-today="true"]');
+    todayColumn?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [view, todayKey, weekDayKeys]);
   const showingFieldJobs = fieldEmployeeMode && view === 'today';
   const showingFieldCalendar = fieldEmployeeMode && view !== 'today';
 
@@ -824,7 +832,7 @@ export function TenantScheduleClient({
       ) : null}
 
       {view === 'week' && showingFieldCalendar ? (
-        <div className={styles.weekBoard}>
+        <div className={styles.weekBoard} ref={weekBoardRef}>
           {weekDayKeys.map((k) => {
             const dayVisitsWeek = filteredVisits
               .filter((v) => visitOverlapsCalendarDay(v, k, tenantTimezone))
@@ -838,6 +846,7 @@ export function TenantScheduleClient({
               <div
                 key={k}
                 className={styles.weekColumn}
+                data-today={k === todayKey ? 'true' : undefined}
                 onDragOver={fieldEmployeeMode ? undefined : allowVisitDrop(k)}
                 onDrop={fieldEmployeeMode ? undefined : dropVisit(k)}
               >
@@ -888,7 +897,7 @@ export function TenantScheduleClient({
       ) : null}
 
       {view === 'week' && !fieldEmployeeMode ? (
-        <div className={styles.weekBoard}>
+        <div className={styles.weekBoard} ref={weekBoardRef}>
           {weekDayKeys.map((k) => {
             const dayVisitsWeek = filteredVisits
               .filter((v) => visitOverlapsCalendarDay(v, k, tenantTimezone))
@@ -902,6 +911,7 @@ export function TenantScheduleClient({
               <div
                 key={k}
                 className={styles.weekColumn}
+                data-today={k === todayKey ? 'true' : undefined}
                 onDragOver={fieldEmployeeMode ? undefined : allowVisitDrop(k)}
                 onDrop={fieldEmployeeMode ? undefined : dropVisit(k)}
               >

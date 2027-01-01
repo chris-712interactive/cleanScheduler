@@ -38,9 +38,14 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
   const err = firstParam(sp.error) === '1';
   const defaultCustomerId = firstParam(sp.customer_id)?.trim() ?? '';
   const defaultSubject = firstParam(sp.subject)?.trim() ?? '';
+  const page = Math.max(1, Number.parseInt(firstParam(sp.page) ?? '1', 10) || 1);
 
   const admin = createAdminClient();
-  const { threads: list, error } = await loadCustomerSupportThreads(admin, ctx.customerIds);
+  const {
+    threads: list,
+    error,
+    hasMore,
+  } = await loadCustomerSupportThreads(admin, ctx.customerIds, page);
   if (error) {
     logCustomerPortalError('messages.list', error);
   }
@@ -49,21 +54,21 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
     <div className={styles.messagesPage}>
       <PageHeader
         title="Messages"
-        description="Start a conversation with any provider you are linked to."
+        description="Start a conversation with any cleaning company you are linked to."
       />
 
       <FeedbackToasts
         messages={[
           err
             ? {
-                title: 'Please pick a provider, add a subject, and write a message.',
+                title: 'Please pick a cleaning company, add a subject, and write a message.',
                 variant: 'danger',
               }
             : null,
         ]}
       />
 
-      <SupportPushToggle description="Hear about replies from your provider when this tab is closed." />
+      <SupportPushToggle description="Hear about replies from your cleaning company when this tab is closed." />
 
       <Card title="New conversation">
         <CustomerNewMessageForm
@@ -83,7 +88,7 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
       ) : !list.length ? (
         <EmptyState
           title="No threads yet"
-          description="When you message a provider, the conversation appears here."
+          description="When you message a cleaning company, the conversation appears here."
         />
       ) : (
         <Stack gap={3}>
@@ -92,7 +97,7 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
             <Card
               key={t.id}
               title={t.subject}
-              description={t.tenants?.name ?? 'Provider'}
+              description={t.tenants?.name ?? 'Cleaning company'}
               actions={
                 <Button variant="secondary" size="sm" as="a" href={`/messages/${t.id}`}>
                   Open
@@ -104,6 +109,11 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
               </p>
             </Card>
           ))}
+          <p className={styles.muted}>
+            {page > 1 ? <a href={`/messages?page=${page - 1}`}>Previous</a> : null}
+            {page > 1 && hasMore ? ' · ' : null}
+            {hasMore ? <a href={`/messages?page=${page + 1}`}>Next</a> : null}
+          </p>
         </Stack>
       )}
     </div>
