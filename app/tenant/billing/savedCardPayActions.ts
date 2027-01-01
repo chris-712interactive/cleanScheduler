@@ -2,7 +2,7 @@
 
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import { assertConnectChargeAllowed } from '@/lib/billing/connectChargeGuard';
 import {
   authorizeSavedCardActor,
   type SavedCardPayResult,
@@ -54,11 +54,26 @@ export async function payOfficeInvoiceWithSavedCard(
   const target = await officeInvoiceTarget(tenantSlug, invoiceId);
   if (!target.ok) return target;
   const admin = createAdminClient();
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
+  const { data: invoiceAmount } = await admin
+    .from('tenant_invoices')
+    .select('amount_cents, amount_paid_cents')
+    .eq('id', invoiceId)
+    .eq('tenant_id', target.tenantId)
+    .maybeSingle();
+  const velocity = await assertConnectChargeAllowed(admin, {
     tenantId: target.tenantId,
     customerId: target.customerId,
     actorUserId: null,
     kind: 'invoice_pay',
+    amountCents: Math.max(
+      0,
+      (invoiceAmount?.amount_cents ?? 0) - (invoiceAmount?.amount_paid_cents ?? 0),
+    ),
+    invoiceId,
+    officeStarted: true,
+    attemptKey: `office-saved-${invoiceId}`,
+    audience: 'office',
+    foundingKind: 'saved_card',
   });
   if (!velocity.ok) return { ok: false, error: velocity.message };
   const stripe = getStripe();
@@ -71,6 +86,7 @@ export async function payOfficeInvoiceWithSavedCard(
       invoiceId,
       cardId,
       customerPresent: false,
+      foundingAttemptKey: velocity.reservationKey ?? null,
     },
   );
 }

@@ -25,8 +25,10 @@ export async function GET(request: Request) {
       promoteFoundingPrepaidAfterFreeDays,
       lockExpiredFoundingOffers,
       warnFoundingDeletionSoon,
+      stopUnpaidFoundingFreeMonthCards,
     } = await import('@/lib/billing/foundingLifecycle');
     const { sendFoundingOfferReminders } = await import('@/lib/billing/foundingEmails');
+    const foundingCardsStopped = await stopUnpaidFoundingFreeMonthCards(admin);
     const foundingPromoted = await promoteFoundingPrepaidAfterFreeDays(admin);
     const foundingReminders = await sendFoundingOfferReminders(admin);
     const foundingLocked = await lockExpiredFoundingOffers(admin);
@@ -40,6 +42,7 @@ export async function GET(request: Request) {
       salesTrialLeadIds: salesTasks.leadIds,
       expiredCount: result.expiredTenantIds.length,
       expiredTenantIds: result.expiredTenantIds,
+      foundingCardsStoppedCount: foundingCardsStopped.length,
       foundingPromotedCount: foundingPromoted.length,
       foundingReminderCount: foundingReminders.sentTenantIds.length,
       foundingReminderFailures: foundingReminders.failed,

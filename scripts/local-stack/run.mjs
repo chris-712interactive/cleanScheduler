@@ -197,6 +197,14 @@ function runPostgresFallback() {
       env: fallbackEnv,
     });
     if (foundingStatus !== 0) process.exit(foundingStatus);
+    const foundingCardStatus = run(
+      process.execPath,
+      [path.join(__dirname, 'founding-card-db.mjs')],
+      {
+        env: fallbackEnv,
+      },
+    );
+    if (foundingCardStatus !== 0) process.exit(foundingCardStatus);
   }
   const lines = [
     'mode=postgres-fallback',
@@ -233,6 +241,7 @@ async function runDockerStack() {
     must(process.execPath, [path.join(__dirname, 'seed.mjs')], { env });
     must(process.execPath, [path.join(repoRoot, 'scripts/check-rls-smoke.mjs')], { env });
     must(process.execPath, [path.join(__dirname, 'founding-offer-db.mjs')], { env });
+    must(process.execPath, [path.join(__dirname, 'founding-card-db.mjs')], { env });
     must('npx', ['vitest', 'run', 'scripts/local-stack/founding-offer-handlers.test.ts'], { env });
     if (!skipBuild) {
       must('npm', ['run', 'build'], { env });

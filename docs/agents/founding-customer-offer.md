@@ -22,6 +22,7 @@ Migration `0187_founding_offers.sql` is not applied from an agent. Until it is a
 - Reminders at 21 and 3 days go through `sendTransactionalEmail`, so `OUTBOUND_SUPPRESSED` skips the provider. Failures stay on the founding row and show on the admin tenant page. The same cron retries.
 - Purge uses 90 days when `first_paid_at` is set, otherwise 30. After a continue, retention counts from the later of `offer_ends_at` and cancellation.
 - During paid founding months the billing portal needs `STRIPE_FOUNDING_BILLING_PORTAL_CONFIGURATION_ID` with plan changes off. If that id is missing, the portal stays closed.
+- Free-month customer card payments stay off until verification and the admin switch in `0188`. Details: `docs/agents/founding-card-safeguards.md`.
 
 ## Stripe setup (sandbox and live, separately)
 

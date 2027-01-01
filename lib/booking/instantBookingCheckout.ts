@@ -16,7 +16,7 @@ import {
   parseBookingResolutionCode,
   type BookingResolutionCode,
 } from '@/lib/booking/bookingGuards';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import { assertConnectChargeAllowed } from '@/lib/billing/connectChargeGuard';
 import {
   parseConnectApplicationFeeBps,
   paymentIntentApplicationFeeAmountCents,
@@ -121,11 +121,16 @@ export async function startInstantBookingCheckout(
   const stripe = getStripe();
   if (!stripe) return { error: 'Card payment is not available right now.' };
 
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
+  const velocity = await assertConnectChargeAllowed(admin, {
     tenantId: input.tenantId,
     customerId: null,
     actorUserId: null,
     kind: 'instant_booking',
+    amountCents: chargeCents,
+    officeStarted: false,
+    attemptKey: `booking-checkout-${input.bookingId}-${chargeCents}`,
+    audience: 'customer',
+    foundingKind: 'booking_checkout',
   });
   if (!velocity.ok) return { error: velocity.message };
 
@@ -156,6 +161,7 @@ export async function startInstantBookingCheckout(
     kind: 'instant_booking',
     tenant_id: input.tenantId,
     booking_id: input.bookingId,
+    ...(velocity.reservationKey ? { founding_card_attempt_key: velocity.reservationKey } : {}),
   };
 
   const feeBps = parseConnectApplicationFeeBps();
@@ -214,6 +220,15 @@ export async function startInstantBookingCheckout(
     await admin.from('tenant_instant_bookings').delete().eq('id', input.bookingId);
     return { error: 'Could not start checkout.' };
   }
+
+  const { noteFoundingCardReservationStripeId } =
+    await import('@/lib/billing/foundingCardSafeguards');
+  await noteFoundingCardReservationStripeId(
+    admin,
+    input.tenantId,
+    velocity.reservationKey,
+    session.id,
+  );
 
   await admin
     .from('tenant_instant_bookings')

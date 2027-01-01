@@ -897,6 +897,49 @@ export async function captureInstantBookingCharge(
     claimAt = claimed.claimedAt;
   }
 
+  const chargesNothing =
+    input.plan.action === 'nothing_due' || input.plan.action === 'already_captured';
+  let reservationKey: string | null = null;
+  if (!chargesNothing) {
+    const captureAmount =
+      input.plan.action === 'charge_saved_method' || input.plan.action === 'capture'
+        ? input.plan.amountCents
+        : input.plan.action === 'capture_and_extra'
+          ? input.plan.holdCents
+          : 0;
+    const { requireBookingCardCharge } = await import('@/lib/billing/bookingCardGate');
+    const chargeGate = await requireBookingCardCharge(admin, {
+      tenantId: input.tenantId,
+      customerId: input.customerId,
+      amountCents: captureAmount,
+      bookingId: input.bookingId,
+      kind: 'booking_capture',
+    });
+    if (!chargeGate.ok) {
+      if (claimAt) {
+        await releaseReviewClaim(admin, input.tenantId, input.bookingId, 'capture', claimAt);
+      }
+      return { result: { error: chargeGate.message }, wroteBooking: true };
+    }
+    reservationKey = chargeGate.reservationKey;
+    if (input.plan.action === 'capture_and_extra' && input.plan.extraCents > 0) {
+      const extraGate = await requireBookingCardCharge(admin, {
+        tenantId: input.tenantId,
+        customerId: input.customerId,
+        amountCents: input.plan.extraCents,
+        bookingId: input.bookingId,
+        kind: 'booking_capture',
+        skipHoldReuse: true,
+      });
+      if (!extraGate.ok) {
+        if (claimAt) {
+          await releaseReviewClaim(admin, input.tenantId, input.bookingId, 'capture', claimAt);
+        }
+        return { result: { error: extraGate.message }, wroteBooking: true };
+      }
+    }
+  }
+
   const result = await executeQuoteCapture(stripe, {
     plan: input.plan,
     paymentIntentId: input.heldPaymentIntentId,
@@ -907,6 +950,7 @@ export async function captureInstantBookingCharge(
     bookingId: input.bookingId,
     tenantId: input.tenantId,
     idempotencyKey: input.idempotencyKey,
+    foundingAttemptKey: reservationKey,
   });
 
   if (!claimAt) return { result, wroteBooking: false };

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import { assertConnectChargeAllowed } from '@/lib/billing/connectChargeGuard';
 import {
   chargeInvoiceWithSavedCard,
   savedPaymentMethodDb,
@@ -36,7 +36,7 @@ export async function chargeSavedPaymentMethod(
   if (claim.kind === 'replay') return { ok: true, body: claim.body };
   const { data, error } = await admin
     .from('tenant_invoices')
-    .select('id, tenant_id, customer_id, status')
+    .select('id, tenant_id, customer_id, status, amount_cents, amount_paid_cents')
     .eq('id', input.invoiceId)
     .eq('tenant_id', actor.tenantId)
     .maybeSingle();
@@ -50,11 +50,17 @@ export async function chargeSavedPaymentMethod(
     await releaseClaim(admin, actor, claim);
     return { ok: false, error: 'Only an open invoice can be charged.' };
   }
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
+  const velocity = await assertConnectChargeAllowed(admin, {
     tenantId: actor.tenantId,
     customerId: invoice.customer_id,
     actorUserId: null,
     kind: 'invoice_pay',
+    amountCents: Math.max(0, invoice.amount_cents - invoice.amount_paid_cents),
+    invoiceId: invoice.id,
+    officeStarted: true,
+    attemptKey: `mcp-saved-${invoice.id}`,
+    audience: 'office',
+    foundingKind: 'saved_card',
   });
   if (!velocity.ok) {
     await releaseClaim(admin, actor, claim);
@@ -73,6 +79,7 @@ export async function chargeSavedPaymentMethod(
       invoiceId: invoice.id,
       cardId: input.paymentMethodId,
       customerPresent: false,
+      foundingAttemptKey: velocity.reservationKey ?? null,
     },
   );
   if (!charged.ok) {
