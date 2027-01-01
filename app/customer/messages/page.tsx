@@ -13,6 +13,7 @@ import {
 import { loadCustomerSupportThreads } from '@/lib/customer/loadCustomerSupportThreads';
 import { createAdminClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
 import { CustomerNewMessageForm } from './CustomerNewMessageForm';
 import styles from './messages.module.scss';
@@ -35,6 +36,8 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
 
   const sp = await searchParams;
   const err = firstParam(sp.error) === '1';
+  const defaultCustomerId = firstParam(sp.customer_id)?.trim() ?? '';
+  const defaultSubject = firstParam(sp.subject)?.trim() ?? '';
 
   const admin = createAdminClient();
   const { threads: list, error } = await loadCustomerSupportThreads(admin, ctx.customerIds);
@@ -68,6 +71,8 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
             customerId: link.customerId,
             tenantName: link.tenantName,
           }))}
+          defaultCustomerId={defaultCustomerId}
+          defaultSubject={defaultSubject}
         />
       </Card>
 
@@ -94,7 +99,9 @@ export default async function CustomerMessagesPage({ searchParams }: PageProps) 
                 </Button>
               }
             >
-              <p className={styles.muted}>Started {new Date(t.created_at).toLocaleString()}</p>
+              <p className={styles.muted}>
+                Started {formatWorkspaceDateTime(t.created_at, t.tenants?.timezone)}
+              </p>
             </Card>
           ))}
         </Stack>

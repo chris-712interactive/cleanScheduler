@@ -11,6 +11,7 @@ import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitleme
 import { minimumTierLabelForFeature } from '@/lib/billing/tenantFeatureGate';
 import { loadTenantPromotionActivity } from '@/lib/promotions/loadTenantPromotionActivity';
 import { walletTransactionKindLabel } from '@/lib/promotions/walletTransactionDisplay';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import styles from '../promotions-settings.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,12 @@ export default async function TenantPromotionActivityPage() {
   const admin = createAdminClient();
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
   const promotionsEnabled = isFeatureEnabled(tier, 'customerPromotions');
+  const { data: tenantRow } = await admin
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const tenantTimezone = tenantRow?.timezone ?? 'America/New_York';
 
   const snapshot = promotionsEnabled
     ? await loadTenantPromotionActivity(admin, membership.tenantId)
@@ -74,7 +81,7 @@ export default async function TenantPromotionActivityPage() {
                     <tbody>
                       {snapshot.redemptions.map((row) => (
                         <tr key={row.id}>
-                          <td>{new Date(row.redeemedAt).toLocaleString()}</td>
+                          <td>{formatWorkspaceDateTime(row.redeemedAt, tenantTimezone)}</td>
                           <td>
                             <Link href={`/customers/${row.customerId}`}>{row.customerName}</Link>
                           </td>
@@ -121,7 +128,7 @@ export default async function TenantPromotionActivityPage() {
                     <tbody>
                       {snapshot.walletTransactions.map((row) => (
                         <tr key={row.id}>
-                          <td>{new Date(row.createdAt).toLocaleString()}</td>
+                          <td>{formatWorkspaceDateTime(row.createdAt, tenantTimezone)}</td>
                           <td>
                             <Link href={`/customers/${row.customerId}`}>{row.customerName}</Link>
                           </td>

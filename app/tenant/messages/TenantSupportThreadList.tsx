@@ -1,24 +1,21 @@
 import Link from 'next/link';
 import { Inbox } from 'lucide-react';
-import type { TenantSupportInboxRow } from '@/lib/tenant/loadTenantSupportInbox';
 import type { SupportInboxFilter } from '@/lib/tenant/loadTenantSupportInbox';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
+import type { UnifiedOfficeInboxRow } from '@/lib/tenant/loadUnifiedOfficeInbox';
 import styles from './support-messages.module.scss';
-
-function buildThreadHref(
-  threadId: string,
-  params: { filter: SupportInboxFilter; customerId?: string | null },
-): string {
-  const search = new URLSearchParams({ thread: threadId, filter: params.filter });
-  if (params.customerId) search.set('customer', params.customerId);
-  return `/messages?${search.toString()}`;
-}
 
 function buildFilterHref(
   filter: SupportInboxFilter,
-  params: { threadId?: string | null; customerId?: string | null },
+  params: {
+    threadId?: string | null;
+    conversationId?: string | null;
+    customerId?: string | null;
+  },
 ): string {
   const search = new URLSearchParams({ filter });
   if (params.threadId) search.set('thread', params.threadId);
+  if (params.conversationId) search.set('conversation', params.conversationId);
   if (params.customerId) search.set('customer', params.customerId);
   return `/messages?${search.toString()}`;
 }
@@ -47,25 +44,29 @@ function emptyCopy(filter: SupportInboxFilter): { title: string; hint: string } 
   if (filter === 'all') {
     return {
       title: 'No conversations yet',
-      hint: 'They appear when a customer writes from their portal.',
+      hint: 'Start a message, or wait for a customer to write from the portal or by text.',
     };
   }
   return {
     title: 'No open conversations',
-    hint: 'New messages from the customer portal show up here.',
+    hint: 'New portal messages and texts show up here.',
   };
 }
 
 export function TenantSupportThreadList({
   threads,
   selectedThreadId,
+  selectedConversationId,
   filter,
   customerId,
+  tenantTimezone,
 }: {
-  threads: TenantSupportInboxRow[];
+  threads: UnifiedOfficeInboxRow[];
   selectedThreadId: string | null;
+  selectedConversationId: string | null;
   filter: SupportInboxFilter;
   customerId?: string | null;
+  tenantTimezone?: string | null;
 }) {
   const filters: { value: SupportInboxFilter; label: string }[] = [
     { value: 'open', label: 'Open' },
@@ -90,7 +91,11 @@ export function TenantSupportThreadList({
             ) : (
               <Link
                 key={item.value}
-                href={buildFilterHref(item.value, { threadId: selectedThreadId, customerId })}
+                href={buildFilterHref(item.value, {
+                  threadId: selectedThreadId,
+                  conversationId: selectedConversationId,
+                  customerId,
+                })}
                 className={styles.filterTab}
               >
                 {item.label}
@@ -111,11 +116,14 @@ export function TenantSupportThreadList({
       ) : (
         <ul className={styles.threadList}>
           {threads.map((thread) => {
-            const active = thread.id === selectedThreadId;
+            const active =
+              thread.channel === 'text'
+                ? thread.id === selectedConversationId
+                : thread.id === selectedThreadId;
             return (
-              <li key={thread.id}>
+              <li key={`${thread.channel}-${thread.id}`}>
                 <Link
-                  href={buildThreadHref(thread.id, { filter, customerId })}
+                  href={thread.href}
                   className={active ? styles.threadButtonActive : styles.threadButton}
                   aria-current={active ? 'true' : undefined}
                 >
@@ -126,33 +134,28 @@ export function TenantSupportThreadList({
                     <div className={styles.threadCopy}>
                       <div className={styles.threadTopRow}>
                         <p className={styles.threadSubject}>{thread.subject}</p>
-                        <time
-                          className={styles.threadTime}
-                          dateTime={thread.lastMessageAt ?? thread.updated_at}
-                        >
-                          {new Date(thread.lastMessageAt ?? thread.updated_at).toLocaleString(
-                            undefined,
-                            {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            },
-                          )}
+                        <time className={styles.threadTime} dateTime={thread.lastMessageAt}>
+                          {formatDateTimeInTimeZone(thread.lastMessageAt, tenantTimezone, {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
                         </time>
                       </div>
                       <p className={styles.threadCustomer}>{thread.customerName}</p>
                       <p className={styles.threadPreview}>{previewText(thread.lastMessageBody)}</p>
-                      {thread.awaitingReply || thread.status === 'closed' ? (
-                        <div className={styles.badgeRow}>
-                          {thread.awaitingReply ? (
-                            <span className={styles.replyBadge}>Needs reply</span>
-                          ) : null}
-                          {thread.status === 'closed' ? (
-                            <span className={styles.closedBadge}>Closed</span>
-                          ) : null}
-                        </div>
-                      ) : null}
+                      <div className={styles.badgeRow}>
+                        <span className={styles.channelBadge}>
+                          {thread.channel === 'text' ? 'Text' : 'Portal'}
+                        </span>
+                        {thread.awaitingReply ? (
+                          <span className={styles.replyBadge}>Needs reply</span>
+                        ) : null}
+                        {thread.status === 'closed' ? (
+                          <span className={styles.closedBadge}>Closed</span>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                 </Link>

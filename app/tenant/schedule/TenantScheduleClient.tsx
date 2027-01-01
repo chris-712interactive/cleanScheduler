@@ -861,7 +861,7 @@ export function TenantScheduleClient({
                         >
                           <span className={styles.weekItemTop}>
                             <span className={styles.weekItemTitle}>{v.customerName}</span>
-                            <VisitStatusPill status={v.status} />
+                            <VisitStatusPill status={v.status} checkedInAt={v.checkedInAt} />
                           </span>
                           <span className={styles.weekItemMeta}>
                             {formatVisitTimeRange(v.starts_at, v.ends_at, tenantTimezone)}
@@ -925,7 +925,7 @@ export function TenantScheduleClient({
                         >
                           <span className={styles.weekItemTop}>
                             <span className={styles.weekItemTitle}>{v.customerName}</span>
-                            <VisitStatusPill status={v.status} />
+                            <VisitStatusPill status={v.status} checkedInAt={v.checkedInAt} />
                           </span>
                           <span className={styles.weekItemMeta}>
                             {formatVisitTimeRange(v.starts_at, v.ends_at, tenantTimezone)}

@@ -7,14 +7,73 @@ import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { tenantNavBadgesTag } from '@/lib/portal/cacheTags';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import { loadSupportAuthorDisplayName } from '@/lib/messaging/supportMessageAuthor';
-import { membershipCanReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
+import {
+  canReplyToSupportThreads,
+  membershipCanReplyToSupportThreads,
+} from '@/lib/tenant/supportMessagingAccess';
 import { sendStaffSupportReplyNotification } from '@/lib/tenant/supportMessageNotifications';
 import { notifyCustomerOfStaffSupportReply } from '@/lib/messaging/supportPushNotifications';
+import { createAdminClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import { startTenantSupportThread } from '@/lib/tenant/startTenantSupportThread';
+import { startOfficeSmsConversation } from '@/lib/sms/startOfficeSmsConversation';
 
 function revalidateSupportMessaging(tenantId: string, threadId: string, customerId: string) {
   revalidatePath('/messages');
+  revalidatePath('/messages/texts');
   revalidatePath(`/customers/${customerId}`);
   revalidateTag(tenantNavBadgesTag(tenantId), 'max');
+}
+
+export async function startTenantSupportThreadAction(
+  formData: FormData,
+): Promise<{ error?: string; threadId?: string; conversationId?: string; delivery?: string }> {
+  const tenantSlug = String(formData.get('tenant_slug') ?? '')
+    .trim()
+    .toLowerCase();
+  const customerId = String(formData.get('customer_id') ?? '').trim();
+  const subject = String(formData.get('subject') ?? '').trim();
+  const body = String(formData.get('body') ?? '').trim();
+  const channel = String(formData.get('channel') ?? 'portal').trim();
+
+  if (!tenantSlug || !customerId || !body) {
+    return { error: 'Pick a customer and write a message.' };
+  }
+
+  const membership = await requireTenantPortalAccess(tenantSlug, '/messages');
+  const admin = createAdminClient();
+  const permissions = await resolveMembershipPermissions(admin, membership);
+  if (!canReplyToSupportThreads(permissions)) {
+    return { error: 'Your role can view conversations but not reply.' };
+  }
+
+  const auth = await getAuthContext();
+  if (!auth?.user.id) {
+    return { error: 'Sign in again to send this message.' };
+  }
+
+  if (channel === 'text') {
+    const started = await startOfficeSmsConversation(admin, {
+      tenantId: membership.tenantId,
+      customerId,
+      body,
+    });
+    if (!started.ok) return { error: started.error };
+    revalidateSupportMessaging(membership.tenantId, started.conversationId, started.customerId);
+    return { conversationId: started.conversationId, delivery: started.delivery };
+  }
+
+  const started = await startTenantSupportThread(admin, {
+    tenantId: membership.tenantId,
+    customerId,
+    authorUserId: auth.user.id,
+    subject,
+    body,
+  });
+  if (!started.ok) return { error: started.error };
+
+  revalidateSupportMessaging(membership.tenantId, started.threadId, started.customerId);
+  return { threadId: started.threadId, delivery: started.delivery };
 }
 
 export async function replyToTenantSupportThreadAction(

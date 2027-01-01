@@ -58,6 +58,7 @@ import {
   mergeLeadAndConsultationQuotePrefill,
 } from '@/lib/booking/leadQuotePrefill';
 import { quoteCreateShowsConsultationSendWarning } from '@/lib/tenant/quoteCreateConsultationWarning';
+import { buildScheduleConsultationPath } from '@/lib/tenant/customerConsultation';
 import {
   QuoteConsultationPrompt,
   type QuoteConsultationPromptInfo,
@@ -742,6 +743,19 @@ export function QuoteCreateWizard({
               complete, the quote is saved as a draft so this form is not lost.
             </p>
           </div>
+          {canManageSchedule && customerSource === 'existing' && customerId ? (
+            <Button
+              as={Link}
+              href={buildScheduleConsultationPath(customerId, propertyId || null, {
+                returnTo: '/quotes/new',
+              })}
+              variant="primary"
+            >
+              Schedule consultation
+            </Button>
+          ) : canManageSchedule && customerSource === 'new' ? (
+            <p>Save the customer first, then schedule the consultation.</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -852,7 +866,7 @@ export function QuoteCreateWizard({
                     setPropertySource('existing');
                   }}
                   placeholder="Search by name, email, phone…"
-                  emptyText="No imported or consulted customers match"
+                  emptyText="No customers match"
                 />
                 {effectiveCustomerId ? (
                   <>

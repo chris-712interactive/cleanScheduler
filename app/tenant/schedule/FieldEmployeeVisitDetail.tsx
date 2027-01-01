@@ -195,6 +195,7 @@ export function FieldEmployeeVisitDetail({
             onVisitPatch={onVisitPatch}
             onOurWayEnabled={visit.onOurWayEnabled}
             onOurWayAlreadySent={visit.onOurWayAlreadySent}
+            tenantTimezone={visit.tenantTimezone}
             compact
           />
         </div>
