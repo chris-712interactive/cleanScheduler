@@ -54,6 +54,22 @@ export function isMissingFoundingCardSchema(
   );
 }
 
+export const FOUNDING_CARD_ATTEMPT_META = 'founding_card_attempt_key';
+
+export function foundingCardAttemptMetadata(
+  attemptKey: string | null | undefined,
+): Record<string, string> {
+  const key = attemptKey?.trim();
+  return key ? { [FOUNDING_CARD_ATTEMPT_META]: key } : {};
+}
+
+export function readFoundingCardAttemptKey(
+  metadata: { [key: string]: string } | null | undefined,
+): string | null {
+  const key = metadata?.[FOUNDING_CARD_ATTEMPT_META]?.trim();
+  return key || null;
+}
+
 export function hashFoundingCardIp(ip: string | null | undefined): string | null {
   const value = ip?.trim();
   if (!value || value === 'unknown') return null;
@@ -246,16 +262,118 @@ export async function guardFoundingCardPayment(
   };
 }
 
-export async function completeFoundingCardReservation(
+export async function findFoundingCardReservation(
+  admin: Admin,
+  input: {
+    tenantId: string;
+    attemptKey?: string | null;
+    stripeId?: string | null;
+    invoiceId?: string | null;
+  },
+): Promise<{
+  attempt_key: string;
+  ip_hash: string | null;
+  office_started: boolean;
+  invoice_id: string | null;
+} | null> {
+  if (input.attemptKey) {
+    const { data } = await admin
+      .from('founding_card_events')
+      .select('attempt_key, ip_hash, office_started, invoice_id')
+      .eq('tenant_id', input.tenantId)
+      .eq('attempt_key', input.attemptKey)
+      .in('kind', ['reservation', 'setup'])
+      .maybeSingle();
+    if (data) return data;
+  }
+  if (input.stripeId) {
+    const { data } = await admin
+      .from('founding_card_events')
+      .select('attempt_key, ip_hash, office_started, invoice_id')
+      .eq('tenant_id', input.tenantId)
+      .eq('stripe_id', input.stripeId)
+      .in('kind', ['reservation', 'setup'])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (data) return data;
+  }
+  if (input.invoiceId) {
+    const { data } = await admin
+      .from('founding_card_events')
+      .select('attempt_key, ip_hash, office_started, invoice_id')
+      .eq('tenant_id', input.tenantId)
+      .eq('invoice_id', input.invoiceId)
+      .eq('kind', 'reservation')
+      .in('status', ['open', 'succeeded'])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (data) return data;
+  }
+  return null;
+}
+
+export async function findOpenBookingHoldReservationKey(
+  admin: Admin,
+  tenantId: string,
+  bookingId: string,
+): Promise<string | null> {
+  const { data } = await admin
+    .from('founding_card_events')
+    .select('attempt_key')
+    .eq('tenant_id', tenantId)
+    .eq('kind', 'reservation')
+    .in('status', ['open', 'succeeded'])
+    .or(
+      `attempt_key.like.booking-checkout-${bookingId}-%,attempt_key.like.booking_hold-${bookingId}-%`,
+    )
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.attempt_key ?? null;
+}
+
+export async function noteFoundingCardReservationStripeId(
   admin: Admin,
   tenantId: string,
   attemptKey: string | null | undefined,
   stripeId: string | null | undefined,
 ): Promise<void> {
-  if (!attemptKey) return;
+  if (!attemptKey || !stripeId) return;
+  await admin
+    .from('founding_card_events')
+    .update({ stripe_id: stripeId, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('attempt_key', attemptKey)
+    .in('kind', ['reservation', 'setup']);
+}
+
+export async function completeFoundingCardReservation(
+  admin: Admin,
+  tenantId: string,
+  attemptKey: string | null | undefined,
+  stripeId: string | null | undefined,
+  invoiceId?: string | null,
+): Promise<void> {
+  const match = await findFoundingCardReservation(admin, {
+    tenantId,
+    attemptKey,
+    stripeId,
+    invoiceId,
+  });
+  if (!match) {
+    console.error('[founding-card] complete missed reservation', {
+      tenantId,
+      attemptKey: attemptKey ?? null,
+      stripeId: stripeId ?? null,
+      invoiceId: invoiceId ?? null,
+    });
+    return;
+  }
   await admin.rpc('complete_founding_card_reservation', {
     p_tenant: tenantId,
-    p_attempt_key: attemptKey,
+    p_attempt_key: match.attempt_key,
     p_stripe_id: stripeId ?? null,
   });
 }

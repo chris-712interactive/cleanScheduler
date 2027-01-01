@@ -104,6 +104,7 @@ export async function approveInstantBookingAction(
       });
       if (!chargeGate.ok) return { error: chargeGate.message };
       const created = await createManualAuthorization(stripe as unknown as QuoteStripe, {
+        foundingAttemptKey: chargeGate.reservationKey,
         amountCents: holdCents,
         currency: fresh.currency || 'usd',
         customerId: fresh.stripe_customer_id,

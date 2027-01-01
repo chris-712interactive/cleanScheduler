@@ -79,6 +79,7 @@ export async function chargeSavedPaymentMethod(
       invoiceId: invoice.id,
       cardId: input.paymentMethodId,
       customerPresent: false,
+      foundingAttemptKey: velocity.reservationKey ?? null,
     },
   );
   if (!charged.ok) {

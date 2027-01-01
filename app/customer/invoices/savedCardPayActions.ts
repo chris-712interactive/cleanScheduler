@@ -96,6 +96,7 @@ export async function payCustomerInvoiceWithSavedCard(
       invoiceId,
       cardId,
       customerPresent: true,
+      foundingAttemptKey: velocity.reservationKey ?? null,
     },
   );
 }

@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
-import { guardFoundingCardPayment } from '@/lib/billing/foundingCardSafeguards';
+import {
+  findOpenBookingHoldReservationKey,
+  guardFoundingCardPayment,
+} from '@/lib/billing/foundingCardSafeguards';
 
 type Admin = SupabaseClient<Database>;
 
@@ -22,10 +25,17 @@ export async function requireBookingCardCharge(
     bookingId: string;
     kind: 'booking_hold' | 'booking_capture';
     reuseKey?: string | null;
+    skipHoldReuse?: boolean;
   },
 ): Promise<{ ok: true; reservationKey: string | null } | { ok: false; message: string }> {
   const gate = await requireConnectForOnlinePayments(admin, input.tenantId);
   if (!gate.ok) return { ok: false, message: gate.message };
+
+  const reuseKey =
+    input.reuseKey ??
+    (input.kind === 'booking_capture' && !input.skipHoldReuse
+      ? await findOpenBookingHoldReservationKey(admin, input.tenantId, input.bookingId)
+      : null);
 
   const founding = await guardFoundingCardPayment(admin, {
     tenantId: input.tenantId,
@@ -33,7 +43,7 @@ export async function requireBookingCardCharge(
     officeStarted: true,
     kind: input.kind,
     attemptKey: `${input.kind}-${input.bookingId}-${input.amountCents}`,
-    reuseKey: input.reuseKey ?? null,
+    reuseKey,
     audience: 'office',
   });
   if (!founding.ok) return founding;

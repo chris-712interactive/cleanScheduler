@@ -66,7 +66,7 @@ export async function beginOfficeCardSetup(
     audience: 'office',
   });
   if (!founding.ok) return { ok: false, error: founding.message };
-  return createCardSetupIntent(deps, actor.tenantId, customerId);
+  return createCardSetupIntent(deps, actor.tenantId, customerId, founding.reservationKey);
 }
 
 export async function completeOfficeCardSetup(

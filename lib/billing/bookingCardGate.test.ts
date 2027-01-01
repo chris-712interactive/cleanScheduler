@@ -10,8 +10,10 @@ vi.mock('@/lib/billing/requireConnect', () => ({
 vi.mock('@/lib/billing/connectPaymentVelocity', () => ({
   assertConnectPaymentVelocityAllowed: (...args: unknown[]) => velocity(...args),
 }));
+const findHold = vi.fn();
 vi.mock('@/lib/billing/foundingCardSafeguards', () => ({
   guardFoundingCardPayment: (...args: unknown[]) => foundingGuard(...args),
+  findOpenBookingHoldReservationKey: (...args: unknown[]) => findHold(...args),
 }));
 
 import { requireBookingCardCharge } from '@/lib/billing/bookingCardGate';
@@ -21,6 +23,8 @@ describe('booking hold and capture gate', () => {
     requireConnect.mockReset();
     velocity.mockReset();
     foundingGuard.mockReset();
+    findHold.mockReset();
+    findHold.mockResolvedValue(null);
   });
 
   it('refuses a hold when Connect is not ready', async () => {
@@ -70,5 +74,27 @@ describe('booking hold and capture gate', () => {
     });
     expect(result).toEqual({ ok: true, reservationKey: 'booking_hold-booking-1-12000' });
     expect(velocity).not.toHaveBeenCalled();
+  });
+
+  it('reuses a booking-checkout hold reservation on capture', async () => {
+    requireConnect.mockResolvedValue({ ok: true, status: 'complete' });
+    findHold.mockResolvedValue('booking-checkout-booking-1-12000');
+    foundingGuard.mockResolvedValue({
+      ok: true,
+      founding: true,
+      freeMonth: true,
+      reservationKey: 'booking-checkout-booking-1-12000',
+    });
+    await requireBookingCardCharge({} as never, {
+      tenantId: 'tenant-1',
+      amountCents: 9000,
+      bookingId: 'booking-1',
+      kind: 'booking_capture',
+    });
+    expect(findHold).toHaveBeenCalledWith({}, 'tenant-1', 'booking-1');
+    expect(foundingGuard).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ reuseKey: 'booking-checkout-booking-1-12000' }),
+    );
   });
 });

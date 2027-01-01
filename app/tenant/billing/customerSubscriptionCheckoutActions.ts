@@ -168,6 +168,7 @@ export async function createCustomerSubscriptionCheckoutSessionAction(
     customer_id: customerId,
     service_plan_id: servicePlanId,
     ...(propertyId ? { property_id: propertyId } : {}),
+    ...(velocity.reservationKey ? { founding_card_attempt_key: velocity.reservationKey } : {}),
   };
 
   const session = await stripe.checkout.sessions.create(

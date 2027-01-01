@@ -4,8 +4,10 @@ import type { Database } from '@/lib/supabase/database.types';
 import { resolveConnectTenantId } from '@/lib/stripe/connectChargeMirrorHandlers';
 import {
   completeFoundingCardReservation,
+  findFoundingCardReservation,
   foundingCardsAllowConnect,
   pauseFoundingCardPayments,
+  readFoundingCardAttemptKey,
   recordFoundingCardFailure,
   releaseFoundingCardReservation,
 } from '@/lib/billing/foundingCardSafeguards';
@@ -29,11 +31,18 @@ export async function handleFoundingCardPaymentFailed(
   const access = await foundingCardsAllowConnect(admin, tenantId);
   if (!access.founding) return;
   const metadata = meta(paymentIntent);
+  const reservation = await findFoundingCardReservation(admin, {
+    tenantId,
+    attemptKey: readFoundingCardAttemptKey(metadata),
+    stripeId: paymentIntent.id,
+    invoiceId: metadata.invoice_id || null,
+  });
   await recordFoundingCardFailure(admin, {
     tenantId,
     attemptKey: `pi-failed-${paymentIntent.id}`,
-    invoiceId: metadata.invoice_id || null,
-    officeStarted: metadata.kind === 'tenant_invoice_saved_card' && !metadata.customer_id,
+    invoiceId: reservation?.invoice_id ?? metadata.invoice_id ?? null,
+    ipHash: reservation?.ip_hash ?? null,
+    officeStarted: reservation?.office_started ?? false,
   });
 }
 
@@ -45,10 +54,16 @@ export async function handleFoundingCardSetupFailed(
   const tenantId =
     setup.metadata?.tenant_id?.trim() || (await resolveConnectTenantId(admin, connectAccountId));
   if (!tenantId) return;
+  const reservation = await findFoundingCardReservation(admin, {
+    tenantId,
+    attemptKey: readFoundingCardAttemptKey(meta(setup)),
+    stripeId: setup.id,
+  });
   await recordFoundingCardFailure(admin, {
     tenantId,
     attemptKey: `seti-failed-${setup.id}`,
-    officeStarted: false,
+    ipHash: reservation?.ip_hash ?? null,
+    officeStarted: reservation?.office_started ?? false,
   });
 }
 
@@ -60,13 +75,20 @@ export async function handleFoundingCardCheckoutExpired(
   const tenantId =
     session.metadata?.tenant_id?.trim() || (await resolveConnectTenantId(admin, connectAccountId));
   if (!tenantId) return;
-  const invoiceId = session.metadata?.invoice_id;
-  const amount = session.amount_total ?? 0;
-  if (invoiceId) {
-    await releaseFoundingCardReservation(admin, tenantId, `guest-pay-${invoiceId}-${amount}`);
-    await releaseFoundingCardReservation(admin, tenantId, `portal-pay-${invoiceId}-${amount}`);
-    await releaseFoundingCardReservation(admin, tenantId, `office-pay-${invoiceId}-${amount}`);
+  const reservation = await findFoundingCardReservation(admin, {
+    tenantId,
+    attemptKey: readFoundingCardAttemptKey(meta(session)),
+    stripeId: session.id,
+    invoiceId: session.metadata?.invoice_id || null,
+  });
+  if (!reservation) {
+    console.error('[founding-card] expire missed reservation', {
+      tenantId,
+      sessionId: session.id,
+    });
+    return;
   }
+  await releaseFoundingCardReservation(admin, tenantId, reservation.attempt_key);
 }
 
 export async function handleFoundingCardPaymentSucceeded(
@@ -80,10 +102,14 @@ export async function handleFoundingCardPaymentSucceeded(
   if (!tenantId) return;
   const access = await foundingCardsAllowConnect(admin, tenantId);
   if (!access.founding) return;
-  const invoiceId = paymentIntent.metadata?.invoice_id;
-  const amount = paymentIntent.amount ?? 0;
-  const key = invoiceId ? `office-pay-${invoiceId}-${amount}` : `pi-${paymentIntent.id}`;
-  await completeFoundingCardReservation(admin, tenantId, key, paymentIntent.id);
+  const metadata = meta(paymentIntent);
+  await completeFoundingCardReservation(
+    admin,
+    tenantId,
+    readFoundingCardAttemptKey(metadata),
+    paymentIntent.id,
+    metadata.invoice_id || null,
+  );
   if (access.paused) {
     await admin.from('founding_card_alerts').insert({
       tenant_id: tenantId,

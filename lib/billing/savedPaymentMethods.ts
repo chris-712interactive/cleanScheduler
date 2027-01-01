@@ -524,6 +524,7 @@ export async function createCardSetupIntent(
   deps: SavedCardDeps,
   tenantId: string,
   customerId: string,
+  foundingAttemptKey?: string | null,
 ): Promise<{ ok: true; clientSecret: string; stripeAccountId: string } | Fail> {
   const account = await accountFor(deps, tenantId);
   if (!account.ok) return account;
@@ -540,6 +541,7 @@ export async function createCardSetupIntent(
           kind: SETUP_KIND,
           tenant_id: tenantId,
           customer_id: customerId,
+          ...(foundingAttemptKey ? { founding_card_attempt_key: foundingAttemptKey } : {}),
         },
       },
       { stripeAccount: account.stripeAccountId },
@@ -985,6 +987,7 @@ export async function chargeInvoiceWithSavedCard(
     invoiceId: string;
     cardId: string;
     customerPresent: boolean;
+    foundingAttemptKey?: string | null;
   },
 ): Promise<
   | { ok: true; processing?: boolean }
@@ -1047,6 +1050,7 @@ export async function chargeInvoiceWithSavedCard(
       customer_id: input.customerId,
       invoice_id: input.invoiceId,
       attempt_id: claim.attemptId,
+      ...(input.foundingAttemptKey ? { founding_card_attempt_key: input.foundingAttemptKey } : {}),
     },
     ...(fee ? { application_fee_amount: fee } : {}),
     expand: ['latest_charge.balance_transaction'],

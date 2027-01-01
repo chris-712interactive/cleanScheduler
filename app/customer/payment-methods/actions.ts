@@ -66,7 +66,7 @@ export async function beginCustomerCardSetup(
   });
   if (!founding.ok)
     return { ok: false, error: customerPaymentMethodsGateMessage(founding.message) };
-  const created = await createCardSetupIntent(deps, tenantId, customerId);
+  const created = await createCardSetupIntent(deps, tenantId, customerId, founding.reservationKey);
   if (!created.ok) return { ok: false, error: customerPaymentMethodsGateMessage(created.error) };
   return created;
 }

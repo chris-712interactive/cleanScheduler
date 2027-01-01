@@ -175,12 +175,18 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
           invoice_id: invoiceId,
           kind: 'tenant_invoice_pay',
           ...(!claim.skipped ? { attempt_id: claim.attemptId } : {}),
+          ...(velocity.reservationKey
+            ? { founding_card_attempt_key: velocity.reservationKey }
+            : {}),
         },
         payment_intent_data: {
           metadata: {
             tenant_id: inv.tenant_id,
             invoice_id: invoiceId,
             kind: 'tenant_invoice_pay',
+            ...(velocity.reservationKey
+              ? { founding_card_attempt_key: velocity.reservationKey }
+              : {}),
           },
           ...(applicationFeeAmount ? { application_fee_amount: applicationFeeAmount } : {}),
         },
@@ -216,6 +222,14 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
       stripeCheckoutSessionId: session.id,
     });
   }
+  const { noteFoundingCardReservationStripeId } =
+    await import('@/lib/billing/foundingCardSafeguards');
+  await noteFoundingCardReservationStripeId(
+    admin,
+    inv.tenant_id,
+    velocity.reservationKey,
+    session.id,
+  );
 
   redirect(session.url);
 }

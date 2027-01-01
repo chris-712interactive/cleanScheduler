@@ -83,6 +83,7 @@ export async function authorizeUpcomingQuoteHolds(
       previousPaymentIntentId:
         row.authorization_state === 'authorized' ? row.stripe_payment_intent_id : null,
       nowMs: now.getTime(),
+      foundingAttemptKey: chargeGate.reservationKey,
     });
     if ('error' in created) {
       errors += 1;

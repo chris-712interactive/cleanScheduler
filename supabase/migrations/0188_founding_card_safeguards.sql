@@ -499,16 +499,17 @@ begin
   from public.founding_card_events
   where tenant_id = p_tenant
     and attempt_key = p_attempt_key;
+  if not found and p_stripe_id is not null then
+    select * into existing
+    from public.founding_card_events
+    where tenant_id = p_tenant
+      and stripe_id = p_stripe_id
+      and kind in ('reservation', 'setup')
+    order by created_at desc
+    limit 1;
+  end if;
   if not found then
-    insert into public.founding_card_events (
-      tenant_id, kind, status, attempt_key, stripe_id, amount_cents
-    ) values (
-      p_tenant, 'reservation', 'succeeded', p_attempt_key, p_stripe_id, 0
-    );
-    insert into public.founding_card_alerts (tenant_id, kind, detail)
-    values (p_tenant, 'in_flight', 'A payment finished after no reservation was stored.')
-    on conflict (tenant_id, kind) where sent_at is null do nothing;
-    return jsonb_build_object('ok', true, 'late', true);
+    return jsonb_build_object('ok', false, 'error', 'not_found');
   end if;
   update public.founding_card_events
   set

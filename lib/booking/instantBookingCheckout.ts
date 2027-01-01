@@ -161,6 +161,7 @@ export async function startInstantBookingCheckout(
     kind: 'instant_booking',
     tenant_id: input.tenantId,
     booking_id: input.bookingId,
+    ...(velocity.reservationKey ? { founding_card_attempt_key: velocity.reservationKey } : {}),
   };
 
   const feeBps = parseConnectApplicationFeeBps();
@@ -219,6 +220,15 @@ export async function startInstantBookingCheckout(
     await admin.from('tenant_instant_bookings').delete().eq('id', input.bookingId);
     return { error: 'Could not start checkout.' };
   }
+
+  const { noteFoundingCardReservationStripeId } =
+    await import('@/lib/billing/foundingCardSafeguards');
+  await noteFoundingCardReservationStripeId(
+    admin,
+    input.tenantId,
+    velocity.reservationKey,
+    session.id,
+  );
 
   await admin
     .from('tenant_instant_bookings')

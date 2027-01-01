@@ -28,7 +28,7 @@ export async function assertConnectChargeAllowed(
     audience?: 'customer' | 'office';
     foundingKind?: FoundingCardChargeKind;
   },
-): Promise<ConnectVelocityGateResult> {
+): Promise<ConnectVelocityGateResult & { reservationKey?: string | null }> {
   const access = await foundingCardsAllowConnect(admin, options.tenantId);
   if (access.founding) {
     const founding = await guardFoundingCardPayment(admin, {
@@ -51,7 +51,7 @@ export async function assertConnectChargeAllowed(
     if (!founding.ok) {
       return { ok: false, reason: 'tenant', message: founding.message };
     }
-    if (founding.freeMonth) return { ok: true };
+    if (founding.freeMonth) return { ok: true, reservationKey: founding.reservationKey };
   }
 
   return assertConnectPaymentVelocityAllowed(admin, {
