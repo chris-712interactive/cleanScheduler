@@ -4,6 +4,9 @@ import type { Database } from '@/lib/supabase/database.types';
 /** PostgREST max_rows. Page by id so a workspace larger than one page is fully scanned. */
 export const OUTSTANDING_INVOICE_PAGE_SIZE = 1000;
 
+/** Keep `.in()` filters short enough for one request URL. */
+export const REPORT_ID_CHUNK_SIZE = 200;
+
 type InvoiceBalanceRow = {
   amount_cents: number;
   amount_paid_cents: number;
@@ -65,6 +68,21 @@ export async function loadPagedTenantInvoiceRows<T extends { id: string }>(
     if (page.length === 0) break;
     afterId = page[page.length - 1]!.id;
     if (page.length < OUTSTANDING_INVOICE_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
+export async function loadPagedRowsForIdChunks<T extends { id: string }>(
+  ids: string[],
+  fetchPage: (
+    chunk: string[],
+    afterId: string | null,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let index = 0; index < ids.length; index += REPORT_ID_CHUNK_SIZE) {
+    const chunk = ids.slice(index, index + REPORT_ID_CHUNK_SIZE);
+    rows.push(...(await loadPagedTenantInvoiceRows((afterId) => fetchPage(chunk, afterId))));
   }
   return rows;
 }

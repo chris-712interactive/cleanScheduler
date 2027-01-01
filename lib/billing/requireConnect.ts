@@ -103,6 +103,26 @@ export function evaluateConnectOnlinePaymentsGate(options: {
 }
 
 /**
+ * After a founding status read fails, a missing offer row means the workspace is
+ * not founding. A present row, or a second read error, stays fail-closed.
+ */
+async function workspaceMayBeFounding(admin: Admin, tenantId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from('founding_offers')
+    .select('tenant_id')
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (error) {
+    console.error('[founding-card] founding offer fallback failed', {
+      tenantId,
+      error: error.message,
+    });
+    return true;
+  }
+  return Boolean(data);
+}
+
+/**
  * Card-on-file / Stripe Checkout flows require a paid platform subscription and a
  * fully onboarded Connect Express account. Free trials cannot create or charge via Connect.
  * Admin freeze blocks Checkout even when Connect is otherwise complete.
@@ -134,11 +154,14 @@ export async function requireConnectForOnlinePayments(
       tenantId,
       error: error instanceof Error ? error.message : 'unknown',
     });
-    return {
-      ok: false,
-      status,
-      message: FOUNDING_CARD_PAUSED_MESSAGE,
-    };
+    const foundingWorkspace = await workspaceMayBeFounding(admin, tenantId);
+    if (foundingWorkspace) {
+      return {
+        ok: false,
+        status,
+        message: FOUNDING_CARD_PAUSED_MESSAGE,
+      };
+    }
   }
 
   return evaluateConnectOnlinePaymentsGate({

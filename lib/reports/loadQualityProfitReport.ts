@@ -8,8 +8,10 @@ import type { Database } from '@/lib/supabase/database.types';
 import { isMissingColumnError } from '@/lib/supabase/optionalColumn';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import {
+  loadPagedRowsForIdChunks,
   loadPagedTenantInvoiceRows,
   OUTSTANDING_INVOICE_PAGE_SIZE,
+  REPORT_ID_CHUNK_SIZE,
 } from '@/lib/billing/outstandingInvoices';
 
 type Admin = SupabaseClient<Database>;
@@ -58,7 +60,7 @@ export async function loadQualityProfitReport(
     cleaner_user_id: string | null;
     kind: string;
   }>;
-  let invoices: Array<{ id: string; customer_id: string; visit_id: string | null }>;
+  let invoices: Array<{ id: string; customer_id: string; visit_id: string | null }> = [];
   let ratings: Array<{
     id: string;
     visit_id: string;
@@ -69,7 +71,7 @@ export async function loadQualityProfitReport(
   }>;
   let thresholdRes: Awaited<typeof thresholdQuery>;
   try {
-    [quotes, payments, refunds, events, invoices, thresholdRes] = await Promise.all([
+    [quotes, payments, refunds, events, thresholdRes] = await Promise.all([
       loadPagedTenantInvoiceRows<{ id: string; customer_id: string; status: string }>((afterId) => {
         let query = admin
           .from('tenant_quotes')
@@ -134,20 +136,24 @@ export async function loadQualityProfitReport(
         if (afterId) query = query.gt('id', afterId);
         return query;
       }),
-      loadPagedTenantInvoiceRows<{ id: string; customer_id: string; visit_id: string | null }>(
-        (afterId) => {
-          let query = admin
-            .from('tenant_invoices')
-            .select('id, customer_id, visit_id')
-            .eq('tenant_id', tenantId)
-            .order('id', { ascending: true })
-            .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
-          if (afterId) query = query.gt('id', afterId);
-          return query;
-        },
-      ),
       thresholdQuery,
     ]);
+    const invoiceIds = [...new Set(payments.map((row) => row.invoice_id))];
+    invoices = await loadPagedRowsForIdChunks<{
+      id: string;
+      customer_id: string;
+      visit_id: string | null;
+    }>(invoiceIds, (chunk, afterId) => {
+      let query = admin
+        .from('tenant_invoices')
+        .select('id, customer_id, visit_id')
+        .eq('tenant_id', tenantId)
+        .in('id', chunk)
+        .order('id', { ascending: true })
+        .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+      if (afterId) query = query.gt('id', afterId);
+      return query;
+    });
     try {
       ratings = await loadPagedTenantInvoiceRows<{
         id: string;
@@ -197,8 +203,8 @@ export async function loadQualityProfitReport(
   const assigneeRows: { visit_id: string; user_id: string }[] = [];
   if (visitIds.length > 0) {
     const allowedIds: string[] = [];
-    for (let index = 0; index < visitIds.length; index += OUTSTANDING_INVOICE_PAGE_SIZE) {
-      const chunk = visitIds.slice(index, index + OUTSTANDING_INVOICE_PAGE_SIZE);
+    for (let index = 0; index < visitIds.length; index += REPORT_ID_CHUNK_SIZE) {
+      const chunk = visitIds.slice(index, index + REPORT_ID_CHUNK_SIZE);
       const visitRes = await admin
         .from('tenant_scheduled_visits')
         .select('id')
@@ -208,15 +214,24 @@ export async function loadQualityProfitReport(
       if (visitError) return { ok: false, error: visitError };
       allowedIds.push(...(visitRes.data ?? []).map((row) => row.id));
     }
-    for (let index = 0; index < allowedIds.length; index += OUTSTANDING_INVOICE_PAGE_SIZE) {
-      const chunk = allowedIds.slice(index, index + OUTSTANDING_INVOICE_PAGE_SIZE);
-      const assigneeRes = await admin
-        .from('tenant_scheduled_visit_assignees')
-        .select('visit_id, user_id')
-        .in('visit_id', chunk);
-      const assigneeError = queryError(assigneeRes.error, 'assignees');
-      if (assigneeError) return { ok: false, error: assigneeError };
-      assigneeRows.push(...(assigneeRes.data ?? []));
+    for (let index = 0; index < allowedIds.length; index += REPORT_ID_CHUNK_SIZE) {
+      const chunk = allowedIds.slice(index, index + REPORT_ID_CHUNK_SIZE);
+      let from = 0;
+      for (;;) {
+        const assigneeRes = await admin
+          .from('tenant_scheduled_visit_assignees')
+          .select('visit_id, user_id')
+          .in('visit_id', chunk)
+          .order('visit_id', { ascending: true })
+          .order('user_id', { ascending: true })
+          .range(from, from + OUTSTANDING_INVOICE_PAGE_SIZE - 1);
+        const assigneeError = queryError(assigneeRes.error, 'assignees');
+        if (assigneeError) return { ok: false, error: assigneeError };
+        const page = assigneeRes.data ?? [];
+        assigneeRows.push(...page);
+        if (page.length < OUTSTANDING_INVOICE_PAGE_SIZE) break;
+        from += OUTSTANDING_INVOICE_PAGE_SIZE;
+      }
     }
   }
 
@@ -235,36 +250,63 @@ export async function loadQualityProfitReport(
     ]),
   ];
 
-  const [customersRes, profilesRes] = await Promise.all([
-    customerIds.length > 0
-      ? admin
-          .from('customers')
-          .select('id, customer_identities(first_name, last_name, full_name)')
-          .eq('tenant_id', tenantId)
-          .in('id', customerIds)
-      : Promise.resolve({
-          data: [] as {
-            id: string;
-            customer_identities: {
-              first_name: string | null;
-              last_name: string | null;
-              full_name: string | null;
-            } | null;
-          }[],
-          error: null,
-        }),
-    cleanerIds.length > 0
-      ? admin.from('user_profiles').select('user_id, display_name').in('user_id', cleanerIds)
-      : Promise.resolve({
-          data: [] as { user_id: string; display_name: string | null }[],
-          error: null,
-        }),
-  ]);
-  const nameError =
-    queryError(customersRes.error, 'clients') ?? queryError(profilesRes.error, 'cleaners');
-  if (nameError) return { ok: false, error: nameError };
-  const customers = customersRes.data;
-  const profiles = profilesRes.data;
+  let customers: Array<{
+    id: string;
+    customer_identities: {
+      first_name: string | null;
+      last_name: string | null;
+      full_name: string | null;
+    } | null;
+  }> = [];
+  const profiles: Array<{ user_id: string; display_name: string | null }> = [];
+  try {
+    customers = await loadPagedRowsForIdChunks(customerIds, (chunk, afterId) => {
+      let query = admin
+        .from('customers')
+        .select('id, customer_identities(first_name, last_name, full_name)')
+        .eq('tenant_id', tenantId)
+        .in('id', chunk)
+        .order('id', { ascending: true })
+        .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+      if (afterId) query = query.gt('id', afterId);
+      return query as PromiseLike<{
+        data: Array<{
+          id: string;
+          customer_identities: {
+            first_name: string | null;
+            last_name: string | null;
+            full_name: string | null;
+          } | null;
+        }> | null;
+        error: { message: string } | null;
+      }>;
+    });
+    for (let index = 0; index < cleanerIds.length; index += REPORT_ID_CHUNK_SIZE) {
+      const chunk = cleanerIds.slice(index, index + REPORT_ID_CHUNK_SIZE);
+      let afterId: string | null = null;
+      for (;;) {
+        let query = admin
+          .from('user_profiles')
+          .select('user_id, display_name')
+          .in('user_id', chunk)
+          .order('user_id', { ascending: true })
+          .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+        if (afterId) query = query.gt('user_id', afterId);
+        const profileRes = await query;
+        const profileError = queryError(profileRes.error, 'cleaners');
+        if (profileError) return { ok: false, error: profileError };
+        const page = profileRes.data ?? [];
+        profiles.push(...page);
+        if (page.length < OUTSTANDING_INVOICE_PAGE_SIZE) break;
+        afterId = page[page.length - 1]!.user_id;
+      }
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Could not load clients.',
+    };
+  }
 
   const customerNames: Record<string, string> = {};
   for (const customer of customers ?? []) {
