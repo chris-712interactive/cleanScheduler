@@ -243,6 +243,11 @@ export async function syncTenantPlatformBillingFromStripe(
     return { synced: false, reason: 'Stripe is not configured.' };
   }
 
+  const { foundingShouldSkipSubscriptionListSync } = await import('@/lib/billing/foundingWebhook');
+  if (await foundingShouldSkipSubscriptionListSync(admin, tenantId)) {
+    return { synced: false, reason: 'Founding prepaid access is not a Stripe subscription.' };
+  }
+
   const { data: billing, error } = await admin
     .from('tenant_billing_accounts')
     .select('stripe_customer_id, stripe_subscription_id')

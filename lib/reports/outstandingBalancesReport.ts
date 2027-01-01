@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
-import { invoiceRemainingCents } from '@/lib/billing/outstandingInvoices';
+import {
+  invoiceRemainingCents,
+  loadPagedTenantInvoiceRows,
+  OUTSTANDING_INVOICE_PAGE_SIZE,
+} from '@/lib/billing/outstandingInvoices';
 import { agingBucketForDueDate, daysOutstanding } from '@/lib/reports/aging';
 import { customerLabelFromIdentity } from '@/lib/reports/customerLabel';
 import type { AgingBucket, ReportSummaryLine } from '@/lib/reports/types';
@@ -25,6 +29,23 @@ export interface OutstandingBalancesResult {
   bucketTotals: Record<AgingBucket, number>;
 }
 
+type OutstandingInvoiceReportRow = {
+  id: string;
+  title: string;
+  status: string;
+  amount_cents: number;
+  amount_paid_cents: number;
+  due_date: string | null;
+  customer_id: string;
+  customers: {
+    customer_identities: {
+      first_name: string | null;
+      last_name: string | null;
+      full_name: string | null;
+    } | null;
+  } | null;
+};
+
 export async function runOutstandingBalancesReport(
   db: SupabaseClient<Database>,
   tenantId: string,
@@ -32,10 +53,11 @@ export async function runOutstandingBalancesReport(
 ): Promise<OutstandingBalancesResult> {
   const asOfMs = asOfIso ? new Date(asOfIso).getTime() : Date.now();
 
-  const { data, error } = await db
-    .from('tenant_invoices')
-    .select(
-      `
+  const data = await loadPagedTenantInvoiceRows<OutstandingInvoiceReportRow>((afterId) => {
+    let query = db
+      .from('tenant_invoices')
+      .select(
+        `
       id,
       title,
       status,
@@ -51,13 +73,17 @@ export async function runOutstandingBalancesReport(
         )
       )
     `,
-    )
-    .eq('tenant_id', tenantId)
-    .neq('status', 'void');
-
-  if (error || !data) {
-    return emptyOutstandingResult();
-  }
+      )
+      .eq('tenant_id', tenantId)
+      .neq('status', 'void')
+      .order('id', { ascending: true })
+      .limit(OUTSTANDING_INVOICE_PAGE_SIZE);
+    if (afterId) query = query.gt('id', afterId);
+    return query as PromiseLike<{
+      data: OutstandingInvoiceReportRow[] | null;
+      error: { message: string } | null;
+    }>;
+  });
 
   const rows: OutstandingBalanceRow[] = [];
   const bucketTotals: Record<AgingBucket, number> = {
@@ -106,18 +132,4 @@ export async function runOutstandingBalancesReport(
   ];
 
   return { rows, summary, bucketTotals };
-}
-
-function emptyOutstandingResult(): OutstandingBalancesResult {
-  return {
-    rows: [],
-    summary: [{ label: 'Total outstanding', value: '$0.00' }],
-    bucketTotals: {
-      current: 0,
-      days_31_60: 0,
-      days_61_90: 0,
-      days_90_plus: 0,
-      no_due_date: 0,
-    },
-  };
 }

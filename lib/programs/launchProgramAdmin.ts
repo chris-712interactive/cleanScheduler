@@ -178,6 +178,16 @@ export async function awardLaunchWinner(
   const client = awardStripeClient();
   if ('error' in client) return { ok: false, error: client.error };
 
+  const { loadFoundingOffer } = await import('@/lib/billing/foundingOffer');
+  const founding = await loadFoundingOffer(admin, input.tenantId);
+  if (founding.offer) {
+    return {
+      ok: false,
+      error:
+        'This workspace has a founding-customer offer and cannot receive a launch-program award.',
+    };
+  }
+
   return applyLaunchAward({
     stripe: client.stripe,
     starterPriceId: client.starterPriceId,

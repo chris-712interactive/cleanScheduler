@@ -184,13 +184,20 @@ async function waitForStub() {
 
 function runPostgresFallback() {
   const databaseUrl = startPlainPostgres();
-  const status = run(process.execPath, [path.join(repoRoot, 'scripts/check-rls-smoke.mjs')], {
-    env: libpqChildEnv({
-      ...process.env,
-      DATABASE_URL: databaseUrl,
-      RLS_SMOKE_REQUIRED: '1',
-    }),
+  const fallbackEnv = libpqChildEnv({
+    ...process.env,
+    DATABASE_URL: databaseUrl,
+    RLS_SMOKE_REQUIRED: '1',
   });
+  const status = run(process.execPath, [path.join(repoRoot, 'scripts/check-rls-smoke.mjs')], {
+    env: fallbackEnv,
+  });
+  if (status === 0) {
+    const foundingStatus = run(process.execPath, [path.join(__dirname, 'founding-offer-db.mjs')], {
+      env: fallbackEnv,
+    });
+    if (foundingStatus !== 0) process.exit(foundingStatus);
+  }
   const lines = [
     'mode=postgres-fallback',
     `rls=${status === 0 ? 'passed' : 'failed'}`,
@@ -225,6 +232,8 @@ async function runDockerStack() {
     env = localEnvFromStatus(`${status.stdout ?? ''}\n${status.stderr ?? ''}`);
     must(process.execPath, [path.join(__dirname, 'seed.mjs')], { env });
     must(process.execPath, [path.join(repoRoot, 'scripts/check-rls-smoke.mjs')], { env });
+    must(process.execPath, [path.join(__dirname, 'founding-offer-db.mjs')], { env });
+    must('npx', ['vitest', 'run', 'scripts/local-stack/founding-offer-handlers.test.ts'], { env });
     if (!skipBuild) {
       must('npm', ['run', 'build'], { env });
     }

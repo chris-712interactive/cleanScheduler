@@ -12,6 +12,6 @@ App writes already use `createAdminClient()` after the owner/admin check, includ
 
 ## Related tables left unchanged
 
-The same member-write gap is still on `tenant_service_zones`, `tenant_instant_booking_zone_coverage`, and `tenant_operational_settings`. Those settings screens also require owners and admins. This change does not alter them.
+The same member-write gap on `tenant_service_zones`, `tenant_instant_booking_zone_coverage`, and `tenant_operational_settings` is closed by `0186_quote_invoice_settings_write_rls.sql`. See `docs/agents/quote-invoice-settings-write-rls.md`.
 
 RLS smoke: `supabase/tests/rls/job_type_booking_offer_writes.sql`.

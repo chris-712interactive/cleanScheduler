@@ -103,6 +103,10 @@ export async function dispatchStripeWebhookEvent(
       if (session.metadata?.kind === 'tenant_customer_subscription') break;
       if (connectAccountId) break;
 
+      const { handleFoundingCheckoutCompleted } = await import('@/lib/billing/foundingWebhook');
+      const foundingHandled = await handleFoundingCheckoutCompleted(admin, stripe, session);
+      if (foundingHandled) break;
+
       await syncTenantFromCheckoutSession(admin, stripe, session);
       break;
     }
@@ -130,7 +134,37 @@ export async function dispatchStripeWebhookEvent(
         }
         break;
       }
-      await syncTenantFromStripeSubscription(admin, subscription);
+      const { foundingMonthlyAwaitingFirstPayment, handleFoundingSubscription } =
+        await import('@/lib/billing/foundingWebhook');
+      const awaitingFirstFoundingPayment = await foundingMonthlyAwaitingFirstPayment(
+        admin,
+        subscription,
+      );
+      if (!awaitingFirstFoundingPayment) {
+        await syncTenantFromStripeSubscription(admin, subscription);
+      }
+      if (
+        subscription.metadata?.checkout_kind === 'founding' ||
+        subscription.metadata?.founding_choice
+      ) {
+        await handleFoundingSubscription(admin, stripe, subscription);
+      }
+      break;
+    }
+    case 'charge.refunded': {
+      if (connectAccountId) break;
+      const charge = event.data.object as Stripe.Charge;
+      const paymentIntentId =
+        typeof charge.payment_intent === 'string'
+          ? charge.payment_intent
+          : (charge.payment_intent?.id ?? null);
+      const { handleFoundingPrepaidRefund } = await import('@/lib/billing/foundingWebhook');
+      await handleFoundingPrepaidRefund(admin, {
+        paymentIntentId,
+        amountRefunded: charge.amount_refunded,
+        amountCaptured: charge.amount_captured ?? charge.amount,
+        fullyRefunded: charge.refunded,
+      });
       break;
     }
     case 'refund.created':
@@ -186,14 +220,23 @@ export async function dispatchStripeWebhookEvent(
       break;
     }
     case 'invoice.paid': {
-      if (!connectAccountId) break;
       const invoice = event.data.object as Stripe.Invoice;
+      if (!connectAccountId) {
+        const { handleFoundingInvoicePaid } = await import('@/lib/billing/foundingWebhook');
+        await handleFoundingInvoicePaid(admin, invoice);
+        break;
+      }
       await handleConnectInvoicePaid(admin, invoice, connectAccountId, { stripe });
       break;
     }
     case 'invoice.payment_failed': {
-      if (!connectAccountId) break;
       const invoice = event.data.object as Stripe.Invoice;
+      if (!connectAccountId) {
+        const { handleFoundingInvoicePaymentFailed } =
+          await import('@/lib/billing/foundingWebhook');
+        await handleFoundingInvoicePaymentFailed(admin, invoice);
+        break;
+      }
       await handleConnectInvoicePaymentFailed(admin, invoice, connectAccountId);
       break;
     }

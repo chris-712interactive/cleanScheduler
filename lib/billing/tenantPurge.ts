@@ -50,18 +50,22 @@ export function trialAutoPurgeAt(trialEndsAt: string | null | undefined): Date |
   return purgeAt;
 }
 
-export function canceledAutoPurgeAt(canceledAt: string | null | undefined): Date | null {
+export function canceledAutoPurgeAt(
+  canceledAt: string | null | undefined,
+  graceDays: number = CANCELED_WORKSPACE_PURGE_GRACE_DAYS,
+): Date | null {
   if (!canceledAt) return null;
   const canceled = new Date(canceledAt);
   if (Number.isNaN(canceled.getTime())) return null;
   const purgeAt = new Date(canceled);
-  purgeAt.setUTCDate(purgeAt.getUTCDate() + CANCELED_WORKSPACE_PURGE_GRACE_DAYS);
+  purgeAt.setUTCDate(purgeAt.getUTCDate() + graceDays);
   return purgeAt;
 }
 
 export function getTenantPurgeStatus(
   billing: TenantBillingPurgeSnapshot | null | undefined,
   now: Date = new Date(),
+  options?: { canceledGraceDays?: number },
 ): TenantPurgeStatus {
   const neverActivated = !billing?.activated_at;
 
@@ -87,7 +91,9 @@ export function getTenantPurgeStatus(
   }
 
   const isCanceled = billing?.status === 'canceled';
-  const autoPurgeAt = isCanceled ? canceledAutoPurgeAt(billing?.canceled_at) : null;
+  const autoPurgeAt = isCanceled
+    ? canceledAutoPurgeAt(billing?.canceled_at, options?.canceledGraceDays)
+    : null;
   if (!isCanceled || !autoPurgeAt) {
     return {
       neverActivated: false,
@@ -108,6 +114,15 @@ export function getTenantPurgeStatus(
   };
 }
 
+function laterIso(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): string | null {
+  if (!left) return right ?? null;
+  if (!right) return left;
+  return new Date(left).getTime() >= new Date(right).getTime() ? left : right;
+}
+
 export function isEligibleForUnconvertedTrialAutoPurge(
   billing: TenantBillingPurgeSnapshot,
   now: Date = new Date(),
@@ -121,10 +136,11 @@ export function isEligibleForUnconvertedTrialAutoPurge(
 export function isEligibleForCanceledWorkspaceAutoPurge(
   billing: TenantBillingPurgeSnapshot,
   now: Date = new Date(),
+  graceDays: number = CANCELED_WORKSPACE_PURGE_GRACE_DAYS,
 ): boolean {
   if (!billing.activated_at) return false;
   if (billing.status !== 'canceled') return false;
-  const purgeAt = canceledAutoPurgeAt(billing.canceled_at);
+  const purgeAt = canceledAutoPurgeAt(billing.canceled_at, graceDays);
   if (!purgeAt) return false;
   return purgeAt.getTime() <= now.getTime();
 }
@@ -151,7 +167,17 @@ export async function findTenantIdsForUnconvertedTrialAutoPurge(
     throw new Error(error.message);
   }
 
-  return [...new Set((data ?? []).map((row) => row.tenant_id))];
+  const { foundingPaidTenantIds, foundingPendingFirstPaymentTenantIds } =
+    await import('@/lib/billing/foundingLifecycle');
+  const paidFounding = await foundingPaidTenantIds(admin);
+  const pendingFirstPayment = await foundingPendingFirstPaymentTenantIds(admin);
+  return [
+    ...new Set(
+      (data ?? [])
+        .map((row) => row.tenant_id)
+        .filter((id) => !paidFounding.has(id) && !pendingFirstPayment.has(id)),
+    ),
+  ];
 }
 
 export async function findTenantIdsForCanceledWorkspaceAutoPurge(
@@ -160,20 +186,39 @@ export async function findTenantIdsForCanceledWorkspaceAutoPurge(
 ): Promise<string[]> {
   const cutoff = new Date(now);
   cutoff.setUTCDate(cutoff.getUTCDate() - CANCELED_WORKSPACE_PURGE_GRACE_DAYS);
+  const foundingCutoff = new Date(now);
+  foundingCutoff.setUTCDate(foundingCutoff.getUTCDate() - 90);
 
   const { data, error } = await admin
     .from('tenant_billing_accounts')
-    .select('tenant_id')
+    .select('tenant_id, canceled_at')
     .eq('status', 'canceled')
     .not('activated_at', 'is', null)
-    .not('canceled_at', 'is', null)
-    .lte('canceled_at', cutoff.toISOString());
+    .not('canceled_at', 'is', null);
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return [...new Set((data ?? []).map((row) => row.tenant_id))];
+  const { foundingPaidTenantIds, foundingOfferEndsAtByTenant } =
+    await import('@/lib/billing/foundingLifecycle');
+  const paidFounding = await foundingPaidTenantIds(admin);
+  const foundingEnds = await foundingOfferEndsAtByTenant(admin);
+  const ids = new Set<string>();
+  for (const row of data ?? []) {
+    if (paidFounding.has(row.tenant_id)) {
+      const offerEnd = foundingEnds.get(row.tenant_id);
+      const ends = laterIso(offerEnd, row.canceled_at);
+      if (ends && new Date(ends).getTime() <= foundingCutoff.getTime()) {
+        ids.add(row.tenant_id);
+      }
+      continue;
+    }
+    if (row.canceled_at && new Date(row.canceled_at).getTime() <= cutoff.getTime()) {
+      ids.add(row.tenant_id);
+    }
+  }
+  return [...ids];
 }
 
 async function cancelStripeSubscriptionIfPresent(
@@ -223,13 +268,32 @@ export async function purgeTenantWorkspace(
   }
 
   if (options.reason === 'auto_unconverted_trial') {
+    const { foundingUsesNinetyDayRetention, loadFoundingOffer } =
+      await import('@/lib/billing/foundingOffer');
+    const founding = await loadFoundingOffer(admin, tenantId);
+    const { foundingFirstPaymentPending } = await import('@/lib/billing/foundingOffer');
+    if (
+      foundingUsesNinetyDayRetention(founding.offer) ||
+      foundingFirstPaymentPending(founding.offer)
+    ) {
+      return { deleted: false, slug: tenant.slug };
+    }
     if (!billing || !isEligibleForUnconvertedTrialAutoPurge(billing)) {
       return { deleted: false, slug: tenant.slug };
     }
   }
 
   if (options.reason === 'auto_canceled_retention') {
-    if (!billing || !isEligibleForCanceledWorkspaceAutoPurge(billing)) {
+    const { foundingRetentionDaysForTenant, foundingOfferEndsAtByTenant } =
+      await import('@/lib/billing/foundingLifecycle');
+    const graceDays = await foundingRetentionDaysForTenant(admin, tenantId);
+    const foundingEnds = await foundingOfferEndsAtByTenant(admin);
+    const retentionStart = laterIso(foundingEnds.get(tenantId), billing?.canceled_at ?? null);
+    const billingForPurge = billing ? { ...billing, canceled_at: retentionStart } : billing;
+    if (
+      !billingForPurge ||
+      !isEligibleForCanceledWorkspaceAutoPurge(billingForPurge, new Date(), graceDays)
+    ) {
       return { deleted: false, slug: tenant.slug };
     }
   }
