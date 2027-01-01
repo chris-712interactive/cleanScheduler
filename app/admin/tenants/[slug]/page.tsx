@@ -37,7 +37,9 @@ import {
 import { AdminDeleteTenantPanel } from '../AdminDeleteTenantPanel';
 import { AdminExtendTrialPanel } from '../AdminExtendTrialPanel';
 import { AdminFoundingOfferPanel } from '../AdminFoundingOfferPanel';
+import { AdminFoundingCardPanel } from '../AdminFoundingCardPanel';
 import { loadFoundingOffer } from '@/lib/billing/foundingOffer';
+import { loadFoundingCardControls } from '@/lib/billing/foundingCardSafeguards';
 import { AdminGrantSubscriptionPanel } from '../AdminGrantSubscriptionPanel';
 import { AdminTenantRiskPanel } from '../AdminTenantRiskPanel';
 import { CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION } from '@/lib/billing/connectPaymentVelocity';
@@ -171,6 +173,9 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
     launchAward: Boolean(launchAwardRes.data),
     slotCount: foundingCountRes.count ?? null,
   };
+  const foundingCards = foundingPanel.offer
+    ? await loadFoundingCardControls(admin, tenant.id)
+    : { controls: null, schemaMissing: false };
   const onboarding = normalizeOne(tenant.tenant_onboarding_profiles);
   const connectAcct = normalizeOne(tenant.tenant_stripe_connect_accounts);
   const ownerEmail =
@@ -472,6 +477,21 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
               schemaMissing={foundingPanel.schemaMissing}
               launchAward={foundingPanel.launchAward}
               slotCount={foundingPanel.slotCount}
+            />
+            <AdminFoundingCardPanel
+              tenantId={tenant.id}
+              tenantSlug={tenant.slug}
+              marked={Boolean(foundingPanel.offer)}
+              schemaMissing={foundingCards.schemaMissing}
+              state={foundingCards.controls?.state ?? 'off'}
+              verified={Boolean(foundingCards.controls?.verified_at)}
+              pauseReason={foundingCards.controls?.pause_reason ?? null}
+              shutdownError={foundingCards.controls?.shutdown_error ?? null}
+              usageLabel={
+                foundingCards.controls
+                  ? `Free-month cap $${(foundingCards.controls.month_cap_cents / 100).toFixed(0)}.`
+                  : null
+              }
             />
             <AdminExtendTrialPanel
               tenantId={tenant.id}

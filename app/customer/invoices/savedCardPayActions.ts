@@ -3,7 +3,9 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import { headers } from 'next/headers';
+import { assertConnectChargeAllowed } from '@/lib/billing/connectChargeGuard';
+import { trustedClientIp } from '@/lib/booking/bookingGuards';
 import {
   authorizeSavedCardActor,
   type SavedCardPayResult,
@@ -61,11 +63,27 @@ export async function payCustomerInvoiceWithSavedCard(
   const target = await customerInvoiceTarget(invoiceId);
   if (!target.ok) return target;
   const admin = createAdminClient();
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
+  const { data: invoiceAmount } = await admin
+    .from('tenant_invoices')
+    .select('amount_cents, amount_paid_cents')
+    .eq('id', invoiceId)
+    .eq('tenant_id', target.tenantId)
+    .maybeSingle();
+  const velocity = await assertConnectChargeAllowed(admin, {
     tenantId: target.tenantId,
     customerId: target.customerId,
     actorUserId: target.actorUserId,
     kind: 'invoice_pay',
+    amountCents: Math.max(
+      0,
+      (invoiceAmount?.amount_cents ?? 0) - (invoiceAmount?.amount_paid_cents ?? 0),
+    ),
+    invoiceId,
+    ip: trustedClientIp(await headers()),
+    officeStarted: false,
+    attemptKey: `portal-saved-${invoiceId}`,
+    audience: 'customer',
+    foundingKind: 'saved_card',
   });
   if (!velocity.ok) return { ok: false, error: velocity.message };
   const stripe = getStripe();

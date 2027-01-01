@@ -56,6 +56,16 @@ export async function beginOfficeCardSetup(
   if (!access.ok) return { ok: false, error: access.error };
   const deps = stripeDeps();
   if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  const { guardFoundingCardPayment } = await import('@/lib/billing/foundingCardSafeguards');
+  const founding = await guardFoundingCardPayment(createAdminClient(), {
+    tenantId: actor.tenantId,
+    amountCents: 0,
+    officeStarted: true,
+    kind: 'setup',
+    attemptKey: `office-setup-${actor.tenantId}-${customerId}`,
+    audience: 'office',
+  });
+  if (!founding.ok) return { ok: false, error: founding.message };
   return createCardSetupIntent(deps, actor.tenantId, customerId);
 }
 

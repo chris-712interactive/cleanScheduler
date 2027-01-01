@@ -90,12 +90,21 @@ export async function approveInstantBookingAction(
       .eq('tenant_id', access.tenantId)
       .maybeSingle();
     if (fresh?.stripe_customer_id && fresh.stripe_payment_method_id && account?.stripe_account_id) {
+      const holdCents = amountDueForBooking({
+        priceCents: fresh.price_cents,
+        quotedAmountCents: fresh.quoted_amount_cents,
+        adjustedAmountCents: fresh.adjusted_amount_cents,
+      });
+      const { requireBookingCardCharge } = await import('@/lib/billing/bookingCardGate');
+      const chargeGate = await requireBookingCardCharge(access.admin, {
+        tenantId: access.tenantId,
+        amountCents: holdCents,
+        bookingId: fresh.id,
+        kind: 'booking_hold',
+      });
+      if (!chargeGate.ok) return { error: chargeGate.message };
       const created = await createManualAuthorization(stripe as unknown as QuoteStripe, {
-        amountCents: amountDueForBooking({
-          priceCents: fresh.price_cents,
-          quotedAmountCents: fresh.quoted_amount_cents,
-          adjustedAmountCents: fresh.adjusted_amount_cents,
-        }),
+        amountCents: holdCents,
         currency: fresh.currency || 'usd',
         customerId: fresh.stripe_customer_id,
         paymentMethodId: fresh.stripe_payment_method_id,

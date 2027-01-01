@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import { assertConnectChargeAllowed } from '@/lib/billing/connectChargeGuard';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
@@ -35,11 +35,16 @@ export async function createCustomerSubscriptionCheckoutSessionAction(
     redirect(`/customers/${customerId}?error=${encodeURIComponent(gate.message)}`);
   }
 
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
+  const velocity = await assertConnectChargeAllowed(admin, {
     tenantId: membership.tenantId,
     customerId,
     actorUserId: null,
     kind: 'subscription_checkout',
+    amountCents: 0,
+    officeStarted: true,
+    attemptKey: `subscription-${customerId}-${servicePlanId}`,
+    audience: 'office',
+    foundingKind: 'subscription_checkout',
   });
   if (!velocity.ok) {
     redirect(`/customers/${customerId}?error=${encodeURIComponent(velocity.message)}`);

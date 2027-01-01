@@ -239,7 +239,11 @@ export default async function TenantBillingPage({ searchParams }: PageProps) {
 
   const mustSubscribe = needsSubscriptionPurchase(subscriptionAccess);
   const customerBillingUnlocked = canAccessCustomerBillingTools(subscriptionAccess);
-  const stripeConnectAllowed = canAccessStripeConnect(billing?.status);
+  const { foundingCardsAllowConnect } = await import('@/lib/billing/foundingCardSafeguards');
+  const foundingCards = await foundingCardsAllowConnect(foundingAdmin, membership.tenantId);
+  const stripeConnectAllowed =
+    canAccessStripeConnect(billing?.status) ||
+    (foundingCards.founding && foundingCards.verified && !foundingCards.paused);
   const canManageSubscription = canManageTeamInvitesAndRoles(membership.role as TenantRole);
   const daysLeft = trialDaysRemaining(billing?.trial_ends_at ?? null);
   const purgeStatus = getTenantPurgeStatus(billing, new Date(), {

@@ -104,6 +104,12 @@ export default function DataRetentionPolicyPage() {
               workspaces) or after cancellation (activated workspaces), unless the tenant owner or a
               platform administrator deletes the workspace sooner.
             </p>
+            <p>
+              A founding-offer workspace that started a paid founding choice and is then locked,
+              because there was no yes by the end date or because of an early cancellation, keeps
+              its data for 90 days before deletion, while other workspaces follow the existing
+              30-day rule.
+            </p>
             <h3>Workspace closure</h3>
             <p>When a tenant requests workspace closure or we terminate for cause:</p>
             <ol>

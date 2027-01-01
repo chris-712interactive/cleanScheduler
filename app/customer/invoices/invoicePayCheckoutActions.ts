@@ -6,7 +6,12 @@ import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 import { customerInvoicePayGateMessage } from '@/lib/billing/customerOnlinePaymentsCopy';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import { headers } from 'next/headers';
+import {
+  assertConnectChargeAllowed,
+  foundingFreeMonthCardOnly,
+} from '@/lib/billing/connectChargeGuard';
+import { trustedClientIp } from '@/lib/booking/bookingGuards';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import { getCustomerPortalOriginFromRequest } from '@/lib/portal/customerPortalOrigin';
@@ -69,11 +74,18 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
     );
   }
 
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
+  const collectibleForGate = invoiceCollectibleCents(inv);
+  const velocity = await assertConnectChargeAllowed(admin, {
     tenantId: inv.tenant_id,
     customerId: inv.customer_id,
     actorUserId: auth.user.id,
     kind: 'invoice_pay',
+    amountCents: collectibleForGate,
+    invoiceId,
+    ip: trustedClientIp(await headers()),
+    officeStarted: false,
+    attemptKey: `portal-pay-${invoiceId}-${collectibleForGate}`,
+    audience: 'customer',
   });
   if (!velocity.ok) {
     redirect(`/invoices/${invoiceId}?error=${encodeURIComponent(velocity.message)}`);
@@ -155,6 +167,9 @@ export async function createCustomerInvoicePayCheckoutSessionAction(
         success_url: `${origin}/invoices/${invoiceId}?checkout=success`,
         cancel_url: `${origin}/invoices/${invoiceId}?checkout=canceled`,
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_ATTEMPT_TTL_MS / 1000,
+        ...((await foundingFreeMonthCardOnly(admin, inv.tenant_id))
+          ? { payment_method_types: ['card'] }
+          : {}),
         metadata: {
           tenant_id: inv.tenant_id,
           invoice_id: invoiceId,

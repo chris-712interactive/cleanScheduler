@@ -1,0 +1,28 @@
+# Founding free-month card safeguards
+
+Migration `0188_founding_card_safeguards.sql` is not applied from an agent. Until it is applied, founding card enable, reserve, pause, and restore fail closed. Existing paid Connect charges keep the previous gate. Booking holds and captures now call `requireConnectForOnlinePayments` and the velocity check for every workspace.
+
+## Decisions
+
+- Free-month cards stay off until a platform admin records verification and turns the per-workspace switch on.
+- During the free month the limits are $20–$500 per payment, $1,000 or 6 payments per rolling 24 hours, and $1,500 or 24 payments for the free month. Those limits replace the old 3-per-day velocity check. High-risk paid rules still apply after conversion.
+- Failed cards: 3 per invoice lock that invoice, 4 per IP stop that IP, 5 per workspace pause payments. Office-started failures do not count against the office IP.
+- Invoice creation alerts at 10 per hour or 20 per day, and pauses cards at 40 per day. Imported batches send one alert and do not pause by themselves.
+- The first dispute or early fraud warning pauses the workspace.
+- Subscriptions and bank payments stay off during the free month.
+- An unverified founding workspace that starts paying still cannot take cards until verified.
+- Refunds work while paused for a verified founding workspace.
+- Only a platform admin can restore. Restore starts a fresh failure count and does not erase successful usage. A used-up monthly cap stays blocked.
+- Conversion happens only after `first_paid_at`. Conversion does not clear a pause.
+- Counting is `reserve_founding_card_payment`, which locks `founding_card_controls` and inserts a reservation before Stripe.
+
+## Files
+
+- Limits: `lib/billing/foundingCardLimits.ts`
+- Gate and reservations: `lib/billing/foundingCardSafeguards.ts`, `lib/billing/connectChargeGuard.ts`
+- Booking holds and captures: `lib/billing/bookingCardGate.ts`
+- Pause cleanup: `lib/billing/foundingCardShutdown.ts`
+- Webhooks: `lib/billing/foundingCardWebhooks.ts`
+- Admin: `lib/admin/foundingCardActions.ts`, `app/admin/tenants/AdminFoundingCardPanel.tsx`
+
+Subscribe the connected-account webhook to `payment_intent.payment_failed`, `setup_intent.setup_failed`, `radar.early_fraud_warning.created`, and `checkout.session.expired`. Do not apply `0188` from an agent.

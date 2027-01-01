@@ -194,6 +194,9 @@ export async function dispatchStripeWebhookEvent(
         if (tid) {
           await notifyTenantDisputeOpened(admin, tid, dispute);
         }
+        const { handleFoundingCardDisputeOrFraud } =
+          await import('@/lib/billing/foundingCardWebhooks');
+        await handleFoundingCardDisputeOrFraud(admin, connectAccountId, 'dispute');
       }
       break;
     }
@@ -249,6 +252,9 @@ export async function dispatchStripeWebhookEvent(
           connectAccountId,
         });
       }
+      const { handleFoundingCardPaymentSucceeded } =
+        await import('@/lib/billing/foundingCardWebhooks');
+      await handleFoundingCardPaymentSucceeded(admin, paymentIntent, connectAccountId);
       break;
     }
     case 'payment_intent.payment_failed': {
@@ -257,6 +263,31 @@ export async function dispatchStripeWebhookEvent(
       if (paymentIntent.metadata?.kind === 'tenant_invoice_saved_card') {
         await handleSavedCardPaymentIntentFailed(admin, paymentIntent);
       }
+      const { handleFoundingCardPaymentFailed } =
+        await import('@/lib/billing/foundingCardWebhooks');
+      await handleFoundingCardPaymentFailed(admin, paymentIntent, connectAccountId);
+      break;
+    }
+    case 'setup_intent.setup_failed': {
+      if (!connectAccountId) break;
+      const setup = event.data.object as Stripe.SetupIntent;
+      const { handleFoundingCardSetupFailed } = await import('@/lib/billing/foundingCardWebhooks');
+      await handleFoundingCardSetupFailed(admin, setup, connectAccountId);
+      break;
+    }
+    case 'checkout.session.expired': {
+      if (!connectAccountId) break;
+      const session = event.data.object as Stripe.Checkout.Session;
+      const { handleFoundingCardCheckoutExpired } =
+        await import('@/lib/billing/foundingCardWebhooks');
+      await handleFoundingCardCheckoutExpired(admin, session, connectAccountId);
+      break;
+    }
+    case 'radar.early_fraud_warning.created': {
+      if (!connectAccountId) break;
+      const { handleFoundingCardDisputeOrFraud } =
+        await import('@/lib/billing/foundingCardWebhooks');
+      await handleFoundingCardDisputeOrFraud(admin, connectAccountId, 'early_fraud_warning');
       break;
     }
     case 'setup_intent.succeeded': {

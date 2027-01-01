@@ -897,6 +897,31 @@ export async function captureInstantBookingCharge(
     claimAt = claimed.claimedAt;
   }
 
+  const captureAmount =
+    input.plan.action === 'charge_saved_method' || input.plan.action === 'capture'
+      ? input.plan.amountCents
+      : input.plan.action === 'capture_and_extra'
+        ? input.plan.holdCents + input.plan.extraCents
+        : 0;
+  const { requireBookingCardCharge } = await import('@/lib/billing/bookingCardGate');
+  const chargeGate = await requireBookingCardCharge(admin, {
+    tenantId: input.tenantId,
+    customerId: input.customerId,
+    amountCents: captureAmount,
+    bookingId: input.bookingId,
+    kind: 'booking_capture',
+    reuseKey:
+      input.plan.action === 'capture' || input.plan.action === 'capture_and_extra'
+        ? `booking_hold-${input.bookingId}-${input.plan.action === 'capture' ? input.plan.amountCents : input.plan.holdCents}`
+        : null,
+  });
+  if (!chargeGate.ok) {
+    if (claimAt) {
+      await releaseReviewClaim(admin, input.tenantId, input.bookingId, 'capture', claimAt);
+    }
+    return { result: { error: chargeGate.message }, wroteBooking: true };
+  }
+
   const result = await executeQuoteCapture(stripe, {
     plan: input.plan,
     paymentIntentId: input.heldPaymentIntentId,

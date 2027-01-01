@@ -20,9 +20,27 @@ export async function refundStripeInvoicePaymentAction(formData: FormData): Prom
   }
   const admin = createAdminClient();
 
-  const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);
-  if (!gate.ok) {
-    redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(gate.message)}`);
+  const { foundingRefundsAllowed, foundingCardsAllowConnect } =
+    await import('@/lib/billing/foundingCardSafeguards');
+  const founding = await foundingCardsAllowConnect(admin, membership.tenantId);
+  if (founding.founding) {
+    const refunds = await foundingRefundsAllowed(admin, membership.tenantId);
+    if (!refunds.ok) {
+      redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(refunds.message)}`);
+    }
+    const { getTenantStripeConnectStatus, isConnectCompleteForCardPayments } =
+      await import('@/lib/billing/requireConnect');
+    const connectStatus = await getTenantStripeConnectStatus(admin, membership.tenantId);
+    if (!isConnectCompleteForCardPayments(connectStatus)) {
+      redirect(
+        `/billing/invoices/${invoiceId}?error=${encodeURIComponent('Stripe Connect is not linked.')}`,
+      );
+    }
+  } else {
+    const gate = await requireConnectForOnlinePayments(admin, membership.tenantId);
+    if (!gate.ok) {
+      redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(gate.message)}`);
+    }
   }
 
   const { data: pay, error: pErr } = await admin

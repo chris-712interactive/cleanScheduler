@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/billing/bookingCardGate', () => ({
+  requireBookingCardCharge: async () => ({ ok: true, reservationKey: null }),
+}));
 import { shouldAttemptBookingNotification } from '@/lib/booking/bookingGuards';
 import { DECLINED_BOOKING_CAPTURE_MESSAGE } from '@/lib/booking/bookingSafeguards';
 import {

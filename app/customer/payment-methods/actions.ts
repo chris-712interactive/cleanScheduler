@@ -55,6 +55,17 @@ export async function beginCustomerCardSetup(
   if (!access.ok) return { ok: false, error: access.error };
   const deps = stripeDeps();
   if (!deps) return { ok: false, error: 'Stripe is not configured.' };
+  const { guardFoundingCardPayment } = await import('@/lib/billing/foundingCardSafeguards');
+  const founding = await guardFoundingCardPayment(createAdminClient(), {
+    tenantId,
+    amountCents: 0,
+    officeStarted: false,
+    kind: 'setup',
+    attemptKey: `customer-setup-${tenantId}-${customerId}`,
+    audience: 'customer',
+  });
+  if (!founding.ok)
+    return { ok: false, error: customerPaymentMethodsGateMessage(founding.message) };
   const created = await createCardSetupIntent(deps, tenantId, customerId);
   if (!created.ok) return { ok: false, error: customerPaymentMethodsGateMessage(created.error) };
   return created;

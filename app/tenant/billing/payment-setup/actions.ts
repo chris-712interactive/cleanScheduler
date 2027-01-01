@@ -36,9 +36,13 @@ async function assertPaidSubscriptionForConnect(tenantId: string): Promise<void>
   }
 
   if (!canAccessStripeConnect(billing?.status)) {
-    redirect(
-      `${paymentSetupPath()}?error=${encodeURIComponent(STRIPE_CONNECT_REQUIRES_PAID_SUBSCRIPTION_MESSAGE)}`,
-    );
+    const { foundingCardsAllowConnect } = await import('@/lib/billing/foundingCardSafeguards');
+    const founding = await foundingCardsAllowConnect(admin, tenantId);
+    if (!(founding.founding && founding.verified && !founding.paused)) {
+      redirect(
+        `${paymentSetupPath()}?error=${encodeURIComponent(STRIPE_CONNECT_REQUIRES_PAID_SUBSCRIPTION_MESSAGE)}`,
+      );
+    }
   }
 }
 
