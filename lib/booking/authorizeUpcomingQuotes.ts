@@ -61,6 +61,17 @@ export async function authorizeUpcomingQuoteHolds(
       quotedAmountCents: row.quoted_amount_cents,
       adjustedAmountCents: row.adjusted_amount_cents,
     });
+    const { requireBookingCardCharge } = await import('@/lib/billing/bookingCardGate');
+    const chargeGate = await requireBookingCardCharge(admin, {
+      tenantId: row.tenant_id,
+      amountCents,
+      bookingId: row.id,
+      kind: 'booking_hold',
+    });
+    if (!chargeGate.ok) {
+      errors += 1;
+      continue;
+    }
     const created = await createManualAuthorization(stripe, {
       amountCents,
       currency: row.currency || 'usd',
@@ -72,6 +83,7 @@ export async function authorizeUpcomingQuoteHolds(
       previousPaymentIntentId:
         row.authorization_state === 'authorized' ? row.stripe_payment_intent_id : null,
       nowMs: now.getTime(),
+      foundingAttemptKey: chargeGate.reservationKey,
     });
     if ('error' in created) {
       errors += 1;

@@ -51,6 +51,27 @@ export async function promoteFoundingPrepaidAfterFreeDays(
   return promoted;
 }
 
+export async function stopUnpaidFoundingFreeMonthCards(
+  admin: Admin,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const { data, error } = await admin
+    .from('founding_offers')
+    .select('tenant_id, first_paid_at, free_ends_at')
+    .is('first_paid_at', null)
+    .lte('free_ends_at', now.toISOString());
+  if (error || !data) return [];
+  const stopped: string[] = [];
+  const { pauseFoundingCardPayments } = await import('@/lib/billing/foundingCardSafeguards');
+  const { shutdownFoundingCardPayments } = await import('@/lib/billing/foundingCardShutdown');
+  for (const offer of data) {
+    await pauseFoundingCardPayments(admin, offer.tenant_id, 'free_month_ended', false);
+    await shutdownFoundingCardPayments(admin, offer.tenant_id, { cancelHolds: false });
+    stopped.push(offer.tenant_id);
+  }
+  return stopped;
+}
+
 export async function lockExpiredFoundingOffers(
   admin: Admin,
   now: Date = new Date(),
@@ -99,6 +120,10 @@ export async function lockExpiredFoundingOffers(
         })
         .eq('tenant_id', offer.tenant_id);
     }
+    const { pauseFoundingCardPayments } = await import('@/lib/billing/foundingCardSafeguards');
+    const { shutdownFoundingCardPayments } = await import('@/lib/billing/foundingCardShutdown');
+    await pauseFoundingCardPayments(admin, offer.tenant_id, 'founding_locked', false);
+    await shutdownFoundingCardPayments(admin, offer.tenant_id, { cancelHolds: false });
     locked.push(offer.tenant_id);
   }
   return locked;

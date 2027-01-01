@@ -24,7 +24,7 @@ export const PLATFORM_RETENTION_SCHEDULE: RetentionScheduleRow[] = [
       'While the workspace is active; 30 days after free trial ends if never subscribed; 30 days after platform subscription cancel on activated workspaces (or immediately on owner/admin delete)',
     disposition: 'delete',
     notes:
-      'Never-activated trial workspaces are hard-deleted automatically 30 days after trial_ends_at. Activated workspaces canceled in billing are hard-deleted automatically 30 days after canceled_at (see lib/billing/tenantPurge.ts). Owners may delete immediately from account settings; platform admins may delete canceled tenants from the admin console. Hard delete cascades to tenant-scoped tables where database constraints use ON DELETE CASCADE.',
+      'Never-activated trial workspaces are hard-deleted automatically 30 days after trial_ends_at. Activated workspaces canceled in billing are hard-deleted automatically 30 days after canceled_at (see lib/billing/tenantPurge.ts). A founding-offer workspace that started a paid founding choice and is then locked, because there was no yes by the end date or because of an early cancellation, keeps its data for 90 days before deletion, while other workspaces follow the existing 30-day rule. Owners may delete immediately from account settings; platform admins may delete canceled tenants from the admin console. Hard delete cascades to tenant-scoped tables where database constraints use ON DELETE CASCADE.',
   },
   {
     category: 'Tenant user accounts (staff and owners)',

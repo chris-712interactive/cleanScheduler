@@ -18,7 +18,9 @@ export async function GET(request: Request) {
   try {
     const admin = createAdminClient();
     const result = await processPendingTenantWebhookDeliveries(admin);
-    return NextResponse.json(result);
+    const { deliverFoundingCardAlerts } = await import('@/lib/billing/foundingCardAlerts');
+    const foundingAlerts = await deliverFoundingCardAlerts(admin);
+    return NextResponse.json({ ...result, foundingAlerts });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Webhook delivery cron failed';
     return NextResponse.json({ error: msg }, { status: 500 });

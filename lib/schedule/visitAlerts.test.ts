@@ -24,6 +24,10 @@ import {
 } from '@/lib/schedule/notifyVisitCancellation';
 import { authorizeUpcomingQuoteHolds } from '@/lib/booking/authorizeUpcomingQuotes';
 
+vi.mock('@/lib/billing/bookingCardGate', () => ({
+  requireBookingCardCharge: async () => ({ ok: true, reservationKey: null }),
+}));
+
 describe('visit alert copy', () => {
   it('names a cancellation and a failed payment without taking the visit off the schedule', () => {
     expect(visitAlertCopy('visit_cancelled', 'Weekly clean').title).toBe(

@@ -5,7 +5,10 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
-import { assertConnectPaymentVelocityAllowed } from '@/lib/billing/connectPaymentVelocity';
+import {
+  assertConnectChargeAllowed,
+  foundingFreeMonthCardOnly,
+} from '@/lib/billing/connectChargeGuard';
 import { getStripe } from '@/lib/stripe/server';
 import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
 import {
@@ -61,21 +64,25 @@ export async function createInvoicePayCheckoutSessionAction(formData: FormData):
     );
   }
 
-  const velocity = await assertConnectPaymentVelocityAllowed(admin, {
-    tenantId: membership.tenantId,
-    customerId: inv.customer_id,
-    actorUserId: null,
-    kind: 'invoice_pay',
-  });
-  if (!velocity.ok) {
-    redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(velocity.message)}`);
-  }
-
   const remaining = inv.amount_cents - inv.amount_paid_cents;
   if (remaining <= 0) {
     redirect(
       `/billing/invoices/${invoiceId}?error=${encodeURIComponent('Invoice is already paid.')}`,
     );
+  }
+  const velocity = await assertConnectChargeAllowed(admin, {
+    tenantId: membership.tenantId,
+    customerId: inv.customer_id,
+    actorUserId: null,
+    kind: 'invoice_pay',
+    amountCents: remaining,
+    invoiceId,
+    officeStarted: true,
+    attemptKey: `office-pay-${invoiceId}-${remaining}`,
+    audience: 'office',
+  });
+  if (!velocity.ok) {
+    redirect(`/billing/invoices/${invoiceId}?error=${encodeURIComponent(velocity.message)}`);
   }
 
   if (isOutboundSuppressed()) {
@@ -141,17 +148,26 @@ export async function createInvoicePayCheckoutSessionAction(formData: FormData):
         success_url: `${origin}/billing/invoices/${invoiceId}?checkout=success`,
         cancel_url: `${origin}/billing/invoices/${invoiceId}?checkout=canceled`,
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_ATTEMPT_TTL_MS / 1000,
+        ...((await foundingFreeMonthCardOnly(admin, membership.tenantId))
+          ? { payment_method_types: ['card'] }
+          : {}),
         metadata: {
           tenant_id: membership.tenantId,
           invoice_id: invoiceId,
           kind: 'tenant_invoice_pay',
           ...(!claim.skipped ? { attempt_id: claim.attemptId } : {}),
+          ...(velocity.reservationKey
+            ? { founding_card_attempt_key: velocity.reservationKey }
+            : {}),
         },
         payment_intent_data: {
           metadata: {
             tenant_id: membership.tenantId,
             invoice_id: invoiceId,
             kind: 'tenant_invoice_pay',
+            ...(velocity.reservationKey
+              ? { founding_card_attempt_key: velocity.reservationKey }
+              : {}),
           },
           ...(applicationFeeAmount ? { application_fee_amount: applicationFeeAmount } : {}),
         },
@@ -191,6 +207,14 @@ export async function createInvoicePayCheckoutSessionAction(formData: FormData):
       stripeCheckoutSessionId: session.id,
     });
   }
+  const { noteFoundingCardReservationStripeId } =
+    await import('@/lib/billing/foundingCardSafeguards');
+  await noteFoundingCardReservationStripeId(
+    admin,
+    membership.tenantId,
+    velocity.reservationKey,
+    session.id,
+  );
 
   redirect(session.url);
 }

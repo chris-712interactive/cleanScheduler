@@ -119,7 +119,11 @@ export default async function TenantPaymentSetupPage({ searchParams }: PageProps
       .maybeSingle(),
   ]);
 
-  const connectAllowed = canAccessStripeConnect(billing?.status);
+  const { foundingCardsAllowConnect } = await import('@/lib/billing/foundingCardSafeguards');
+  const foundingCards = await foundingCardsAllowConnect(db, membership.tenantId);
+  const connectAllowed =
+    canAccessStripeConnect(billing?.status) ||
+    (foundingCards.founding && foundingCards.verified && !foundingCards.paused);
   const status = (tenant?.stripe_connect_status ?? 'not_started') as ConnectStatus;
   const meta = connectAllowed
     ? connectStatusMeta(status)
