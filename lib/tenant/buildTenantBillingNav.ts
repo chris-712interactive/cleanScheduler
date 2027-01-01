@@ -7,11 +7,15 @@ import { hasPermission } from '@/lib/tenant/resolveMembershipPermissions';
 const BILLING_MANAGE_HREFS = new Set(['/billing/bank-connection', '/billing/payment-setup']);
 
 /** Billing sidebar item with customer AR sub-links. */
-export function buildTenantBillingNavItem(permissions?: ReadonlySet<PermissionKey>): NavItem {
+export function buildTenantBillingNavItem(
+  permissions?: ReadonlySet<PermissionKey>,
+  options?: { subscriptionLocked?: boolean },
+): NavItem {
   const invoiceOnly =
     Boolean(permissions) &&
     hasPermission(permissions!, 'billing.view') &&
-    !hasPermission(permissions!, 'billing.manage');
+    !hasPermission(permissions!, 'billing.manage') &&
+    options?.subscriptionLocked !== true;
 
   const children: NavItem[] = CUSTOMER_AR_NAV_LINKS.filter(({ href }) => {
     if (!permissions) return true;

@@ -26,9 +26,22 @@ function isLeadsPath(path: string): boolean {
  * Page-level refusals that follow permission keys rather than the viewer base
  * role. Server actions keep their own checks.
  */
+/** Stay on `/billing` when the workspace is locked so billing.view members do not bounce to invoices. */
+export function billingHubRedirectPath(input: {
+  canManageBilling: boolean;
+  canViewBilling: boolean;
+  subscriptionLocked: boolean;
+}): string | null {
+  if (input.canManageBilling) return null;
+  if (input.subscriptionLocked) return null;
+  if (input.canViewBilling) return '/billing/invoices';
+  return null;
+}
+
 export async function enforceMembershipPermissionRoutes(
   membership: Pick<TenantMembership, 'tenantId' | 'role' | 'roleId'>,
   browserPathname: string | null | undefined,
+  options?: { subscriptionLocked?: boolean },
 ): Promise<void> {
   const raw = browserPathname?.trim();
   if (!raw) return;
@@ -62,10 +75,12 @@ export async function enforceMembershipPermissionRoutes(
   }
 
   if (path === '/billing') {
-    if (hasPermission(permissions, 'billing.manage')) return;
-    if (hasPermission(permissions, 'billing.view')) {
-      redirect('/billing/invoices');
-    }
+    const next = billingHubRedirectPath({
+      canManageBilling: hasPermission(permissions, 'billing.manage'),
+      canViewBilling: hasPermission(permissions, 'billing.view'),
+      subscriptionLocked: options?.subscriptionLocked === true,
+    });
+    if (next) redirect(next);
     return;
   }
 

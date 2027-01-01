@@ -112,7 +112,7 @@ export function buildTenantNavItems(params: {
           }
           return true;
         }),
-        ...(referralsNavEnabled
+        ...(referralsNavEnabled && (!permissions || hasPermission(permissions, 'customers.view'))
           ? [{ label: 'Referrals', href: '/referrals', icon: 'referrals' as const }]
           : []),
         ...websiteNavItems,

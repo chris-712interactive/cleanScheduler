@@ -7,10 +7,7 @@ import {
   resolveTenantSubscriptionAccess,
 } from '@/lib/billing/tenantSubscriptionAccess';
 import { resolveTenantSubscriptionAccessWithFounding } from '@/lib/billing/foundingAccess';
-import {
-  enforceFieldEmployeeRouteAccess,
-  isFieldEmployeeRole,
-} from '@/lib/tenant/fieldEmployeeAccess';
+import { enforceFieldEmployeeRouteAccess } from '@/lib/tenant/fieldEmployeeAccess';
 import { enforceMembershipPermissionRoutes } from '@/lib/tenant/officeStaffRouteAccess';
 import { readRequestAuthGrant } from '@/lib/auth/readRequestAuthGrant';
 import type { RequestAuthGrantTenant } from '@/lib/auth/requestAuthGrant';
@@ -200,7 +197,9 @@ async function finishMemberAccess(input: {
   }
 
   if (input.accessOptions?.skipFieldEmployeeRouteEnforcement !== true && !input.isPlatformAdmin) {
-    await enforceMembershipPermissionRoutes(input.membership, input.mergedOptions.browserPathname);
+    await enforceMembershipPermissionRoutes(input.membership, input.mergedOptions.browserPathname, {
+      subscriptionLocked: input.subscriptionLocked,
+    });
   }
 }
 
@@ -259,7 +258,7 @@ export async function requireTenantPortalAccess(
       mergedOptions,
       accessOptions,
       nextPath,
-      subscriptionLocked: isFieldEmployeeRole(membership.role) ? subscriptionLocked : false,
+      subscriptionLocked,
     });
     return membership;
   }
@@ -273,25 +272,22 @@ export async function requireTenantPortalAccess(
       bypassAdminSuspension: isPlatformAdmin,
     });
 
-    let subscriptionLocked = false;
-    if (isFieldEmployeeRole(membership.role)) {
-      const admin = createAdminClient();
-      const [{ data: tenantRow }, { data: billingRow }] = await Promise.all([
-        admin.from('tenants').select('is_active').eq('id', membership.tenantId).maybeSingle(),
-        admin
-          .from('tenant_billing_accounts')
-          .select('status, trial_ends_at, stripe_subscription_id')
-          .eq('tenant_id', membership.tenantId)
-          .maybeSingle(),
-      ]);
-      const access = await resolveTenantSubscriptionAccessWithFounding(admin, membership.tenantId, {
-        billingStatus: billingRow?.status,
-        trialEndsAt: billingRow?.trial_ends_at,
-        tenantIsActive: tenantRow?.is_active !== false,
-        stripeSubscriptionId: billingRow?.stripe_subscription_id,
-      });
-      subscriptionLocked = needsSubscriptionPurchase(access);
-    }
+    const admin = createAdminClient();
+    const [{ data: tenantRow }, { data: billingRow }] = await Promise.all([
+      admin.from('tenants').select('is_active').eq('id', membership.tenantId).maybeSingle(),
+      admin
+        .from('tenant_billing_accounts')
+        .select('status, trial_ends_at, stripe_subscription_id')
+        .eq('tenant_id', membership.tenantId)
+        .maybeSingle(),
+    ]);
+    const access = await resolveTenantSubscriptionAccessWithFounding(admin, membership.tenantId, {
+      billingStatus: billingRow?.status,
+      trialEndsAt: billingRow?.trial_ends_at,
+      tenantIsActive: tenantRow?.is_active !== false,
+      stripeSubscriptionId: billingRow?.stripe_subscription_id,
+    });
+    const subscriptionLocked = needsSubscriptionPurchase(access);
 
     await finishMemberAccess({
       auth,

@@ -16,7 +16,7 @@ Customer invoice create, send, and record payment use `invoices.manage`. `billin
 
 Messages reply, close, and reopen use `messages.reply` from the resolved permission set, not the viewer base role.
 
-Leads stay at `/settings/website/leads` and follow `customers.view` / `customers.manage`. Other settings pages still need `settings.view`. `/billing` without `billing.manage` redirects to invoices when the member can view billing. Payment setup and bank connection need `billing.manage`.
+Leads stay at `/settings/website/leads` and follow `customers.view` / `customers.manage`. Other settings pages still need `settings.view`. `/billing` without `billing.manage` redirects to invoices when the member can view billing and the workspace is open. When the subscription is locked, `/billing` stays the escape path and shows an ask-your-owner pause screen. Locked Billing nav also points at `/billing`. Payment setup and bank connection need `billing.manage`. Campaigns need `campaigns.view`. Referrals need `customers.view`. Quality log writes need `schedule.manage`.
 
 ## Database
 

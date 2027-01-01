@@ -12,3 +12,15 @@ export function teamRoleLabel(role: TenantRole): string {
 export function teamMemberStatusLabel(isActive: boolean): string {
   return isActive ? 'Active' : 'Inactive';
 }
+
+export function teamRoleLabelFromAssignment(input: {
+  role: TenantRole;
+  roleName?: string | null;
+  roleSlug?: string | null;
+}): string {
+  const slug = input.roleSlug?.trim();
+  const name = input.roleName?.trim();
+  if (slug === 'office-staff') return name || 'Office staff';
+  if (name && slug && slug !== input.role) return name;
+  return teamRoleLabel(input.role);
+}

@@ -12,7 +12,10 @@ import { getAuthContext } from '@/lib/auth/session';
 import { canEditTeamMember, canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
 import { canImportTenantEmployees } from '@/lib/tenant/employeeImport/access';
 import { employeeInviteAcceptUrl } from '@/lib/tenant/issueEmployeeInvite';
-import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { resolveTenantEntitlements } from '@/lib/billing/entitlements';
 import { readSavedCrewsGate } from '@/lib/crews/savedCrewGate';
 import { countTeamSeatUsage, formatTeamSeatUsageSummary } from '@/lib/billing/teamSeats';
@@ -227,7 +230,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
         }
       />
 
-      {canManage ? <RoleComparisonTable /> : null}
+      {hasPermission(permissions, 'team.view') ? <RoleComparisonTable /> : null}
 
       {canManage && entitlements && seatUsage ? (
         <p className={styles.seatUsageBanner}>

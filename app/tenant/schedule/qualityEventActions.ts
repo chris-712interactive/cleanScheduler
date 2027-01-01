@@ -1,10 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { getAuthContext } from '@/lib/auth/session';
 import { createAdminClient } from '@/lib/supabase/server';
+import { denyUnlessMembershipPermission } from '@/lib/tenant/assertMembershipPermission';
 import {
   QUALITY_LOG_ERRORS,
   QUALITY_LOG_SAVED,
@@ -37,7 +37,7 @@ export async function logVisitQualityEventAction(
   }
 
   const membership = await requireTenantPortalAccess(slug, `/schedule/${visitId}`);
-  if (!hasMinimumTenantRole(membership.role, 'admin')) {
+  if (await denyUnlessMembershipPermission(membership, 'schedule.manage')) {
     return { status: 'error', message: QUALITY_LOG_ERRORS.forbidden };
   }
 

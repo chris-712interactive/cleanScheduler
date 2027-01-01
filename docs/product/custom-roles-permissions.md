@@ -46,6 +46,10 @@ Wired paths:
 - Billing writes, refunds, Connect, and subscription resume → `billing.manage`
 - Invoice **New invoice**, send email, and record payment → `invoices.manage` (or `billing.manage`)
 - Payment setup stays on `billing.manage`
+- A locked workspace keeps `/billing` as the escape path. Members with `billing.view` and not `billing.manage` see an ask-your-owner pause screen there instead of bouncing to invoices.
+- Campaigns → `campaigns.view`
+- Referrals → `customers.view`
+- Visit quality log → `schedule.manage`
 - Operational settings → `settings.operations`
 - Customer message replies → `messages.reply`
 - Sidebar and mobile Billing nav → view permissions per route (`buildTenantNavItems.ts`)
