@@ -909,12 +909,15 @@ export async function captureInstantBookingCharge(
           ? input.plan.holdCents
           : 0;
     const { requireBookingCardCharge } = await import('@/lib/billing/bookingCardGate');
+    const capturingHold =
+      input.plan.action === 'capture' || input.plan.action === 'capture_and_extra';
     const chargeGate = await requireBookingCardCharge(admin, {
       tenantId: input.tenantId,
       customerId: input.customerId,
       amountCents: captureAmount,
       bookingId: input.bookingId,
       kind: 'booking_capture',
+      collapseHoldDuplicate: capturingHold,
     });
     if (!chargeGate.ok) {
       if (claimAt) {
