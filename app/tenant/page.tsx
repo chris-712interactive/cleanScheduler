@@ -23,6 +23,10 @@ import {
 } from '@/lib/tenant/ownerOnboardingState';
 import { OwnerOnboardingCompletionCelebration } from './OwnerOnboardingCompletionCelebration';
 import { canManageTeamInvitesAndRoles } from '@/lib/tenant/employeePermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import { fieldEmployeeHomePath, isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
 import type { TenantRole } from '@/lib/auth/types';
 import { OwnerOnboardingDashboardHero } from './OwnerOnboardingDashboardHero';
@@ -103,6 +107,8 @@ export default async function TenantDashboardPage({ searchParams }: PageProps) {
   const supabase = createTenantPortalDbClient();
   const actorRole = membership.role as TenantRole;
   const showOnboarding = canManageTeamInvitesAndRoles(actorRole);
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
+  const canViewCustomers = hasPermission(permissions, 'customers.view');
 
   const [
     customersCountRes,
@@ -135,13 +141,15 @@ export default async function TenantDashboardPage({ searchParams }: PageProps) {
     getTenantOutstandingInvoicesSummary(supabase, membership.tenantId),
     getTenantTodaysJobsSummary(supabase, membership.tenantId),
     getDashboardTodayQueue(supabase, membership.tenantId),
-    supabase
-      .from('tenant_marketing_leads')
-      .select('id, name, status, created_at')
-      .eq('tenant_id', membership.tenantId)
-      .in('status', ['new', 'contacted'])
-      .order('created_at', { ascending: false })
-      .limit(5),
+    canViewCustomers
+      ? supabase
+          .from('tenant_marketing_leads')
+          .select('id, name, status, created_at')
+          .eq('tenant_id', membership.tenantId)
+          .in('status', ['new', 'contacted'])
+          .order('created_at', { ascending: false })
+          .limit(5)
+      : Promise.resolve({ data: [], error: null }),
     supabase
       .from('tenants')
       .select('stripe_connect_status')
@@ -360,29 +368,31 @@ export default async function TenantDashboardPage({ searchParams }: PageProps) {
                 </Button>
               </Card>
             )}
-            <Card
-              title="Leads"
-              titleHint="Quote requests and contact form submissions waiting on a reply."
-            >
-              {leadsRes.error ? (
-                <p>Could not load leads. {leadsRes.error.message}</p>
-              ) : openLeads.length === 0 ? (
-                <p>No open leads right now.</p>
-              ) : (
-                <ul>
-                  {openLeads.map((lead) => (
-                    <li key={lead.id}>
-                      <a href={`/quotes/new?lead=${lead.id}`}>{lead.name}</a>
-                      {' · '}
-                      {lead.status}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p>
-                <a href="/settings/website/leads">View all leads</a>
-              </p>
-            </Card>
+            {canViewCustomers ? (
+              <Card
+                title="Leads"
+                titleHint="Quote requests and contact form submissions waiting on a reply."
+              >
+                {leadsRes.error ? (
+                  <p>Could not load leads. {leadsRes.error.message}</p>
+                ) : openLeads.length === 0 ? (
+                  <p>No open leads right now.</p>
+                ) : (
+                  <ul>
+                    {openLeads.map((lead) => (
+                      <li key={lead.id}>
+                        <a href={`/quotes/new?lead=${lead.id}`}>{lead.name}</a>
+                        {' · '}
+                        {lead.status}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p>
+                  <a href="/settings/website/leads">View all leads</a>
+                </p>
+              </Card>
+            ) : null}
             <DashboardCharts charts={charts} />
             <TodayQueuePanel queue={todayQueue} />
 

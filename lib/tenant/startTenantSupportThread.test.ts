@@ -196,4 +196,62 @@ describe('startTenantSupportThread', () => {
       }),
     );
   });
+
+  it('emails the existing invite token when the message email does not go out', async () => {
+    harness.customer = {
+      data: {
+        id: 'cust-a',
+        customer_identities: { email: 'pat@example.test', auth_user_id: null },
+      },
+      error: null,
+    };
+    harness.email.mockResolvedValue({ status: 'skipped', reason: 'disabled' });
+    harness.invite
+      .mockResolvedValueOnce({
+        ok: true,
+        alreadyLinked: false,
+        token: 'tok',
+        acceptUrl: 'https://my.example.test/complete-invite?token=tok',
+        email: 'pat@example.test',
+        emailed: false,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        alreadyLinked: false,
+        token: 'tok',
+        acceptUrl: 'https://my.example.test/complete-invite?token=tok',
+        email: 'pat@example.test',
+        emailed: true,
+      });
+    const result = await startTenantSupportThread(adminClient() as never, {
+      tenantId: 'tenant-a',
+      customerId: 'cust-a',
+      authorUserId: 'user-staff',
+      subject: 'Visit window',
+      body: 'Can we come Thursday?',
+    });
+    expect(result.ok).toBe(true);
+    expect(harness.invite).toHaveBeenNthCalledWith(2, expect.objectContaining({ sendEmail: true }));
+    if (result.ok) expect(result.delivery).toMatch(/portal invite was emailed/i);
+  });
+
+  it('says the invite was not emailed when the fallback returns emailed false', async () => {
+    harness.customer = {
+      data: {
+        id: 'cust-a',
+        customer_identities: { email: 'pat@example.test', auth_user_id: null },
+      },
+      error: null,
+    };
+    harness.email.mockResolvedValue({ status: 'skipped', reason: 'disabled' });
+    const result = await startTenantSupportThread(adminClient() as never, {
+      tenantId: 'tenant-a',
+      customerId: 'cust-a',
+      authorUserId: 'user-staff',
+      subject: 'Visit window',
+      body: 'Can we come Thursday?',
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.delivery).toMatch(/invite email was not sent/i);
+  });
 });

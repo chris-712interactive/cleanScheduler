@@ -87,6 +87,12 @@ export default async function TenantCustomerInvoicesPage({
   const { tenantSlug } = await getPortalContext();
   const membership = await requireTenantPortalAccess(tenantSlug, '/billing/invoices');
   const db = createTenantPortalDbClient();
+  const { data: tenantTzRow } = await db
+    .from('tenants')
+    .select('timezone')
+    .eq('id', membership.tenantId)
+    .maybeSingle();
+  const tenantTimezone = tenantTzRow?.timezone?.trim() || 'America/New_York';
   const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
   const canExport = canExportReports(membership.role, permissions);
   const canManageInvoices = canManageCustomerInvoices(permissions);
@@ -271,7 +277,7 @@ export default async function TenantCustomerInvoicesPage({
                       ) : null}
                       <p className={styles.invoiceDate}>
                         {inv.due_date
-                          ? `Due ${formatInvoiceDueDate(inv.due_date, null) ?? formatInvoiceListDate(inv.due_date)}`
+                          ? `Due ${formatInvoiceDueDate(inv.due_date, tenantTimezone) ?? formatInvoiceListDate(inv.due_date)}`
                           : `Created ${formatInvoiceListDate(inv.created_at)}`}
                       </p>
                     </div>

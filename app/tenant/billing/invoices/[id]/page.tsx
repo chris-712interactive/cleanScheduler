@@ -8,7 +8,10 @@ import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/se
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { createInvoicePayCheckoutSessionAction } from '@/app/tenant/billing/invoiceCheckoutActions';
-import { sendTenantInvoiceEmailAction } from '@/app/tenant/billing/invoiceEmailActions';
+import {
+  sendTenantInvoiceEmailAction,
+  sendTenantInvoiceReminderAction,
+} from '@/app/tenant/billing/invoiceEmailActions';
 import { refundStripeInvoicePaymentAction } from '@/app/tenant/billing/invoiceRefundActions';
 import { RecordInvoicePaymentForm } from './RecordInvoicePaymentForm';
 import { setImportedInvoiceRemindersAction } from '@/app/tenant/billing/importedInvoiceReminderActions';
@@ -254,7 +257,7 @@ export default async function TenantInvoiceDetailPage({ params, searchParams }: 
                         </Button>
                       </form>
                       {inv.status === 'open' ? (
-                        <form action={sendTenantInvoiceEmailAction}>
+                        <form action={sendTenantInvoiceReminderAction}>
                           <input type="hidden" name="tenant_slug" value={membership.tenantSlug} />
                           <input type="hidden" name="invoice_id" value={inv.id} />
                           <Button type="submit" variant="secondary" fullWidth>

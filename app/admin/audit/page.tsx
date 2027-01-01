@@ -43,7 +43,11 @@ export default async function AdminAuditLogPage({ searchParams }: PageProps) {
         description="Security-sensitive actions across the platform, including support sessions and account creation fingerprints (IP / user-agent)."
       />
 
-      <SupportSessionAudit workspaceId={workspaceInvalid ? null : workspaceId} />
+      {workspaceInvalid ? (
+        <p>That workspace filter is not a valid workspace id.</p>
+      ) : (
+        <SupportSessionAudit workspaceId={workspaceId} />
+      )}
 
       <Card title="Filter by workspace">
         <form action="/audit" method="get" className={styles.searchForm}>

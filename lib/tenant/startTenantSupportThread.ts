@@ -119,6 +119,7 @@ export async function startTenantSupportThread(
   });
 
   let invited = Boolean(inviteUrl) && email.status === 'sent';
+  let inviteNotEmailed = false;
   if (!portalLinked && inviteUrl && email.status !== 'sent') {
     const mailedInvite = await ensureCustomerPortalInvite({
       admin,
@@ -129,7 +130,8 @@ export async function startTenantSupportThread(
       sendEmail: true,
     });
     invited = mailedInvite.ok && !mailedInvite.alreadyLinked && mailedInvite.emailed;
-    if (!invited) inviteFailed = true;
+    inviteNotEmailed = mailedInvite.ok && !mailedInvite.alreadyLinked && !mailedInvite.emailed;
+    if (!invited && !inviteNotEmailed) inviteFailed = true;
   }
 
   await notifyCustomerOfStaffSupportReply(admin, {
@@ -150,6 +152,7 @@ export async function startTenantSupportThread(
       emailReason: email.status === 'skipped' ? email.reason : undefined,
       invited,
       inviteFailed: inviteFailed && !invited,
+      inviteNotEmailed,
     }),
   };
 }

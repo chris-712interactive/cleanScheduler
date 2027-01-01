@@ -46,6 +46,18 @@ describe('portalDeliverySummary', () => {
     ).toMatch(/portal invite/i);
   });
 
+  it('does not say the invite was emailed when emailed is false', () => {
+    expect(
+      portalDeliverySummary({
+        emailStatus: 'skipped',
+        emailReason: 'disabled',
+        invited: false,
+        inviteFailed: false,
+        inviteNotEmailed: true,
+      }),
+    ).toMatch(/invite email was not sent/i);
+  });
+
   it('says when the email notice is off', () => {
     expect(
       portalDeliverySummary({

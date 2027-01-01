@@ -10,7 +10,6 @@ import {
 } from '@/lib/marketing/tenantSiteMetadata';
 import { buildTenantSitePublicUrl } from '@/lib/tenantSite/publicPaths';
 import { publicBookingModeFromRow, publicBookingPageOpen } from '@/lib/booking/publicBookingMode';
-import { tenantSiteContactEmail, tenantSiteContactPhone } from '@/lib/tenantSite/businessProfile';
 import { isFeatureEnabled, resolveTenantEntitlementPlan } from '@/lib/billing/entitlements';
 import { getPortalContext } from '@/lib/portal';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -44,8 +43,6 @@ export default async function TenantSiteHomePage() {
       <TenantSiteUnpublished
         tenantName={site.branding.tenantName}
         bookingOpen={publicBookingPageOpen(publicBookingModeFromRow(bookingOps))}
-        contactEmail={tenantSiteContactEmail(site)}
-        contactPhone={tenantSiteContactPhone(site)}
       />
     );
   }

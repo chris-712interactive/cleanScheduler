@@ -116,13 +116,15 @@ async function loadCustomerIdentity(
 
 async function findActiveInviteToken(
   admin: AdminClient,
-  customerId: string,
+  input: { tenantId: string; customerId: string; email: string },
 ): Promise<string | null> {
   const now = new Date().toISOString();
   const { data } = await admin
     .from('customer_portal_invites')
     .select('token')
-    .eq('customer_id', customerId)
+    .eq('tenant_id', input.tenantId)
+    .eq('customer_id', input.customerId)
+    .eq('email_normalized', input.email)
     .is('used_at', null)
     .gt('expires_at', now)
     .order('created_at', { ascending: false })
@@ -130,6 +132,22 @@ async function findActiveInviteToken(
     .maybeSingle();
 
   return data?.token ?? null;
+}
+
+const emailedInviteAt = new Map<string, number>();
+const INVITE_EMAIL_COOLDOWN_MS = 2 * 60 * 1000;
+
+export function inviteEmailWasSentRecently(token: string, nowMs = Date.now()): boolean {
+  const sentAt = emailedInviteAt.get(token);
+  return sentAt != null && nowMs - sentAt < INVITE_EMAIL_COOLDOWN_MS;
+}
+
+export function markInviteEmailSent(token: string, nowMs = Date.now()): void {
+  emailedInviteAt.set(token, nowMs);
+}
+
+export function resetInviteEmailGuard(): void {
+  emailedInviteAt.clear();
 }
 
 async function insertFreshInvite(
@@ -215,31 +233,11 @@ export async function ensureCustomerPortalInvite(options: {
     };
   }
 
-  if (sendEmail) {
-    const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-    const { data: recentInvite } = await options.admin
-      .from('customer_portal_invites')
-      .select('token, created_at')
-      .eq('customer_id', options.customerId)
-      .eq('tenant_id', options.tenantId)
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (recentInvite?.token) {
-      const portalOrigin = await getCustomerPortalOriginForTenant(options.admin, options.tenantId);
-      return {
-        ok: true,
-        token: recentInvite.token,
-        acceptUrl: buildAcceptUrl(portalOrigin, recentInvite.token, options.returnPath),
-        email,
-        emailed: false,
-        alreadyLinked: false,
-      };
-    }
-  }
-
-  let token = sendEmail ? null : await findActiveInviteToken(options.admin, options.customerId);
+  let token = await findActiveInviteToken(options.admin, {
+    tenantId: options.tenantId,
+    customerId: options.customerId,
+    email,
+  });
 
   if (!token) {
     const inserted = await insertFreshInvite(options.admin, {
@@ -260,6 +258,10 @@ export async function ensureCustomerPortalInvite(options: {
     return { ok: true, token, acceptUrl, email, emailed: false, alreadyLinked: false };
   }
 
+  if (inviteEmailWasSentRecently(token)) {
+    return { ok: true, token, acceptUrl, email, emailed: true, alreadyLinked: false };
+  }
+
   const customerName = inviteTemplateCustomerFirstName(identity);
   const brand =
     (await loadTenantEmailBrand(options.admin, options.tenantId)) ??
@@ -277,6 +279,7 @@ export async function ensureCustomerPortalInvite(options: {
     return { ok: false, error: sent.error };
   }
 
+  markInviteEmailSent(token);
   return { ok: true, token, acceptUrl, email, emailed: true, alreadyLinked: false };
 }
 
