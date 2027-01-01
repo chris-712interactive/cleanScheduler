@@ -12,6 +12,7 @@ Migration `0188_founding_card_safeguards.sql` is not applied from an agent. Unti
 - Subscriptions and bank payments stay off during the free month.
 - An unverified founding workspace that starts paying still cannot take cards until verified.
 - Refunds work while paused for a verified founding workspace.
+- If `requireConnectForOnlinePayments` cannot read founding status, card payments fail closed as paused. Refunds stay on `foundingRefundsAllowed` and are not blocked by that payment gate.
 - Only a platform admin can restore. Restore starts a fresh failure count and does not erase successful usage. A used-up monthly cap stays blocked.
 - Conversion happens only after `first_paid_at`. Conversion does not clear a pause.
 - Counting is `reserve_founding_card_payment`, which locks `founding_card_controls` and inserts a reservation before Stripe.

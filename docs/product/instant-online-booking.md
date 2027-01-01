@@ -47,7 +47,7 @@ Booking eligibility uses the offer’s price and linked job type, not a stamped 
 
 ## Concurrency and security
 
-`hold_instant_booking` takes a transaction advisory lock per tenant and crew member, deletes expired holds, rejects overlaps with scheduled visits (including the buffer), and inserts a slot lock. `tenant_booking_slot_locks` has a GiST exclusion constraint so two overlapping locks for the same person cannot commit. `finalize_instant_booking` creates the visit, assignee, and optional recurring rule in that same locked transaction, then drops the hold.
+Database writes to instant bookings and slot tokens are limited to owners and admins of that workspace. Public booking, checkout, and review still write through the service role. Every active member can still read them. Apply migration **`0189`**. `hold_instant_booking` takes a transaction advisory lock per tenant and crew member, deletes expired holds, rejects overlaps with scheduled visits (including the buffer), and inserts a slot lock. `tenant_booking_slot_locks` has a GiST exclusion constraint so two overlapping locks for the same person cannot commit. `finalize_instant_booking` creates the visit, assignee, and optional recurring rule in that same locked transaction, then drops the hold.
 
 Both functions are `security definer`, revoked from `anon` and `authenticated`, and granted to `service_role` only. New tables use the same member RLS policy as the rest of the tenant data. Public routes never use the anon key.
 
