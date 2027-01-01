@@ -81,11 +81,11 @@ function fakeDb(tables: Record<string, Row[]>): {
               const key = String(row.id ?? row.user_id ?? '');
               return key > state.afterId;
             })
-            .sort((left, right) =>
-              String(left.id ?? left.user_id ?? left.visit_id).localeCompare(
-                String(right.id ?? right.user_id ?? right.visit_id),
-              ),
-            );
+            .sort((left, right) => {
+              const leftKey = `${String(left.id ?? left.visit_id ?? '')}:${String(left.user_id ?? '')}`;
+              const rightKey = `${String(right.id ?? right.visit_id ?? '')}:${String(right.user_id ?? '')}`;
+              return leftKey.localeCompare(rightKey);
+            });
           const page = rows.slice(
             state.rangeFrom,
             Math.min(state.rangeTo + 1, state.rangeFrom + state.limit),
@@ -209,5 +209,68 @@ describe('report query scope', () => {
     expect(invoiceChunks.length).toBeGreaterThan(1);
     expect(invoiceChunks.every((call) => call.size <= REPORT_ID_CHUNK_SIZE)).toBe(true);
     expect(invoiceChunks.reduce((sum, call) => sum + call.size, 0)).toBe(205);
+  });
+
+  it('keeps quality totals when assignee rows span more than one page', async () => {
+    const visitCount = 201;
+    const crewSize = 6;
+    const payments = Array.from({ length: visitCount }, (_, index) => ({
+      id: `pay-${String(index).padStart(4, '0')}`,
+      tenant_id: 'tenant-a',
+      invoice_id: `inv-${String(index).padStart(4, '0')}`,
+      amount_cents: 600,
+      stripe_charge_id: `ch_${index}`,
+      recorded_at: '2026-06-01T00:00:00.000Z',
+    }));
+    const invoices = payments.map((payment, index) => ({
+      id: payment.invoice_id,
+      tenant_id: 'tenant-a',
+      customer_id: `cust-${String(index).padStart(4, '0')}`,
+      visit_id: `visit-${String(index).padStart(4, '0')}`,
+    }));
+    const visits = invoices.map((invoice) => ({ id: invoice.visit_id, tenant_id: 'tenant-a' }));
+    const assignees = invoices.flatMap((invoice) =>
+      Array.from({ length: crewSize }, (_, crewIndex) => ({
+        visit_id: invoice.visit_id,
+        user_id: `user-${String(crewIndex).padStart(2, '0')}`,
+      })),
+    );
+    expect(assignees.length).toBeGreaterThan(1000);
+    const customers = invoices.map((invoice) => ({
+      id: invoice.customer_id,
+      tenant_id: 'tenant-a',
+      customer_identities: { first_name: 'Pat', last_name: 'Lee', full_name: 'Pat Lee' },
+    }));
+    const profiles = Array.from({ length: crewSize }, (_, crewIndex) => ({
+      user_id: `user-${String(crewIndex).padStart(2, '0')}`,
+      display_name: `Cleaner ${crewIndex}`,
+    }));
+    const { db } = fakeDb({
+      tenant_quotes: [],
+      tenant_invoice_payments: payments,
+      tenant_stripe_refunds: [],
+      tenant_visit_quality_events: [],
+      tenant_invoices: invoices,
+      tenant_visit_ratings: [],
+      tenant_scheduled_visits: visits,
+      tenant_scheduled_visit_assignees: assignees,
+      customers,
+      user_profiles: profiles,
+    });
+
+    const loaded = await loadQualityProfitReport(
+      db,
+      'tenant-a',
+      '2026-05-17T00:00:00.000Z',
+      '2026-06-15T23:59:59.999Z',
+    );
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.report.revenueCents).toBe(visitCount * 600);
+    expect(loaded.report.cleaners).toHaveLength(crewSize);
+    expect(loaded.report.cleaners.reduce((sum, row) => sum + row.revenueCents, 0)).toBe(
+      visitCount * 600,
+    );
+    expect(loaded.report.cleaners.every((row) => row.revenueCents === visitCount * 100)).toBe(true);
   });
 });
