@@ -81,10 +81,14 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
   const error = errorMessage(firstParam(sp.error));
 
   const supabase = createTenantPortalDbClient();
-  const threads = await loadTenantSupportInbox(supabase, membership.tenantId, {
-    filter,
-    customerId,
-  });
+  const [{ data: tenantRow }, threads] = await Promise.all([
+    supabase.from('tenants').select('timezone').eq('id', membership.tenantId).maybeSingle(),
+    loadTenantSupportInbox(supabase, membership.tenantId, {
+      filter,
+      customerId,
+    }),
+  ]);
+  const tenantTimezone = tenantRow?.timezone ?? 'America/New_York';
 
   const effectiveThreadId =
     (threadId && (threads.some((t) => t.id === threadId) || threads.length === 0)
@@ -157,6 +161,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
             selectedThreadId={effectiveThreadId}
             filter={filter}
             customerId={customerId}
+            tenantTimezone={tenantTimezone}
           />
         </div>
 
@@ -175,6 +180,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
                   ? portalRequest.status
                   : null
               }
+              tenantTimezone={tenantTimezone}
             />
           ) : (
             <div className={styles.conversationPane}>

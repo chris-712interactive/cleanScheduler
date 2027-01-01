@@ -75,7 +75,11 @@ export default async function CustomerPaymentMethodsPage({
     <>
       <PageHeader
         title="Payment methods"
-        description="Save a card or a US bank account for each cleaning company. Card and account numbers stay with Stripe."
+        description={
+          companies.some((link) => link.canSave)
+            ? 'Save a card or a US bank account for each cleaning company. Card and account numbers stay with Stripe.'
+            : 'Online card saving is not available for your cleaning company. Contact them if you need to pay another way.'
+        }
       />
 
       <Suspense fallback={null}>
@@ -127,7 +131,12 @@ export default async function CustomerPaymentMethodsPage({
                   />
                 </>
               ) : (
-                <p className={styles.muted}>{link.gateMessage}</p>
+                <>
+                  <p className={styles.muted}>{link.gateMessage}</p>
+                  <p className={styles.meta} style={{ marginTop: 'var(--space-3)' }}>
+                    <Link href="/messages">Message {link.tenantName} about payment</Link>
+                  </p>
+                </>
               )}
               {link.portalReady ? (
                 <form

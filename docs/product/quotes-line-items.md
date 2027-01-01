@@ -61,7 +61,7 @@ The UI implementation is `QuoteLineItemsEditor` (`app/tenant/quotes/QuoteLineIte
 
 ## New quote customer list
 
-The existing-customer picker on `/quotes/new` lists active customers who were created by a customer-list import (`customers.imported_at`) or who have a non-cancelled consultation with saved `consultation_intake` or status `completed`. Creating a new customer on the same form is unchanged. Saving a quote for an existing customer enforces the same rule.
+The existing-customer picker on `/quotes/new` lists every active customer. A draft can be saved for a newly added customer. When Operations requires a consultation before sending, the quote can still be saved as a draft, and the form offers **Schedule consultation**. Creating a new customer on the same form is unchanged.
 
 ## Server rules (`app/tenant/quotes/actions.ts`)
 

@@ -15,6 +15,7 @@ import { MatchSuggestionsPanel, type MatchSuggestionRow } from './MatchSuggestio
 import { PlaidLinkButton } from './PlaidLinkButton';
 import styles from './bank-connection.module.scss';
 import billingStyles from '../billing.module.scss';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 
 export interface BankLinkView {
   status: 'active' | 'login_required' | 'disconnected' | null;
@@ -48,12 +49,7 @@ function formatLastSynced(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return formatWorkspaceDateTime(iso, 'America/New_York');
 }
 
 function accountLabel(link: BankLinkView): string {

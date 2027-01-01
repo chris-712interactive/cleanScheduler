@@ -6,10 +6,10 @@ import {
 } from '@/lib/visits/visitQualityEvents';
 import styles from './VisitQualityEventList.module.scss';
 
-function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('en-US', {
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
+
+function formatWhen(iso: string, timeZone?: string | null): string {
+  return formatDateTimeInTimeZone(iso, timeZone, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

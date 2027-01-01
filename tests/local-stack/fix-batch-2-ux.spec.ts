@@ -213,7 +213,7 @@ test('start-trial step 3 shows password rules and a show hide toggle', async ({ 
     timeout: 30_000,
   });
   await page.getByLabel(/Business name/).fill(`Trial ${stamp}`);
-  await page.getByLabel(/Workspace slug/).fill(`trial${stamp}`);
+  await page.getByLabel(/Your web address/).fill(`trial${stamp}`);
   await expect(page.getByText(/available/i)).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('First name').fill('Taylor');

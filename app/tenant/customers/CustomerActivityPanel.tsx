@@ -14,19 +14,16 @@ import { quoteDisplayLabel } from '@/lib/billing/importedQuoteFields';
 import { createTenantPortalDbClient } from '@/lib/supabase/server';
 import styles from './customers.module.scss';
 
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
+
 interface Props {
   tenantId: string;
   customerId: string;
+  tenantTimezone?: string | null;
 }
 
-function formatVisitWhen(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+function formatVisitWhen(iso: string, timeZone?: string | null): string {
+  return formatWorkspaceDateTime(iso, timeZone);
 }
 
 function ActivitySection({
@@ -53,7 +50,7 @@ function ActivitySection({
   );
 }
 
-export async function CustomerActivityPanel({ tenantId, customerId }: Props) {
+export async function CustomerActivityPanel({ tenantId, customerId, tenantTimezone }: Props) {
   const db = createTenantPortalDbClient();
   const activity = await getCustomerActivitySnapshot(db, tenantId, customerId);
 
@@ -107,7 +104,7 @@ export async function CustomerActivityPanel({ tenantId, customerId }: Props) {
                     <Link href={`/schedule/${visit.id}`} className={styles.activityRow}>
                       <span className={styles.activityPrimary}>{visit.title}</span>
                       <span className={styles.activityMeta}>
-                        {visit.status} · {formatVisitWhen(visit.startsAt)}
+                        {visit.status} · {formatVisitWhen(visit.startsAt, tenantTimezone)}
                       </span>
                     </Link>
                   </li>

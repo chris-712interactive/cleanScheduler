@@ -22,6 +22,7 @@ export function TenantSupportConversation({
   returnTo,
   replyAuthorName,
   requestStatus,
+  tenantTimezone,
 }: {
   thread: SupportThreadDetail;
   tenantSlug: string;
@@ -29,6 +30,7 @@ export function TenantSupportConversation({
   returnTo: string;
   replyAuthorName: string;
   requestStatus?: 'new' | 'handled' | 'declined' | null;
+  tenantTimezone?: string | null;
 }) {
   const canReply = canReplyToSupportThreads(role);
   const isOpen = thread.status === 'open';
@@ -136,9 +138,10 @@ export function TenantSupportConversation({
           placeholder="Write a reply…"
           submitLabel="Send reply"
           footnote="Your customer sees this in their portal."
+          timeZone={tenantTimezone}
         />
       ) : (
-        <SupportMessageTranscript messages={transcript} />
+        <SupportMessageTranscript messages={transcript} timeZone={tenantTimezone} />
       )}
 
       {canReply && isOpen ? null : (

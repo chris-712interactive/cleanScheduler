@@ -19,6 +19,7 @@ import {
   updateTenantApiKeyWriteAccessFormAction,
   type IntegrationActionState,
 } from './actions';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import styles from './integrations-settings.module.scss';
 
 const initialState: IntegrationActionState = {};
@@ -82,13 +83,7 @@ function formatDate(value: string): string {
 }
 
 function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return formatWorkspaceDateTime(value, 'America/New_York');
 }
 
 export function IntegrationsPanel({

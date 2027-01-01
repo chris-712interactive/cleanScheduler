@@ -1,6 +1,15 @@
 'use client';
 
-import { useActionState, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Button } from '@/components/ui/Button';
@@ -123,6 +132,9 @@ export function CompleteVisitPaymentModal({
   const [proofPhotos, setProofPhotos] = useState<ProofPhotoCaptureItem[]>([]);
   const [tipDollars, setTipDollars] = useState('');
   const [locating, setLocating] = useState(false);
+  const skipLocationRef = useRef(false);
+  const [completedInvoiceId, setCompletedInvoiceId] = useState<string | null>(null);
+  const [completedMessage, setCompletedMessage] = useState<string | null>(null);
 
   const router = useRouter();
   const [state, formAction, pending] = useActionState(completeVisitWithPaymentAction, initial);
@@ -177,6 +189,9 @@ export function CompleteVisitPaymentModal({
     setPaymentAmountDollars(billedAmountDollars);
     setSelectedExtraIds(extraServices.map((extra) => extra.id));
     setStepError(null);
+    skipLocationRef.current = false;
+    setCompletedInvoiceId(null);
+    setCompletedMessage(null);
     setProofPhotos((current) => {
       revokeProofPhotoPreviews(current);
       return [];
@@ -184,6 +199,7 @@ export function CompleteVisitPaymentModal({
   }, [billedAmountDollars, extraServices]);
 
   function handleOpenChange(next: boolean) {
+    if (!next && (pending || locating) && !completedMessage) return;
     setOpen(next);
     if (!next) resetFlow();
     else {
@@ -204,15 +220,23 @@ export function CompleteVisitPaymentModal({
     }
     if (state.success) {
       endPortalInteraction(PORTAL_INTERACTION_FLOWS.visitComplete, { success: true });
-      setOpen(false);
-      resetFlow();
+      setCompletedMessage(state.success);
+      setCompletedInvoiceId(state.invoiceId ?? state.visitPatch?.completionInvoiceId ?? null);
     } else if (state.error && !pending) {
       endPortalInteraction(PORTAL_INTERACTION_FLOWS.visitComplete, {
         success: false,
         error: state.error,
       });
     }
-  }, [state.success, state.error, state.redirectTo, pending, resetFlow, router]);
+  }, [
+    state.success,
+    state.error,
+    state.redirectTo,
+    state.invoiceId,
+    state.visitPatch?.completionInvoiceId,
+    pending,
+    router,
+  ]);
 
   function validateCurrentStep(): string | null {
     if (currentStep === 'extra-services') return null;
@@ -260,10 +284,31 @@ export function CompleteVisitPaymentModal({
   }
 
   async function attachGpsIfNeeded(formData: FormData) {
-    if (!canUseGpsCheckIn) return;
+    if (!canUseGpsCheckIn || skipLocationRef.current) {
+      if (skipLocationRef.current) {
+        appendCheckInLocationToFormData(formData, {
+          status: 'unavailable',
+          lat: null,
+          lng: null,
+          accuracyM: null,
+        });
+      }
+      return;
+    }
     setLocating(true);
     try {
-      const location = await captureDeviceLocation();
+      const location = await Promise.race([
+        captureDeviceLocation(),
+        new Promise<Awaited<ReturnType<typeof captureDeviceLocation>>>((resolve) => {
+          const started = Date.now();
+          const timer = window.setInterval(() => {
+            if (skipLocationRef.current || Date.now() - started > 4500) {
+              window.clearInterval(timer);
+              resolve({ status: 'unavailable', lat: null, lng: null, accuracyM: null });
+            }
+          }, 100);
+        }),
+      ]);
       appendCheckInLocationToFormData(formData, location);
     } finally {
       setLocating(false);
@@ -345,10 +390,40 @@ export function CompleteVisitPaymentModal({
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content className={styles.content} aria-describedby={undefined}>
           <Dialog.Title className={styles.title}>
-            {isConsultation ? 'Complete consultation' : 'Complete job'}
+            {completedMessage
+              ? isConsultation
+                ? 'Consultation complete'
+                : 'Job complete'
+              : isConsultation
+                ? 'Complete consultation'
+                : 'Complete job'}
           </Dialog.Title>
 
-          {coverageKind === 'covered' || coverageKind === 'waiting' || coverageKind === 'makeup' ? (
+          {completedMessage ? (
+            <div className={styles.form}>
+              <p className={styles.fieldHint} role="status">
+                {completedMessage}
+              </p>
+              <div className={styles.actions}>
+                {completedInvoiceId && !isFieldEmployee ? (
+                  <Button
+                    as={Link}
+                    href={`/billing/invoices/${completedInvoiceId}`}
+                    variant="primary"
+                  >
+                    Open invoice
+                  </Button>
+                ) : null}
+                <Dialog.Close asChild>
+                  <Button type="button" variant={completedInvoiceId ? 'secondary' : 'primary'}>
+                    Done
+                  </Button>
+                </Dialog.Close>
+              </div>
+            </div>
+          ) : coverageKind === 'covered' ||
+            coverageKind === 'waiting' ||
+            coverageKind === 'makeup' ? (
             <form action={formAction} className={styles.form}>
               <input type="hidden" name="tenant_slug" value={tenantSlug} />
               <input type="hidden" name="visit_id" value={visitId} />
@@ -432,6 +507,18 @@ export function CompleteVisitPaymentModal({
                       : 'Saving…'
                     : 'Mark complete'}
                 </Button>
+                {locating ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      skipLocationRef.current = true;
+                      setLocating(false);
+                    }}
+                  >
+                    Continue without location
+                  </Button>
+                ) : null}
               </div>
             </form>
           ) : (
@@ -654,7 +741,20 @@ export function CompleteVisitPaymentModal({
                             : 'Completing…'
                         : 'Mark complete'}
                     </Button>
-                  ) : (
+                  ) : null}
+                  {locating ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        skipLocationRef.current = true;
+                        setLocating(false);
+                      }}
+                    >
+                      Continue without location
+                    </Button>
+                  ) : null}
+                  {isLastStep ? null : (
                     <Button type="button" variant="primary" onClick={goNext}>
                       Continue
                     </Button>

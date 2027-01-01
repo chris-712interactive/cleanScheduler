@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState, type FormEvent } from 'react';
+import { useActionState, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useFeedbackToast } from '@/components/ui/FeedbackToast';
 import { useServerActionVisitPatch } from '@/lib/hooks/useServerActionVisitPatch';
@@ -21,6 +21,7 @@ import {
 } from './visitFieldActions';
 import { FIELD_OFFLINE_MUTATION_MESSAGE } from '@/lib/schedule/fieldOfflineStatus';
 import { useOnlineStatus } from '@/lib/schedule/useOnlineStatus';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import { CompleteVisitPaymentModal } from './CompleteVisitPaymentModal';
 import type {
   QuoteLineForExtras,
@@ -56,6 +57,7 @@ export function VisitFieldWorkPanel({
   compact = false,
   onOurWayEnabled = false,
   onOurWayAlreadySent = false,
+  tenantTimezone = 'America/New_York',
 }: {
   tenantSlug: string;
   visitId: string;
@@ -82,6 +84,7 @@ export function VisitFieldWorkPanel({
   /** Workspace has on-our-way email turned on. */
   onOurWayEnabled?: boolean;
   onOurWayAlreadySent?: boolean;
+  tenantTimezone?: string;
 }) {
   const [checkInState, checkInAction, checkInPending] = useActionState(
     checkInToVisitAction,
@@ -92,6 +95,7 @@ export function VisitFieldWorkPanel({
     initial,
   );
   const [locating, setLocating] = useState(false);
+  const skipLocationRef = useRef(false);
   const online = useOnlineStatus();
   useServerActionVisitPatch(checkInState.success, checkInState.visitPatch, onVisitPatch);
   useFeedbackToast([
@@ -131,7 +135,7 @@ export function VisitFieldWorkPanel({
     ? 'Check in on arrival (we’ll capture location proof when allowed), then complete the job when finished.'
     : 'Check in on arrival, then complete the job when finished.';
   const checkedInLabel = checkedInAt
-    ? `Checked in ${new Date(checkedInAt).toLocaleString(undefined, {
+    ? `Checked in ${formatDateTimeInTimeZone(checkedInAt, tenantTimezone, {
         dateStyle: 'medium',
         timeStyle: 'short',
       })}`
@@ -144,14 +148,32 @@ export function VisitFieldWorkPanel({
   async function handleCheckInSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    if (canUseGpsCheckIn) {
+    if (canUseGpsCheckIn && !skipLocationRef.current) {
       setLocating(true);
       try {
-        const location = await captureDeviceLocation();
+        const location = await Promise.race([
+          captureDeviceLocation(),
+          new Promise<Awaited<ReturnType<typeof captureDeviceLocation>>>((resolve) => {
+            const started = Date.now();
+            const timer = window.setInterval(() => {
+              if (skipLocationRef.current || Date.now() - started > 4500) {
+                window.clearInterval(timer);
+                resolve({ status: 'unavailable', lat: null, lng: null, accuracyM: null });
+              }
+            }, 100);
+          }),
+        ]);
         appendCheckInLocationToFormData(formData, location);
       } finally {
         setLocating(false);
       }
+    } else if (skipLocationRef.current) {
+      appendCheckInLocationToFormData(formData, {
+        status: 'unavailable',
+        lat: null,
+        lng: null,
+        accuracyM: null,
+      });
     }
     checkInAction(formData);
   }
@@ -236,6 +258,18 @@ export function VisitFieldWorkPanel({
         ) : null}
         {onOurWayForm}
         {checkInForm}
+        {locating ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              skipLocationRef.current = true;
+              setLocating(false);
+            }}
+          >
+            Continue without location
+          </Button>
+        ) : null}
         {completeModal}
         {feedback}
       </div>
@@ -249,6 +283,18 @@ export function VisitFieldWorkPanel({
         <div className={styles.fieldWorkActions}>
           {onOurWayForm}
           {checkInForm}
+          {locating ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                skipLocationRef.current = true;
+                setLocating(false);
+              }}
+            >
+              Continue without location
+            </Button>
+          ) : null}
           {completeModal}
         </div>
         {feedback}
@@ -262,7 +308,7 @@ export function VisitFieldWorkPanel({
       {checkedInAt ? (
         <p className={styles.fieldHint}>
           Checked in{' '}
-          {new Date(checkedInAt).toLocaleString(undefined, {
+          {formatDateTimeInTimeZone(checkedInAt, tenantTimezone, {
             dateStyle: 'medium',
             timeStyle: 'short',
           })}
@@ -277,6 +323,18 @@ export function VisitFieldWorkPanel({
 
       {onOurWayForm}
       {checkInForm}
+      {locating ? (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            skipLocationRef.current = true;
+            setLocating(false);
+          }}
+        >
+          Continue without location
+        </Button>
+      ) : null}
       {feedback}
 
       {completeModal ? <div className={styles.fieldForm}>{completeModal}</div> : null}
