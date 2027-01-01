@@ -26,10 +26,17 @@ const DEPOSIT_KEY = 'booking-checkout-booking-1-5000';
 
 function foundingAdmin(
   seed: ReservationRow[] = [],
-  options: { lookupError?: boolean; releaseError?: boolean } = {},
+  options: {
+    lookupErrorKeys?: string[];
+    lookupErrorAfter?: Record<string, number>;
+    releaseError?: boolean;
+    forceReused?: boolean;
+  } = {},
 ) {
   const rows = new Map(seed.map((row) => [row.attempt_key, { ...row }]));
   const released: string[] = [];
+  const lookupCounts = new Map<string, number>();
+  let reserveCalls = 0;
 
   function countedKeys() {
     return [...rows.values()]
@@ -42,6 +49,7 @@ function foundingAdmin(
     rows,
     released,
     countedKeys,
+    reserveCalls: () => reserveCalls,
     from(table: string) {
       const filters: Record<string, unknown> = {};
       const inFilters: Record<string, unknown[]> = {};
@@ -70,10 +78,15 @@ function foundingAdmin(
               error: null,
             };
           }
-          if (options.lookupError && table === 'founding_card_events') {
-            return { data: null, error: { message: 'lookup failed' } };
-          }
           const key = filters.attempt_key ? String(filters.attempt_key) : null;
+          if (key) {
+            const seen = (lookupCounts.get(key) ?? 0) + 1;
+            lookupCounts.set(key, seen);
+            const failAfter = options.lookupErrorAfter?.[key];
+            if (options.lookupErrorKeys?.includes(key) || (failAfter != null && seen > failAfter)) {
+              return { data: null, error: { message: 'lookup failed' } };
+            }
+          }
           const row = key ? rows.get(key) : undefined;
           if (!row) return { data: null, error: null };
           if (filters.tenant_id && row.tenant_id !== filters.tenant_id) {
@@ -102,6 +115,10 @@ function foundingAdmin(
       }
       if (name !== 'reserve_founding_card_payment') {
         return { data: { ok: true }, error: null };
+      }
+      reserveCalls += 1;
+      if (options.forceReused) {
+        return { data: { ok: true, reused: true }, error: null };
       }
       const attemptKey = String(args.p_attempt_key);
       const reuseKey = args.p_reuse_key ? String(args.p_reuse_key) : null;
@@ -256,6 +273,19 @@ describe('founding capture reservation reuse', () => {
     expect(admin.countedKeys()).toEqual([HOLD_KEY]);
   });
 
+  it('retries a capture after a succeeded-hold collapse without rejecting', async () => {
+    const admin = foundingAdmin([reservation(HOLD_KEY, 'succeeded'), reservation(CAPTURE_KEY)]);
+    const first = await captureHold(admin);
+    const second = await captureHold(admin);
+    expect(first).toMatchObject({ ok: true, reservationKey: HOLD_KEY });
+    expect(second).toMatchObject({ ok: true, reservationKey: HOLD_KEY });
+    expect(admin.rows.get(HOLD_KEY)?.status).toBe('succeeded');
+    expect(admin.rows.get(CAPTURE_KEY)?.status).toBe('released');
+    expect(admin.countedKeys()).toEqual([HOLD_KEY]);
+    expect(admin.rows.size).toBe(2);
+    expect(admin.reserveCalls()).toBe(1);
+  });
+
   it('does not release a separate paid deposit', async () => {
     const admin = foundingAdmin([reservation(DEPOSIT_KEY, 'succeeded'), reservation(EXTRA_KEY)]);
     const result = await guardFoundingCardPayment(admin as never, {
@@ -304,10 +334,54 @@ describe('founding capture reservation reuse', () => {
     expect(admin.countedKeys()).toEqual([CAPTURE_KEY]);
   });
 
-  it('falls back to the capture key when reservation lookup fails', async () => {
+  it('fails closed when the capture-row lookup fails after reuse', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const admin = foundingAdmin([reservation(HOLD_KEY), reservation(CAPTURE_KEY)], {
-      lookupError: true,
+      lookupErrorAfter: { [CAPTURE_KEY]: 1 },
+    });
+    const result = await captureHold(admin);
+    expect(result.ok).toBe(false);
+    expect(admin.rows.get(HOLD_KEY)?.status).toBe('open');
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('returns the hold key when the capture row is absent and the hold lookup fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const admin = foundingAdmin([reservation(HOLD_KEY)], {
+      lookupErrorKeys: [HOLD_KEY],
+    });
+    const result = await captureHold(admin);
+    expect(result).toMatchObject({ ok: true, reservationKey: HOLD_KEY });
+    expect(admin.rows.has(CAPTURE_KEY)).toBe(false);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('fails closed when reuse is reported and the hold row is missing', async () => {
+    const admin = foundingAdmin([], { forceReused: true });
+    const result = await captureHold(admin);
+    expect(result.ok).toBe(false);
+    expect(admin.rows.size).toBe(0);
+  });
+
+  it('fails closed when reuse is reported with no reuse key and no capture row', async () => {
+    const admin = foundingAdmin([], { forceReused: true });
+    const result = await guardFoundingCardPayment(admin as never, {
+      tenantId: 'tenant-1',
+      amountCents: 10000,
+      officeStarted: true,
+      kind: 'booking_capture',
+      attemptKey: CAPTURE_KEY,
+      audience: 'office',
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('keeps the capture key when collapse cannot read the hold row', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const admin = foundingAdmin([reservation(HOLD_KEY), reservation(CAPTURE_KEY)], {
+      lookupErrorKeys: [HOLD_KEY],
     });
     const result = await captureHold(admin);
     expect(result).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });

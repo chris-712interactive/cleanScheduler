@@ -226,6 +226,23 @@ export async function guardFoundingCardPayment(
     return { ok: true, founding: true, freeMonth: false, reservationKey: null };
   }
 
+  const collapsedRetry = await resolveCollapsedHoldCaptureRetry(admin, input);
+  if (collapsedRetry === 'unavailable') {
+    return {
+      ok: false,
+      reason: 'unavailable',
+      message: customer ? FOUNDING_CARD_CUSTOMER_UNAVAILABLE : FOUNDING_CARD_OFFICE_PAUSED_MESSAGE,
+    };
+  }
+  if (collapsedRetry) {
+    return {
+      ok: true,
+      founding: true,
+      freeMonth: true,
+      reservationKey: collapsedRetry,
+    };
+  }
+
   const { data, error } = await admin.rpc('reserve_founding_card_payment', {
     p_tenant: input.tenantId,
     p_attempt_key: input.attemptKey,
@@ -255,21 +272,58 @@ export async function guardFoundingCardPayment(
         : FOUNDING_CARD_OFFICE_PAUSED_MESSAGE,
     };
   }
-  const reservationKey = result.converted
-    ? null
-    : await resolveReservedFoundingCardKey(admin, {
-        tenantId: input.tenantId,
-        attemptKey: input.attemptKey,
-        reuseKey: input.reuseKey,
-        reused: Boolean(result.reused),
-        collapseHoldDuplicate: Boolean(input.collapseHoldDuplicate),
-      });
+  if (result.converted) {
+    return { ok: true, founding: true, freeMonth: true, reservationKey: null };
+  }
+  const reservationKey = await resolveReservedFoundingCardKey(admin, {
+    tenantId: input.tenantId,
+    attemptKey: input.attemptKey,
+    reuseKey: input.reuseKey,
+    reused: Boolean(result.reused),
+    collapseHoldDuplicate: Boolean(input.collapseHoldDuplicate),
+  });
+  if (!reservationKey) {
+    return {
+      ok: false,
+      reason: 'unavailable',
+      message: customer ? FOUNDING_CARD_CUSTOMER_UNAVAILABLE : FOUNDING_CARD_OFFICE_PAUSED_MESSAGE,
+    };
+  }
   return {
     ok: true,
     founding: true,
     freeMonth: true,
     reservationKey,
   };
+}
+
+/**
+ * After a succeeded hold collapse, the capture attempt key is released. A retry
+ * of that same capture must reuse the kept hold instead of calling reserve with
+ * the released key.
+ */
+async function resolveCollapsedHoldCaptureRetry(
+  admin: Admin,
+  input: {
+    tenantId: string;
+    attemptKey: string;
+    reuseKey?: string | null;
+    collapseHoldDuplicate?: boolean;
+  },
+): Promise<string | 'unavailable' | null> {
+  if (!input.collapseHoldDuplicate || !input.reuseKey || input.reuseKey === input.attemptKey) {
+    return null;
+  }
+  const capture = await lookupFoundingCardReservationRow(admin, input.tenantId, input.attemptKey);
+  if (capture.error) return 'unavailable';
+  if (capture.row?.status !== 'released') return null;
+
+  const hold = await lookupFoundingCardReservationRow(admin, input.tenantId, input.reuseKey);
+  if (hold.error) return 'unavailable';
+  if (hold.row && (hold.row.status === 'open' || hold.row.status === 'succeeded')) {
+    return input.reuseKey;
+  }
+  return null;
 }
 
 type FoundingCardReservationLookup = {
@@ -337,11 +391,11 @@ async function resolveReservedFoundingCardKey(
     reused: boolean;
     collapseHoldDuplicate: boolean;
   },
-): Promise<string> {
+): Promise<string | null> {
   if (!input.reused) return input.attemptKey;
 
   const own = await lookupFoundingCardReservationRow(admin, input.tenantId, input.attemptKey);
-  if (own.error) return input.attemptKey;
+  if (own.error) return null;
   if (own.row) {
     if (input.collapseHoldDuplicate && input.reuseKey && input.reuseKey !== input.attemptKey) {
       return collapseHoldCaptureDuplicate(admin, {
@@ -356,11 +410,11 @@ async function resolveReservedFoundingCardKey(
 
   if (input.reuseKey) {
     const reused = await lookupFoundingCardReservationRow(admin, input.tenantId, input.reuseKey);
-    if (reused.error) return input.attemptKey;
+    if (reused.error) return input.reuseKey;
     if (reused.row) return input.reuseKey;
   }
 
-  return input.attemptKey;
+  return null;
 }
 
 async function collapseHoldCaptureDuplicate(
