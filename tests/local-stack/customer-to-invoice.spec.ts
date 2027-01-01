@@ -77,13 +77,7 @@ test('office creates a customer, schedules a visit, and invoices the completed j
   await page.getByLabel('Last name (optional)').fill(last);
   await page.locator('#email').fill(email);
   await page.getByRole('button', { name: 'Add customer' }).click();
-  await expect(page).toHaveURL(/\/customers\/?(\?.*)?$/, { timeout: 30_000 });
-
-  await page.goto(`${residentialOrigin}/customers?q=${last}`);
-  await page
-    .getByRole('link', { name: `View ${fullName}` })
-    .first()
-    .click();
+  await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}\/?(\?.*)?$/, { timeout: 30_000 });
   await expect(page.getByRole('heading', { name: fullName })).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole('button', { name: 'Add location' }).click();

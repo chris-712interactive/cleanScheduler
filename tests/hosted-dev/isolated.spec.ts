@@ -354,28 +354,23 @@ if (process.env.HOSTED_DEV_MUTATIONS_CONFIRMED === '1') {
     const marker = `QaSuppress${Date.now().toString(36)}`;
     await page.getByLabel('First name').fill(marker);
     await page.getByRole('button', { name: 'Add customer' }).click();
-    // createTenantCustomer redirects to /customers. That page renders the new
-    // name twice: the desktop table row (role="link", aria-label "View {name}")
-    // and the phone card, which stays in the DOM with display:none above 480px.
-    // getByText matches both spans, so strict mode fails even though the
-    // customer was saved. Below 480px the card is the visible customer and its
-    // accessible name is the card text, not "View {name}". This check is the
-    // desktop row. The isolated project is Desktop Chrome; the size is set
-    // here so a narrower context cannot hide that row.
+    // createTenantCustomer opens the new customer record after save.
     await page.waitForURL(
-      (url) => url.hostname === `${slug}.dev.cleanscheduler.com` && url.pathname === '/customers',
+      (url) =>
+        url.hostname === `${slug}.dev.cleanscheduler.com` &&
+        /^\/customers\/[0-9a-f-]{36}$/.test(url.pathname),
     );
     await page.setViewportSize({ width: 1280, height: 720 });
     const landed = assertHttpsDevUrl(page.url());
-    if (landed.hostname !== `${slug}.dev.cleanscheduler.com` || landed.pathname !== '/customers') {
+    if (
+      landed.hostname !== `${slug}.dev.cleanscheduler.com` ||
+      !/^\/customers\/[0-9a-f-]{36}$/.test(landed.pathname)
+    ) {
       throw new Error(
-        `FAIL: new customer was not listed on the residential tenant. Landed on ${redactLandingUrl(page.url())}.`,
+        `FAIL: new customer was not opened on the residential tenant. Landed on ${redactLandingUrl(page.url())}.`,
       );
     }
-    await expect(portalHeading(page, 'Customers')).toBeVisible();
-    const viewLink = page.getByRole('link', { name: `View ${marker}`, exact: true });
-    await expect(viewLink).toHaveCount(1);
-    await expect(viewLink).toBeVisible();
+    await expect(page.getByRole('heading', { name: marker })).toBeVisible();
     const leaked = [...contacted].filter((host) =>
       /(^|\.)stripe\.com$|(^|\.)plaid\.com$|(^|\.)resend\.com$|(^|\.)sent\.dm$|(^|\.)sentdm\.com$/.test(
         host,

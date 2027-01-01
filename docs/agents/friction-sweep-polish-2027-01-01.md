@@ -8,7 +8,7 @@ Complaints sit below the job card. The complete-job dialog keeps proof photos on
 
 ## Customers, invoices, and public pages
 
-The customer page has Create quote and Schedule. Saving a new customer opens that customer. Invoice lists show due date, recipient email, and a status filter. Open invoices can send a reminder with the existing invoice email. Unpublished `/site` shows phone or email when those are on file. `/join` explains the portal account.
+The customer page has Create quote and Schedule. Saving a new customer opens that customer. Local-stack and hosted-dev isolated checks wait for `/customers/<id>` after Add customer. Invoice lists show due date, recipient email, and a status filter. Open invoices can send a reminder with the existing invoice email. Unpublished `/site` shows phone or email when those are on file. `/join` explains the portal account.
 
 ## Admin and hardening
 
