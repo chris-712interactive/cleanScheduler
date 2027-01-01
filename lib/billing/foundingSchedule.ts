@@ -256,11 +256,24 @@ async function clearFoundingSubscriptionCancel(
   stripe: FoundingScheduleStripe,
   subscriptionId: string,
 ): Promise<void> {
-  await stripe.subscriptions.update(subscriptionId, {
-    cancel_at: '',
-    cancel_at_period_end: false,
-  });
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  let subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (!subscription.cancel_at && !subscription.cancel_at_period_end) {
+    return;
+  }
+  if (subscription.cancel_at) {
+    await stripe.subscriptions.update(subscriptionId, { cancel_at: '' });
+  } else {
+    await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+  }
+  subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (subscription.cancel_at) {
+    await stripe.subscriptions.update(subscriptionId, { cancel_at: '' });
+    subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  }
+  if (subscription.cancel_at_period_end) {
+    await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+    subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  }
   if (subscription.cancel_at || subscription.cancel_at_period_end) {
     throw new Error(
       'The subscription is still set to cancel after the founding schedule was released.',

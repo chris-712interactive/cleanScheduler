@@ -18,7 +18,7 @@ import {
 import { overlayFoundingSubscriptionAccess } from '@/lib/billing/foundingAccess';
 import { resolveTenantSubscriptionAccess } from '@/lib/billing/tenantSubscriptionAccess';
 import { canAccessStripeConnect } from '@/lib/billing/tenantSubscriptionAccess';
-import { couponMatchesFoundingHalf } from '@/lib/billing/foundingCoupon';
+import { couponMatchesFoundingHalf, ensureFoundingHalfCoupon } from '@/lib/billing/foundingCoupon';
 import {
   canceledAutoPurgeAt,
   getTenantPurgeStatus,
@@ -260,6 +260,34 @@ describe('founding coupon and unchanged billing defaults', () => {
         'prod_business',
       ),
     ).toBe(false);
+  });
+
+  it('accepts an existing coupon when applies_to is expanded', async () => {
+    const stripe = {
+      prices: {
+        retrieve: async () => ({ id: 'price_business_monthly', product: 'prod_business' }),
+      },
+      coupons: {
+        retrieve: async (_id: string, params?: { expand?: string[] }) => ({
+          id: 'cs_founding_business_half_6mo',
+          percent_off: 50,
+          duration: 'repeating',
+          duration_in_months: 6,
+          applies_to: params?.expand?.includes('applies_to')
+            ? { products: ['prod_business'] }
+            : undefined,
+        }),
+        create: async () => {
+          throw new Error('should not create an existing coupon');
+        },
+      },
+    };
+    await expect(
+      ensureFoundingHalfCoupon(stripe, {
+        plan: 'business',
+        monthlyPriceId: 'price_business_monthly',
+      }),
+    ).resolves.toEqual({ ok: true, couponId: 'cs_founding_business_half_6mo' });
   });
 
   it('leaves a normal trial, yearly-capable access resolver, and Connect trial block unchanged', () => {

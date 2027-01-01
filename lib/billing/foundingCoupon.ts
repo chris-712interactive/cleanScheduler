@@ -17,7 +17,7 @@ export type FoundingPriceRecord = {
 
 export type FoundingStripe = {
   coupons: {
-    retrieve: (id: string) => Promise<FoundingCouponRecord>;
+    retrieve: (id: string, params?: { expand?: string[] }) => Promise<FoundingCouponRecord>;
     create: (params: {
       id: string;
       percent_off: number;
@@ -74,7 +74,7 @@ export async function ensureFoundingHalfCoupon(
   }
 
   try {
-    const existing = await stripe.coupons.retrieve(couponId);
+    const existing = await stripe.coupons.retrieve(couponId, { expand: ['applies_to'] });
     if (!couponMatchesFoundingHalf(existing, product)) {
       return {
         ok: false,

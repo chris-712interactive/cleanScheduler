@@ -236,11 +236,13 @@ async function runEarlyYes(
     firstPaid[0]?.amount_paid === halfCents,
     `${plan} early yes: first invoice should be the discounted price`,
   );
-  await releaseFoundingScheduleForYes(stripe, schedule.id);
+  const startedSchedule = await stripe.subscriptionSchedules.retrieve(schedule.id);
   const subscriptionId =
-    typeof schedule.subscription === 'string'
-      ? schedule.subscription
-      : (schedule.subscription?.id ?? null);
+    typeof startedSchedule.subscription === 'string'
+      ? startedSchedule.subscription
+      : (startedSchedule.subscription?.id ?? startedSchedule.released_subscription);
+  assert(subscriptionId, `${plan} early yes: subscription missing after the first invoice`);
+  await releaseFoundingScheduleForYes(stripe, schedule.id);
   if (subscriptionId) {
     const released = await stripe.subscriptions.retrieve(subscriptionId);
     assert(!released.cancel_at, `${plan} early yes: cancel_at should be cleared after release`);
@@ -343,12 +345,14 @@ async function runDeclinedCard() {
     }),
   );
   await waitForClock(clock.id);
+  const startedSchedule = await stripe.subscriptionSchedules.retrieve(schedule.id);
   const subscriptionId =
-    typeof schedule.subscription === 'string'
-      ? schedule.subscription
-      : (schedule.subscription?.id ?? null);
+    typeof startedSchedule.subscription === 'string'
+      ? startedSchedule.subscription
+      : (startedSchedule.subscription?.id ?? startedSchedule.released_subscription);
   let invoiceStatus: string | null = null;
   let subscriptionStatus: string | null = null;
+  const latestAdvance = start + 60 * 24 * 60 * 60;
   for (let i = 0; i < 20; i += 1) {
     const invoices = await invoicesFor(customer.id);
     invoiceStatus = invoices[0]?.status ?? null;
@@ -357,7 +361,9 @@ async function runDeclinedCard() {
       subscriptionStatus = subscription.status;
     }
     if (invoiceStatus === 'open' && subscriptionStatus === 'past_due') break;
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const clockNow = await waitForClock(clock.id);
+    if (clockNow.frozen_time >= latestAdvance) break;
+    await advance(clock.id, Math.min(latestAdvance, clockNow.frozen_time + 24 * 60 * 60));
   }
   assert(
     invoiceStatus === 'open',
