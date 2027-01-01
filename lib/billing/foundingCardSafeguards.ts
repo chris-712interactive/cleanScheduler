@@ -254,13 +254,64 @@ export async function guardFoundingCardPayment(
         : FOUNDING_CARD_OFFICE_PAUSED_MESSAGE,
     };
   }
-  const reusedKey = result.reused && input.reuseKey ? input.reuseKey : input.attemptKey;
+  const reservationKey = result.converted
+    ? null
+    : await resolveReservedFoundingCardKey(admin, {
+        tenantId: input.tenantId,
+        attemptKey: input.attemptKey,
+        reuseKey: input.reuseKey,
+        reused: Boolean(result.reused),
+      });
   return {
     ok: true,
     founding: true,
     freeMonth: true,
-    reservationKey: result.converted ? null : reusedKey,
+    reservationKey,
   };
+}
+
+/**
+ * `reserve_founding_card_payment` reuses an existing attempt-key row before a
+ * reuse key. Return that same row, and release a leftover hold so one capture
+ * counts once.
+ */
+async function resolveReservedFoundingCardKey(
+  admin: Admin,
+  input: {
+    tenantId: string;
+    attemptKey: string;
+    reuseKey?: string | null;
+    reused: boolean;
+  },
+): Promise<string> {
+  if (!input.reused) return input.attemptKey;
+
+  const own = await findFoundingCardReservation(admin, {
+    tenantId: input.tenantId,
+    attemptKey: input.attemptKey,
+  });
+  if (own) {
+    if (input.reuseKey && input.reuseKey !== input.attemptKey) {
+      await collapseDuplicateFoundingCardReservation(admin, input.tenantId, input.reuseKey);
+    }
+    return input.attemptKey;
+  }
+
+  return input.reuseKey || input.attemptKey;
+}
+
+async function collapseDuplicateFoundingCardReservation(
+  admin: Admin,
+  tenantId: string,
+  attemptKey: string,
+): Promise<void> {
+  await admin
+    .from('founding_card_events')
+    .update({ status: 'released', updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('attempt_key', attemptKey)
+    .eq('kind', 'reservation')
+    .in('status', ['open', 'succeeded']);
 }
 
 export async function findFoundingCardReservation(
