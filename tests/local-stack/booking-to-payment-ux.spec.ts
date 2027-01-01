@@ -200,7 +200,7 @@ test('booking confirmation, lead quote handoff, sent quote link, and invoice det
     timeout: 30_000,
   });
   await expect(invoiceMain.getByText('Standard clean: $150.00')).toBeVisible();
-  await expect(invoiceMain.getByText(/Due /)).toBeVisible();
+  await expect(invoiceMain.getByText(/^Due /)).toBeVisible();
   await expect(invoiceMain.getByText('Promotions & credit')).toHaveCount(0);
   await expect(
     invoiceMain.getByText(/Online card payments aren't available for this invoice/),

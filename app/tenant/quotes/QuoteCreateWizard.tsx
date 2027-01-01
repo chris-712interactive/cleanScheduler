@@ -58,6 +58,7 @@ import {
   mergeLeadAndConsultationQuotePrefill,
 } from '@/lib/booking/leadQuotePrefill';
 import { quoteCreateShowsConsultationSendWarning } from '@/lib/tenant/quoteCreateConsultationWarning';
+import { buildScheduleConsultationPath } from '@/lib/tenant/customerConsultation';
 import {
   QuoteConsultationPrompt,
   type QuoteConsultationPromptInfo,
@@ -733,20 +734,29 @@ export function QuoteCreateWizard({
         customerId,
         customersNeedingConsultation: consultationByCustomerId,
       }) ? (
-        <QuoteConsultationPrompt
-          customerId={customerSource === 'existing' ? customerId : ''}
-          propertyId={propertyId || null}
-          prompt={
-            customerSource === 'existing' && customerId
-              ? (consultationByCustomerId[customerId] ?? {
-                  status: 'needs_scheduling',
-                  nextConsultationId: null,
-                })
-              : { status: 'needs_scheduling', nextConsultationId: null }
-          }
-          returnTo="/quotes/new"
-          canManageSchedule={canManageSchedule}
-        />
+        <div className={styles.consultationPrompt} role="status">
+          <div className={styles.consultationPromptCopy}>
+            <strong>Consultation required before sending</strong>
+            <p>
+              This workspace requires a completed consultation before a quote can be sent. You can
+              still save a draft. If you choose Send to customer before the consultation is
+              complete, the quote is saved as a draft so this form is not lost.
+            </p>
+          </div>
+          {canManageSchedule && customerSource === 'existing' && customerId ? (
+            <Button
+              as={Link}
+              href={buildScheduleConsultationPath(customerId, propertyId || null, {
+                returnTo: '/quotes/new',
+              })}
+              variant="primary"
+            >
+              Schedule consultation
+            </Button>
+          ) : canManageSchedule && customerSource === 'new' ? (
+            <p>Save the customer first, then schedule the consultation.</p>
+          ) : null}
+        </div>
       ) : null}
 
       {state.error && state.schedulePath ? (
