@@ -46,7 +46,18 @@ vi.mock('@/lib/tenant/resolveMembershipPermissions', () => ({
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
-  createAdminClient: () => ({ from: () => ({}) }),
+  createAdminClient: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: null,
+            error: { code: '42P01', message: 'relation "founding_offers" does not exist' },
+          }),
+        }),
+      }),
+    }),
+  }),
   createTenantPortalDbClient: () => ({
     from: () => ({
       select: () => ({

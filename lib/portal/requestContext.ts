@@ -74,12 +74,18 @@ export const getTenantBillingSnapshot = cache(
         .maybeSingle(),
     ]);
 
-    const subscriptionAccess = resolveTenantSubscriptionAccess({
-      billingStatus: billingRow?.status,
-      trialEndsAt: billingRow?.trial_ends_at,
-      tenantIsActive: tenantRow?.is_active !== false,
-      stripeSubscriptionId: billingRow?.stripe_subscription_id,
-    });
+    const { resolveTenantSubscriptionAccessWithFounding } =
+      await import('@/lib/billing/foundingAccess');
+    const subscriptionAccess = await resolveTenantSubscriptionAccessWithFounding(
+      createAdminClient(),
+      tenantId,
+      {
+        billingStatus: billingRow?.status,
+        trialEndsAt: billingRow?.trial_ends_at,
+        tenantIsActive: tenantRow?.is_active !== false,
+        stripeSubscriptionId: billingRow?.stripe_subscription_id,
+      },
+    );
 
     return {
       connectStatus: tenantRow?.stripe_connect_status ?? null,
