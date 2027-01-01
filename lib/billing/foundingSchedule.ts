@@ -257,6 +257,9 @@ async function clearFoundingSubscriptionCancel(
   subscriptionId: string,
 ): Promise<void> {
   let subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if (subscription.status === 'canceled' || subscription.status === 'incomplete_expired') {
+    throw new Error('The founding subscription is no longer active.');
+  }
   if (!subscription.cancel_at && !subscription.cancel_at_period_end) {
     return;
   }
@@ -273,6 +276,9 @@ async function clearFoundingSubscriptionCancel(
   if (subscription.cancel_at_period_end) {
     await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false });
     subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  }
+  if (subscription.status === 'canceled' || subscription.status === 'incomplete_expired') {
+    throw new Error('The founding subscription is no longer active.');
   }
   if (subscription.cancel_at || subscription.cancel_at_period_end) {
     throw new Error(

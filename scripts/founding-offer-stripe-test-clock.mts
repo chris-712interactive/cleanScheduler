@@ -44,6 +44,7 @@ if (!stripe) {
 const failures: string[] = [];
 const clocks: string[] = [];
 const remainingOnly = process.argv.includes('--remaining');
+const PAYMENT_SETTLE_SECONDS = 2 * 60 * 60;
 function plusTwoMonths(unix: number): number {
   const date = new Date(unix * 1000);
   const day = date.getUTCDate();
@@ -163,7 +164,7 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
   );
   assert(beforeFreeEnd.length === 0, `${plan}: nothing should be charged before the free days end`);
 
-  await advance(clock.id, freeEnds + 60);
+  await advance(clock.id, freeEnds + PAYMENT_SETTLE_SECONDS);
   const paidAfterStart = await waitForPaidInvoice(customer.id, 1);
   assert(paidAfterStart.length >= 1, `${plan}: first paid invoice missing after free days`);
   if (paidAfterStart[0]) {
@@ -181,7 +182,7 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
     '2026-08-02T12:00:00.000Z',
   ];
   for (const iso of monthEnds) {
-    await advance(clock.id, Math.floor(Date.parse(iso) / 1000) + 60);
+    await advance(clock.id, Math.floor(Date.parse(iso) / 1000) + PAYMENT_SETTLE_SECONDS);
   }
   const six = await waitForPaidInvoice(customer.id, 6);
   assert(six.length === 6, `${plan}: expected 6 paid invoices, got ${six.length}`);
@@ -192,7 +193,10 @@ async function runPlan(plan: 'starter' | 'business', priceId: string, expectedCe
     );
   }
 
-  await advance(clock.id, Math.floor(Date.parse('2026-09-02T12:00:00.000Z') / 1000) + 60);
+  await advance(
+    clock.id,
+    Math.floor(Date.parse('2026-09-02T12:00:00.000Z') / 1000) + PAYMENT_SETTLE_SECONDS,
+  );
   const afterSeventh = (await invoicesFor(customer.id)).filter(
     (invoice) => invoice.status === 'paid' && (invoice.amount_paid ?? 0) > 0,
   );
@@ -229,7 +233,7 @@ async function runEarlyYes(
       now: new Date(start * 1000),
     }),
   );
-  await advance(clock.id, freeEnds + 60);
+  await advance(clock.id, freeEnds + PAYMENT_SETTLE_SECONDS);
   const firstPaid = await waitForPaidInvoice(customer.id, 1);
   assert(firstPaid.length >= 1, `${plan} early yes: first invoice should be paid before release`);
   assert(
@@ -261,7 +265,7 @@ async function runEarlyYes(
     '2026-09-02T12:00:00.000Z',
   ];
   for (const iso of monthEnds) {
-    await advance(clock.id, Math.floor(Date.parse(iso) / 1000) + 60);
+    await advance(clock.id, Math.floor(Date.parse(iso) / 1000) + PAYMENT_SETTLE_SECONDS);
   }
   const paid = await waitForPaidInvoice(customer.id, 7);
   assert(paid.length >= 7, `${plan} early yes should keep billing after the founding months`);

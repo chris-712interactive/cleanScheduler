@@ -103,9 +103,12 @@ describe('founding monthly schedule parameters', () => {
   it('records a retry as ready when Stripe already shows no cancellation', async () => {
     const stripe = {
       subscriptions: {
-        retrieve: vi
-          .fn()
-          .mockResolvedValue({ id: 'sub_1', cancel_at: null, cancel_at_period_end: false }),
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_1',
+          status: 'active',
+          cancel_at: null,
+          cancel_at_period_end: false,
+        }),
         cancel: vi.fn(),
         update: vi.fn(),
       },
@@ -123,6 +126,36 @@ describe('founding monthly schedule parameters', () => {
     };
     await releaseFoundingScheduleForYes(stripe, 'sub_sched_1');
     expect(stripe.subscriptionSchedules.release).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('does not treat the yes as ready when the subscription is canceled', async () => {
+    const stripe = {
+      subscriptions: {
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_1',
+          status: 'canceled',
+          cancel_at: null,
+          cancel_at_period_end: false,
+        }),
+        cancel: vi.fn(),
+        update: vi.fn(),
+      },
+      subscriptionSchedules: {
+        create: vi.fn(),
+        update: vi.fn(),
+        retrieve: vi.fn().mockResolvedValue({
+          id: 'sub_sched_1',
+          status: 'released',
+          subscription: null,
+          released_subscription: 'sub_1',
+        }),
+        release: vi.fn(),
+      },
+    };
+    await expect(releaseFoundingScheduleForYes(stripe, 'sub_sched_1')).rejects.toThrow(
+      /no longer active/,
+    );
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
   });
 
