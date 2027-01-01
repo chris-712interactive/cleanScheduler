@@ -26,6 +26,7 @@ export async function requireBookingCardCharge(
     kind: 'booking_hold' | 'booking_capture';
     reuseKey?: string | null;
     skipHoldReuse?: boolean;
+    collapseHoldDuplicate?: boolean;
   },
 ): Promise<{ ok: true; reservationKey: string | null } | { ok: false; message: string }> {
   const gate = await requireConnectForOnlinePayments(admin, input.tenantId);
@@ -44,6 +45,7 @@ export async function requireBookingCardCharge(
     kind: input.kind,
     attemptKey: `${input.kind}-${input.bookingId}-${input.amountCents}`,
     reuseKey,
+    collapseHoldDuplicate: Boolean(input.collapseHoldDuplicate),
     audience: 'office',
   });
   if (!founding.ok) return founding;

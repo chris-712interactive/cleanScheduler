@@ -58,6 +58,12 @@ describe('booking capture gate skip', () => {
       attemptKey: 'attempt-1',
     });
     expect(result.result).toMatchObject({ authorizationState: 'captured' });
+    expect(gate).toHaveBeenNthCalledWith(
+      1,
+      {},
+      expect.objectContaining({ collapseHoldDuplicate: true }),
+    );
+    expect(gate).toHaveBeenNthCalledWith(2, {}, expect.objectContaining({ skipHoldReuse: true }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         metadata: expect.objectContaining({
@@ -65,6 +71,35 @@ describe('booking capture gate skip', () => {
         }),
       }),
       expect.anything(),
+    );
+    vi.unstubAllEnvs();
+  });
+
+  it('does not collapse a hold when retrying a remaining balance', async () => {
+    gate.mockReset();
+    gate.mockResolvedValue({ ok: true, reservationKey: 'booking_capture-booking-1-3000' });
+    const create = vi.fn(async () => ({ id: 'pi_extra', status: 'succeeded' }));
+    const stripe = {
+      paymentIntents: { create, capture: vi.fn(), cancel: vi.fn() },
+      refunds: { create: vi.fn(), list: vi.fn() },
+    };
+    vi.stubEnv('OUTBOUND_SUPPRESSED', '');
+    await captureInstantBookingCharge({} as never, stripe as never, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      reviewStatus: 'approved',
+      heldPaymentIntentId: 'pi_hold',
+      paymentMethodId: 'pm_card',
+      customerId: 'cus_home',
+      connectAccountId: 'acct_1',
+      currency: 'usd',
+      plan: { action: 'charge_saved_method', amountCents: 3000 },
+      adjustedAmountCents: 15000,
+      attemptKey: 'attempt-1',
+    });
+    expect(gate).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ collapseHoldDuplicate: false, amountCents: 3000 }),
     );
     vi.unstubAllEnvs();
   });

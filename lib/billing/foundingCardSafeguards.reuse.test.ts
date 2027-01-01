@@ -67,15 +67,28 @@ describe('founding reservation reuse and lookup', () => {
   });
 
   it('returns the reused hold key instead of the capture attempt key', async () => {
-    const result = await guardFoundingCardPayment(adminWith({}) as never, {
-      tenantId: 'tenant-1',
-      amountCents: 9000,
-      officeStarted: true,
-      kind: 'booking_capture',
-      attemptKey: 'booking_capture-booking-1-9000',
-      reuseKey: 'booking-checkout-booking-1-12000',
-      audience: 'office',
-    });
+    const result = await guardFoundingCardPayment(
+      adminWith({
+        rows: {
+          'booking-checkout-booking-1-12000': {
+            attempt_key: 'booking-checkout-booking-1-12000',
+            status: 'open',
+            ip_hash: null,
+            office_started: true,
+            invoice_id: null,
+          },
+        },
+      }) as never,
+      {
+        tenantId: 'tenant-1',
+        amountCents: 9000,
+        officeStarted: true,
+        kind: 'booking_capture',
+        attemptKey: 'booking_capture-booking-1-9000',
+        reuseKey: 'booking-checkout-booking-1-12000',
+        audience: 'office',
+      },
+    );
     expect(result).toEqual({
       ok: true,
       founding: true,
