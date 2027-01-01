@@ -9,6 +9,11 @@ import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { completeSalesTaskAction } from '@/lib/admin/salesActions';
 import { listOpenSalesTasks, listSalesLeads } from '@/lib/admin/salesQueries';
 import {
+  loadAdminGrantedTenantIds,
+  loadGrantedLeadsForReview,
+} from '@/lib/admin/loadGrantedPipelineLeads';
+import { pipelineLeadStageLabel } from '@/lib/admin/pipelineGrantDisplay';
+import {
   OPEN_PIPELINE_STAGES,
   SALES_LEAD_STAGE_LABEL,
   salesTaskKindLabel,
@@ -36,13 +41,24 @@ export default async function AdminPipelinePage({ searchParams }: PageProps) {
 
   const admin = createAdminClient();
   const assignedTo = mine ? auth.user.id : undefined;
-  const [leads, tasks] = await Promise.all([
+  const [leads, tasks, grantedForReview] = await Promise.all([
     listSalesLeads(admin, { stage: 'open', assignedTo }),
     listOpenSalesTasks(admin, assignedTo ? { assignedTo } : undefined),
+    loadGrantedLeadsForReview(admin),
   ]);
+  const grantedTenantIds = await loadAdminGrantedTenantIds(
+    admin,
+    leads.map((lead) => lead.tenant_id).filter((id): id is string => Boolean(id)),
+  );
+  const grantedLeads = leads.filter(
+    (lead) => lead.tenant_id && grantedTenantIds.has(lead.tenant_id),
+  );
+  const openLeads = leads.filter(
+    (lead) => !lead.tenant_id || !grantedTenantIds.has(lead.tenant_id),
+  );
 
   const byStage = Object.fromEntries(
-    OPEN_PIPELINE_STAGES.map((stage) => [stage, leads.filter((lead) => lead.stage === stage)]),
+    OPEN_PIPELINE_STAGES.map((stage) => [stage, openLeads.filter((lead) => lead.stage === stage)]),
   ) as Record<SalesLeadStage, typeof leads>;
 
   return (
@@ -72,7 +88,52 @@ export default async function AdminPipelinePage({ searchParams }: PageProps) {
         </Link>
       </div>
 
+      {grantedForReview.length > 0 ? (
+        <Card
+          title="Granted workspaces still stored as On trial"
+          description="These admin-granted workspaces are labeled Granted on the board. The stored stage is unchanged until you review it."
+        >
+          <ul className={styles.cardList}>
+            {grantedForReview.map((lead) => (
+              <li key={lead.leadId}>
+                <Link href={`/pipeline/${lead.leadId}`} className={styles.leadCard}>
+                  <span className={styles.leadName}>{lead.businessName}</span>
+                  <span className={styles.muted}>Stored stage: On trial · shown as Granted</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
       <div className={styles.board}>
+        <section className={styles.column}>
+          <h2 className={styles.columnTitle}>
+            Granted
+            <span className={styles.count}>{grantedLeads.length}</span>
+          </h2>
+          {grantedLeads.length === 0 ? (
+            <p className={styles.muted}>None</p>
+          ) : (
+            <ul className={styles.cardList}>
+              {grantedLeads.map((lead) => (
+                <li key={lead.id}>
+                  <Link href={`/pipeline/${lead.id}`} className={styles.leadCard}>
+                    <span className={styles.leadName}>{lead.business_name}</span>
+                    <span className={styles.muted}>
+                      {pipelineLeadStageLabel({
+                        stage: lead.stage,
+                        stageLabel:
+                          SALES_LEAD_STAGE_LABEL[lead.stage as SalesLeadStage] ?? lead.stage,
+                        adminGrantedAt: 'granted',
+                      })}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
         {OPEN_PIPELINE_STAGES.map((stage) => {
           const column = byStage[stage] ?? [];
           return (

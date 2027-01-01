@@ -43,6 +43,7 @@ Invite a closer from **Settings → Invite sales**. MFA is required. They land o
 5. Self-serve trial signup upserts a lead at stage **On trial**.
 6. Daily trial cron (`/api/cron/expire-stale-trials`) creates a **Trial expiring** task for the assigned closer (or unassigned).
 7. Paid subscription marks the lead **Won** and closes open tasks.
+8. An admin-granted plan labels the linked lead **Granted**. The stored stage stays as it is. Grants still stored as On trial are listed on the pipeline for review.
 
 ## Schema
 

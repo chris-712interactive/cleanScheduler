@@ -1,24 +1,34 @@
 import { PageHeader } from '@/components/portal/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Stack } from '@/components/layout/Stack';
+import { Button } from '@/components/ui/Button';
 import { createAdminClient } from '@/lib/supabase/server';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
+import { loadAdminAuditLog, loadAdminAuditWorkspaces } from '@/lib/admin/loadAdminAuditLog';
 import styles from '../tenants/tenants.module.scss';
 import { SupportSessionAudit } from './SupportSessionAudit';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminAuditLogPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function firstParam(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+export default async function AdminAuditLogPage({ searchParams }: PageProps) {
   await requirePlatformAdmin('/audit');
+  const sp = await searchParams;
+  const workspaceId = firstParam(sp.workspace)?.trim() || null;
   const admin = createAdminClient();
-  const { data: rows, error } = await admin
-    .from('audit_log_entries')
-    .select(
-      'id, action, actor_user_id, target_tenant_id, masquerade_session_id, payload, created_at',
-    )
-    .order('created_at', { ascending: false })
-    .limit(200);
+  const [workspaces, audit] = await Promise.all([
+    loadAdminAuditWorkspaces(admin),
+    loadAdminAuditLog(admin, workspaceId),
+  ]);
 
   return (
     <>
@@ -29,35 +39,66 @@ export default async function AdminAuditLogPage() {
 
       <SupportSessionAudit />
 
-      {error ? (
+      <Card title="Filter by workspace">
+        <form action="/audit" method="get" className={styles.searchForm}>
+          <label className={styles.searchField}>
+            <span className={styles.fieldLabel}>Workspace</span>
+            <select
+              name="workspace"
+              defaultValue={workspaceId ?? ''}
+              className={styles.searchInput}
+            >
+              <option value="">All workspaces</option>
+              {workspaces.map((workspace) => (
+                <option key={workspace.id} value={workspace.id}>
+                  {workspace.name} ({workspace.slug})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={styles.searchActions}>
+            <Button type="submit" variant="primary">
+              Filter
+            </Button>
+            {workspaceId ? (
+              <Button as="a" href="/audit" variant="secondary">
+                Clear
+              </Button>
+            ) : null}
+          </div>
+        </form>
+      </Card>
+
+      {audit.error ? (
         <Card title="Could not load entries">
-          <p className={styles.empty}>{error.message}</p>
+          <p className={styles.empty}>{audit.error}</p>
         </Card>
-      ) : !rows?.length ? (
+      ) : !audit.rows.length ? (
         <EmptyState
           title="No entries yet"
           description="Masquerade sessions and other actions will appear here."
         />
       ) : (
         <Stack gap={2}>
-          {rows.map((row) => (
+          {audit.rows.map((row) => (
             <Card
               key={row.id}
-              title={row.action}
-              description={new Date(row.created_at).toLocaleString()}
+              title={row.actionLabel}
+              description={new Date(row.createdAt).toLocaleString()}
             >
-              <p className={styles.empty}>Actor: {row.actor_user_id ?? '—'}</p>
-              <p className={styles.empty}>Tenant: {row.target_tenant_id ?? '—'}</p>
-              {row.masquerade_session_id ? (
-                <p className={styles.empty}>Session: {row.masquerade_session_id}</p>
-              ) : null}
+              <p className={styles.empty}>Person: {row.actorName}</p>
+              <p className={styles.empty}>Workspace: {row.workspaceName}</p>
+              {row.sessionId ? <p className={styles.empty}>Support session recorded</p> : null}
               {row.payload ? (
-                <pre
-                  className={styles.empty}
-                  style={{ whiteSpace: 'pre-wrap', fontSize: 'var(--font-size-xs)' }}
-                >
-                  {JSON.stringify(row.payload, null, 2)}
-                </pre>
+                <details>
+                  <summary>Details</summary>
+                  <pre
+                    className={styles.empty}
+                    style={{ whiteSpace: 'pre-wrap', fontSize: 'var(--font-size-xs)' }}
+                  >
+                    {JSON.stringify(row.payload, null, 2)}
+                  </pre>
+                </details>
               ) : null}
             </Card>
           ))}
