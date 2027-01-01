@@ -180,6 +180,7 @@ export async function guardFoundingCardPayment(
     kind: FoundingCardChargeKind;
     attemptKey: string;
     reuseKey?: string | null;
+    collapseHoldDuplicate?: boolean;
     audience?: 'customer' | 'office';
   },
 ): Promise<FoundingCardGuardResult> {
@@ -261,6 +262,7 @@ export async function guardFoundingCardPayment(
         attemptKey: input.attemptKey,
         reuseKey: input.reuseKey,
         reused: Boolean(result.reused),
+        collapseHoldDuplicate: Boolean(input.collapseHoldDuplicate),
       });
   return {
     ok: true,
@@ -270,10 +272,61 @@ export async function guardFoundingCardPayment(
   };
 }
 
+type FoundingCardReservationLookup = {
+  attempt_key: string;
+  status: string;
+  ip_hash: string | null;
+  office_started: boolean;
+  invoice_id: string | null;
+};
+
+async function lookupFoundingCardReservationRow(
+  admin: Admin,
+  tenantId: string,
+  attemptKey: string,
+): Promise<{ row: FoundingCardReservationLookup | null; error: boolean }> {
+  const { data, error } = await admin
+    .from('founding_card_events')
+    .select('attempt_key, status, ip_hash, office_started, invoice_id')
+    .eq('tenant_id', tenantId)
+    .eq('attempt_key', attemptKey)
+    .in('kind', ['reservation', 'setup'])
+    .maybeSingle();
+  if (error) {
+    console.error('[founding-card] reservation lookup failed', {
+      tenantId,
+      attemptKey,
+      error: error.message,
+    });
+    return { row: null, error: true };
+  }
+  return { row: data, error: false };
+}
+
+async function releaseOpenFoundingCardReservation(
+  admin: Admin,
+  tenantId: string,
+  attemptKey: string,
+): Promise<boolean> {
+  const { error } = await admin.rpc('release_founding_card_reservation', {
+    p_tenant: tenantId,
+    p_attempt_key: attemptKey,
+  });
+  if (error) {
+    console.error('[founding-card] reservation release failed', {
+      tenantId,
+      attemptKey,
+      error: error.message,
+    });
+    return false;
+  }
+  return true;
+}
+
 /**
  * `reserve_founding_card_payment` reuses an existing attempt-key row before a
- * reuse key. Return that same row, and release a leftover hold so one capture
- * counts once.
+ * reuse key. Return that same row. Collapse a leftover hold only when this
+ * charge is capturing that hold authorization.
  */
 async function resolveReservedFoundingCardKey(
   admin: Admin,
@@ -282,36 +335,62 @@ async function resolveReservedFoundingCardKey(
     attemptKey: string;
     reuseKey?: string | null;
     reused: boolean;
+    collapseHoldDuplicate: boolean;
   },
 ): Promise<string> {
   if (!input.reused) return input.attemptKey;
 
-  const own = await findFoundingCardReservation(admin, {
-    tenantId: input.tenantId,
-    attemptKey: input.attemptKey,
-  });
-  if (own) {
-    if (input.reuseKey && input.reuseKey !== input.attemptKey) {
-      await collapseDuplicateFoundingCardReservation(admin, input.tenantId, input.reuseKey);
+  const own = await lookupFoundingCardReservationRow(admin, input.tenantId, input.attemptKey);
+  if (own.error) return input.attemptKey;
+  if (own.row) {
+    if (input.collapseHoldDuplicate && input.reuseKey && input.reuseKey !== input.attemptKey) {
+      return collapseHoldCaptureDuplicate(admin, {
+        tenantId: input.tenantId,
+        captureKey: input.attemptKey,
+        captureStatus: own.row.status,
+        holdKey: input.reuseKey,
+      });
     }
     return input.attemptKey;
   }
 
-  return input.reuseKey || input.attemptKey;
+  if (input.reuseKey) {
+    const reused = await lookupFoundingCardReservationRow(admin, input.tenantId, input.reuseKey);
+    if (reused.error) return input.attemptKey;
+    if (reused.row) return input.reuseKey;
+  }
+
+  return input.attemptKey;
 }
 
-async function collapseDuplicateFoundingCardReservation(
+async function collapseHoldCaptureDuplicate(
   admin: Admin,
-  tenantId: string,
-  attemptKey: string,
-): Promise<void> {
-  await admin
-    .from('founding_card_events')
-    .update({ status: 'released', updated_at: new Date().toISOString() })
-    .eq('tenant_id', tenantId)
-    .eq('attempt_key', attemptKey)
-    .eq('kind', 'reservation')
-    .in('status', ['open', 'succeeded']);
+  input: {
+    tenantId: string;
+    captureKey: string;
+    captureStatus: string;
+    holdKey: string;
+  },
+): Promise<string> {
+  const hold = await lookupFoundingCardReservationRow(admin, input.tenantId, input.holdKey);
+  if (hold.error) return input.captureKey;
+  if (!hold.row) return input.captureKey;
+
+  if (hold.row.status === 'open') {
+    await releaseOpenFoundingCardReservation(admin, input.tenantId, input.holdKey);
+    return input.captureKey;
+  }
+
+  if (hold.row.status === 'succeeded' && input.captureStatus === 'open') {
+    const released = await releaseOpenFoundingCardReservation(
+      admin,
+      input.tenantId,
+      input.captureKey,
+    );
+    return released ? input.holdKey : input.captureKey;
+  }
+
+  return input.captureKey;
 }
 
 export async function findFoundingCardReservation(

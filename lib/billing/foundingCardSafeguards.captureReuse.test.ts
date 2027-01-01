@@ -19,11 +19,17 @@ type ReservationRow = {
   invoice_id: string | null;
 };
 
-const HOLD_KEY = 'booking_hold-booking-1-12000';
-const CAPTURE_KEY = 'booking_capture-booking-1-9000';
+const HOLD_KEY = 'booking_hold-booking-1-10000';
+const CAPTURE_KEY = 'booking_capture-booking-1-10000';
+const EXTRA_KEY = 'booking_capture-booking-1-3000';
+const DEPOSIT_KEY = 'booking-checkout-booking-1-5000';
 
-function foundingAdmin(seed: ReservationRow[] = []) {
+function foundingAdmin(
+  seed: ReservationRow[] = [],
+  options: { lookupError?: boolean; releaseError?: boolean } = {},
+) {
   const rows = new Map(seed.map((row) => [row.attempt_key, { ...row }]));
+  const released: string[] = [];
 
   function countedKeys() {
     return [...rows.values()]
@@ -34,17 +40,13 @@ function foundingAdmin(seed: ReservationRow[] = []) {
 
   const admin = {
     rows,
+    released,
     countedKeys,
     from(table: string) {
       const filters: Record<string, unknown> = {};
       const inFilters: Record<string, unknown[]> = {};
-      let pendingUpdate: Record<string, unknown> | null = null;
       const api = {
         select() {
-          return api;
-        },
-        update(values: Record<string, unknown>) {
-          pendingUpdate = values;
           return api;
         },
         eq(column: string, value: unknown) {
@@ -68,6 +70,9 @@ function foundingAdmin(seed: ReservationRow[] = []) {
               error: null,
             };
           }
+          if (options.lookupError && table === 'founding_card_events') {
+            return { data: null, error: { message: 'lookup failed' } };
+          }
           const key = filters.attempt_key ? String(filters.attempt_key) : null;
           const row = key ? rows.get(key) : undefined;
           if (!row) return { data: null, error: null };
@@ -79,29 +84,22 @@ function foundingAdmin(seed: ReservationRow[] = []) {
           }
           return { data: row, error: null };
         },
-        then(
-          resolve: (value: { data: null; error: null }) => unknown,
-          reject?: (reason: unknown) => unknown,
-        ) {
-          try {
-            if (pendingUpdate && table === 'founding_card_events') {
-              for (const row of rows.values()) {
-                if (filters.tenant_id && row.tenant_id !== filters.tenant_id) continue;
-                if (filters.attempt_key && row.attempt_key !== filters.attempt_key) continue;
-                if (filters.kind && row.kind !== filters.kind) continue;
-                if (inFilters.status && !inFilters.status.includes(row.status)) continue;
-                Object.assign(row, pendingUpdate);
-              }
-            }
-            return Promise.resolve(resolve({ data: null, error: null }));
-          } catch (error) {
-            return reject ? Promise.resolve(reject(error)) : Promise.reject(error);
-          }
-        },
       };
       return api;
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name === 'release_founding_card_reservation') {
+        if (options.releaseError) {
+          return { data: null, error: { message: 'release failed' } };
+        }
+        const key = String(args.p_attempt_key);
+        const row = rows.get(key);
+        if (row && row.tenant_id === args.p_tenant && row.status === 'open') {
+          row.status = 'released';
+          released.push(key);
+        }
+        return { data: { ok: true }, error: null };
+      }
       if (name !== 'reserve_founding_card_payment') {
         return { data: { ok: true }, error: null };
       }
@@ -151,14 +149,18 @@ function reservation(
   };
 }
 
-async function capture(admin: ReturnType<typeof foundingAdmin>) {
+async function captureHold(
+  admin: ReturnType<typeof foundingAdmin>,
+  extras: { collapseHoldDuplicate?: boolean; attemptKey?: string; amountCents?: number } = {},
+) {
   return guardFoundingCardPayment(admin as never, {
     tenantId: 'tenant-1',
-    amountCents: 9000,
+    amountCents: extras.amountCents ?? 10000,
     officeStarted: true,
     kind: 'booking_capture',
-    attemptKey: CAPTURE_KEY,
+    attemptKey: extras.attemptKey ?? CAPTURE_KEY,
     reuseKey: HOLD_KEY,
+    collapseHoldDuplicate: extras.collapseHoldDuplicate ?? true,
     audience: 'office',
   });
 }
@@ -170,7 +172,7 @@ describe('founding capture reservation reuse', () => {
 
   it('reuses a hold-only reservation and tags the hold key', async () => {
     const admin = foundingAdmin([reservation(HOLD_KEY)]);
-    const result = await capture(admin);
+    const result = await captureHold(admin);
     expect(result).toEqual({
       ok: true,
       founding: true,
@@ -183,7 +185,7 @@ describe('founding capture reservation reuse', () => {
 
   it('reuses a capture-only reservation and tags the capture key', async () => {
     const admin = foundingAdmin([reservation(CAPTURE_KEY)]);
-    const result = await capture(admin);
+    const result = await captureHold(admin);
     expect(result).toEqual({
       ok: true,
       founding: true,
@@ -195,16 +197,17 @@ describe('founding capture reservation reuse', () => {
 
   it('keeps one counted row when the hold was created first', async () => {
     const admin = foundingAdmin([reservation(HOLD_KEY), reservation(CAPTURE_KEY)]);
-    const result = await capture(admin);
+    const result = await captureHold(admin);
     expect(result).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });
     expect(admin.rows.get(HOLD_KEY)?.status).toBe('released');
     expect(admin.rows.get(CAPTURE_KEY)?.status).toBe('open');
     expect(admin.countedKeys()).toEqual([CAPTURE_KEY]);
+    expect(admin.released).toEqual([HOLD_KEY]);
   });
 
   it('keeps one counted row when the capture was created first', async () => {
     const admin = foundingAdmin([reservation(CAPTURE_KEY), reservation(HOLD_KEY)]);
-    const result = await capture(admin);
+    const result = await captureHold(admin);
     expect(result).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });
     expect(admin.rows.get(HOLD_KEY)?.status).toBe('released');
     expect(admin.countedKeys()).toEqual([CAPTURE_KEY]);
@@ -212,8 +215,8 @@ describe('founding capture reservation reuse', () => {
 
   it('retries the same capture without inserting another row', async () => {
     const admin = foundingAdmin([reservation(HOLD_KEY)]);
-    const first = await capture(admin);
-    const second = await capture(admin);
+    const first = await captureHold(admin);
+    const second = await captureHold(admin);
     expect(first).toMatchObject({ ok: true, reservationKey: HOLD_KEY });
     expect(second).toMatchObject({ ok: true, reservationKey: HOLD_KEY });
     expect(admin.rows.size).toBe(1);
@@ -224,7 +227,7 @@ describe('founding capture reservation reuse', () => {
     const admin = foundingAdmin();
     const first = await guardFoundingCardPayment(admin as never, {
       tenantId: 'tenant-1',
-      amountCents: 9000,
+      amountCents: 10000,
       officeStarted: true,
       kind: 'booking_capture',
       attemptKey: CAPTURE_KEY,
@@ -232,7 +235,7 @@ describe('founding capture reservation reuse', () => {
     });
     const second = await guardFoundingCardPayment(admin as never, {
       tenantId: 'tenant-1',
-      amountCents: 9000,
+      amountCents: 10000,
       officeStarted: true,
       kind: 'booking_capture',
       attemptKey: CAPTURE_KEY,
@@ -242,5 +245,74 @@ describe('founding capture reservation reuse', () => {
     expect(second).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });
     expect(admin.rows.size).toBe(1);
     expect(admin.countedKeys()).toEqual([CAPTURE_KEY]);
+  });
+
+  it('does not release a succeeded hold when a duplicate capture row exists', async () => {
+    const admin = foundingAdmin([reservation(HOLD_KEY, 'succeeded'), reservation(CAPTURE_KEY)]);
+    const result = await captureHold(admin);
+    expect(result).toMatchObject({ ok: true, reservationKey: HOLD_KEY });
+    expect(admin.rows.get(HOLD_KEY)?.status).toBe('succeeded');
+    expect(admin.rows.get(CAPTURE_KEY)?.status).toBe('released');
+    expect(admin.countedKeys()).toEqual([HOLD_KEY]);
+  });
+
+  it('does not release a separate paid deposit', async () => {
+    const admin = foundingAdmin([reservation(DEPOSIT_KEY, 'succeeded'), reservation(EXTRA_KEY)]);
+    const result = await guardFoundingCardPayment(admin as never, {
+      tenantId: 'tenant-1',
+      amountCents: 3000,
+      officeStarted: true,
+      kind: 'booking_capture',
+      attemptKey: EXTRA_KEY,
+      reuseKey: DEPOSIT_KEY,
+      collapseHoldDuplicate: false,
+      audience: 'office',
+    });
+    expect(result).toMatchObject({ ok: true, reservationKey: EXTRA_KEY });
+    expect(admin.rows.get(DEPOSIT_KEY)?.status).toBe('succeeded');
+    expect(admin.rows.get(EXTRA_KEY)?.status).toBe('open');
+    expect(admin.released).toEqual([]);
+  });
+
+  it('does not release the charged hold on a captured_extra_due retry', async () => {
+    const admin = foundingAdmin([reservation(HOLD_KEY, 'succeeded'), reservation(EXTRA_KEY)]);
+    const result = await guardFoundingCardPayment(admin as never, {
+      tenantId: 'tenant-1',
+      amountCents: 3000,
+      officeStarted: true,
+      kind: 'booking_capture',
+      attemptKey: EXTRA_KEY,
+      reuseKey: HOLD_KEY,
+      collapseHoldDuplicate: false,
+      audience: 'office',
+    });
+    expect(result).toMatchObject({ ok: true, reservationKey: EXTRA_KEY });
+    expect(admin.rows.get(HOLD_KEY)?.status).toBe('succeeded');
+    expect(admin.rows.get(EXTRA_KEY)?.status).toBe('open');
+    expect(admin.countedKeys()).toEqual([EXTRA_KEY, HOLD_KEY].sort());
+    expect(admin.released).toEqual([]);
+  });
+
+  it('retries after both rows exist without inserting another row', async () => {
+    const admin = foundingAdmin([reservation(HOLD_KEY), reservation(CAPTURE_KEY)]);
+    const first = await captureHold(admin);
+    const second = await captureHold(admin);
+    expect(first).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });
+    expect(second).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });
+    expect(admin.rows.size).toBe(2);
+    expect(admin.rows.get(HOLD_KEY)?.status).toBe('released');
+    expect(admin.countedKeys()).toEqual([CAPTURE_KEY]);
+  });
+
+  it('falls back to the capture key when reservation lookup fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const admin = foundingAdmin([reservation(HOLD_KEY), reservation(CAPTURE_KEY)], {
+      lookupError: true,
+    });
+    const result = await captureHold(admin);
+    expect(result).toMatchObject({ ok: true, reservationKey: CAPTURE_KEY });
+    expect(admin.rows.get(HOLD_KEY)?.status).toBe('open');
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });
