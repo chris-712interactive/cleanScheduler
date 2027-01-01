@@ -22,8 +22,8 @@ Writes use `is_tenant_office_member` (active owner or admin of that workspace) o
 
 Customer invoice and payment reads (`tenant_invoices_customer_read`, `tenant_invoice_payments_customer_read`) are unchanged.
 
-## Related tables left unchanged
+## Related tables
 
-The same member-write gap is still on `tenant_quote_pipeline_stages`, `tenant_quote_acceptance_snapshots`, `tenant_quote_acceptance_e_signatures`, `tenant_instant_bookings`, and `tenant_instant_slot_tokens`. This change does not alter them.
+The same member-write gap on `tenant_quote_pipeline_stages`, `tenant_quote_acceptance_snapshots`, `tenant_quote_acceptance_e_signatures`, `tenant_instant_bookings`, and `tenant_instant_slot_tokens` is closed by `0189_quote_booking_write_rls.sql`. See `docs/agents/quote-booking-write-rls.md`.
 
 RLS smoke: `supabase/tests/rls/quote_invoice_settings_writes.sql`.
