@@ -49,14 +49,16 @@ export function sumOutstandingInvoiceBalances(rows: InvoiceBalanceRow[]): {
 export async function loadPagedTenantInvoiceRows<T extends { id: string }>(
   fetchPage: (
     afterId: string | null,
-  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
 ): Promise<T[]> {
   const rows: T[] = [];
   let afterId: string | null = null;
   for (;;) {
     const { data, error } = await fetchPage(afterId);
     if (error) {
-      throw new Error(error.message);
+      const thrown = new Error(error.message) as Error & { code?: string };
+      thrown.code = error.code;
+      throw thrown;
     }
     const page = data ?? [];
     rows.push(...page);

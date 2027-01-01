@@ -134,13 +134,11 @@ export async function requireConnectForOnlinePayments(
       tenantId,
       error: error instanceof Error ? error.message : 'unknown',
     });
-    if (!canUsePaidSubscriptionFeatures(billingStatus)) {
-      return {
-        ok: false,
-        status,
-        message: STRIPE_CONNECT_REQUIRES_PAID_SUBSCRIPTION_MESSAGE,
-      };
-    }
+    return {
+      ok: false,
+      status,
+      message: FOUNDING_CARD_PAUSED_MESSAGE,
+    };
   }
 
   return evaluateConnectOnlinePaymentsGate({
