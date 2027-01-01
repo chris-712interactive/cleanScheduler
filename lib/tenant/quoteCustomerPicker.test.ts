@@ -23,13 +23,13 @@ describe('customerQualifiesForQuotePicker', () => {
     ).toBe(true);
   });
 
-  it('excludes everyone else', () => {
+  it('includes a newly added customer so a draft quote can be saved', () => {
     expect(
       customerQualifiesForQuotePicker({
         importedAt: null,
         consultationFormCompleted: false,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 

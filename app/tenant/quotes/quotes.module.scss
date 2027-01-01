@@ -601,6 +601,16 @@
   color: var(--color-text-muted);
 }
 
+.boardUndo {
+  border: 0;
+  background: none;
+  color: var(--color-brand-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .boardCardMoveSelect {
   width: 100%;
   min-height: 40px;

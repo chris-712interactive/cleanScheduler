@@ -27,6 +27,11 @@ import {
   formatVisitTime,
 } from '@/lib/datetime/formatInTimeZone';
 import {
+  VISIT_DISPLAY_STATUS_LABEL,
+  VISIT_DISPLAY_STATUS_TONE,
+  visitDisplayStatus,
+} from '@/lib/schedule/visitDisplayStatus';
+import {
   canCheckInToVisit,
   canCompleteVisit,
   canManageScheduledVisit,
@@ -63,18 +68,6 @@ import type {
 import type { SavedCrewOption } from '@/lib/crews/loadSavedCrews';
 import type { EmployeeOption } from './ScheduleVisitForm';
 import styles from './visitDetail.module.scss';
-
-const STATUS_LABEL = {
-  scheduled: 'Scheduled',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-} as const;
-
-const STATUS_TONE = {
-  scheduled: 'info',
-  completed: 'success',
-  cancelled: 'neutral',
-} as const;
 
 function formatTimestamp(iso: string | null, timeZone: string): string | null {
   if (!iso) return null;
@@ -271,7 +264,11 @@ export function VisitDetailCard({
   return (
     <div className={styles.workspace}>
       <div className={styles.summaryStrip} aria-label="Appointment overview">
-        <StatusPill tone={STATUS_TONE[visit.status]}>{STATUS_LABEL[visit.status]}</StatusPill>
+        <StatusPill
+          tone={VISIT_DISPLAY_STATUS_TONE[visitDisplayStatus(visit.status, visit.checkedInAt)]}
+        >
+          {VISIT_DISPLAY_STATUS_LABEL[visitDisplayStatus(visit.status, visit.checkedInAt)]}
+        </StatusPill>
         <span className={styles.summaryDivider} aria-hidden />
         <div className={styles.summaryItem}>
           <span className={styles.summaryLabel}>When</span>
@@ -318,6 +315,15 @@ export function VisitDetailCard({
               canEdit={canManage && visit.status !== 'cancelled'}
               serviceSegment={serviceSegment}
             />
+          ) : null}
+
+          {visit.status === 'scheduled' &&
+          visit.checkedInAt &&
+          canManage &&
+          !visit.isFieldEmployee ? (
+            <p className={styles.fieldWorkCopy} role="status">
+              This job is checked in, so the appointment time cannot be changed from here.
+            </p>
           ) : null}
 
           {showScheduleEdit ? (
@@ -371,6 +377,7 @@ export function VisitDetailCard({
                 onVisitPatch={onVisitPatch}
                 onOurWayEnabled={visit.onOurWayEnabled}
                 onOurWayAlreadySent={visit.onOurWayAlreadySent}
+                tenantTimezone={visit.tenantTimezone}
                 compact
               />
             </section>

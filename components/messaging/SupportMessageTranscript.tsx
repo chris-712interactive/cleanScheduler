@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import styles from './supportMessageTranscript.module.scss';
 
 export type SupportMessageTranscriptItem = {
@@ -14,8 +15,9 @@ export const SupportMessageTranscript = forwardRef<
   {
     messages: SupportMessageTranscriptItem[];
     customerSide?: boolean;
+    timeZone?: string | null;
   }
->(function SupportMessageTranscript({ messages, customerSide = false }, ref) {
+>(function SupportMessageTranscript({ messages, customerSide = false, timeZone }, ref) {
   return (
     <div ref={ref} className={styles.transcript} role="log" aria-live="polite">
       {messages.length === 0 ? <p className={styles.empty}>No messages yet.</p> : null}
@@ -30,7 +32,7 @@ export const SupportMessageTranscript = forwardRef<
             <header className={styles.messageMeta}>
               <span className={styles.sender}>{message.senderLabel}</span>
               <time className={styles.time} dateTime={message.created_at}>
-                {new Date(message.created_at).toLocaleString(undefined, {
+                {formatDateTimeInTimeZone(message.created_at, timeZone, {
                   month: 'short',
                   day: 'numeric',
                   hour: 'numeric',

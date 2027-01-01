@@ -4,6 +4,7 @@ import { formatCustomerPreferredBilling } from '@/lib/tenant/customerBillingPref
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 import { formatCustomerDisplayName } from '@/lib/tenant/customerIdentityName';
 import type { CustomerDetailEmbedRow } from '@/lib/tenant/customerEmbedTypes';
+import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import styles from './customers.module.scss';
 
 const CONTACT_METHOD_LABEL: Record<string, string> = {
@@ -27,6 +28,7 @@ export interface CustomerProfileSummaryProps {
   identity: Identity;
   profile: Profile | null | undefined;
   primaryProperty: Property | undefined;
+  tenantTimezone?: string | null;
 }
 
 export function CustomerProfileSummary({
@@ -35,6 +37,7 @@ export function CustomerProfileSummary({
   identity,
   profile,
   primaryProperty,
+  tenantTimezone,
 }: CustomerProfileSummaryProps) {
   const email = identity.email?.trim() ?? '';
   const phone = identity.phone?.trim() ?? '';
@@ -154,7 +157,7 @@ export function CustomerProfileSummary({
           <dt>
             <Calendar size={12} aria-hidden /> Added
           </dt>
-          <dd>{new Date(createdAt).toLocaleString()}</dd>
+          <dd>{formatWorkspaceDateTime(createdAt, tenantTimezone)}</dd>
         </div>
       </dl>
     </div>

@@ -41,6 +41,7 @@ export function SupportMessageReplyComposer({
   submitLabel,
   footnote,
   hideSendHintOnNarrow = false,
+  timeZone,
 }: {
   messages: SupportMessageTranscriptItem[];
   customerSide?: boolean;
@@ -57,6 +58,7 @@ export function SupportMessageReplyComposer({
   submitLabel: string;
   footnote?: string;
   hideSendHintOnNarrow?: boolean;
+  timeZone?: string | null;
 }) {
   const router = useRouter();
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -146,6 +148,7 @@ export function SupportMessageReplyComposer({
         ref={transcriptRef}
         messages={visible}
         customerSide={customerSide}
+        timeZone={timeZone}
       />
       <form className={formClassName} onSubmit={onSubmit}>
         {Object.entries(hiddenFields).map(([name, value]) => (
