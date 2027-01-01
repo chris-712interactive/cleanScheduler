@@ -24,6 +24,7 @@ import { TeamMemberManageMenu } from './TeamMemberManageMenu';
 import { TeamMemberCards } from './TeamMemberCards';
 import { PendingInviteActions } from './PendingInviteActions';
 import { TeamPagination } from './TeamPagination';
+import { RoleComparisonTable } from './RoleComparisonTable';
 import styles from './employees.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -87,7 +88,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
 
   const { data: rows, error } = await admin
     .from('tenant_memberships')
-    .select('id, role, is_active, user_id')
+    .select('id, role, role_id, is_active, user_id')
     .eq('tenant_id', membership.tenantId)
     .order('role', { ascending: true });
 
@@ -145,6 +146,20 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
           .in('id', inviteRoleIds)
       : { data: [] as { id: string; name: string }[] };
   const inviteRoleNameById = new Map((inviteRoles ?? []).map((role) => [role.id, role.name]));
+  const memberRoleIds = [
+    ...new Set(
+      (rows ?? []).map((row) => row.role_id).filter((roleId): roleId is string => Boolean(roleId)),
+    ),
+  ];
+  const { data: memberRoles } =
+    memberRoleIds.length > 0
+      ? await admin
+          .from('tenant_roles')
+          .select('id, name, slug')
+          .eq('tenant_id', membership.tenantId)
+          .in('id', memberRoleIds)
+      : { data: [] as { id: string; name: string; slug: string }[] };
+  const memberRoleById = new Map((memberRoles ?? []).map((role) => [role.id, role]));
 
   const members = (rows ?? [])
     .map((row) => {
@@ -152,12 +167,17 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
       const email = emailsByUser.get(row.user_id) ?? null;
       const displayName = prof?.display_name?.trim() || email?.split('@')[0] || 'Team member';
       const role = row.role as TenantRole;
+      const assignedRole = row.role_id ? memberRoleById.get(row.role_id) : undefined;
       const isSelf = currentUserId === row.user_id;
 
       return {
         id: row.id,
         userId: row.user_id,
         role,
+        roleLabel:
+          assignedRole?.slug === 'office-staff' || (assignedRole && assignedRole.slug !== role)
+            ? assignedRole.name
+            : teamRoleLabel(role),
         isActive: row.is_active,
         displayName,
         avatarUrl: prof?.avatar_url ?? null,
@@ -206,6 +226,8 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
           ) : undefined
         }
       />
+
+      {canManage ? <RoleComparisonTable /> : null}
 
       {canManage && entitlements && seatUsage ? (
         <p className={styles.seatUsageBanner}>
@@ -389,7 +411,7 @@ export default async function TenantEmployeesPage({ searchParams }: PageProps) {
                         </div>
                       </td>
                       <td>
-                        <span className={styles.roleText}>{teamRoleLabel(member.role)}</span>
+                        <span className={styles.roleText}>{member.roleLabel}</span>
                       </td>
                       <td>
                         <StatusPill

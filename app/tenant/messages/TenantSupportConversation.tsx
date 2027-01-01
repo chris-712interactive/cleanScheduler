@@ -5,8 +5,8 @@ import { SupportMessageReplyComposer } from '@/components/messaging/SupportMessa
 import { SupportMessageTranscript } from '@/components/messaging/SupportMessageTranscript';
 import { supportMessageSenderLabel } from '@/lib/messaging/supportMessageAuthor';
 import type { SupportThreadDetail } from '@/lib/tenant/loadSupportThreadDetail';
+import type { PermissionKey } from '@/lib/tenant/permissionCatalog';
 import { canReplyToSupportThreads } from '@/lib/tenant/supportMessagingAccess';
-import type { TenantRole } from '@/lib/auth/types';
 import {
   closeTenantSupportThreadAction,
   reopenTenantSupportThreadAction,
@@ -17,17 +17,17 @@ import styles from './support-messages.module.scss';
 export function TenantSupportConversation({
   thread,
   tenantSlug,
-  role,
+  permissions,
   returnTo,
   replyAuthorName,
 }: {
   thread: SupportThreadDetail;
   tenantSlug: string;
-  role: TenantRole;
+  permissions: ReadonlySet<PermissionKey>;
   returnTo: string;
   replyAuthorName: string;
 }) {
-  const canReply = canReplyToSupportThreads(role);
+  const canReply = canReplyToSupportThreads(permissions);
   const isOpen = thread.status === 'open';
 
   const transcript = thread.messages.map((message) => ({

@@ -26,9 +26,11 @@ type LeadItem = {
 export function WebsiteLeadsPanel({
   tenantSlug,
   leads,
+  canManage = true,
 }: {
   tenantSlug: string;
   leads: LeadItem[];
+  canManage?: boolean;
 }) {
   const [state, formAction, pending] = useActionState<WebsiteActionState, FormData>(
     updateWebsiteLeadStatusAction,
@@ -114,12 +116,12 @@ export function WebsiteLeadsPanel({
               </td>
               <td>
                 <div className={styles.leadActions}>
-                  {lead.status !== 'converted' && lead.status !== 'closed' ? (
+                  {canManage && lead.status !== 'converted' && lead.status !== 'closed' ? (
                     <Button as={Link} href={`/quotes/new?lead=${lead.id}`} size="sm">
                       Create quote
                     </Button>
                   ) : null}
-                  {lead.status === 'new' ? (
+                  {canManage && lead.status === 'new' ? (
                     <form action={formAction}>
                       <input type="hidden" name="tenant_slug" value={tenantSlug} />
                       <input type="hidden" name="lead_id" value={lead.id} />

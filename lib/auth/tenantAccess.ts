@@ -11,6 +11,7 @@ import {
   enforceFieldEmployeeRouteAccess,
   isFieldEmployeeRole,
 } from '@/lib/tenant/fieldEmployeeAccess';
+import { enforceMembershipPermissionRoutes } from '@/lib/tenant/officeStaffRouteAccess';
 import { readRequestAuthGrant } from '@/lib/auth/readRequestAuthGrant';
 import type { RequestAuthGrantTenant } from '@/lib/auth/requestAuthGrant';
 import { isPlatformAdminRole } from '@/lib/auth/platformRoles';
@@ -196,6 +197,10 @@ async function finishMemberAccess(input: {
         subscriptionLocked: input.subscriptionLocked,
       });
     }
+  }
+
+  if (input.accessOptions?.skipFieldEmployeeRouteEnforcement !== true && !input.isPlatformAdmin) {
+    await enforceMembershipPermissionRoutes(input.membership, input.mergedOptions.browserPathname);
   }
 }
 

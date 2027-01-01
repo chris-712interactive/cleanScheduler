@@ -133,7 +133,21 @@ export function buildTenantNavItems(params: {
           return false;
         }
         if (
-          (item.href === '/settings/website' || item.href === '/settings/website/leads') &&
+          item.href === '/settings/website' &&
+          permissions &&
+          !hasPermission(permissions, 'settings.view')
+        ) {
+          return false;
+        }
+        if (
+          item.href === '/settings/website/leads' &&
+          permissions &&
+          !hasPermission(permissions, 'customers.view')
+        ) {
+          return false;
+        }
+        if (
+          item.href === '/settings/booking-requests' &&
           permissions &&
           !hasPermission(permissions, 'settings.view')
         ) {

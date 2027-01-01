@@ -8,7 +8,8 @@ import { SupportPushToggle } from '@/components/messaging/SupportPushToggle';
 import { isTenantOfficePushRole } from '@/lib/messaging/supportPushAccess';
 import { Button } from '@/components/ui/Button';
 import { FeedbackToasts } from '@/components/ui/FeedbackToast';
-import { createTenantPortalDbClient } from '@/lib/supabase/server';
+import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import {
   loadTenantSupportInbox,
   type SupportInboxFilter,
@@ -101,6 +102,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
   const threadDetail = effectiveThreadId
     ? await loadTenantSupportThreadDetail(supabase, membership.tenantId, effectiveThreadId)
     : null;
+  const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
 
   const returnTo = buildReturnTo({
     threadId: effectiveThreadId,
@@ -157,7 +159,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
             <TenantSupportConversation
               thread={threadDetail}
               tenantSlug={membership.tenantSlug}
-              role={membership.role}
+              permissions={permissions}
               returnTo={returnTo}
               replyAuthorName={replyAuthorName}
             />

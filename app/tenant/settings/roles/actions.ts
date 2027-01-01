@@ -14,7 +14,7 @@ import {
 import type { TenantRole } from '@/lib/auth/types';
 import { assertTeamRecoveryAccessRemains } from '@/lib/tenant/workspaceAdminGuards';
 
-const SYSTEM_SLUGS = new Set(['owner', 'admin', 'employee', 'viewer']);
+const SYSTEM_SLUGS = new Set(['owner', 'admin', 'employee', 'viewer', 'office-staff']);
 const BASE_ROLES = new Set<TenantRole>(['admin', 'employee', 'viewer']);
 
 function returnToWithError(returnTo: string, code: string): string {
@@ -150,6 +150,9 @@ export async function updateTenantRoleAction(formData: FormData): Promise<void> 
   }
   if (existing.base_role === 'owner' || existing.slug === 'owner') {
     redirect(returnToWithError(returnTo, 'owner_protected'));
+  }
+  if (existing.slug === 'office-staff') {
+    redirect(returnToWithError(returnTo, 'protected'));
   }
   if (permissionKeys.length === 0) {
     redirect(returnToWithError(returnTo, 'permissions'));

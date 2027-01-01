@@ -13,12 +13,16 @@ const initial: EmployeeInviteFormState = {};
 export interface InviteRoleOption {
   id: string;
   name: string;
+  slug: string;
   baseRole: TenantRole;
   isSystem: boolean;
 }
 
 function roleLabel(option: InviteRoleOption): string {
   if (!option.isSystem) return `${option.name} (custom)`;
+  if (option.slug === 'office-staff') {
+    return 'Office staff — schedule, customers, quotes, invoices, messages, and leads';
+  }
   if (option.baseRole === 'admin') return 'Admin — billing, settings, and team management';
   if (option.baseRole === 'employee') {
     return 'Field employee — assigned schedule, check-in, and job completion';

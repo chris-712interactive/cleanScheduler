@@ -5,6 +5,7 @@ export const PERMISSION_KEYS = [
   'quotes.manage',
   'billing.view',
   'billing.manage',
+  'invoices.manage',
   'team.view',
   'team.invite',
   'team.manage_roles',
@@ -60,7 +61,13 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: 'billing.manage',
     label: 'Manage billing',
-    description: 'Create invoices, record payments, and configure payment setup.',
+    description: 'Configure payment setup, Connect, refunds, bank links, and the subscription.',
+    group: 'Billing',
+  },
+  {
+    key: 'invoices.manage',
+    label: 'Manage invoices',
+    description: 'Create customer invoices, send them, and record payments.',
     group: 'Billing',
   },
   {
@@ -212,6 +219,23 @@ const VIEWER_PERMISSIONS: PermissionKey[] = [
   'settings.view',
 ];
 
+export const OFFICE_STAFF_ROLE_SLUG = 'office-staff';
+
+/** Built-in Office staff grants. Base membership role stays viewer. */
+export const OFFICE_STAFF_PERMISSIONS: readonly PermissionKey[] = [
+  'schedule.view',
+  'schedule.manage',
+  'customers.view',
+  'customers.manage',
+  'quotes.view',
+  'quotes.manage',
+  'billing.view',
+  'invoices.manage',
+  'messages.view',
+  'messages.reply',
+  'team.view',
+];
+
 /** Default grants for built-in system roles (used when DB rows are unavailable). */
 export const DEFAULT_SYSTEM_ROLE_PERMISSIONS: Record<TenantRole, readonly PermissionKey[]> = {
   owner: OWNER_ADMIN_PERMISSIONS,
@@ -240,4 +264,12 @@ export function permissionsByGroup(): Map<string, PermissionDefinition[]> {
 
 export function defaultPermissionsForSystemRole(role: TenantRole): Set<PermissionKey> {
   return new Set(DEFAULT_SYSTEM_ROLE_PERMISSIONS[role]);
+}
+
+export function defaultPermissionsForOfficeStaff(): Set<PermissionKey> {
+  return new Set(OFFICE_STAFF_PERMISSIONS);
+}
+
+export function canManageCustomerInvoices(permissions: ReadonlySet<PermissionKey>): boolean {
+  return permissions.has('invoices.manage') || permissions.has('billing.manage');
 }
