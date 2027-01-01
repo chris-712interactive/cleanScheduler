@@ -32,7 +32,7 @@ const config: NextConfig = {
     loadPaths: [path.join(process.cwd(), 'styles')],
     silenceDeprecations: ['legacy-js-api'],
   },
-  serverExternalPackages: ['web-push'],
+  serverExternalPackages: ['web-push', 'pdfkit'],
   async headers() {
     return [
       {

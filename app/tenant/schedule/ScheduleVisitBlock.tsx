@@ -8,6 +8,7 @@ import { compactCalendarAddress } from '@/lib/tenant/formatPropertyAddress';
 import type { ScheduleVisitVM } from './TenantScheduleClient';
 import { PropertyKindBadge } from '@/components/tenant/PropertyKindBadge';
 import { propertyKindFamily } from '@/lib/tenant/serviceSegment';
+import { visitDisplayStatusLabel } from '@/lib/schedule/visitDisplayStatus';
 import styles from './schedule.module.scss';
 
 function formatTimeRange(startsAt: string, endsAt: string, timeZone: string): string {
@@ -84,6 +85,9 @@ export function ScheduleVisitBlock({
             {addressLabel || 'No address on file'}
           </span>
           <span className={styles.visitTime}>{timeLabel}</span>
+          <span className={styles.visitTime}>
+            {visitDisplayStatusLabel(visit.status, visit.checkedInAt)}
+          </span>
           {visit.scheduleRisk === 'payment_failed' ? (
             <span className={styles.visitTime}>At risk · payment failed</span>
           ) : null}

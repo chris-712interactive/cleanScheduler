@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Inbox } from 'lucide-react';
 import type { TenantSupportInboxRow } from '@/lib/tenant/loadTenantSupportInbox';
 import type { SupportInboxFilter } from '@/lib/tenant/loadTenantSupportInbox';
+import { formatDateTimeInTimeZone } from '@/lib/datetime/formatInTimeZone';
 import styles from './support-messages.module.scss';
 
 function buildThreadHref(
@@ -61,11 +62,13 @@ export function TenantSupportThreadList({
   selectedThreadId,
   filter,
   customerId,
+  tenantTimezone,
 }: {
   threads: TenantSupportInboxRow[];
   selectedThreadId: string | null;
   filter: SupportInboxFilter;
   customerId?: string | null;
+  tenantTimezone?: string | null;
 }) {
   const filters: { value: SupportInboxFilter; label: string }[] = [
     { value: 'open', label: 'Open' },
@@ -130,8 +133,9 @@ export function TenantSupportThreadList({
                           className={styles.threadTime}
                           dateTime={thread.lastMessageAt ?? thread.updated_at}
                         >
-                          {new Date(thread.lastMessageAt ?? thread.updated_at).toLocaleString(
-                            undefined,
+                          {formatDateTimeInTimeZone(
+                            thread.lastMessageAt ?? thread.updated_at,
+                            tenantTimezone,
                             {
                               month: 'short',
                               day: 'numeric',

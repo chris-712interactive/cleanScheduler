@@ -99,7 +99,7 @@ export async function loadCustomerSupportThreadDetail(
   admin: SupabaseClient<Database>,
   threadId: string,
   customerIds: string[],
-): Promise<(SupportThreadDetail & { tenantName: string }) | null> {
+): Promise<(SupportThreadDetail & { tenantName: string; tenant_id: string }) | null> {
   const { data: thread, error } = await admin
     .from('customer_support_threads')
     .select(
@@ -110,6 +110,7 @@ export async function loadCustomerSupportThreadDetail(
       created_at,
       updated_at,
       customer_id,
+      tenant_id,
       tenants:tenants!inner ( name ),
       customers!inner (
         customer_identities ( first_name, last_name, full_name )
@@ -121,7 +122,7 @@ export async function loadCustomerSupportThreadDetail(
 
   if (error || !thread) return null;
 
-  const row = thread as ThreadRow & { tenants: { name: string } | null };
+  const row = thread as ThreadRow & { tenant_id: string; tenants: { name: string } | null };
   if (!customerIds.includes(row.customer_id)) return null;
 
   const ident = row.customers?.customer_identities;
@@ -146,6 +147,7 @@ export async function loadCustomerSupportThreadDetail(
     created_at: row.created_at,
     updated_at: row.updated_at,
     customer_id: row.customer_id,
+    tenant_id: row.tenant_id,
     customerName,
     tenantName: row.tenants?.name ?? 'Provider',
     messages: (messages ?? []) as SupportMessageRow[],
