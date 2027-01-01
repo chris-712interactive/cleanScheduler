@@ -1,6 +1,7 @@
 import type { PlatformPlanTier } from '@/lib/billing/platformPlanTier';
 import { PLATFORM_TIER_ENTITLEMENTS, type EntitlementFeature } from '@/lib/billing/entitlements';
 import { formatOfficeFieldSeatLine } from '@/lib/billing/teamSeats';
+import { isQuickBooksConfigured } from '@/lib/quickbooks/config';
 
 /** Pricing comparison rows for routing. Values come from the entitlement flags. */
 export const ROUTING_COMPARISON_ROWS: ReadonlyArray<{
@@ -44,7 +45,11 @@ export function getMarketingFeatureBullets(tier: PlatformPlanTier): string[] {
     bullets.push('Bank deposit reconciliation (Zelle/ACH matching)');
   }
   if (features.quickbooksSync) {
-    bullets.push('QuickBooks Online sync for customers, invoices, and payments');
+    bullets.push(
+      isQuickBooksConfigured()
+        ? 'QuickBooks Online sync for customers, invoices, and payments'
+        : 'QuickBooks Online sync for customers, invoices, and payments (coming soon)',
+    );
   }
   if (features.salesTaxSummary) {
     bullets.push('Sales tax summary report');

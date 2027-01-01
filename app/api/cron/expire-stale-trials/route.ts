@@ -21,6 +21,16 @@ export async function GET(request: Request) {
     const admin = createAdminClient();
     const reminderResult = await notifyDbOnlyTrialsEndingSoon(admin);
     const salesTasks = await syncTrialExpiringSalesTasks(admin);
+    const {
+      promoteFoundingPrepaidAfterFreeDays,
+      lockExpiredFoundingOffers,
+      warnFoundingDeletionSoon,
+    } = await import('@/lib/billing/foundingLifecycle');
+    const { sendFoundingOfferReminders } = await import('@/lib/billing/foundingEmails');
+    const foundingPromoted = await promoteFoundingPrepaidAfterFreeDays(admin);
+    const foundingReminders = await sendFoundingOfferReminders(admin);
+    const foundingLocked = await lockExpiredFoundingOffers(admin);
+    const foundingDeletionWarnings = await warnFoundingDeletionSoon(admin);
     const result = await expireStaleDbOnlyTrials(admin);
     return NextResponse.json({
       ok: true,
@@ -30,6 +40,11 @@ export async function GET(request: Request) {
       salesTrialLeadIds: salesTasks.leadIds,
       expiredCount: result.expiredTenantIds.length,
       expiredTenantIds: result.expiredTenantIds,
+      foundingPromotedCount: foundingPromoted.length,
+      foundingReminderCount: foundingReminders.sentTenantIds.length,
+      foundingReminderFailures: foundingReminders.failed,
+      foundingLockedCount: foundingLocked.length,
+      foundingDeletionWarningCount: foundingDeletionWarnings.length,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Expire trials failed';

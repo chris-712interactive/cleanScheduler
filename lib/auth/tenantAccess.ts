@@ -6,6 +6,7 @@ import {
   needsSubscriptionPurchase,
   resolveTenantSubscriptionAccess,
 } from '@/lib/billing/tenantSubscriptionAccess';
+import { resolveTenantSubscriptionAccessWithFounding } from '@/lib/billing/foundingAccess';
 import {
   enforceFieldEmployeeRouteAccess,
   isFieldEmployeeRole,
@@ -129,7 +130,7 @@ async function assertTenantWorkspaceUnlocked(
       .maybeSingle(),
   ]);
 
-  const access = resolveTenantSubscriptionAccess({
+  const access = await resolveTenantSubscriptionAccessWithFounding(admin, tenantId, {
     billingStatus: billingRow?.status,
     trialEndsAt: billingRow?.trial_ends_at,
     tenantIsActive: tenantRow?.is_active !== false,
@@ -278,7 +279,7 @@ export async function requireTenantPortalAccess(
           .eq('tenant_id', membership.tenantId)
           .maybeSingle(),
       ]);
-      const access = resolveTenantSubscriptionAccess({
+      const access = await resolveTenantSubscriptionAccessWithFounding(admin, membership.tenantId, {
         billingStatus: billingRow?.status,
         trialEndsAt: billingRow?.trial_ends_at,
         tenantIsActive: tenantRow?.is_active !== false,

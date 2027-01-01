@@ -36,6 +36,8 @@ import {
 } from '@/lib/admin/platformSupportLabels';
 import { AdminDeleteTenantPanel } from '../AdminDeleteTenantPanel';
 import { AdminExtendTrialPanel } from '../AdminExtendTrialPanel';
+import { AdminFoundingOfferPanel } from '../AdminFoundingOfferPanel';
+import { loadFoundingOffer } from '@/lib/billing/foundingOffer';
 import { AdminGrantSubscriptionPanel } from '../AdminGrantSubscriptionPanel';
 import { AdminTenantRiskPanel } from '../AdminTenantRiskPanel';
 import { CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION } from '@/lib/billing/connectPaymentVelocity';
@@ -154,6 +156,21 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
   ]);
 
   const billing = normalizeOne(tenant.tenant_billing_accounts);
+  const foundingLoaded = await loadFoundingOffer(admin, tenant.id);
+  const launchAwardRes = await admin
+    .from('launch_program_awards')
+    .select('id')
+    .eq('tenant_id', tenant.id)
+    .maybeSingle();
+  const foundingCountRes = foundingLoaded.schemaMissing
+    ? { count: null }
+    : await admin.from('founding_offers').select('tenant_id', { count: 'exact', head: true });
+  const foundingPanel = {
+    offer: foundingLoaded.offer,
+    schemaMissing: foundingLoaded.schemaMissing,
+    launchAward: Boolean(launchAwardRes.data),
+    slotCount: foundingCountRes.count ?? null,
+  };
   const onboarding = normalizeOne(tenant.tenant_onboarding_profiles);
   const connectAcct = normalizeOne(tenant.tenant_stripe_connect_accounts);
   const ownerEmail =
@@ -439,6 +456,23 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
             ) : (
               <p className={styles.empty}>No billing row.</p>
             )}
+            <AdminFoundingOfferPanel
+              tenantId={tenant.id}
+              tenantSlug={tenant.slug}
+              marked={Boolean(foundingPanel.offer)}
+              paid={Boolean(foundingPanel.offer?.first_paid_at)}
+              reminderError={
+                foundingPanel.offer?.reminder_21_error ||
+                foundingPanel.offer?.reminder_3_error ||
+                foundingPanel.offer?.lock_email_error ||
+                foundingPanel.offer?.deletion_warning_error ||
+                null
+              }
+              extraChargeAlert={foundingPanel.offer?.extra_charge_alert_detail ?? null}
+              schemaMissing={foundingPanel.schemaMissing}
+              launchAward={foundingPanel.launchAward}
+              slotCount={foundingPanel.slotCount}
+            />
             <AdminExtendTrialPanel
               tenantId={tenant.id}
               tenantSlug={tenant.slug}

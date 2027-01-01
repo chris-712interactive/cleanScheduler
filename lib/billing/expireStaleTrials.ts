@@ -22,7 +22,16 @@ export async function expireStaleDbOnlyTrials(
     throw new Error(error.message);
   }
 
-  const tenantIds = (rows ?? []).map((r) => r.tenant_id).filter(Boolean);
+  let tenantIds = (rows ?? []).map((r) => r.tenant_id).filter(Boolean);
+  if (tenantIds.length === 0) {
+    return { expiredTenantIds: [] };
+  }
+
+  const { foundingPaidTenantIds, foundingPendingFirstPaymentTenantIds } =
+    await import('@/lib/billing/foundingLifecycle');
+  const paidFounding = await foundingPaidTenantIds(admin);
+  const pendingFirstPayment = await foundingPendingFirstPaymentTenantIds(admin);
+  tenantIds = tenantIds.filter((id) => !paidFounding.has(id) && !pendingFirstPayment.has(id));
   if (tenantIds.length === 0) {
     return { expiredTenantIds: [] };
   }

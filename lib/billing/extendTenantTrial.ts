@@ -129,5 +129,14 @@ export async function extendTenantTrial(
     },
   });
 
+  const { loadFoundingOffer } = await import('@/lib/billing/foundingOffer');
+  const founding = await loadFoundingOffer(admin, input.tenantId);
+  if (founding.offer) {
+    await admin
+      .from('founding_offers')
+      .update({ free_ends_at: trialEndsAt, updated_at: new Date().toISOString() })
+      .eq('tenant_id', input.tenantId);
+  }
+
   return { ok: true, trialEndsAt, reopened };
 }

@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server';
-import {
+import type {
   resolveTenantSubscriptionAccess,
-  type TenantSubscriptionAccess,
+  TenantSubscriptionAccess,
 } from '@/lib/billing/tenantSubscriptionAccess';
 
 export interface TenantSubscriptionAccessSnapshot {
@@ -43,20 +43,29 @@ export async function resolveTenantSubscriptionAccessForSlug(
     .eq('tenant_id', tenant.id)
     .maybeSingle();
 
-  const access = resolveTenantSubscriptionAccess({
+  const { resolveTenantSubscriptionAccessWithFounding } =
+    await import('@/lib/billing/foundingAccess');
+  const access = await resolveTenantSubscriptionAccessWithFounding(admin, tenant.id, {
     billingStatus: billing?.status,
     trialEndsAt: billing?.trial_ends_at,
     tenantIsActive: tenant.is_active !== false,
     stripeSubscriptionId: billing?.stripe_subscription_id,
   });
 
+  const lockedByFounding = access === 'suspended' && billing?.status !== 'canceled';
+  const unlockedByFounding = access === 'active' && billing?.status === 'trialing';
+
   return {
     tenantId: tenant.id,
     access,
     adminSuspended: Boolean(tenant.admin_access_suspended_at),
     connectStatus: tenant.stripe_connect_status ?? null,
-    tenantIsActive: tenant.is_active !== false,
-    billingStatus: billing?.status ?? null,
+    tenantIsActive: lockedByFounding ? false : tenant.is_active !== false,
+    billingStatus: lockedByFounding
+      ? 'canceled'
+      : unlockedByFounding
+        ? 'active'
+        : (billing?.status ?? null),
     trialEndsAt: billing?.trial_ends_at ?? null,
     activatedAt: billing?.activated_at ?? null,
     canceledAt: billing?.canceled_at ?? null,

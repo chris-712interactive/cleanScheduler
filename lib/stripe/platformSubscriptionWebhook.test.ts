@@ -36,7 +36,18 @@ describe('platform subscription webhook sync', () => {
     ['customer.subscription.updated', 'active'],
   ] as const)('syncs %s the same way as an update', async (type, status) => {
     await dispatchStripeWebhookEvent(
-      {} as never,
+      {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: null,
+                error: { code: '42P01', message: 'relation "founding_offers" does not exist' },
+              }),
+            }),
+          }),
+        }),
+      } as never,
       {} as never,
       subscriptionEvent(type, status) as never,
     );
