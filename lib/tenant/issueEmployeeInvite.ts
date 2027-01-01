@@ -61,6 +61,7 @@ export async function issueEmployeeInvite(params: {
   let invitedRole = params.invitedRole;
   const roleId = params.roleId?.trim() || null;
   let customRoleName: string | null = null;
+  let invitingOfficeStaff = false;
 
   if (roleId) {
     const { data: roleRow, error: roleError } = await params.admin
@@ -82,7 +83,8 @@ export async function issueEmployeeInvite(params: {
       return { ok: false, error: 'You cannot assign that role.' };
     }
     invitedRole = roleRow.base_role as TenantRole;
-    customRoleName = roleRow.is_system ? null : roleRow.name;
+    invitingOfficeStaff = roleRow.is_system && roleRow.slug === 'office-staff';
+    customRoleName = roleRow.is_system && !invitingOfficeStaff ? null : roleRow.name;
   } else if (!allowedInviteRolesForActor(params.actorRole).includes(invitedRole)) {
     return { ok: false, error: 'You cannot assign that role.' };
   }
@@ -91,7 +93,7 @@ export async function issueEmployeeInvite(params: {
     return { ok: false, error: 'You cannot assign that role.' };
   }
 
-  if (invitedRole === 'admin' || invitedRole === 'viewer') {
+  if (!invitingOfficeStaff && (invitedRole === 'admin' || invitedRole === 'viewer')) {
     try {
       assertFeatureEnabledForPlan(params.plan, 'rolePermissions');
     } catch (error) {

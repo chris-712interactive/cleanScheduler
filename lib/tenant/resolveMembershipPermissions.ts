@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { TenantMembership } from '@/lib/auth/tenantAccess';
 import {
+  defaultPermissionsForOfficeStaff,
   defaultPermissionsForSystemRole,
   isPermissionKey,
+  OFFICE_STAFF_ROLE_SLUG,
   PERMISSION_KEYS,
   type PermissionKey,
 } from '@/lib/tenant/permissionCatalog';
@@ -61,6 +63,16 @@ export async function resolveMembershipPermissions(
     // into every permission on that base role (owner/admin = all keys).
     if (!error && permissionRows) {
       return permissionKeysFromRows(permissionRows);
+    }
+
+    const { data: assignedRole } = await admin
+      .from('tenant_roles')
+      .select('slug')
+      .eq('id', membership.roleId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    if (assignedRole?.slug === OFFICE_STAFF_ROLE_SLUG) {
+      return defaultPermissionsForOfficeStaff();
     }
   }
 

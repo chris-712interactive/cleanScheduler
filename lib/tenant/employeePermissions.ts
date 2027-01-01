@@ -23,12 +23,20 @@ export function allowedInviteRolesForActor(actor: TenantRole): TenantRole[] {
   return [];
 }
 
+/** Built-in Office staff uses the viewer seat, and every plan may assign it. */
+export function isOfficeStaffRoleSlug(slug: string): boolean {
+  return slug === 'office-staff';
+}
+
 /** Custom roles follow the same base-role grant rules as built-in invites. */
 export function actorCanAssignRoleRecord(
   actor: TenantRole,
   target: { baseRole: TenantRole; isSystem: boolean; slug: string },
 ): boolean {
   if (target.baseRole === 'owner' || target.slug === 'owner') return false;
+  if (isOfficeStaffRoleSlug(target.slug) && target.isSystem) {
+    return actor === 'owner' || actor === 'admin';
+  }
   if (target.isSystem) {
     return actorCanAssignRole(actor, target.baseRole);
   }

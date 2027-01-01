@@ -12,7 +12,7 @@ import { getAuthContext } from '@/lib/auth/session';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
 import { getTenantPurgeStatus } from '@/lib/billing/tenantPurge';
 import { isFieldEmployeeRole } from '@/lib/tenant/fieldEmployeeAccess';
-import { teamRoleLabel } from '@/lib/tenant/teamMemberDisplay';
+import { teamRoleLabelFromAssignment } from '@/lib/tenant/teamMemberDisplay';
 import type { TenantRole } from '@/lib/auth/types';
 import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import { syncedFullNameFromParts } from '@/lib/people/personName';
@@ -175,7 +175,23 @@ export default async function TenantAccountSettingsPage({
   const hasSideColumn =
     Boolean(userId) &&
     (isOfficeRole || (showScheduleDetails && memberProfile != null && tenantDefaults != null));
-  const roleLabel = teamRoleLabel(membership.role as TenantRole);
+  let assignedRoleName: string | null = null;
+  let assignedRoleSlug: string | null = null;
+  if (membership.roleId) {
+    const { data: assignedRole } = await admin
+      .from('tenant_roles')
+      .select('name, slug')
+      .eq('id', membership.roleId)
+      .eq('tenant_id', membership.tenantId)
+      .maybeSingle();
+    assignedRoleName = assignedRole?.name ?? null;
+    assignedRoleSlug = assignedRole?.slug ?? null;
+  }
+  const roleLabel = teamRoleLabelFromAssignment({
+    role: membership.role as TenantRole,
+    roleName: assignedRoleName,
+    roleSlug: assignedRoleSlug,
+  });
   const showOwnSchedule = showScheduleDetails && memberProfile != null && tenantDefaults != null;
   const hoursPolicy =
     canSetScheduleAvailability && userId

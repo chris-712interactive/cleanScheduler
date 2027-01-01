@@ -248,7 +248,7 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
             <TenantSupportConversation
               thread={threadDetail}
               tenantSlug={membership.tenantSlug}
-              role={membership.role}
+              permissions={permissions}
               returnTo={returnTo}
               replyAuthorName={replyAuthorName}
               tenantTimezone={tenantTimezone}

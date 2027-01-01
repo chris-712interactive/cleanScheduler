@@ -35,3 +35,13 @@ export async function denyUnlessMembershipPermission(
   if (await membershipHasPermission(membership, key)) return null;
   return permissionDeniedMessage(new PermissionDeniedError(key));
 }
+
+/** Invoice create, send, and record-payment. billing.manage still includes those writes. */
+export async function denyUnlessCustomerInvoiceManage(
+  membership: Pick<TenantMembership, 'tenantId' | 'role' | 'roleId'>,
+): Promise<string | null> {
+  if (await membershipHasAnyPermission(membership, ['invoices.manage', 'billing.manage'])) {
+    return null;
+  }
+  return permissionDeniedMessage(new PermissionDeniedError('invoices.manage'));
+}

@@ -125,6 +125,15 @@ describe('log visit quality event feedback', () => {
     expect(harness.inserted).toBeNull();
   });
 
+  it('refuses a viewer without schedule.manage and does not insert', async () => {
+    harness.role = 'viewer';
+    await expect(logVisitQualityEventAction(idle, form('complaint'))).resolves.toEqual({
+      status: 'error',
+      message: QUALITY_LOG_ERRORS.forbidden,
+    });
+    expect(harness.inserted).toBeNull();
+  });
+
   it('reports a missing visit and a missing kind', async () => {
     await expect(
       logVisitQualityEventAction(idle, form('complaint', { visitId: 'other-visit' })),

@@ -4,10 +4,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { createAdminClient, createTenantPortalDbClient } from '@/lib/supabase/server';
-import {
-  hasPermission,
-  resolveMembershipPermissions,
-} from '@/lib/tenant/resolveMembershipPermissions';
+import { canManageCustomerInvoices } from '@/lib/tenant/permissionCatalog';
+import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import {
@@ -86,7 +84,8 @@ export default async function TenantCustomerInvoicesPage({
   const db = createTenantPortalDbClient();
   const permissions = await resolveMembershipPermissions(createAdminClient(), membership);
   const canExport = canExportReports(membership.role, permissions);
-  const canManageBilling = hasPermission(permissions, 'billing.manage');
+  const canManageInvoices = canManageCustomerInvoices(permissions);
+  const canImportInvoices = permissions.has('billing.manage');
 
   let searchError: string | null = null;
   let orFilter: string | null = null;
@@ -183,15 +182,15 @@ export default async function TenantCustomerInvoicesPage({
                 Export CSV
               </Button>
             ) : null}
-            {canManageBilling ? (
-              <>
-                <Button variant="secondary" as="a" href="/billing/invoices/import">
-                  Import invoices
-                </Button>
-                <Button variant="primary" as="a" href="/billing/invoices/new">
-                  New invoice
-                </Button>
-              </>
+            {canImportInvoices ? (
+              <Button variant="secondary" as="a" href="/billing/invoices/import">
+                Import invoices
+              </Button>
+            ) : null}
+            {canManageInvoices ? (
+              <Button variant="primary" as="a" href="/billing/invoices/new">
+                New invoice
+              </Button>
             ) : null}
           </>
         }
@@ -208,7 +207,7 @@ export default async function TenantCustomerInvoicesPage({
           title="No customer invoices yet"
           description="Create an invoice linked to a customer in your directory. Card checkout via Stripe Connect comes later."
           action={
-            canManageBilling ? (
+            canManageInvoices ? (
               <Button variant="primary" as="a" href="/billing/invoices/new">
                 Create invoice
               </Button>

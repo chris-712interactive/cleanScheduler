@@ -13,7 +13,10 @@ import {
   hasPermission,
   resolveMembershipPermissions,
 } from '@/lib/tenant/resolveMembershipPermissions';
-import { TENANT_ROLE_DEFINITIONS } from '@/lib/tenant/tenantRoleDefinitions';
+import {
+  OFFICE_STAFF_ROLE_DEFINITION,
+  TENANT_ROLE_DEFINITIONS,
+} from '@/lib/tenant/tenantRoleDefinitions';
 import { TenantRolesSettingsPanel } from './TenantRolesSettingsPanel';
 import styles from './roles-settings.module.scss';
 
@@ -71,8 +74,9 @@ export default async function TenantRolesSettingsPage({ searchParams }: PageProp
               <header className={styles.sectionHeader}>
                 <h2 className={styles.sectionTitle}>Built-in roles overview</h2>
                 <p className={styles.lockedLead}>
-                  Every workspace includes Owner, Admin, Field employee, and Viewer roles. Upgrade
-                  to invite admins and viewers with scoped access.
+                  Every workspace includes Owner, Admin, Office staff, Field employee, and Viewer
+                  roles. Office staff is available on every plan. Upgrade to invite admins and
+                  viewers with scoped access.
                 </p>
               </header>
               <div className={styles.rolesGrid}>
@@ -84,6 +88,12 @@ export default async function TenantRolesSettingsPage({ searchParams }: PageProp
                     </header>
                   </article>
                 ))}
+                <article key={OFFICE_STAFF_ROLE_DEFINITION.slug} className={styles.roleCard}>
+                  <header className={styles.roleCardHeader}>
+                    <h3 className={styles.roleCardTitle}>{OFFICE_STAFF_ROLE_DEFINITION.label}</h3>
+                    <p className={styles.roleCardSummary}>{OFFICE_STAFF_ROLE_DEFINITION.summary}</p>
+                  </header>
+                </article>
               </div>
             </div>
           </>

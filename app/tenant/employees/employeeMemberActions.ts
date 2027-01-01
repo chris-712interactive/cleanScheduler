@@ -170,6 +170,7 @@ export async function updateTenantMemberRoleAction(
   const targetCurrentRole = targetRow.role as TenantRole;
   let resolvedNextRole: MemberRoleUpdate | null = nextRole;
   const resolvedRoleId: string | null = nextRoleIdRaw || null;
+  let assigningOfficeStaff = false;
 
   if (resolvedRoleId) {
     const { data: roleRow } = await admin
@@ -182,6 +183,7 @@ export async function updateTenantMemberRoleAction(
       return { error: 'Invalid role.' };
     }
     resolvedNextRole = roleRow.base_role as MemberRoleUpdate;
+    assigningOfficeStaff = roleRow.is_system && roleRow.slug === 'office-staff';
     if (
       !actorCanAssignRoleRecord(membership.role, {
         baseRole: roleRow.base_role as TenantRole,
@@ -211,7 +213,7 @@ export async function updateTenantMemberRoleAction(
 
   try {
     const tier = await resolveTenantPlanTier(admin, membership.tenantId);
-    if (resolvedNextRole === 'admin' || resolvedNextRole === 'viewer') {
+    if (!assigningOfficeStaff && (resolvedNextRole === 'admin' || resolvedNextRole === 'viewer')) {
       assertFeatureEnabledForTier(tier, 'rolePermissions');
     }
     const usage = await countTeamSeatUsage(admin, membership.tenantId);

@@ -4,8 +4,9 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { getPortalContext } from '@/lib/portal';
 import { requireTenantPortalAccess } from '@/lib/auth/tenantAccess';
 import { isFeatureEnabled, resolveTenantPlanTier } from '@/lib/billing/entitlements';
-import { canManageEmailCampaigns } from '@/lib/tenant/campaignPermissions';
+import { canManageEmailCampaigns, canViewEmailCampaigns } from '@/lib/tenant/campaignPermissions';
 import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import { redirect } from 'next/navigation';
 import { listCampaignAudienceSegments } from '@/lib/campaigns/campaignAudience';
 import { countCampaignAudiencePresets } from '@/lib/campaigns/resolveCampaignAudience';
 import { campaignPreviewBrandingFromTenant } from '@/lib/campaigns/campaignPreviewBranding';
@@ -23,6 +24,12 @@ export default async function NewCampaignPage() {
   const admin = createAdminClient();
   const permissions = await resolveMembershipPermissions(admin, membership);
   const canManage = canManageEmailCampaigns(membership.role, permissions);
+  if (!canViewEmailCampaigns(membership.role, permissions)) {
+    redirect('/');
+  }
+  if (!canManage) {
+    redirect('/campaigns');
+  }
   const tier = await resolveTenantPlanTier(admin, membership.tenantId);
 
   if (!isFeatureEnabled(tier, 'campaigns')) {

@@ -50,9 +50,11 @@ import { canApplyStopOrder } from '@/lib/routing/locks';
 import { loadDaySchedulingSuggestions } from '@/lib/schedule/optimizer/loadDay';
 import { ScheduleIssuesList } from './ScheduleIssuesList';
 import { loadOpenVisitAlerts } from '@/lib/schedule/visitAlerts';
-import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
 import { canManageScheduledVisit } from '@/lib/schedule/visitFieldWork';
-import { resolveMembershipPermissions } from '@/lib/tenant/resolveMembershipPermissions';
+import {
+  hasPermission,
+  resolveMembershipPermissions,
+} from '@/lib/tenant/resolveMembershipPermissions';
 import styles from './schedule.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -445,7 +447,9 @@ export default async function TenantSchedulePage({ searchParams }: PageProps) {
         alerts={await loadOpenVisitAlerts(admin, {
           tenantId: membership.tenantId,
           userId: currentUserId,
-          office: hasMinimumTenantRole(membership.role as TenantRole, 'admin'),
+          office:
+            hasPermission(permissions, 'schedule.view') ||
+            hasPermission(permissions, 'schedule.manage'),
         })}
       />
 
