@@ -427,38 +427,6 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .single();
     expect(keptSubscription?.stripe_subscription_id).toBe('sub_early_invoice');
 
-    await admin
-      .from('founding_offers')
-      .update({
-        choice: 'prepaid',
-        continue_yes_at: '2026-07-01T00:00:00.000Z',
-        continue_subscription_id: 'sub_continue_invoice',
-        status: 'continued',
-      })
-      .eq('tenant_id', prepaidId);
-    await expect(
-      handleFoundingInvoicePaid(
-        admin as never,
-        {
-          status: 'paid',
-          amount_paid: 12900,
-          customer: null,
-          metadata: {},
-          parent: {
-            subscription_details: {
-              subscription: 'sub_continue_invoice',
-              metadata: {
-                checkout_kind: 'founding',
-                founding_choice: 'continue_yes',
-                tenant_id: prepaidId,
-                platform_plan: 'business',
-              },
-            },
-          },
-        } as never,
-        new Date('2026-08-01T00:00:00.000Z'),
-      ),
-    ).resolves.toBeUndefined();
 
     const unmarkedId = await insertTenant(`founding-h-unmark-${stamp}`);
     await mark(unmarkedId);
@@ -645,6 +613,29 @@ describe.skipIf(!enabled)('founding handlers against local Postgres', () => {
       .eq('tenant_id', prepaidId)
       .single();
     expect(keptYes?.continue_subscription_id).toBe('sub_yes_1');
+    await expect(
+      handleFoundingInvoicePaid(
+        admin as never,
+        {
+          status: 'paid',
+          amount_paid: 12900,
+          customer: null,
+          metadata: {},
+          parent: {
+            subscription_details: {
+              subscription: 'sub_yes_1',
+              metadata: {
+                checkout_kind: 'founding',
+                founding_choice: 'continue_yes',
+                tenant_id: prepaidId,
+                platform_plan: 'business',
+              },
+            },
+          },
+        } as never,
+        new Date('2026-08-01T00:00:00.000Z'),
+      ),
+    ).resolves.toBeUndefined();
 
     const lateYesId = await insertTenant(`founding-h-late-yes-${stamp}`);
     await mark(lateYesId);
