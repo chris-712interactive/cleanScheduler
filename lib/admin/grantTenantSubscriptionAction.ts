@@ -9,6 +9,7 @@ import {
 } from '@/lib/billing/grantTenantSubscription';
 import { parsePlatformBillingInterval } from '@/lib/billing/platformPlans';
 import { parsePlatformPlanTier } from '@/lib/billing/platformPlanTier';
+import { logSalesLeadGrantedForTenant } from '@/lib/admin/loadGrantedPipelineLeads';
 
 export interface GrantTenantSubscriptionFormState {
   error?: string;
@@ -59,6 +60,11 @@ export async function grantTenantSubscriptionAction(
     billingInterval,
   });
   if (!result.ok) return { error: result.error };
+
+  await logSalesLeadGrantedForTenant(admin, {
+    tenantId: tenant.id,
+    actorUserId: auth.user.id,
+  });
 
   redirect(`/tenants/${tenant.slug}?plan=granted`);
 }

@@ -34,6 +34,9 @@ export default async function CustomerRequestCleaningPage({
   const admin = createAdminClient();
   const ctas = await loadCustomerCleaningCtas(admin, [link], auth.user.id);
   const cta = ctas[0];
+  if (cta?.mode === 'instant') {
+    redirect(cta.href);
+  }
   if (cta?.instantBooking) {
     redirect(cta.href);
   }

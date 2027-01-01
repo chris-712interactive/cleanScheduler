@@ -12,7 +12,13 @@ import { founderTenantCountCopy } from '@/lib/admin/adminTenantDisplay';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { isPlatformSalesRole } from '@/lib/auth/platformRoles';
 import { completeSalesTaskAction } from '@/lib/admin/salesActions';
-import { countLeadsByStage, listOpenSalesTasks, listUpcomingDemos } from '@/lib/admin/salesQueries';
+import {
+  countLeadsByStage,
+  listOpenSalesTasks,
+  listSalesLeads,
+  listUpcomingDemos,
+} from '@/lib/admin/salesQueries';
+import { loadAdminGrantedTenantIds } from '@/lib/admin/loadGrantedPipelineLeads';
 import { salesTaskKindLabel } from '@/lib/admin/salesTypes';
 import { createAdminClient } from '@/lib/supabase/server';
 import styles from './admin-dashboard.module.scss';
@@ -23,17 +29,26 @@ export default async function AdminDashboardPage() {
   const admin = createAdminClient();
 
   if (isPlatformSalesRole(auth.claims.appRole)) {
-    const [tasks, demos, counts] = await Promise.all([
+    const [tasks, demos, counts, trialLeads] = await Promise.all([
       listOpenSalesTasks(admin, { assignedTo: auth.user.id }),
       listUpcomingDemos(admin),
       countLeadsByStage(admin),
+      listSalesLeads(admin, { stage: 'trial' }),
     ]);
+    const grantedTrialTenants = await loadAdminGrantedTenantIds(
+      admin,
+      trialLeads.map((lead) => lead.tenant_id).filter((id): id is string => Boolean(id)),
+    );
+    const grantedTrialCount = trialLeads.filter(
+      (lead) => lead.tenant_id && grantedTrialTenants.has(lead.tenant_id),
+    ).length;
+    const trialsOnBoard = Math.max(0, counts.trial - grantedTrialCount);
     const openCount =
       counts.new +
       counts.contacted +
       counts.demo_scheduled +
       counts.demo_completed +
-      counts.trial +
+      trialsOnBoard +
       counts.negotiating;
 
     return (
@@ -52,7 +67,7 @@ export default async function AdminDashboardPage() {
             <Card title="Open pipeline">
               <div className={styles.metric}>
                 <span className={styles.metricValue}>{openCount}</span>
-                <StatusPill tone="brand">{counts.trial} on trial</StatusPill>
+                <StatusPill tone="brand">{trialsOnBoard} on trial</StatusPill>
               </div>
             </Card>
             <Card title="Your tasks">
@@ -144,7 +159,10 @@ export default async function AdminDashboardPage() {
               </StatusPill>
             </div>
           </Card>
-          <Card title="MRR" description="Estimated from active platform subscriptions">
+          <Card
+            title="MRR"
+            description="Active Stripe subscriptions only. Trials, admin grants, and founding offers stay out."
+          >
             <div className={styles.metric}>
               <span className={styles.metricValue}>
                 {formatPlatformMrrLabel(stats.estimatedMrrCents)}
@@ -154,6 +172,10 @@ export default async function AdminDashboardPage() {
                   ? `${stats.activePaidSubscriptions} paying`
                   : 'No paid subscriptions yet'}
               </StatusPill>
+              <p className={styles.metricNote}>
+                {stats.tenantsOnTrial} on trial · {stats.adminGrantedSubscriptions} admin grant
+                {stats.adminGrantedSubscriptions === 1 ? '' : 's'}
+              </p>
             </div>
           </Card>
           <Card title="Customer accounts" description="Customer records across all tenants">
@@ -190,6 +212,30 @@ export default async function AdminDashboardPage() {
             </div>
           </Card>
         </Grid>
+
+        <Card
+          title="Trials past end date"
+          description="Workspaces still marked trialing after the trial end date. Status is not changed from this list."
+        >
+          {stats.overdueTrials.length === 0 ? (
+            <p>No trials are past their end date.</p>
+          ) : (
+            <ul className={styles.overdueList}>
+              {stats.overdueTrials.map((trial) => (
+                <li key={trial.tenantId} className={styles.overdueRow}>
+                  <Link href={`/tenants/${trial.tenantSlug}`}>{trial.tenantName}</Link>
+                  <span>
+                    Ended {new Date(trial.trialEndsAt).toLocaleDateString()}
+                    {' · '}
+                    {trial.hasStripeSubscription
+                      ? 'Stripe subscription linked'
+                      : 'No Stripe subscription'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
 
         {seoChecklist ? (
           <Card

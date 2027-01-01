@@ -18,7 +18,7 @@
 --   drop function if exists public.customer_portal_requests_guard();
 --   drop table if exists public.customer_portal_requests;
 
-create table public.customer_portal_requests (
+create table if not exists public.customer_portal_requests (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants (id) on delete cascade,
   customer_id uuid not null references public.customers (id) on delete cascade,
@@ -49,18 +49,23 @@ create table public.customer_portal_requests (
     check (
       change_field is null
       or change_field in ('name', 'email', 'phone', 'address', 'other')
-    ),
-  constraint customer_portal_requests_cancel_visit
-    check (kind <> 'cancel' or visit_id is not null),
-  constraint customer_portal_requests_property_change
-    check (kind <> 'property_change' or property_id is not null)
+    )
 );
 
-create index customer_portal_requests_tenant_created_idx
+alter table public.customer_portal_requests
+  drop constraint if exists customer_portal_requests_cancel_visit;
+alter table public.customer_portal_requests
+  drop constraint if exists customer_portal_requests_property_change;
+
+create index if not exists customer_portal_requests_tenant_created_idx
   on public.customer_portal_requests (tenant_id, created_at desc);
 
-create index customer_portal_requests_customer_created_idx
+create index if not exists customer_portal_requests_customer_created_idx
   on public.customer_portal_requests (customer_id, created_at desc);
+
+create unique index if not exists customer_portal_requests_thread_unique
+  on public.customer_portal_requests (thread_id)
+  where thread_id is not null;
 
 comment on table public.customer_portal_requests is
   'Portal request for a cleaning, a contact or property change, or a visit cancellation. The office inbox thread holds the same details.';
@@ -80,6 +85,14 @@ begin
 
   if customer_tenant is null or customer_tenant is distinct from new.tenant_id then
     raise exception 'customer_portal_requests customer must belong to the tenant';
+  end if;
+
+  if tg_op = 'INSERT' and new.kind = 'cancel' and new.visit_id is null then
+    raise exception 'customer_portal_requests cancel requires a visit';
+  end if;
+
+  if tg_op = 'INSERT' and new.kind = 'property_change' and new.property_id is null then
+    raise exception 'customer_portal_requests property change requires a property';
   end if;
 
   if new.property_id is not null and not exists (
@@ -122,6 +135,7 @@ revoke all on function public.customer_portal_requests_guard() from anon;
 revoke all on function public.customer_portal_requests_guard() from authenticated;
 grant execute on function public.customer_portal_requests_guard() to service_role;
 
+drop trigger if exists customer_portal_requests_guard on public.customer_portal_requests;
 create trigger customer_portal_requests_guard
 before insert or update on public.customer_portal_requests
 for each row execute procedure public.customer_portal_requests_guard();
@@ -134,12 +148,14 @@ revoke all on table public.customer_portal_requests from public, anon, authentic
 grant select, insert on table public.customer_portal_requests to authenticated;
 grant select, insert, update, delete on table public.customer_portal_requests to service_role;
 
+drop policy if exists customer_portal_requests_customer_read on public.customer_portal_requests;
 create policy customer_portal_requests_customer_read
   on public.customer_portal_requests
   for select
   to authenticated
   using (public.auth_owns_customer(customer_id));
 
+drop policy if exists customer_portal_requests_customer_insert on public.customer_portal_requests;
 create policy customer_portal_requests_customer_insert
   on public.customer_portal_requests
   for insert
@@ -150,6 +166,7 @@ create policy customer_portal_requests_customer_insert
     and handled_at is null
   );
 
+drop policy if exists customer_portal_requests_member_read on public.customer_portal_requests;
 create policy customer_portal_requests_member_read
   on public.customer_portal_requests
   for select

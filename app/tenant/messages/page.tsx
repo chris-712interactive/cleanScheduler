@@ -101,6 +101,14 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
   const threadDetail = effectiveThreadId
     ? await loadTenantSupportThreadDetail(supabase, membership.tenantId, effectiveThreadId)
     : null;
+  const { data: portalRequest } = effectiveThreadId
+    ? await supabase
+        .from('customer_portal_requests')
+        .select('status')
+        .eq('thread_id', effectiveThreadId)
+        .eq('tenant_id', membership.tenantId)
+        .maybeSingle()
+    : { data: null };
 
   const returnTo = buildReturnTo({
     threadId: effectiveThreadId,
@@ -160,6 +168,13 @@ export default async function TenantMessagesPage({ searchParams }: PageProps) {
               role={membership.role}
               returnTo={returnTo}
               replyAuthorName={replyAuthorName}
+              requestStatus={
+                portalRequest?.status === 'new' ||
+                portalRequest?.status === 'handled' ||
+                portalRequest?.status === 'declined'
+                  ? portalRequest.status
+                  : null
+              }
             />
           ) : (
             <div className={styles.conversationPane}>

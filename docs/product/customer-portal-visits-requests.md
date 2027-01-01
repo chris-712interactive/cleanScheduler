@@ -10,7 +10,7 @@ Signed-in customers use **Schedule** (`/visits`) for upcoming and past cleanings
 
 ## Requests
 
-**Request a cleaning** is on the dashboard and Visits. The form asks for property, service, preferred days or dates, and notes. When that company has instant booking on for the customer, the button becomes **Book a cleaning** and opens the booking page.
+**Request a cleaning** is on the dashboard and Visits. The form asks for property, service, preferred days or dates, and notes. Instant mode replaces that button with **Book a cleaning**. Hybrid booking does the same only after a handoff signs the customer in on the company host, so `/book` still recognises them.
 
 **Request a change** is on Settings and on each property. Contact changes cover name, email, phone, address, or something else.
 

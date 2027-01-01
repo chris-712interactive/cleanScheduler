@@ -30,6 +30,7 @@ import { VISIT_RATING_EDIT_WINDOW_MS } from '@/lib/visits/visitRatingToken';
 import { saveCustomerVisitRatingAction } from './ratingActions';
 import { loadCustomerCleaningCtas } from '@/lib/customer/customerInstantBookingCta';
 import {
+  clampCustomerVisitPage,
   customerPastVisitRange,
   parseCustomerVisitPage,
   parseCustomerVisitTab,
@@ -65,7 +66,7 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
   const rescheduleSent = firstParam(query.reschedule) === 'sent';
   const rated = firstParam(query.rated);
   const tab = parseCustomerVisitTab(firstParam(query.tab));
-  const page = parseCustomerVisitPage(firstParam(query.page));
+  const requestedPage = parseCustomerVisitPage(firstParam(query.page));
 
   const auth = await requirePortalAccess('customer', '/visits');
   const ctx = await getCustomerPortalContext(auth.user.id);
@@ -100,6 +101,7 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
           `,
           )
           .in('customer_id', ctx.customerIds)
+          .eq('status', 'scheduled')
           .gte('starts_at', nowIso)
           .order('starts_at', { ascending: true })
       : { data: [], error: null };
@@ -113,7 +115,7 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
     (row) => canCustomerRequestReschedule(row) && !pendingRescheduleVisitIds.has(row.id),
   );
 
-  const pastRange = customerPastVisitRange(page);
+  const pastRange = customerPastVisitRange(requestedPage);
   const pastQuery =
     ctx.customerIds.length > 0
       ? await admin
@@ -161,9 +163,13 @@ export default async function CustomerVisitsPage({ searchParams }: PageProps) {
     logCustomerPortalError('visits.past', pastQuery.error);
   }
 
-  const pastVisits = pastQuery.data ?? [];
   const pastCount = pastQuery.count ?? 0;
   const pastPageCount = Math.max(1, Math.ceil(pastCount / 10));
+  const page = clampCustomerVisitPage(requestedPage, pastPageCount);
+  if (tab === 'past' && page !== requestedPage) {
+    redirect(`/visits?tab=past&page=${page}`);
+  }
+  const pastVisits = pastQuery.data ?? [];
 
   const portalShareTenantIds = new Set<string>();
   for (const tenantId of new Set(pastVisits.map((row) => row.tenant_id))) {

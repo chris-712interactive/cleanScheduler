@@ -18,7 +18,7 @@ Each request opens a `customer_support_threads` row with a subject such as `Requ
 
 ## Instant booking
 
-When instant booking is enabled for that customer (`instant` mode, or `hybrid` with `instant_booking_allowed`), **Request a cleaning** is replaced with **Book a cleaning**, which opens the tenant `/book` page.
+When booking mode is `instant`, **Book a cleaning** opens the tenant `/book` page. Hybrid `/book` reads the session on the tenant host, and customer cookies stay on `my.<apex>`. An allowed hybrid customer uses `/visits/book`, which mints the existing cross-host handoff and lands on `/book` as that customer. If the handoff cannot be minted, the portal keeps **Request a cleaning**.
 
 ## Dashboard
 

@@ -14,6 +14,7 @@ import { formatVisitWhenRange } from '@/lib/datetime/formatInTimeZone';
 import { createAdminClient } from '@/lib/supabase/server';
 import { formatPropertyAddressLine } from '@/lib/tenant/formatPropertyAddress';
 import { tenantNavBadgesTag } from '@/lib/portal/cacheTags';
+import { consumeRateLimit } from '@/lib/mcp/rateLimit';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -46,10 +47,19 @@ export async function submitCustomerPortalRequestAction(
 
   const details = trimField(formData, 'details', 4000);
   const admin = createAdminClient();
+  const limit = await consumeRateLimit(admin, {
+    scope: 'customer_portal_request',
+    key: link.customerId,
+    limit: 8,
+    windowSeconds: 600,
+  });
+  if (limit !== 'ok') {
+    return { error: 'Please wait a few minutes before sending another request.' };
+  }
 
   if (kindRaw === 'cleaning') {
     const ctas = await loadCustomerCleaningCtas(admin, [link], auth.user.id);
-    if (ctas[0]?.instantBooking) {
+    if (ctas[0]?.mode === 'instant') {
       return {
         error: 'This company uses instant booking. Book the cleaning from the booking page.',
       };

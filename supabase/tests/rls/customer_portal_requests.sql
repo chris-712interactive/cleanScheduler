@@ -74,6 +74,13 @@ DECLARE
   request_a uuid;
   request_other uuid;
   request_b uuid;
+  property_a uuid;
+  property_other uuid;
+  visit_a uuid;
+  visit_other uuid;
+  thread_a uuid;
+  thread_other uuid;
+  updated_count integer;
   own_count integer;
   cross_count integer;
   insert_ok boolean := false;
@@ -140,6 +147,33 @@ BEGIN
   INSERT INTO public.customers (tenant_id, customer_identity_id, status)
   VALUES (tenant_b, identity_b, 'active')
   RETURNING id INTO cust_b;
+
+  INSERT INTO public.tenant_customer_properties (
+    tenant_id, customer_id, property_kind, address_line1, city, state, postal_code, is_primary
+  ) VALUES (
+    tenant_a, cust_a, 'residential', '1 Own St', 'Asheville', 'NC', '28801', true
+  ) RETURNING id INTO property_a;
+  INSERT INTO public.tenant_customer_properties (
+    tenant_id, customer_id, property_kind, address_line1, city, state, postal_code, is_primary
+  ) VALUES (
+    tenant_a, cust_other, 'residential', '2 Other St', 'Asheville', 'NC', '28801', true
+  ) RETURNING id INTO property_other;
+  INSERT INTO public.tenant_scheduled_visits (
+    tenant_id, customer_id, title, starts_at, ends_at, status
+  ) VALUES (
+    tenant_a, cust_a, 'Own visit', now() + interval '1 day', now() + interval '1 day 1 hour', 'scheduled'
+  ) RETURNING id INTO visit_a;
+  INSERT INTO public.tenant_scheduled_visits (
+    tenant_id, customer_id, title, starts_at, ends_at, status
+  ) VALUES (
+    tenant_a, cust_other, 'Other visit', now() + interval '1 day', now() + interval '1 day 1 hour', 'scheduled'
+  ) RETURNING id INTO visit_other;
+  INSERT INTO public.customer_support_threads (tenant_id, customer_id, subject)
+  VALUES (tenant_a, cust_a, 'Own thread')
+  RETURNING id INTO thread_a;
+  INSERT INTO public.customer_support_threads (tenant_id, customer_id, subject)
+  VALUES (tenant_a, cust_other, 'Other thread')
+  RETURNING id INTO thread_other;
 
   INSERT INTO public.customer_portal_requests (tenant_id, customer_id, kind, details)
   VALUES (tenant_a, cust_a, 'cleaning', 'Own cleaning request')
@@ -240,6 +274,100 @@ BEGIN
   IF cross_count IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'other tenant owner should not see workspace A requests, saw %', cross_count;
   END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', customer_user::text, true);
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object(
+      'sub', customer_user::text,
+      'role', 'authenticated',
+      'app_metadata', json_build_object('app_role', 'customer')
+    )::text,
+    true
+  );
+
+  BEGIN
+    UPDATE public.customer_portal_requests SET status = 'handled' WHERE id = request_a;
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count IS DISTINCT FROM 0 THEN
+      RAISE EXCEPTION 'customer must not update a request';
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    DELETE FROM public.customer_portal_requests WHERE id = request_a;
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count IS DISTINCT FROM 0 THEN
+      RAISE EXCEPTION 'customer must not delete a request';
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  RESET ROLE;
+  BEGIN
+    INSERT INTO public.customer_portal_requests (tenant_id, customer_id, property_id, kind, details)
+    VALUES (tenant_a, cust_a, property_other, 'cleaning', 'Wrong property');
+    RAISE EXCEPTION 'property mismatch must fail';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE '%property must belong%' THEN
+        RAISE;
+      END IF;
+  END;
+  BEGIN
+    INSERT INTO public.customer_portal_requests (tenant_id, customer_id, visit_id, kind, details)
+    VALUES (tenant_a, cust_a, visit_other, 'cancel', 'Wrong visit');
+    RAISE EXCEPTION 'visit mismatch must fail';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE '%visit must belong%' THEN
+        RAISE;
+      END IF;
+  END;
+  BEGIN
+    INSERT INTO public.customer_portal_requests (tenant_id, customer_id, thread_id, kind, details)
+    VALUES (tenant_a, cust_a, thread_other, 'cleaning', 'Wrong thread');
+    RAISE EXCEPTION 'thread mismatch must fail';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE '%thread must belong%' THEN
+        RAISE;
+      END IF;
+  END;
+  BEGIN
+    INSERT INTO public.customer_portal_requests (tenant_id, customer_id, kind, details)
+    VALUES (tenant_b, cust_a, 'cleaning', 'Wrong tenant');
+    RAISE EXCEPTION 'tenant mismatch must fail';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE '%customer must belong%' THEN
+        RAISE;
+      END IF;
+  END;
+
+  INSERT INTO public.tenant_scheduled_visits (
+    tenant_id, customer_id, title, starts_at, ends_at, status
+  ) VALUES (
+    tenant_a, cust_a, 'Delete me', now() + interval '2 day', now() + interval '2 day 1 hour', 'scheduled'
+  ) RETURNING id INTO visit_a;
+  INSERT INTO public.customer_portal_requests (tenant_id, customer_id, visit_id, kind, details)
+  VALUES (tenant_a, cust_a, visit_a, 'cancel', 'Cancel then delete visit');
+  DELETE FROM public.tenant_scheduled_visits WHERE id = visit_a;
+
+  EXECUTE 'SET LOCAL ROLE anon';
+  BEGIN
+    INSERT INTO public.customer_portal_requests (tenant_id, customer_id, kind, details)
+    VALUES (tenant_a, cust_a, 'cleaning', 'Anon insert');
+    RAISE EXCEPTION 'anon must not insert customer_portal_requests';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
 END;
 $$;
 

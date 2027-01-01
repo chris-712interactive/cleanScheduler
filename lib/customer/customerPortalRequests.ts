@@ -94,6 +94,13 @@ export function missingCustomerPortalRequestsTable(
   );
 }
 
+const REQUEST_RETRY_WINDOW_MS = 10 * 60 * 1000;
+
+async function deleteOrphanThread(admin: AdminClient, threadId: string): Promise<void> {
+  await admin.from('customer_support_messages').delete().eq('thread_id', threadId);
+  await admin.from('customer_support_threads').delete().eq('id', threadId);
+}
+
 export async function createCustomerPortalRequest(
   admin: AdminClient,
   input: {
@@ -125,6 +132,62 @@ export async function createCustomerPortalRequest(
     details: input.details,
   });
 
+  const retrySince = new Date(Date.now() - REQUEST_RETRY_WINDOW_MS).toISOString();
+  let existingQuery = admin
+    .from('customer_portal_requests')
+    .select('id, thread_id')
+    .eq('tenant_id', input.tenantId)
+    .eq('customer_id', input.customerId)
+    .eq('kind', input.kind)
+    .eq('details', input.details)
+    .eq('status', 'new')
+    .gte('created_at', retrySince)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  existingQuery = input.visitId
+    ? existingQuery.eq('visit_id', input.visitId)
+    : existingQuery.is('visit_id', null);
+  existingQuery = input.propertyId
+    ? existingQuery.eq('property_id', input.propertyId)
+    : existingQuery.is('property_id', null);
+  const existing = await existingQuery.maybeSingle();
+  if (existing.error && missingCustomerPortalRequestsTable(existing.error)) {
+    return { error: 'Requests are not available yet. Send a message to your provider instead.' };
+  }
+  if (existing.data?.thread_id) {
+    return { threadId: existing.data.thread_id };
+  }
+
+  let requestId = existing.data?.id ?? null;
+  if (!requestId) {
+    const inserted = await admin
+      .from('customer_portal_requests')
+      .insert({
+        tenant_id: input.tenantId,
+        customer_id: input.customerId,
+        property_id: input.propertyId ?? null,
+        visit_id: input.visitId ?? null,
+        kind: input.kind,
+        change_field: input.changeField ?? null,
+        service_label: input.serviceLabel ?? null,
+        preferred_dates: input.preferredDates ?? null,
+        details: input.details,
+        status: 'new',
+        created_by_user_id: input.userId,
+      })
+      .select('id')
+      .single();
+    if (inserted.error || !inserted.data) {
+      if (missingCustomerPortalRequestsTable(inserted.error)) {
+        return {
+          error: 'Requests are not available yet. Send a message to your provider instead.',
+        };
+      }
+      return { error: 'Could not save that request. Try again.' };
+    }
+    requestId = inserted.data.id;
+  }
+
   const { data: thread, error: threadError } = await admin
     .from('customer_support_threads')
     .insert({
@@ -136,6 +199,7 @@ export async function createCustomerPortalRequest(
     .single();
 
   if (threadError || !thread) {
+    await admin.from('customer_portal_requests').delete().eq('id', requestId);
     return { error: 'Could not send that request. Try again.' };
   }
 
@@ -148,28 +212,19 @@ export async function createCustomerPortalRequest(
     is_from_customer: true,
   });
   if (messageError) {
+    await deleteOrphanThread(admin, thread.id);
+    await admin.from('customer_portal_requests').delete().eq('id', requestId);
     return { error: 'Could not send that request. Try again.' };
   }
 
-  const { error: requestError } = await admin.from('customer_portal_requests').insert({
-    tenant_id: input.tenantId,
-    customer_id: input.customerId,
-    property_id: input.propertyId ?? null,
-    visit_id: input.visitId ?? null,
-    thread_id: thread.id,
-    kind: input.kind,
-    change_field: input.changeField ?? null,
-    service_label: input.serviceLabel ?? null,
-    preferred_dates: input.preferredDates ?? null,
-    details: input.details,
-    status: 'new',
-    created_by_user_id: input.userId,
-  });
-
-  if (requestError) {
-    if (missingCustomerPortalRequestsTable(requestError)) {
-      return { error: 'Requests are not available yet. Send a message to your provider instead.' };
-    }
+  const { error: linkError } = await admin
+    .from('customer_portal_requests')
+    .update({ thread_id: thread.id })
+    .eq('id', requestId)
+    .eq('customer_id', input.customerId);
+  if (linkError) {
+    await deleteOrphanThread(admin, thread.id);
+    await admin.from('customer_portal_requests').delete().eq('id', requestId);
     return { error: 'Could not save that request. Try again.' };
   }
 

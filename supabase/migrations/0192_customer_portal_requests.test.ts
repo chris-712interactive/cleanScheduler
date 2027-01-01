@@ -9,7 +9,9 @@ const sql = readFileSync(
 
 describe('0192 customer portal requests', () => {
   it('creates the request table with forced RLS and no authenticated updates', () => {
-    expect(sql).toContain('create table public.customer_portal_requests');
+    expect(sql).toContain('create table if not exists public.customer_portal_requests');
+    expect(sql).toContain('drop policy if exists customer_portal_requests_customer_read');
+    expect(sql).toContain('drop trigger if exists customer_portal_requests_guard');
     expect(sql).toContain('force row level security');
     expect(sql).toContain(
       'grant select, insert on table public.customer_portal_requests to authenticated',

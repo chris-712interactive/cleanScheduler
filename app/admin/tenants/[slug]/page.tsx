@@ -45,7 +45,11 @@ import { AdminTenantRiskPanel } from '../AdminTenantRiskPanel';
 import { CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION } from '@/lib/billing/connectPaymentVelocity';
 import { trialExtensionBlockReason } from '@/lib/billing/extendTenantTrial';
 import { billingStatusShowsTrialEnd } from '@/lib/billing/trialCopy';
-import { displayOrDash } from '@/lib/admin/adminTenantDisplay';
+import { adminPlanPriceLabel, displayOrDash } from '@/lib/admin/adminTenantDisplay';
+import {
+  loadAdminTenantRecentActivity,
+  loadAdminTenantUsers,
+} from '@/lib/admin/loadAdminTenantHealth';
 import { formatWorkspaceDateTime } from '@/lib/datetime/formatInTimeZone';
 import { isSignupEmailBlocked } from '@/lib/admin/platformSignupEmailBlocks';
 import { loadTenantFraudPhase2State, refreshTenantFraudSignals } from '@/lib/admin/fraudPhase2';
@@ -155,6 +159,11 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
       .eq('target_tenant_id', tenant.id)
       .eq('action', CONNECT_VELOCITY_BLOCKED_AUDIT_ACTION)
       .gte('created_at', sinceVelocity),
+  ]);
+
+  const [workspaceUsers, recentActivity] = await Promise.all([
+    loadAdminTenantUsers(admin, tenant.id),
+    loadAdminTenantRecentActivity(admin, tenant.id),
   ]);
 
   const billing = normalizeOne(tenant.tenant_billing_accounts);
@@ -368,6 +377,57 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
             </p>
           </Card>
 
+          <Card title="Users" description="People with a membership on this workspace.">
+            {workspaceUsers.length === 0 ? (
+              <p className={styles.empty}>No workspace users yet.</p>
+            ) : (
+              <ul className={styles.list}>
+                {workspaceUsers.map((user) => (
+                  <li key={user.userId} className={styles.row}>
+                    <div className={styles.rowMain}>
+                      <span className={styles.name}>{user.name}</span>
+                      <span className={styles.hint}>{user.email ?? 'No email'}</span>
+                    </div>
+                    <div className={styles.meta}>
+                      <span className={styles.badge}>{user.role}</span>
+                      <span className={styles.badge}>{user.active ? 'Active' : 'Inactive'}</span>
+                      <span className={styles.hint}>
+                        {user.lastSignInAt
+                          ? `Last sign-in ${new Date(user.lastSignInAt).toLocaleString()}`
+                          : 'Never signed in'}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card
+            title="Recent activity"
+            description="Last 20 audit and support actions for this workspace."
+          >
+            {recentActivity.length === 0 ? (
+              <p className={styles.empty}>No recent activity for this workspace.</p>
+            ) : (
+              <ul className={styles.list}>
+                {recentActivity.map((event) => (
+                  <li key={event.id} className={styles.row}>
+                    <div className={styles.rowMain}>
+                      <span className={styles.name}>{event.label}</span>
+                      <span className={styles.hint}>
+                        {event.actorName}
+                        {' · '}
+                        {new Date(event.createdAt).toLocaleString()}
+                        {event.detail ? ` · ${event.detail}` : ''}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
           <Card title="Workspace">
             <KeyValueList
               items={[
@@ -539,7 +599,12 @@ export default async function AdminTenantDetailPage({ params, searchParams }: Pa
                 items={[
                   {
                     key: 'Price point',
-                    value: `$${entitlements.monthlyPriceUsd}/mo (annual-effective $${entitlements.annualEffectiveMonthlyUsd}/mo)`,
+                    value: billing?.admin_granted_at
+                      ? (adminPlanPriceLabel({
+                          adminGrantedAt: billing.admin_granted_at,
+                          monthlyPriceUsd: entitlements.monthlyPriceUsd,
+                        }) ?? 'Free (admin grant)')
+                      : `$${entitlements.monthlyPriceUsd}/mo (annual-effective $${entitlements.annualEffectiveMonthlyUsd}/mo)`,
                   },
                   { key: 'Hard-gated features', value: disabledFeatures || 'None' },
                   { key: 'Enabled features', value: enabledFeatures || 'None' },
