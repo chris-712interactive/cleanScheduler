@@ -900,6 +900,7 @@ export async function captureInstantBookingCharge(
   const chargesNothing =
     input.plan.action === 'nothing_due' || input.plan.action === 'already_captured';
   let reservationKey: string | null = null;
+  let extraReservationKey: string | null = null;
   if (!chargesNothing) {
     const captureAmount =
       input.plan.action === 'charge_saved_method' || input.plan.action === 'capture'
@@ -937,6 +938,7 @@ export async function captureInstantBookingCharge(
         }
         return { result: { error: extraGate.message }, wroteBooking: true };
       }
+      extraReservationKey = extraGate.reservationKey;
     }
   }
 
@@ -951,6 +953,7 @@ export async function captureInstantBookingCharge(
     tenantId: input.tenantId,
     idempotencyKey: input.idempotencyKey,
     foundingAttemptKey: reservationKey,
+    extraFoundingAttemptKey: extraReservationKey,
   });
 
   if (!claimAt) return { result, wroteBooking: false };

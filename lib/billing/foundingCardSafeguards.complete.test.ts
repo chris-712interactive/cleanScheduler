@@ -28,13 +28,7 @@ describe('completeFoundingCardReservation', () => {
       rpc,
     };
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await completeFoundingCardReservation(
-      admin as never,
-      'tenant-1',
-      'missing-key',
-      'pi_1',
-      'inv-1',
-    );
+    await completeFoundingCardReservation(admin as never, 'tenant-1', 'missing-key', 'pi_1');
     expect(rpc).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalled();
     error.mockRestore();

@@ -35,7 +35,6 @@ export async function handleFoundingCardPaymentFailed(
     tenantId,
     attemptKey: readFoundingCardAttemptKey(metadata),
     stripeId: paymentIntent.id,
-    invoiceId: metadata.invoice_id || null,
   });
   await recordFoundingCardFailure(admin, {
     tenantId,
@@ -79,7 +78,6 @@ export async function handleFoundingCardCheckoutExpired(
     tenantId,
     attemptKey: readFoundingCardAttemptKey(meta(session)),
     stripeId: session.id,
-    invoiceId: session.metadata?.invoice_id || null,
   });
   if (!reservation) {
     console.error('[founding-card] expire missed reservation', {
@@ -108,7 +106,6 @@ export async function handleFoundingCardPaymentSucceeded(
     tenantId,
     readFoundingCardAttemptKey(metadata),
     paymentIntent.id,
-    metadata.invoice_id || null,
   );
   if (access.paused) {
     await admin.from('founding_card_alerts').insert({
