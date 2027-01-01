@@ -10,3 +10,30 @@
   font-weight: 700;
   line-height: 1.1;
 }
+
+.metricNote {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.overdueList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overdueRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+
+  &:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+}
