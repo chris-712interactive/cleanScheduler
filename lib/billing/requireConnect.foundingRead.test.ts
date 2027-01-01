@@ -24,7 +24,7 @@ import { FOUNDING_CARD_PAUSED_MESSAGE } from '@/lib/billing/foundingCardLimits';
 import { foundingRefundsAllowed } from '@/lib/billing/foundingCardSafeguards';
 import { requireConnectForOnlinePayments } from '@/lib/billing/requireConnect';
 
-function adminWith(status: string) {
+function adminWith(status: string, foundingOffer: { tenant_id: string } | null | 'error') {
   return {
     from(table: string) {
       return {
@@ -34,13 +34,21 @@ function adminWith(status: string) {
         eq() {
           return this;
         },
-        maybeSingle: async () => ({
-          data:
-            table === 'tenant_billing_accounts'
-              ? { status }
-              : { stripe_connect_status: 'complete', connect_charges_frozen_at: null },
-          error: null,
-        }),
+        maybeSingle: async () => {
+          if (table === 'founding_offers') {
+            if (foundingOffer === 'error') {
+              return { data: null, error: { message: 'founding_offers unavailable' } };
+            }
+            return { data: foundingOffer, error: null };
+          }
+          return {
+            data:
+              table === 'tenant_billing_accounts'
+                ? { status }
+                : { stripe_connect_status: 'complete', connect_charges_frozen_at: null },
+            error: null,
+          };
+        },
       };
     },
   };
@@ -52,21 +60,46 @@ describe('requireConnect founding read errors', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
-  it('fails closed for a paid workspace when the founding read fails', async () => {
-    foundingAllow.mockRejectedValue(new Error('founding_offers unavailable'));
-    const result = await requireConnectForOnlinePayments(adminWith('active') as never, 'tenant-1');
+  it('keeps a non-founding workspace open when the founding read fails', async () => {
+    foundingAllow.mockRejectedValue(new Error('founding status unavailable'));
+    const result = await requireConnectForOnlinePayments(
+      adminWith('active', null) as never,
+      'tenant-1',
+    );
+    expect(result).toEqual({ ok: true, status: 'complete' });
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it('pauses a founding workspace when the founding read fails', async () => {
+    foundingAllow.mockRejectedValue(new Error('founding status unavailable'));
+    const result = await requireConnectForOnlinePayments(
+      adminWith('active', { tenant_id: 'tenant-1' }) as never,
+      'tenant-1',
+    );
     expect(result).toEqual({
       ok: false,
       status: 'complete',
       message: FOUNDING_CARD_PAUSED_MESSAGE,
     });
-    expect(console.error).toHaveBeenCalled();
+  });
+
+  it('fails closed when both founding reads fail', async () => {
+    foundingAllow.mockRejectedValue(new Error('founding status unavailable'));
+    const result = await requireConnectForOnlinePayments(
+      adminWith('active', 'error') as never,
+      'tenant-1',
+    );
+    expect(result).toEqual({
+      ok: false,
+      status: 'complete',
+      message: FOUNDING_CARD_PAUSED_MESSAGE,
+    });
   });
 
   it('fails closed for a trial when the founding read fails', async () => {
     foundingAllow.mockRejectedValue(new Error('founding_offers unavailable'));
     const result = await requireConnectForOnlinePayments(
-      adminWith('trialing') as never,
+      adminWith('trialing', 'error') as never,
       'tenant-1',
     );
     expect(result.ok).toBe(false);
@@ -75,7 +108,10 @@ describe('requireConnect founding read errors', () => {
 
   it('keeps a non-founding paid workspace open when the founding read succeeds', async () => {
     foundingAllow.mockResolvedValue({ founding: false });
-    const result = await requireConnectForOnlinePayments(adminWith('active') as never, 'tenant-1');
+    const result = await requireConnectForOnlinePayments(
+      adminWith('active', null) as never,
+      'tenant-1',
+    );
     expect(result).toEqual({ ok: true, status: 'complete' });
   });
 
@@ -85,7 +121,10 @@ describe('requireConnect founding read errors', () => {
       allowed: false,
       paused: true,
     });
-    const result = await requireConnectForOnlinePayments(adminWith('active') as never, 'tenant-1');
+    const result = await requireConnectForOnlinePayments(
+      adminWith('active', { tenant_id: 'tenant-1' }) as never,
+      'tenant-1',
+    );
     expect(result).toEqual({
       ok: false,
       status: 'complete',
