@@ -5,6 +5,7 @@ import { sendConversationReply } from '@/lib/sms/sendConversationReply';
 import { smsNumberIsOptedOut } from '@/lib/sms/smsOptOut';
 import type { Database } from '@/lib/supabase/database.types';
 import { textStartEligibility } from '@/lib/tenant/officeMessageDelivery';
+import { isOutboundSuppressed, suppressedProviderResult } from '@/lib/outbound/suppression';
 
 type Admin = SupabaseClient<Database>;
 
@@ -75,6 +76,10 @@ export async function startOfficeSmsConversation(
       ok: false,
       error: 'This number has opted out of texts. They can text START to opt back in.',
     };
+  }
+
+  if (isOutboundSuppressed()) {
+    return suppressedProviderResult('sentdm', 'messages.send');
   }
 
   const conversationId = await ensureOfficeSmsConversation(admin, {

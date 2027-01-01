@@ -19,6 +19,8 @@ const harness = vi.hoisted(() => ({
   smsAllowed: true,
   inbound: '+15555550100' as string | null,
   optedOut: false,
+  suppressed: false,
+  inserted: 0,
   send: vi.fn(),
 }));
 
@@ -31,6 +33,14 @@ vi.mock('@/lib/sms/smsOptOut', () => ({
 vi.mock('@/lib/sms/sendConversationReply', () => ({
   sendConversationReply: (input: unknown) => harness.send(input),
 }));
+vi.mock('@/lib/outbound/suppression', () => ({
+  isOutboundSuppressed: () => harness.suppressed,
+  suppressedProviderResult: () => ({
+    ok: false,
+    suppressed: true,
+    error: 'Outbound providers are suppressed on this environment',
+  }),
+}));
 
 import { startOfficeSmsConversation } from './startOfficeSmsConversation';
 
@@ -42,6 +52,7 @@ function adminClient() {
           return chain;
         },
         insert() {
+          if (table === 'tenant_sms_conversations') harness.inserted += 1;
           return chain;
         },
         update() {
@@ -56,7 +67,7 @@ function adminClient() {
             return { data: { sms_inbound_e164: harness.inbound }, error: null };
           }
           if (table === 'tenant_sms_conversations') {
-            return { data: { id: 'conv-1' }, error: null };
+            return { data: harness.inserted > 0 ? { id: 'conv-new' } : null, error: null };
           }
           return { data: null, error: null };
         },
@@ -85,6 +96,8 @@ describe('startOfficeSmsConversation', () => {
     harness.smsAllowed = true;
     harness.inbound = '+15555550100';
     harness.optedOut = false;
+    harness.suppressed = false;
+    harness.inserted = 0;
     harness.send.mockReset();
     harness.send.mockResolvedValue({ ok: true, segmentCount: 1 });
   });
@@ -133,6 +146,19 @@ describe('startOfficeSmsConversation', () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/opted out/i);
+    expect(harness.send).not.toHaveBeenCalled();
+  });
+
+  it('does not create a conversation when outbound is suppressed', async () => {
+    harness.suppressed = true;
+    const result = await startOfficeSmsConversation(adminClient() as never, {
+      tenantId: 'tenant-a',
+      customerId: 'cust-a',
+      body: 'On our way.',
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/suppressed/i);
+    expect(harness.inserted).toBe(0);
     expect(harness.send).not.toHaveBeenCalled();
   });
 
