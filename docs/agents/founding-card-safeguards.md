@@ -15,6 +15,7 @@ Migration `0188_founding_card_safeguards.sql` is not applied from an agent. Unti
 - Only a platform admin can restore. Restore starts a fresh failure count and does not erase successful usage. A used-up monthly cap stays blocked.
 - Conversion happens only after `first_paid_at`. Conversion does not clear a pause.
 - Counting is `reserve_founding_card_payment`, which locks `founding_card_controls` and inserts a reservation before Stripe.
+- A capture that reuses a hold reservation returns and tags that hold key. A `capture_and_extra` difference uses its own reservation key. Completion and expiry match only the metadata key or an exact Stripe id.
 
 ## Files
 

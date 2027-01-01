@@ -31,4 +31,41 @@ describe('booking capture gate skip', () => {
     expect(gate).not.toHaveBeenCalled();
     expect(result.result).toEqual({ error: 'Nothing to capture for this booking.' });
   });
+
+  it('tags a reused hold capture and the extra charge with their own reservation keys', async () => {
+    gate.mockReset();
+    gate
+      .mockResolvedValueOnce({ ok: true, reservationKey: 'booking-checkout-booking-1-12000' })
+      .mockResolvedValueOnce({ ok: true, reservationKey: 'booking_capture-booking-1-3000' });
+    const create = vi.fn(async () => ({ id: 'pi_extra', status: 'succeeded' }));
+    const capture = vi.fn(async () => ({ id: 'pi_hold', status: 'succeeded' }));
+    const stripe = {
+      paymentIntents: { create, capture, cancel: vi.fn() },
+      refunds: { create: vi.fn(), list: vi.fn() },
+    };
+    vi.stubEnv('OUTBOUND_SUPPRESSED', '');
+    const result = await captureInstantBookingCharge({} as never, stripe as never, {
+      tenantId: 'tenant-1',
+      bookingId: 'booking-1',
+      reviewStatus: 'approved',
+      heldPaymentIntentId: 'pi_hold',
+      paymentMethodId: 'pm_card',
+      customerId: 'cus_home',
+      connectAccountId: 'acct_1',
+      currency: 'usd',
+      plan: { action: 'capture_and_extra', holdCents: 12000, extraCents: 3000 },
+      adjustedAmountCents: 15000,
+      attemptKey: 'attempt-1',
+    });
+    expect(result.result).toMatchObject({ authorizationState: 'captured' });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          founding_card_attempt_key: 'booking_capture-booking-1-3000',
+        }),
+      }),
+      expect.anything(),
+    );
+    vi.unstubAllEnvs();
+  });
 });
