@@ -34,6 +34,9 @@ import {
   type SalesLeadStage,
 } from '@/lib/admin/salesTypes';
 import { createAdminClient } from '@/lib/supabase/server';
+import { isPlatformAdminRole } from '@/lib/auth/platformRoles';
+import { loadCommissionAttributionForLead } from '@/lib/commissions/queries';
+import { correctCommissionCreditAction } from '@/lib/commissions/actions';
 import styles from '../pipeline.module.scss';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +53,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 export default async function SalesLeadDetailPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  await requirePortalAccess('admin', `/pipeline/${id}`);
+  const auth = await requirePortalAccess('admin', `/pipeline/${id}`);
   const sp = await searchParams;
   const err = firstParam(sp.error);
   const notice = firstParam(sp.notice);
@@ -69,6 +72,10 @@ export default async function SalesLeadDetailPage({ params, searchParams }: Page
     : { granted: new Set<string>(), error: null };
   const adminGrantedAt =
     lead.tenant_id && grantedLookup.granted.has(lead.tenant_id) ? 'granted' : null;
+  const commissionCredit = await loadCommissionAttributionForLead(admin, lead.id);
+  const canSeeCredit =
+    Boolean(commissionCredit) &&
+    (isPlatformAdminRole(auth.claims.appRole) || commissionCredit?.rep_user_id === auth.user.id);
   const stageLabel = pipelineLeadStageLabel({
     stage,
     stageLabel: SALES_LEAD_STAGE_LABEL[stage] ?? stage,
@@ -167,6 +174,55 @@ export default async function SalesLeadDetailPage({ params, searchParams }: Page
             </Button>
           </form>
         </Card>
+
+        {canSeeCredit && commissionCredit ? (
+          <Card
+            title="Commission credit"
+            description="Locked when the lead is won or when the first platform payment arrives. Later owner changes do not move this credit."
+          >
+            <p>
+              Rep {commissionCredit.rep_user_id}
+              {commissionCredit.plan ? ` · ${commissionCredit.plan}` : ''}
+              {commissionCredit.first_paid_at
+                ? ` · first paid ${commissionCredit.first_paid_at.slice(0, 10)}`
+                : ' · waiting for the first payment'}
+            </p>
+            <p className={styles.muted}>
+              Year-one {(commissionCredit.year_one_rate_bps / 100).toFixed(0)}% · residual{' '}
+              {(commissionCredit.residual_rate_bps / 100).toFixed(0)}%
+              {commissionCredit.correction_reason
+                ? ` · corrected: ${commissionCredit.correction_reason}`
+                : ''}
+            </p>
+            {isPlatformAdminRole(auth.claims.appRole) ? (
+              <form action={correctCommissionCreditAction} className={styles.actions}>
+                <input type="hidden" name="leadId" value={lead.id} />
+                <input type="hidden" name="attributionId" value={commissionCredit.id} />
+                <FormField label="Correct credit to" htmlFor="repUserId">
+                  <Select
+                    id="repUserId"
+                    name="repUserId"
+                    defaultValue={commissionCredit.rep_user_id}
+                  >
+                    {assignees
+                      .filter((person) => person.userId)
+                      .map((person) => (
+                        <option key={person.userId} value={person.userId}>
+                          {person.label}
+                        </option>
+                      ))}
+                  </Select>
+                </FormField>
+                <FormField label="Reason" htmlFor="correctionReason">
+                  <Input id="correctionReason" name="reason" required />
+                </FormField>
+                <Button type="submit" variant="secondary">
+                  Correct credit
+                </Button>
+              </form>
+            ) : null}
+          </Card>
+        ) : null}
 
         <Card title="Schedule a demo">
           <form action={scheduleSalesDemoAction} className={styles.actions}>

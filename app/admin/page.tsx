@@ -21,6 +21,7 @@ import {
 import { loadAdminGrantedTenantIds } from '@/lib/admin/loadGrantedPipelineLeads';
 import { salesTaskKindLabel } from '@/lib/admin/salesTypes';
 import { createAdminClient } from '@/lib/supabase/server';
+import { formatCommissionUsd, loadCommissionMonthSummary } from '@/lib/commissions/queries';
 import styles from './admin-dashboard.module.scss';
 import pipelineStyles from './pipeline/pipeline.module.scss';
 
@@ -43,6 +44,10 @@ export default async function AdminDashboardPage() {
       ? 0
       : trialLeads.filter((lead) => lead.tenant_id && grantedLookup.granted.has(lead.tenant_id))
           .length;
+    const commissionSummary = await loadCommissionMonthSummary(admin, {
+      repUserId: auth.user.id,
+      isAdmin: false,
+    });
     const trialsOnBoard = Math.max(0, counts.trial - grantedTrialCount);
     const openCount =
       counts.new +
@@ -78,6 +83,19 @@ export default async function AdminDashboardPage() {
                   {tasks.length > 0 ? 'Action needed' : 'Caught up'}
                 </StatusPill>
               </div>
+            </Card>
+            <Card title="Commissions this month">
+              <div className={styles.metric}>
+                <span className={styles.metricValue}>
+                  {formatCommissionUsd(commissionSummary.payableCents)}
+                </span>
+                <StatusPill tone="brand">
+                  {formatCommissionUsd(commissionSummary.pendingCents)} pending
+                </StatusPill>
+              </div>
+              <p className={styles.metricNote}>
+                <Link href="/commissions">Open statements</Link>
+              </p>
             </Card>
             <Card title="Upcoming demos">
               <div className={styles.metric}>

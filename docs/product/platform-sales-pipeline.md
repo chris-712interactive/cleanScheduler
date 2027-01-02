@@ -32,7 +32,10 @@ Invite a closer from **Settings → Invite sales**. MFA is required. They land o
 | Pipeline board + tasks | `/pipeline`                     |
 | New lead               | `/pipeline/new`                 |
 | Lead detail            | `/pipeline/[id]`                |
+| Commissions            | `/commissions`                  |
 | Add from outreach      | Campaign recipient **Pipeline** |
+
+Commission credit, statements, and CSV export are in [platform-sales-commissions.md](./platform-sales-commissions.md).
 
 ## Workflow
 

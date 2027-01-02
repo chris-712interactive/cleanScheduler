@@ -934,6 +934,8 @@ export async function seedLocalStack(env = process.env) {
   });
 
   await ensureUser(admin, accounts.platformAdmin, null);
+  await ensureUser(admin, accounts.salesRepA, null);
+  await ensureUser(admin, accounts.salesRepB, null);
 
   const residentialUsers = await seedTenant(admin, accounts.residential, [
     accounts.residential.owner,
@@ -1025,8 +1027,159 @@ export async function seedLocalStack(env = process.env) {
   if (visits.length !== expectedIds.length) {
     throw new Error(`Expected ${expectedIds.length} QA visits, found ${visits.length}.`);
   }
+  await seedSalesCommissions(admin);
+
   console.log(
     `local-stack seed ok tenants=6 visits=${visits.length} day=${today} emails=@example.test`,
+  );
+}
+
+async function seedSalesCommissions(admin) {
+  const now = new Date();
+  const payable = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+
+  async function ensureLead(row) {
+    const existing = await admin
+      .from('platform_sales_leads')
+      .select('id')
+      .eq('email_normalized', row.email_normalized)
+      .maybeSingle();
+    if (existing.error) fail(existing.error, `lead ${row.business_name}`);
+    if (existing.data?.id) return existing.data;
+    return must(
+      admin.from('platform_sales_leads').insert(row).select('id').maybeSingle(),
+      `lead ${row.business_name}`,
+    );
+  }
+
+  const leadA = await ensureLead({
+    business_name: 'Alpha Commission Co',
+    email: 'alpha.commission@example.test',
+    email_normalized: 'alpha.commission@example.test',
+    stage: 'won',
+    assigned_to_user_id: accounts.salesRepA.userId,
+    tenant_id: accounts.residential.tenantId,
+  });
+  const leadB = await ensureLead({
+    business_name: 'Beta Commission Co',
+    email: 'beta.commission@example.test',
+    email_normalized: 'beta.commission@example.test',
+    stage: 'won',
+    assigned_to_user_id: accounts.salesRepB.userId,
+    tenant_id: accounts.commercial.tenantId,
+  });
+
+  const attrA = await must(
+    admin
+      .from('platform_commission_attributions')
+      .upsert(
+        {
+          tenant_id: accounts.residential.tenantId,
+          lead_id: leadA.id,
+          rep_user_id: accounts.salesRepA.userId,
+          lock_reason: 'won',
+          plan: 'business',
+          first_paid_at: now.toISOString(),
+        },
+        { onConflict: 'tenant_id' },
+      )
+      .select('id')
+      .maybeSingle(),
+    'commission attribution A',
+  );
+  const attrB = await must(
+    admin
+      .from('platform_commission_attributions')
+      .upsert(
+        {
+          tenant_id: accounts.commercial.tenantId,
+          lead_id: leadB.id,
+          rep_user_id: accounts.salesRepB.userId,
+          lock_reason: 'won',
+          plan: 'business',
+          first_paid_at: now.toISOString(),
+        },
+        { onConflict: 'tenant_id' },
+      )
+      .select('id')
+      .maybeSingle(),
+    'commission attribution B',
+  );
+
+  const stmtA = await must(
+    admin
+      .from('platform_commission_statements')
+      .upsert(
+        {
+          rep_user_id: accounts.salesRepA.userId,
+          period_year: year,
+          period_month: month,
+          status: 'owed',
+          total_cents: 3225,
+        },
+        { onConflict: 'rep_user_id,period_year,period_month' },
+      )
+      .select('id')
+      .maybeSingle(),
+    'commission statement A',
+  );
+  const stmtB = await must(
+    admin
+      .from('platform_commission_statements')
+      .upsert(
+        {
+          rep_user_id: accounts.salesRepB.userId,
+          period_year: year,
+          period_month: month,
+          status: 'owed',
+          total_cents: 3225,
+        },
+        { onConflict: 'rep_user_id,period_year,period_month' },
+      )
+      .select('id')
+      .maybeSingle(),
+    'commission statement B',
+  );
+
+  await must(
+    admin.from('platform_commission_ledger').upsert(
+      {
+        attribution_id: attrA.id,
+        statement_id: stmtA.id,
+        rep_user_id: accounts.salesRepA.userId,
+        kind: 'year_one',
+        unique_key: 'year_one:seed:a',
+        amount_cents: 3225,
+        rate_bps: 2500,
+        basis_cents: 12900,
+        company_name: 'Alpha Commission Co',
+        earned_at: now.toISOString(),
+        payable_at: payable,
+      },
+      { onConflict: 'unique_key' },
+    ),
+    'commission ledger A',
+  );
+  await must(
+    admin.from('platform_commission_ledger').upsert(
+      {
+        attribution_id: attrB.id,
+        statement_id: stmtB.id,
+        rep_user_id: accounts.salesRepB.userId,
+        kind: 'year_one',
+        unique_key: 'year_one:seed:b',
+        amount_cents: 3225,
+        rate_bps: 2500,
+        basis_cents: 12900,
+        company_name: 'Beta Commission Co',
+        earned_at: now.toISOString(),
+        payable_at: payable,
+      },
+      { onConflict: 'unique_key' },
+    ),
+    'commission ledger B',
   );
 }
 

@@ -46,6 +46,15 @@ describe('platform subscription webhook sync', () => {
               }),
             }),
           }),
+          update: () => ({
+            eq: async () => ({
+              data: null,
+              error: {
+                code: '42P01',
+                message: 'relation "platform_commission_attributions" does not exist',
+              },
+            }),
+          }),
         }),
       } as never,
       {} as never,

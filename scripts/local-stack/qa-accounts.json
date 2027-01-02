@@ -6,6 +6,18 @@
     "appRole": "super_admin",
     "displayName": "Pat Platform"
   },
+  "salesRepA": {
+    "userId": "11111111-1111-4111-8111-111111111911",
+    "email": "sales.a@example.test",
+    "appRole": "sales",
+    "displayName": "Sally Sales"
+  },
+  "salesRepB": {
+    "userId": "11111111-1111-4111-8111-111111111912",
+    "email": "sales.b@example.test",
+    "appRole": "sales",
+    "displayName": "Riley Closer"
+  },
   "timeZone": "America/New_York",
   "residential": {
     "slug": "qa-residential",
