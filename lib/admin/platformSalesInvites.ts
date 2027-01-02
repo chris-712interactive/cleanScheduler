@@ -152,15 +152,8 @@ async function deliverInvite(input: {
   displayName: string;
   acceptUrl: string;
 }): Promise<IssuePlatformSalesInviteResult> {
-  if (isOutboundSuppressed()) {
+  if (isOutboundSuppressed() || !isResendConfigured()) {
     return { ok: true, email: input.email, inviteUrl: input.acceptUrl, emailSent: false };
-  }
-
-  if (!isResendConfigured()) {
-    return {
-      ok: false,
-      error: 'Configure RESEND_API_KEY and RESEND_FROM_EMAIL on the server to email sales invites.',
-    };
   }
 
   const sent = await sendSalesInviteEmail({

@@ -178,6 +178,23 @@ describe('platform sales invite lifecycle', () => {
     );
   });
 
+  it('returns the fragment link when Resend is not configured', async () => {
+    isOutboundSuppressed.mockReturnValue(false);
+    findAuthUserByEmail.mockResolvedValue({ user: null, error: null });
+    const admin = createFakeAdmin();
+    const { issuePlatformSalesInvite } = await import('@/lib/admin/platformSalesInvites');
+    const issued = await issuePlatformSalesInvite({
+      admin: admin as never,
+      email: 'closer@example.test',
+      displayName: 'Closer',
+      invitedByUserId: 'admin-1',
+    });
+    expect(issued.ok).toBe(true);
+    expect(issued.ok && issued.emailSent).toBe(false);
+    expect(issued.ok && issued.inviteUrl).toContain('/complete-sales-invite#token=');
+    isOutboundSuppressed.mockReturnValue(true);
+  });
+
   it('grants sales only after a valid accept token and deletes a signed-in invite on revoke', async () => {
     findAuthUserByEmail.mockResolvedValue({ user: null, error: null });
     const admin = createFakeAdmin();

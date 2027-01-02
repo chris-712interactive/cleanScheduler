@@ -533,7 +533,7 @@ export async function invitePlatformSalesUserAction(
 
   if (issued.inviteUrl) {
     return {
-      success: `Invite created for ${issued.email}. Email is suppressed here — share this single-use link:`,
+      success: `Invite created for ${issued.email}. Email was not sent — share this single-use link:`,
       inviteUrl: issued.inviteUrl,
     };
   }
@@ -578,7 +578,7 @@ export async function resendPlatformSalesInviteAction(
 
   if (issued.inviteUrl) {
     return {
-      success: `Invite refreshed for ${issued.email}. Email is suppressed here — share this single-use link:`,
+      success: `Invite refreshed for ${issued.email}. Email was not sent — share this single-use link:`,
       inviteUrl: issued.inviteUrl,
     };
   }

@@ -45,7 +45,7 @@ test('platform admin enrolls TOTP, opens tenants, and sales stays on pipeline', 
   const inviteUrl = await page.locator('#sales-invite-url').inputValue();
   expect(inviteUrl).toContain('/complete-sales-invite#token=');
   expect(inviteUrl).not.toContain('?token=');
-  await expect(page.getByText(invitedEmail)).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: invitedEmail })).toBeVisible();
 });
 
 test('sales closer enrolls TOTP and cannot open tenants', async ({ page }) => {
