@@ -64,6 +64,13 @@ describe('outbound suppression', () => {
       readOutboundSuppression({
         OUTBOUND_SUPPRESSED: '1',
         NODE_ENV: 'production',
+        NEXT_PUBLIC_APP_DOMAIN: 'lvh.me:3000',
+      }),
+    ).toBe(true);
+    expect(
+      readOutboundSuppression({
+        OUTBOUND_SUPPRESSED: '1',
+        NODE_ENV: 'production',
         NEXT_PUBLIC_APP_DOMAIN: 'qa.dev.cleanscheduler.com',
       }),
     ).toBe(true);
