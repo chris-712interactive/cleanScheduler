@@ -57,7 +57,7 @@ export function totpCode(secret: string, now = Date.now()): string {
 async function enrollTotp(page: Page, email: string) {
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Set up authenticator app' }).click();
-  await page.getByText("Can't scan the code? Enter a setup key instead").click();
+  await expect(page.locator('#mfa-verify-code')).toBeVisible({ timeout: 20_000 });
   const secret = (await page.locator('code').first().textContent())?.trim() ?? '';
   expect(secret.length).toBeGreaterThan(8);
   writeSecret(email, secret);
