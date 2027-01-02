@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 const FOUNDER_NAV: NavItem[] = [
   { label: 'Dashboard', href: '/', icon: 'dashboard', exact: true },
   { label: 'Pipeline', href: '/pipeline', icon: 'quotes' },
+  { label: 'Commissions', href: '/commissions', icon: 'accounting' },
   { label: 'Inquiries', href: '/inquiries', icon: 'inquiries' },
   { label: 'Outreach', href: '/outreach', icon: 'campaigns' },
   { label: 'SEO', href: '/seo', icon: 'seo' },
@@ -27,6 +28,7 @@ const FOUNDER_NAV: NavItem[] = [
 const SALES_NAV: NavItem[] = [
   { label: 'Dashboard', href: '/', icon: 'dashboard', exact: true },
   { label: 'Pipeline', href: '/pipeline', icon: 'quotes' },
+  { label: 'Commissions', href: '/commissions', icon: 'accounting' },
   { label: 'Outreach', href: '/outreach', icon: 'campaigns' },
   { label: 'Settings', href: '/settings', icon: 'settings' },
 ];

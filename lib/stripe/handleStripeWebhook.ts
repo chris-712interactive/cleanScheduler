@@ -105,9 +105,23 @@ export async function dispatchStripeWebhookEvent(
 
       const { handleFoundingCheckoutCompleted } = await import('@/lib/billing/foundingWebhook');
       const foundingHandled = await handleFoundingCheckoutCompleted(admin, stripe, session);
+      if (session.mode === 'payment' && session.payment_status === 'paid') {
+        const { recordCommissionFromCheckout } = await import('@/lib/commissions/recordPayment');
+        await recordCommissionFromCheckout(admin, session);
+      }
       if (foundingHandled) break;
 
       await syncTenantFromCheckoutSession(admin, stripe, session);
+      break;
+    }
+    case 'checkout.session.async_payment_succeeded': {
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (connectAccountId) break;
+      if (session.metadata?.kind === 'text_pack') break;
+      const { handleFoundingCheckoutCompleted } = await import('@/lib/billing/foundingWebhook');
+      await handleFoundingCheckoutCompleted(admin, stripe, session);
+      const { recordCommissionFromCheckout } = await import('@/lib/commissions/recordPayment');
+      await recordCommissionFromCheckout(admin, session);
       break;
     }
     case 'account.updated': {
@@ -143,6 +157,8 @@ export async function dispatchStripeWebhookEvent(
       if (!awaitingFirstFoundingPayment) {
         await syncTenantFromStripeSubscription(admin, subscription);
       }
+      const { saveCommissionSubscriptionSnapshot } = await import('@/lib/commissions/residuals');
+      await saveCommissionSubscriptionSnapshot(admin, subscription);
       if (
         subscription.metadata?.checkout_kind === 'founding' ||
         subscription.metadata?.founding_choice
@@ -165,6 +181,8 @@ export async function dispatchStripeWebhookEvent(
         amountCaptured: charge.amount_captured ?? charge.amount,
         fullyRefunded: charge.refunded,
       });
+      const { handlePlatformChargeRefunded } = await import('@/lib/commissions/reversals');
+      await handlePlatformChargeRefunded(admin, charge);
       break;
     }
     case 'refund.created':
@@ -176,8 +194,14 @@ export async function dispatchStripeWebhookEvent(
     }
     case 'charge.dispute.created':
     case 'charge.dispute.updated': {
-      if (!connectAccountId) break;
       const dispute = event.data.object as Stripe.Dispute;
+      if (!connectAccountId) {
+        if (event.type === 'charge.dispute.created') {
+          const { handlePlatformDisputeCreated } = await import('@/lib/commissions/reversals');
+          await handlePlatformDisputeCreated(admin, dispute);
+        }
+        break;
+      }
       await upsertConnectDispute(admin, dispute, connectAccountId);
       const disputeTenantId = await resolveConnectTenantId(admin, connectAccountId);
       if (disputeTenantId) {
@@ -227,6 +251,8 @@ export async function dispatchStripeWebhookEvent(
       if (!connectAccountId) {
         const { handleFoundingInvoicePaid } = await import('@/lib/billing/foundingWebhook');
         await handleFoundingInvoicePaid(admin, invoice);
+        const { recordCommissionFromInvoice } = await import('@/lib/commissions/recordPayment');
+        await recordCommissionFromInvoice(admin, invoice, stripe);
         break;
       }
       await handleConnectInvoicePaid(admin, invoice, connectAccountId, { stripe });
@@ -288,6 +314,13 @@ export async function dispatchStripeWebhookEvent(
       const { handleFoundingCardDisputeOrFraud } =
         await import('@/lib/billing/foundingCardWebhooks');
       await handleFoundingCardDisputeOrFraud(admin, connectAccountId, 'early_fraud_warning');
+      break;
+    }
+    case 'charge.dispute.closed': {
+      if (connectAccountId) break;
+      const dispute = event.data.object as Stripe.Dispute;
+      const { handlePlatformDisputeClosed } = await import('@/lib/commissions/reversals');
+      await handlePlatformDisputeClosed(admin, dispute);
       break;
     }
     case 'setup_intent.succeeded': {

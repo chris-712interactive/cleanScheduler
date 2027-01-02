@@ -81,6 +81,10 @@
     {
       "path": "/api/cron/send-scheduled-campaigns",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/commission-residuals",
+      "schedule": "20 6 * * *"
     }
   ]
 }
