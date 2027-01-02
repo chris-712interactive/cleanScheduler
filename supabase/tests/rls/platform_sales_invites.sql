@@ -81,6 +81,10 @@ SELECT pg_temp.insert_auth_user(
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
   'invite.sales@example.test'
 );
+SELECT pg_temp.insert_auth_user(
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4',
+  'invite.tenant@example.test'
+);
 
 INSERT INTO public.platform_sales_invites (
   id, email, email_normalized, display_name, token_hash, expires_at
@@ -104,6 +108,16 @@ BEGIN
   IF n <> 1 THEN
     RAISE EXCEPTION 'platform admin should read pending sales invites, got %', n;
   END IF;
+END;
+$$;
+
+DO $$
+BEGIN
+  PERFORM token_hash FROM public.platform_sales_invites;
+  RAISE EXCEPTION 'authenticated must not select token_hash';
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    NULL;
 END;
 $$;
 
@@ -132,6 +146,33 @@ BEGIN
     now() + interval '1 day'
   );
   RAISE EXCEPTION 'authenticated insert should fail';
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    NULL;
+END;
+$$;
+
+SELECT pg_temp.act_as('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4', 'employee');
+
+DO $$
+DECLARE
+  n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.platform_sales_invites;
+  IF n <> 0 THEN
+    RAISE EXCEPTION 'tenant users should not read sales invites, got %', n;
+  END IF;
+END;
+$$;
+
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claim.role', 'anon', true);
+SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+DO $$
+BEGIN
+  PERFORM 1 FROM public.platform_sales_invites;
+  RAISE EXCEPTION 'anon must not read sales invites';
 EXCEPTION
   WHEN insufficient_privilege THEN
     NULL;

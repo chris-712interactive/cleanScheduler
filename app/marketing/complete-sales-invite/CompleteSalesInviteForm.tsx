@@ -1,13 +1,40 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
-import { acceptPlatformSalesInviteAction } from '@/lib/admin/salesActions';
+import {
+  acceptPlatformSalesInviteAction,
+  peekPlatformSalesInviteAction,
+} from '@/lib/admin/salesActions';
 
-export function CompleteSalesInviteForm({ token }: { token: string }) {
+function tokenFromHash(hash: string): string {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  return new URLSearchParams(raw).get('token')?.trim() ?? '';
+}
+
+export function CompleteSalesInviteForm() {
+  const [token, setToken] = useState('');
+  const [email, setEmail] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [state, action, pending] = useActionState(acceptPlatformSalesInviteAction, {});
+
+  useEffect(() => {
+    const nextToken = tokenFromHash(window.location.hash);
+    setToken(nextToken);
+    if (!nextToken) {
+      setLoadError('This invite URL is missing a token.');
+      return;
+    }
+    void peekPlatformSalesInviteAction(nextToken).then((result) => {
+      if (!result.ok) {
+        setLoadError(result.error);
+        return;
+      }
+      setEmail(result.email);
+    });
+  }, []);
 
   if (state.success) {
     return (
@@ -17,16 +44,30 @@ export function CompleteSalesInviteForm({ token }: { token: string }) {
     );
   }
 
+  if (loadError) {
+    return <p>{loadError}</p>;
+  }
+
+  if (!email) {
+    return <p>Checking this invite…</p>;
+  }
+
   return (
-    <form action={action}>
-      <input type="hidden" name="token" value={token} />
-      {state.error ? <p role="alert">{state.error}</p> : null}
-      <FormField label="Password" htmlFor="password">
-        <Input id="password" name="password" type="password" required minLength={10} />
-      </FormField>
-      <Button type="submit" variant="primary" disabled={pending}>
-        {pending ? 'Saving…' : 'Set password'}
-      </Button>
-    </form>
+    <>
+      <p>
+        Set a password for {email} to join the admin portal as sales. After that, sign in and enroll
+        two-factor authentication.
+      </p>
+      <form action={action}>
+        <input type="hidden" name="token" value={token} />
+        {state.error ? <p role="alert">{state.error}</p> : null}
+        <FormField label="Password" htmlFor="password">
+          <Input id="password" name="password" type="password" required minLength={10} />
+        </FormField>
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? 'Saving…' : 'Set password'}
+        </Button>
+      </form>
+    </>
   );
 }

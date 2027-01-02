@@ -145,6 +145,7 @@ function localEnvFromStatus(text) {
   }
   const env = libpqChildEnv(process.env);
   for (const name of STRIPPED_SECRETS) delete env[name];
+  env.OUTBOUND_SUPPRESSED = '1';
   env.NEXT_PUBLIC_APP_ENV = 'local';
   env.NEXT_PUBLIC_APP_DOMAIN = 'lvh.me:3000';
   env.NEXT_PUBLIC_SUPABASE_URL = apiUrl;

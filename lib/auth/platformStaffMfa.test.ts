@@ -93,7 +93,7 @@ describe('decidePlatformStaffMfa', () => {
           path: '/settings',
           mode: 'page',
         }),
-      ).toEqual({ kind: 'allow' });
+      ).toEqual({ kind: 'challenge', nextPath: '/settings' });
       expect(
         decidePlatformStaffMfa({
           appRole,

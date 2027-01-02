@@ -36,6 +36,16 @@ test('platform admin enrolls TOTP, opens tenants, and sales stays on pipeline', 
   await expect(page.getByText(/already has an account/i)).toBeVisible();
   await expect(page.getByLabel('Name')).toHaveValue('Casey Closer');
   await expect(page.getByLabel('Email')).toHaveValue(accounts.residential.owner.email);
+
+  const invitedEmail = `sales.invite.${Date.now()}@example.test`;
+  await page.getByLabel('Name').fill('Riley Invite');
+  await page.getByLabel('Email').fill(invitedEmail);
+  await page.getByRole('button', { name: 'Send invite' }).click();
+  await expect(page.getByText(new RegExp(`Invite created for ${invitedEmail}`))).toBeVisible();
+  const inviteUrl = await page.locator('#sales-invite-url').inputValue();
+  expect(inviteUrl).toContain('/complete-sales-invite#token=');
+  expect(inviteUrl).not.toContain('?token=');
+  await expect(page.getByText(invitedEmail)).toBeVisible();
 });
 
 test('sales closer enrolls TOTP and cannot open tenants', async ({ page }) => {

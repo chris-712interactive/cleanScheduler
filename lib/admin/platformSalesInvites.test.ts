@@ -21,7 +21,8 @@ describe('platform sales invite tokens', () => {
 
   it('builds a single-use admin accept URL', () => {
     const url = platformSalesInviteAcceptUrl('abc+token');
-    expect(url).toContain('/complete-sales-invite?token=');
+    expect(url).toContain('/complete-sales-invite#token=');
+    expect(url).not.toContain('?token=');
     expect(url).toContain(encodeURIComponent('abc+token'));
     expect(url.startsWith('http://admin.') || url.startsWith('https://admin.')).toBe(true);
   });

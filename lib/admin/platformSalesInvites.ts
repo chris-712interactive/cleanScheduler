@@ -1,7 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { isPlatformAdminRole, isPlatformSalesRole } from '@/lib/auth/platformRoles';
-import { extractClaims } from '@/lib/auth/types';
 import { sendTransactionalEmail, isResendConfigured } from '@/lib/email/resend';
 import { isOutboundSuppressed } from '@/lib/outbound/suppression';
 import { getPublicOrigin } from '@/lib/portal/publicOrigin';
@@ -11,6 +9,7 @@ import type { Database } from '@/lib/supabase/database.types';
 type Admin = SupabaseClient<Database>;
 
 export const PLATFORM_SALES_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const PLATFORM_SALES_INVITE_BAN_DURATION = '876000h';
 export const PLATFORM_SALES_INVITES_SCHEMA_MESSAGE =
   'Sales invites need a database update before they can be saved.';
 
@@ -40,7 +39,7 @@ export function mintPlatformSalesInviteToken(): string {
 }
 
 export function platformSalesInviteAcceptUrl(token: string): string {
-  return `${getPublicOrigin('admin')}/complete-sales-invite?token=${encodeURIComponent(token)}`;
+  return `${getPublicOrigin('admin')}/complete-sales-invite#token=${encodeURIComponent(token)}`;
 }
 
 export function isPlatformSalesInvitesSchemaMissing(
@@ -57,17 +56,6 @@ export function isPlatformSalesInvitesSchemaMissing(
     message.includes('platform_sales_invites') ||
     message.includes('schema cache')
   );
-}
-
-function existingAccountMessage(user: User): string {
-  const role = extractClaims(user).appRole;
-  if (isPlatformSalesRole(role)) {
-    return 'That email already has a sales account.';
-  }
-  if (isPlatformAdminRole(role)) {
-    return 'That email already belongs to a platform admin.';
-  }
-  return 'That email already has an account.';
 }
 
 async function sendSalesInviteEmail(input: {
@@ -116,73 +104,78 @@ export async function listPendingPlatformSalesInvites(
   };
 }
 
-async function upsertSalesProfile(
-  admin: Admin,
-  userId: string,
-  displayName: string,
-  existingMeta: Record<string, unknown> | undefined,
-): Promise<string | null> {
-  const { error: profileError } = await admin.from('user_profiles').upsert(
-    {
-      user_id: userId,
-      app_role: 'sales',
-      display_name: displayName,
-    },
-    { onConflict: 'user_id' },
-  );
-  if (profileError) return profileError.message;
-
-  const { error: metaError } = await admin.auth.admin.updateUserById(userId, {
-    app_metadata: { ...(existingMeta ?? {}), app_role: 'sales' },
+async function banInvitedUser(admin: Admin, userId: string): Promise<string | null> {
+  const { error } = await admin.auth.admin.updateUserById(userId, {
+    ban_duration: PLATFORM_SALES_INVITE_BAN_DURATION,
   });
-  return metaError?.message ?? null;
+  return error?.message ?? null;
 }
 
-async function ensureInvitedSalesUser(
+async function createBannedInviteUser(
   admin: Admin,
   email: string,
   displayName: string,
 ): Promise<{ user: User } | { error: string }> {
-  const lookup = await findAuthUserByEmail(admin, email);
-  if (lookup.error) return { error: lookup.error };
-  if (lookup.user) {
-    const role = extractClaims(lookup.user).appRole;
-    if (role && role !== 'sales') {
-      return { error: existingAccountMessage(lookup.user) };
-    }
-    const metaError = await upsertSalesProfile(
-      admin,
-      lookup.user.id,
-      displayName,
-      lookup.user.app_metadata as Record<string, unknown> | undefined,
-    );
-    if (metaError) return { error: metaError };
-    return { user: lookup.user };
-  }
-
   const created = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
     password: randomBytes(24).toString('base64url'),
-    app_metadata: { app_role: 'sales' },
+    app_metadata: {},
     user_metadata: {},
+    ban_duration: PLATFORM_SALES_INVITE_BAN_DURATION,
   });
   if (created.error || !created.data.user) {
-    const message = created.error?.message ?? 'Could not create the sales account.';
+    const message = created.error?.message ?? 'Could not create the invited account.';
     if (/already|exists|registered/i.test(message)) {
       return { error: 'That email already has an account.' };
     }
     return { error: message };
   }
 
-  const metaError = await upsertSalesProfile(
-    admin,
-    created.data.user.id,
-    displayName,
-    created.data.user.app_metadata as Record<string, unknown> | undefined,
+  const banError = await banInvitedUser(admin, created.data.user.id);
+  if (banError) return { error: banError };
+
+  await admin.from('user_profiles').upsert(
+    {
+      user_id: created.data.user.id,
+      app_role: 'customer',
+      display_name: displayName,
+    },
+    { onConflict: 'user_id' },
   );
-  if (metaError) return { error: metaError };
+
   return { user: created.data.user };
+}
+
+async function deliverInvite(input: {
+  email: string;
+  displayName: string;
+  acceptUrl: string;
+}): Promise<IssuePlatformSalesInviteResult> {
+  if (isOutboundSuppressed()) {
+    return { ok: true, email: input.email, inviteUrl: input.acceptUrl, emailSent: false };
+  }
+
+  if (!isResendConfigured()) {
+    return {
+      ok: false,
+      error: 'Configure RESEND_API_KEY and RESEND_FROM_EMAIL on the server to email sales invites.',
+    };
+  }
+
+  const sent = await sendSalesInviteEmail({
+    to: input.email,
+    displayName: input.displayName,
+    acceptUrl: input.acceptUrl,
+  });
+  if (!sent.ok) {
+    if (sent.suppressed) {
+      return { ok: true, email: input.email, inviteUrl: input.acceptUrl, emailSent: false };
+    }
+    return { ok: false, error: sent.error };
+  }
+
+  return { ok: true, email: input.email, inviteUrl: null, emailSent: true };
 }
 
 export async function issuePlatformSalesInvite(input: {
@@ -194,105 +187,98 @@ export async function issuePlatformSalesInvite(input: {
 }): Promise<IssuePlatformSalesInviteResult> {
   const email = input.email.trim().toLowerCase();
   const displayName = input.displayName.trim() || email.split('@')[0] || 'Sales';
-
-  const lookup = await findAuthUserByEmail(input.admin, email);
-  if (lookup.error) return { ok: false, error: lookup.error };
-  if (lookup.user) {
-    const role = extractClaims(lookup.user).appRole;
-    if (role && role !== 'sales') {
-      return { ok: false, error: existingAccountMessage(lookup.user) };
-    }
-    if (role === 'sales' && lookup.user.last_sign_in_at) {
-      return { ok: false, error: 'That email already has a sales account.' };
-    }
-  }
-
-  const ensured = await ensureInvitedSalesUser(input.admin, email, displayName);
-  if ('error' in ensured) return { ok: false, error: ensured.error };
-
   const token = mintPlatformSalesInviteToken();
   const tokenHash = hashPlatformSalesInviteToken(token);
   const expiresAt = new Date(Date.now() + PLATFORM_SALES_INVITE_TTL_MS).toISOString();
   const acceptUrl = platformSalesInviteAcceptUrl(token);
 
   if (input.existingInviteId) {
-    const { error } = await input.admin
+    const { data: existing, error: loadError } = await input.admin
+      .from('platform_sales_invites')
+      .select('id, invited_user_id, accepted_at, revoked_at')
+      .eq('id', input.existingInviteId)
+      .maybeSingle();
+    if (loadError) {
+      if (isPlatformSalesInvitesSchemaMissing(loadError)) {
+        return { ok: false, error: PLATFORM_SALES_INVITES_SCHEMA_MESSAGE };
+      }
+      return { ok: false, error: 'Could not load that invite.' };
+    }
+    if (!existing || existing.revoked_at) return { ok: false, error: 'Invite not found.' };
+    if (existing.accepted_at) return { ok: false, error: 'That invite was already accepted.' };
+    if (!existing.invited_user_id)
+      return { ok: false, error: 'This invite is missing its account.' };
+
+    const banError = await banInvitedUser(input.admin, existing.invited_user_id);
+    if (banError) return { ok: false, error: banError };
+
+    const { data: updated, error } = await input.admin
       .from('platform_sales_invites')
       .update({
         display_name: displayName,
         token_hash: tokenHash,
-        invited_user_id: ensured.user.id,
         expires_at: expiresAt,
         updated_at: new Date().toISOString(),
       })
       .eq('id', input.existingInviteId)
       .is('accepted_at', null)
-      .is('revoked_at', null);
+      .is('revoked_at', null)
+      .select('id')
+      .maybeSingle();
     if (error) {
       if (isPlatformSalesInvitesSchemaMissing(error)) {
         return { ok: false, error: PLATFORM_SALES_INVITES_SCHEMA_MESSAGE };
       }
       return { ok: false, error: 'Could not refresh that invite.' };
     }
-  } else {
-    const pending = await input.admin
-      .from('platform_sales_invites')
-      .select('id')
-      .eq('email_normalized', email)
-      .is('accepted_at', null)
-      .is('revoked_at', null)
-      .maybeSingle();
-    if (pending.error && isPlatformSalesInvitesSchemaMissing(pending.error)) {
+    if (!updated) return { ok: false, error: 'Could not refresh that invite.' };
+
+    return deliverInvite({ email, displayName, acceptUrl });
+  }
+
+  const lookup = await findAuthUserByEmail(input.admin, email);
+  if (lookup.error) return { ok: false, error: lookup.error };
+  if (lookup.user) {
+    return { ok: false, error: 'That email already has an account.' };
+  }
+
+  const created = await createBannedInviteUser(input.admin, email, displayName);
+  if ('error' in created) return { ok: false, error: created.error };
+
+  const pending = await input.admin
+    .from('platform_sales_invites')
+    .select('id')
+    .eq('email_normalized', email)
+    .is('accepted_at', null)
+    .is('revoked_at', null)
+    .maybeSingle();
+  if (pending.error && isPlatformSalesInvitesSchemaMissing(pending.error)) {
+    return { ok: false, error: PLATFORM_SALES_INVITES_SCHEMA_MESSAGE };
+  }
+  if (pending.data) {
+    return { ok: false, error: 'An invite is already pending for that email.' };
+  }
+
+  const inserted = await input.admin.from('platform_sales_invites').insert({
+    email,
+    email_normalized: email,
+    display_name: displayName,
+    token_hash: tokenHash,
+    invited_user_id: created.user.id,
+    invited_by_user_id: input.invitedByUserId,
+    expires_at: expiresAt,
+  });
+  if (inserted.error) {
+    if (isPlatformSalesInvitesSchemaMissing(inserted.error)) {
       return { ok: false, error: PLATFORM_SALES_INVITES_SCHEMA_MESSAGE };
     }
-    if (pending.data) {
+    if (inserted.error.code === '23505') {
       return { ok: false, error: 'An invite is already pending for that email.' };
     }
-
-    const inserted = await input.admin.from('platform_sales_invites').insert({
-      email,
-      email_normalized: email,
-      display_name: displayName,
-      token_hash: tokenHash,
-      invited_user_id: ensured.user.id,
-      invited_by_user_id: input.invitedByUserId,
-      expires_at: expiresAt,
-    });
-    if (inserted.error) {
-      if (isPlatformSalesInvitesSchemaMissing(inserted.error)) {
-        return { ok: false, error: PLATFORM_SALES_INVITES_SCHEMA_MESSAGE };
-      }
-      if (inserted.error.code === '23505') {
-        return { ok: false, error: 'An invite is already pending for that email.' };
-      }
-      return { ok: false, error: 'Could not save that invite.' };
-    }
+    return { ok: false, error: 'Could not save that invite.' };
   }
 
-  if (isOutboundSuppressed()) {
-    return { ok: true, email, inviteUrl: acceptUrl, emailSent: false };
-  }
-
-  if (!isResendConfigured()) {
-    return {
-      ok: false,
-      error: 'Configure RESEND_API_KEY and RESEND_FROM_EMAIL on the server to email sales invites.',
-    };
-  }
-
-  const sent = await sendSalesInviteEmail({
-    to: email,
-    displayName,
-    acceptUrl,
-  });
-  if (!sent.ok) {
-    if (sent.suppressed) {
-      return { ok: true, email, inviteUrl: acceptUrl, emailSent: false };
-    }
-    return { ok: false, error: sent.error };
-  }
-
-  return { ok: true, email, inviteUrl: null, emailSent: true };
+  return deliverInvite({ email, displayName, acceptUrl });
 }
 
 export async function revokePlatformSalesInvite(input: {
@@ -313,19 +299,20 @@ export async function revokePlatformSalesInvite(input: {
   if (!data || data.revoked_at) return { ok: false, error: 'Invite not found.' };
   if (data.accepted_at) return { ok: false, error: 'That invite was already accepted.' };
 
-  const { error: updateError } = await input.admin
+  const { data: updated, error: updateError } = await input.admin
     .from('platform_sales_invites')
     .update({ revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', input.inviteId)
     .is('accepted_at', null)
-    .is('revoked_at', null);
-  if (updateError) return { ok: false, error: 'Could not revoke that invite.' };
+    .is('revoked_at', null)
+    .select('id')
+    .maybeSingle();
+  if (updateError || !updated) return { ok: false, error: 'Could not revoke that invite.' };
 
   if (data.invited_user_id) {
-    const { data: userData } = await input.admin.auth.admin.getUserById(data.invited_user_id);
-    const user = userData.user;
-    if (user && !user.last_sign_in_at && extractClaims(user).appRole === 'sales') {
-      await input.admin.auth.admin.deleteUser(user.id);
+    const deleted = await input.admin.auth.admin.deleteUser(data.invited_user_id);
+    if (deleted.error) {
+      await banInvitedUser(input.admin, data.invited_user_id);
     }
   }
 
@@ -387,15 +374,33 @@ export async function acceptPlatformSalesInvite(input: {
   const loaded = await loadPlatformSalesInviteByToken(input.admin, input.token);
   if (!loaded.ok) return loaded;
 
+  const { data: userData, error: userError } = await input.admin.auth.admin.getUserById(
+    loaded.invite.invited_user_id,
+  );
+  if (userError || !userData.user) {
+    return { ok: false, error: 'This invite is missing its account.' };
+  }
+
   const { error: passwordError } = await input.admin.auth.admin.updateUserById(
     loaded.invite.invited_user_id,
     {
       password: input.password,
       email_confirm: true,
-      app_metadata: { app_role: 'sales' },
+      ban_duration: 'none',
+      app_metadata: { ...(userData.user.app_metadata ?? {}), app_role: 'sales' },
     },
   );
   if (passwordError) return { ok: false, error: passwordError.message };
+
+  const { error: profileError } = await input.admin.from('user_profiles').upsert(
+    {
+      user_id: loaded.invite.invited_user_id,
+      app_role: 'sales',
+      display_name: loaded.invite.display_name,
+    },
+    { onConflict: 'user_id' },
+  );
+  if (profileError) return { ok: false, error: profileError.message };
 
   const { data: consumed, error: consumeError } = await input.admin
     .from('platform_sales_invites')

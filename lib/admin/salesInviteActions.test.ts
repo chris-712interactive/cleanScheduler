@@ -23,6 +23,10 @@ vi.mock('@/lib/supabase/server', () => ({
   createAdminClient: () => ({}),
 }));
 
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+}));
+
 describe('invitePlatformSalesUserAction', () => {
   beforeEach(() => {
     requirePlatformAdmin.mockReset();
@@ -47,7 +51,7 @@ describe('invitePlatformSalesUserAction', () => {
     issuePlatformSalesInvite.mockResolvedValue({
       ok: true,
       email: 'closer@example.test',
-      inviteUrl: 'http://admin.lvh.me:3000/complete-sales-invite?token=secret',
+      inviteUrl: 'http://admin.lvh.me:3000/complete-sales-invite#token=secret',
       emailSent: false,
     });
     const { invitePlatformSalesUserAction } = await import('@/lib/admin/salesActions');
@@ -95,5 +99,15 @@ describe('invitePlatformSalesUserAction', () => {
     expect(result.error).toMatch(/already has an account/);
     expect(result.displayName).toBe('Alex');
     expect(result.email).toBe('owner.residential@example.test');
+  });
+
+  it('returns the MFA redirect when an AAL1 admin replays the invite action', async () => {
+    requirePlatformAdmin.mockRejectedValue(new Error('REDIRECT:/settings?mfa=required'));
+    const { invitePlatformSalesUserAction } = await import('@/lib/admin/salesActions');
+    const form = new FormData();
+    form.set('email', 'closer@example.test');
+    await expect(invitePlatformSalesUserAction({}, form)).rejects.toThrow(
+      'REDIRECT:/settings?mfa=required',
+    );
   });
 });

@@ -56,6 +56,18 @@ describe('enforcePlatformStaffMfa', () => {
     ).rejects.toThrow('REDIRECT:/sign-in/mfa?next=%2Ffraud');
   });
 
+  it('challenges an enrolled admin on settings until AAL2', async () => {
+    getMfaStatus.mockResolvedValue({
+      enrolled: true,
+      verifiedThisSession: false,
+      factorId: 'factor-1',
+    });
+    const { enforcePlatformStaffMfa } = await import('@/lib/auth/enforcePlatformStaffMfa');
+    await expect(
+      enforcePlatformStaffMfa({ appRole: 'admin', path: '/settings', mode: 'page' }),
+    ).rejects.toThrow('REDIRECT:/sign-in/mfa?next=%2Fsettings');
+  });
+
   it('does not challenge after the handoff marker counts as AAL2', async () => {
     getMfaStatus.mockResolvedValue({
       enrolled: true,

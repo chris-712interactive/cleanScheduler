@@ -36,8 +36,9 @@ export const PLATFORM_STAFF_MFA_ENROLL_PATH = '/settings?mfa=required';
 
 /**
  * Platform staff MFA: super_admin, admin, and sales must enroll TOTP and
- * complete AAL2. Page loads may stay on /settings so enrollment and sign-out
- * still work. Server actions and API routes always require AAL2.
+ * complete AAL2. Unenrolled page loads may stay on /settings so enrollment
+ * and sign-out still work. Enrolled AAL1 users are challenged even on
+ * /settings. Server actions and API routes always require AAL2.
  */
 export function decidePlatformStaffMfa(input: {
   appRole: AppRole | null | undefined;
@@ -64,11 +65,10 @@ export function decidePlatformStaffMfa(input: {
     return { kind: 'allow' };
   }
 
-  if (input.mode === 'page' && isPlatformStaffMfaEscapePath(path)) {
-    return { kind: 'allow' };
-  }
-
   if (!input.enrolled) {
+    if (input.mode === 'page' && (path === '/settings' || path === '/admin/settings')) {
+      return { kind: 'allow' };
+    }
     return { kind: 'enroll' };
   }
 

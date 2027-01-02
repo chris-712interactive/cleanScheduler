@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requirePlatformAdmin, requirePortalAccess } from '@/lib/auth/portalAccess';
 import { recordPlatformAuditEvent } from '@/lib/audit/recordPlatformAuditEvent';
@@ -16,6 +17,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import {
   acceptPlatformSalesInvite,
   issuePlatformSalesInvite,
+  loadPlatformSalesInviteByToken,
   revokePlatformSalesInvite,
 } from '@/lib/admin/platformSalesInvites';
 function formErrorRedirect(path: string, message: string): never {
@@ -526,6 +528,9 @@ export async function invitePlatformSalesUserAction(
     payload: { email },
   });
 
+  revalidatePath('/settings');
+  revalidatePath('/admin/settings');
+
   if (issued.inviteUrl) {
     return {
       success: `Invite created for ${issued.email}. Email is suppressed here — share this single-use link:`,
@@ -568,6 +573,9 @@ export async function resendPlatformSalesInviteAction(
     payload: { invite_id: data.id, email: data.email },
   });
 
+  revalidatePath('/settings');
+  revalidatePath('/admin/settings');
+
   if (issued.inviteUrl) {
     return {
       success: `Invite refreshed for ${issued.email}. Email is suppressed here — share this single-use link:`,
@@ -595,7 +603,19 @@ export async function revokePlatformSalesInviteAction(
     payload: { invite_id: inviteId },
   });
 
+  revalidatePath('/settings');
+  revalidatePath('/admin/settings');
+
   return { success: 'Invite revoked.' };
+}
+
+export async function peekPlatformSalesInviteAction(
+  token: string,
+): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const admin = createAdminClient();
+  const loaded = await loadPlatformSalesInviteByToken(admin, token);
+  if (!loaded.ok) return loaded;
+  return { ok: true, email: loaded.invite.email };
 }
 
 export async function acceptPlatformSalesInviteAction(

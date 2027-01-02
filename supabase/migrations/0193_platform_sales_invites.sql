@@ -51,7 +51,19 @@ alter table public.platform_sales_invites force row level security;
 
 revoke all on table public.platform_sales_invites from public, anon, authenticated, service_role;
 
-grant select on table public.platform_sales_invites to authenticated;
+grant select (
+  id,
+  email,
+  email_normalized,
+  display_name,
+  invited_user_id,
+  invited_by_user_id,
+  expires_at,
+  accepted_at,
+  revoked_at,
+  created_at,
+  updated_at
+) on table public.platform_sales_invites to authenticated;
 grant select, insert, update, delete on table public.platform_sales_invites to service_role;
 
 drop policy if exists platform_sales_invites_admin_read on public.platform_sales_invites;
