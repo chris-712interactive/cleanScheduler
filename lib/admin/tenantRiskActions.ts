@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth/session';
+import { requirePlatformAdmin as requirePlatformAdminGuard } from '@/lib/auth/portalAccess';
 import {
   setTenantAdminAccessSuspended,
   setTenantConnectChargesFrozen,
@@ -14,12 +14,7 @@ export interface AdminTenantRiskFormState {
 }
 
 async function requirePlatformAdmin(tenantSlug: string) {
-  const auth = await requireAuth(`/tenants/${tenantSlug}`);
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
-  }
-  return auth;
+  return requirePlatformAdminGuard(`/tenants/${tenantSlug}`);
 }
 
 async function resolveTenant(tenantId: string, tenantSlug: string) {

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth/session';
+import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
 import { purgeTenantWorkspace } from '@/lib/billing/tenantPurge';
 
 export interface AdminPurgeTenantFormState {
@@ -25,11 +25,7 @@ export async function purgeCanceledTenantAction(
     return { error: 'Tenant is required.' };
   }
 
-  const auth = await requireAuth(`/tenants/${tenantSlug}`);
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
-  }
+  const auth = await requirePlatformAdmin(`/tenants/${tenantSlug}`);
 
   if (confirmSlug !== tenantSlug) {
     return { error: 'Type the tenant slug exactly to confirm deletion.' };

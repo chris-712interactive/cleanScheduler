@@ -12,7 +12,7 @@ Signing in on the marketing site (`cleanscheduler.com/sign-in`) finishes on the 
 2. Open **Settings → Account** and choose **Add a passkey**. The phone or computer asks for Face ID, a fingerprint, or a PIN.
 3. Next time, on the sign-in page, choose **Sign in with a passkey**.
 
-Customers can add a passkey from **Settings** on `my.cleanscheduler.com`. The passkey button is hidden on a white-label custom domain, because that address cannot use a `cleanscheduler.com` passkey. Platform staff can add one from admin **Settings**.
+Customers can add a passkey from **Settings** on `my.cleanscheduler.com`. The passkey button is hidden on a white-label custom domain, because that address cannot use a `cleanscheduler.com` passkey. Platform staff can add one from admin **Settings**. Super admin, admin, and sales must enroll an authenticator app and complete that check before the rest of the admin portal opens.
 
 Removing a passkey does not delete the password. Password and Google sign-in stay available unless the person simply chooses the passkey button.
 

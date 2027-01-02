@@ -50,7 +50,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 export default async function SalesLeadDetailPage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  await requirePortalAccess('admin', `/pipeline/${id}`);
+  await requirePortalAccess('admin', `/pipeline/${id}`, { mfaMode: 'page' });
   const sp = await searchParams;
   const err = firstParam(sp.error);
   const notice = firstParam(sp.notice);

@@ -68,6 +68,7 @@ const PUBLIC_MARKETING_PATHS = new Set([
   '/auth/handoff',
   '/access-denied',
   '/complete-employee-invite',
+  '/complete-sales-invite',
   '/start-trial',
   '/forgot-password',
   '/reset-password',

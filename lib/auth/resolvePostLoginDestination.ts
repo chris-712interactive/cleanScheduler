@@ -289,8 +289,13 @@ export function employeeInviteReturnPath(nextPath: string): string | null {
     pathname = queryAt >= 0 ? nextPath.slice(0, queryAt) : nextPath;
     search = queryAt >= 0 ? nextPath.slice(queryAt) : '';
   }
-  if (pathname !== '/complete-employee-invite') return null;
-  return `/complete-employee-invite${search}`;
+  if (pathname === '/complete-employee-invite') {
+    return `/complete-employee-invite${search}`;
+  }
+  if (pathname === '/complete-sales-invite') {
+    return `/complete-sales-invite${search}`;
+  }
+  return null;
 }
 
 /**

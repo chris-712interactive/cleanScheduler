@@ -3,6 +3,7 @@ import { PortalShell } from '@/components/portal/PortalShell';
 import { PRODUCT_NAME } from '@/lib/legal/site';
 import { getNonProdPortalBanner } from '@/lib/portal/nonProdBanner';
 import type { NavItem, IdentityChipModel } from '@/components/portal/types';
+import { headers } from 'next/headers';
 import { requirePortalAccess } from '@/lib/auth/portalAccess';
 import { isPlatformAdminRole, isPlatformSalesRole } from '@/lib/auth/platformRoles';
 
@@ -32,7 +33,8 @@ const SALES_NAV: NavItem[] = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const auth = await requirePortalAccess('admin', '/');
+  const browserPath = (await headers()).get('x-tenant-pathname') ?? '/';
+  const auth = await requirePortalAccess('admin', browserPath, { mfaMode: 'page' });
   const nonProdBanner = getNonProdPortalBanner();
   const role = auth.claims.appRole;
   const isSales = isPlatformSalesRole(role);

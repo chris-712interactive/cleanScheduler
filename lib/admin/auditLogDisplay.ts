@@ -69,6 +69,8 @@ const AUDIT_ACTION_LABEL: Record<string, string> = {
   'tenant.founding_extra_charge': 'Founding extra charge recorded',
   'sales.lead_created': 'Sales lead created',
   'sales.user_invited': 'Sales user invited',
+  'sales.user_invite_resent': 'Sales invite resent',
+  'sales.user_invite_revoked': 'Sales invite revoked',
   'integration.api_key_created': 'API key created',
   'integration.api_key_write_access_updated': 'API key write access updated',
   'integration.api_key_revoked': 'API key revoked',
