@@ -25,7 +25,7 @@ import styles from './admin-dashboard.module.scss';
 import pipelineStyles from './pipeline/pipeline.module.scss';
 
 export default async function AdminDashboardPage() {
-  const auth = await requirePortalAccess('admin', '/');
+  const auth = await requirePortalAccess('admin', '/', { mfaMode: 'page' });
   const admin = createAdminClient();
 
   if (isPlatformSalesRole(auth.claims.appRole)) {

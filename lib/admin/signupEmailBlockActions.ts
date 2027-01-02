@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth/session';
+import { requirePlatformAdmin as requirePlatformAdminGuard } from '@/lib/auth/portalAccess';
 import { blockSignupEmail, unblockSignupEmail } from '@/lib/admin/platformSignupEmailBlocks';
 
 export interface SignupEmailBlockFormState {
@@ -11,12 +11,7 @@ export interface SignupEmailBlockFormState {
 }
 
 async function requirePlatformAdmin(returnPath: string) {
-  const auth = await requireAuth(returnPath);
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
-  }
-  return auth;
+  return requirePlatformAdminGuard(returnPath);
 }
 
 export async function blockSignupEmailAction(

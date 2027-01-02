@@ -3,18 +3,13 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth/session';
+import { requirePlatformAdmin as requirePlatformAdminGuard } from '@/lib/auth/portalAccess';
 import type { Database } from '@/lib/supabase/database.types';
 
 type InquiryStatus = Database['public']['Enums']['marketing_inquiry_status'];
 
 async function requirePlatformAdmin(returnPath: string) {
-  const auth = await requireAuth(returnPath);
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
-  }
-  return auth;
+  return requirePlatformAdminGuard(returnPath);
 }
 
 export async function updateMarketingInquiryStatusAction(formData: FormData): Promise<void> {

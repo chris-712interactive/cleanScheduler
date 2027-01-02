@@ -1,9 +1,10 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requirePlatformAdmin, requirePortalAccess } from '@/lib/auth/portalAccess';
 import { recordPlatformAuditEvent } from '@/lib/audit/recordPlatformAuditEvent';
-import { normalizeOutreachEmail } from '@/lib/admin/outreachTypes';
+import { isValidOutreachEmail, normalizeOutreachEmail } from '@/lib/admin/outreachTypes';
 import {
   isSalesDemoOutcome,
   isSalesLeadStage,
@@ -13,8 +14,12 @@ import {
   type SalesLeadStage,
 } from '@/lib/admin/salesTypes';
 import { createAdminClient } from '@/lib/supabase/server';
-import { isOutboundSuppressed, OUTBOUND_SUPPRESSED_MESSAGE } from '@/lib/outbound/suppression';
-
+import {
+  acceptPlatformSalesInvite,
+  issuePlatformSalesInvite,
+  loadPlatformSalesInviteByToken,
+  revokePlatformSalesInvite,
+} from '@/lib/admin/platformSalesInvites';
 function formErrorRedirect(path: string, message: string): never {
   redirect(`${path}?error=${encodeURIComponent(message)}`);
 }
@@ -485,50 +490,142 @@ export async function addOutreachRecipientToPipelineAction(formData: FormData) {
   redirect(`/pipeline/${lead.id}`);
 }
 
-export async function invitePlatformSalesUserAction(formData: FormData) {
+export interface SalesInviteFormState {
+  error?: string;
+  success?: string;
+  inviteUrl?: string;
+  email?: string;
+  displayName?: string;
+}
+
+export async function invitePlatformSalesUserAction(
+  _prev: SalesInviteFormState,
+  formData: FormData,
+): Promise<SalesInviteFormState> {
   const auth = await requirePlatformAdmin('/settings');
   const email = normalizeOutreachEmail(String(formData.get('email') ?? ''));
-  const displayName =
-    String(formData.get('displayName') ?? '').trim() || email.split('@')[0] || 'Sales';
+  const displayName = String(formData.get('displayName') ?? '').trim();
+  const kept = { email, displayName };
 
-  if (!email || !email.includes('@')) {
-    formErrorRedirect('/settings', 'Enter a valid email for the sales user.');
-  }
-  if (isOutboundSuppressed()) {
-    formErrorRedirect('/settings', OUTBOUND_SUPPRESSED_MESSAGE);
+  if (!isValidOutreachEmail(email)) {
+    return { ...kept, error: 'Enter a valid email for the sales user.' };
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-    data: { display_name: displayName },
+  const issued = await issuePlatformSalesInvite({
+    admin,
+    email,
+    displayName: displayName || email.split('@')[0] || 'Sales',
+    invitedByUserId: auth.user.id,
   });
-
-  if (error || !data.user) {
-    formErrorRedirect('/settings', error?.message ?? 'Could not send invite.');
-  }
-
-  await admin.from('user_profiles').upsert(
-    {
-      user_id: data.user.id,
-      app_role: 'sales',
-      display_name: displayName,
-    },
-    { onConflict: 'user_id' },
-  );
-
-  const meta = { ...(data.user.app_metadata ?? {}), app_role: 'sales' };
-  const { error: metaError } = await admin.auth.admin.updateUserById(data.user.id, {
-    app_metadata: meta,
-  });
-  if (metaError) {
-    formErrorRedirect('/settings', metaError.message);
+  if (!issued.ok) {
+    return { ...kept, error: issued.error };
   }
 
   await recordPlatformAuditEvent(admin, {
     actorUserId: auth.user.id,
     action: 'sales.user_invited',
-    payload: { invited_user_id: data.user.id, email },
+    payload: { email },
   });
 
-  redirect(`/settings?notice=${encodeURIComponent(`Invite sent to ${email}.`)}`);
+  revalidatePath('/settings');
+  revalidatePath('/admin/settings');
+
+  if (issued.inviteUrl) {
+    return {
+      success: `Invite created for ${issued.email}. Email was not sent — share this single-use link:`,
+      inviteUrl: issued.inviteUrl,
+    };
+  }
+
+  return { success: `Invite sent to ${issued.email}.` };
+}
+
+export async function resendPlatformSalesInviteAction(
+  _prev: SalesInviteFormState,
+  formData: FormData,
+): Promise<SalesInviteFormState> {
+  const auth = await requirePlatformAdmin('/settings');
+  const inviteId = String(formData.get('inviteId') ?? '').trim();
+  if (!inviteId) return { error: 'Missing invite.' };
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from('platform_sales_invites')
+    .select('id, email, display_name, accepted_at, revoked_at')
+    .eq('id', inviteId)
+    .maybeSingle();
+  if (error || !data || data.revoked_at) return { error: 'Invite not found.' };
+  if (data.accepted_at) return { error: 'That invite was already accepted.' };
+
+  const issued = await issuePlatformSalesInvite({
+    admin,
+    email: data.email,
+    displayName: data.display_name,
+    invitedByUserId: auth.user.id,
+    existingInviteId: data.id,
+  });
+  if (!issued.ok) return { error: issued.error };
+
+  await recordPlatformAuditEvent(admin, {
+    actorUserId: auth.user.id,
+    action: 'sales.user_invite_resent',
+    payload: { invite_id: data.id, email: data.email },
+  });
+
+  revalidatePath('/settings');
+  revalidatePath('/admin/settings');
+
+  if (issued.inviteUrl) {
+    return {
+      success: `Invite refreshed for ${issued.email}. Email was not sent — share this single-use link:`,
+      inviteUrl: issued.inviteUrl,
+    };
+  }
+  return { success: `Invite resent to ${issued.email}.` };
+}
+
+export async function revokePlatformSalesInviteAction(
+  _prev: SalesInviteFormState,
+  formData: FormData,
+): Promise<SalesInviteFormState> {
+  const auth = await requirePlatformAdmin('/settings');
+  const inviteId = String(formData.get('inviteId') ?? '').trim();
+  if (!inviteId) return { error: 'Missing invite.' };
+
+  const admin = createAdminClient();
+  const revoked = await revokePlatformSalesInvite({ admin, inviteId });
+  if (!revoked.ok) return { error: revoked.error };
+
+  await recordPlatformAuditEvent(admin, {
+    actorUserId: auth.user.id,
+    action: 'sales.user_invite_revoked',
+    payload: { invite_id: inviteId },
+  });
+
+  revalidatePath('/settings');
+  revalidatePath('/admin/settings');
+
+  return { success: 'Invite revoked.' };
+}
+
+export async function peekPlatformSalesInviteAction(
+  token: string,
+): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const admin = createAdminClient();
+  const loaded = await loadPlatformSalesInviteByToken(admin, token);
+  if (!loaded.ok) return loaded;
+  return { ok: true, email: loaded.invite.email };
+}
+
+export async function acceptPlatformSalesInviteAction(
+  _prev: { error?: string; success?: string },
+  formData: FormData,
+): Promise<{ error?: string; success?: string }> {
+  const token = String(formData.get('token') ?? '').trim();
+  const password = String(formData.get('password') ?? '');
+  const admin = createAdminClient();
+  const accepted = await acceptPlatformSalesInvite({ admin, token, password });
+  if (!accepted.ok) return { error: accepted.error };
+  return { success: `Account ready for ${accepted.email}. Sign in on the admin portal.` };
 }

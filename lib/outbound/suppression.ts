@@ -57,6 +57,7 @@ function normalizedHost(raw: string | undefined): string {
 export function isLocalOrHostedDevDomain(raw: string | null | undefined): boolean {
   const host = normalizedHost(raw ?? undefined);
   if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  if (host === 'lvh.me' || host.endsWith('.lvh.me')) return true;
   if (host === 'dev.cleanscheduler.com' || host.endsWith('.dev.cleanscheduler.com')) return true;
   return false;
 }

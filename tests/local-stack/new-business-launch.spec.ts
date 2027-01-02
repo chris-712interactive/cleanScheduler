@@ -1,16 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import accounts from '../../scripts/local-stack/qa-accounts.json';
+import { signInPlatformStaff } from './platformStaffMfa';
 
 const origin = 'http://lvh.me:3000';
 const adminOrigin = 'http://admin.lvh.me:3000';
 const programPath = '/programs/new-business-launch';
 
 async function signIn(page: Page, email: string) {
-  await page.goto(`${adminOrigin}/sign-in`);
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(accounts.password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
+  await signInPlatformStaff(page, adminOrigin, email);
 }
 
 test('public launch program page is indexable', async ({ page }) => {

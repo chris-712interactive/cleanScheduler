@@ -10,7 +10,7 @@ import {
 import { FRAUD_PHASE2_SCHEMA_MESSAGE, isFraudPhase2SchemaMissing } from '@/lib/admin/fraudSchema';
 import { normalizePlaybookReason, type FraudPlaybookStripeAction } from '@/lib/admin/fraudPlaybook';
 import type { FraudSignalDecision } from '@/lib/admin/fraudSignals';
-import { requireAuth } from '@/lib/auth/session';
+import { requirePlatformAdmin as requirePlatformAdminGuard } from '@/lib/auth/portalAccess';
 import { createAdminClient } from '@/lib/supabase/server';
 
 export interface FraudPhase2FormState {
@@ -19,12 +19,7 @@ export interface FraudPhase2FormState {
 }
 
 async function requirePlatformAdmin(nextPath: string) {
-  const auth = await requireAuth(nextPath);
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
-  }
-  return auth;
+  return requirePlatformAdminGuard(nextPath);
 }
 
 async function resolveTenant(tenantId: string, tenantSlug: string) {

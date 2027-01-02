@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { platformStaffMfaApiBlock } from '@/lib/auth/enforcePlatformStaffMfa';
 import { getAuthContext } from '@/lib/auth/session';
 import type { TenantRole } from '@/lib/auth/types';
 import { getCustomerPortalContext } from '@/lib/customer/customerContext';
@@ -71,6 +72,8 @@ async function resolveOperator(): Promise<
   const portal = await resolvePushPortal();
 
   if (portal.kind === 'admin') {
+    const mfaBlock = await platformStaffMfaApiBlock(auth.claims.appRole);
+    if (mfaBlock) return { status: 'forbidden' };
     const operator = supportPushOperatorFromContext({
       portal: 'admin',
       userId: auth.user.id,

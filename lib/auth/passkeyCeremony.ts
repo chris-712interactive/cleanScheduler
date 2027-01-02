@@ -16,6 +16,8 @@ import {
   passkeyContextForOrigin,
   passkeyFriendlyName,
 } from '@/lib/auth/passkeyRp';
+import { platformStaffMfaApiBlock } from '@/lib/auth/enforcePlatformStaffMfa';
+import { isPlatformStaffRole } from '@/lib/auth/platformRoles';
 import { getAuthContext } from '@/lib/auth/session';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
 
@@ -83,6 +85,13 @@ async function saveChallenge(options: {
   return data.id;
 }
 
+async function platformStaffPasskeyMfaError(): Promise<string | null> {
+  const auth = await getAuthContext();
+  if (!auth || !isPlatformStaffRole(auth.claims.appRole)) return null;
+  const block = await platformStaffMfaApiBlock(auth.claims.appRole);
+  return block?.error ?? null;
+}
+
 async function takeChallenge(options: {
   challengeId: string;
   kind: ChallengeKind;
@@ -109,6 +118,8 @@ async function takeChallenge(options: {
 export async function listMyPasskeys(): Promise<{ passkeys: PasskeySummary[]; error?: string }> {
   const auth = await getAuthContext();
   if (!auth) return { passkeys: [], error: 'Sign in before managing passkeys.' };
+  const mfaError = await platformStaffPasskeyMfaError();
+  if (mfaError) return { passkeys: [], error: mfaError };
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -130,6 +141,8 @@ export async function listMyPasskeys(): Promise<{ passkeys: PasskeySummary[]; er
 export async function deleteMyPasskey(passkeyId: string): Promise<{ error?: string }> {
   const auth = await getAuthContext();
   if (!auth) return { error: 'Sign in before managing passkeys.' };
+  const mfaError = await platformStaffPasskeyMfaError();
+  if (mfaError) return { error: mfaError };
 
   const admin = createAdminClient();
   const { error } = await admin
@@ -151,6 +164,8 @@ export async function startPasskeyRegistration(): Promise<{
 
   const auth = await getAuthContext();
   if (!auth?.user.email) return { error: 'Sign in before adding a passkey.' };
+  const mfaError = await platformStaffPasskeyMfaError();
+  if (mfaError) return { error: mfaError };
 
   const admin = createAdminClient();
   const { data: existing, error: listError } = await admin
@@ -197,6 +212,8 @@ export async function finishPasskeyRegistration(
 
   const auth = await getAuthContext();
   if (!auth) return { error: 'Sign in before adding a passkey.' };
+  const mfaError = await platformStaffPasskeyMfaError();
+  if (mfaError) return { error: mfaError };
 
   const challenge = await takeChallenge({
     challengeId,
