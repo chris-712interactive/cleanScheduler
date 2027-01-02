@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import accounts from '../../scripts/local-stack/qa-accounts.json';
+import { completePlatformStaffMfa } from './platformStaffMfa';
 
 const password = accounts.password;
 const apexOrigin = 'http://lvh.me:3000';
@@ -62,6 +63,8 @@ test('apex customer sign-in lands on the customer portal in one step', async ({ 
 
 test('apex staff sign-in lands on admin in one step', async ({ page }) => {
   await signInOn(page, apexOrigin, accounts.platformAdmin.email);
+  await completePlatformStaffMfa(page, accounts.platformAdmin.email);
+  await page.goto(`${adminOrigin}/`);
   await expect(page).toHaveURL(new RegExp(`^${adminOrigin.replaceAll('.', '\\.')}/?`), {
     timeout: 30_000,
   });

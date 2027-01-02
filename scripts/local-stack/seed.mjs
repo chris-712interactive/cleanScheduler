@@ -934,6 +934,7 @@ export async function seedLocalStack(env = process.env) {
   });
 
   await ensureUser(admin, accounts.platformAdmin, null);
+  await ensureUser(admin, accounts.platformSales, null);
 
   const residentialUsers = await seedTenant(admin, accounts.residential, [
     accounts.residential.owner,

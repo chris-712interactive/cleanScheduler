@@ -16,7 +16,7 @@ interface PageProps {
 }
 
 export default async function NewSalesLeadPage({ searchParams }: PageProps) {
-  await requirePortalAccess('admin', '/pipeline/new');
+  await requirePortalAccess('admin', '/pipeline/new', { mfaMode: 'page' });
   const sp = await searchParams;
   const err = typeof sp.error === 'string' ? sp.error : undefined;
 
