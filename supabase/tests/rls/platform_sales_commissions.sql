@@ -174,7 +174,9 @@ BEGIN
   IF seen <> 1 THEN
     RAISE EXCEPTION 'sales A should see 1 ledger row, saw %', seen;
   END IF;
-  SELECT count(*) INTO seen FROM public.platform_commission_ledger WHERE company_name = 'Beta Clean';
+  SELECT count(*) INTO seen
+  FROM public.platform_commission_ledger
+  WHERE company_name IN ('Beta Clean', 'Beta Commission Co');
   IF seen <> 0 THEN
     RAISE EXCEPTION 'sales A saw another rep ledger row';
   END IF;
@@ -184,15 +186,19 @@ BEGIN
   END IF;
 
   PERFORM pg_temp.act_as(sales_b, 'sales');
-  SELECT count(*) INTO seen FROM public.platform_commission_ledger WHERE company_name = 'Alpha Clean';
+  SELECT count(*) INTO seen
+  FROM public.platform_commission_ledger
+  WHERE company_name IN ('Alpha Clean', 'Alpha Commission Co');
   IF seen <> 0 THEN
     RAISE EXCEPTION 'sales B saw sales A ledger row';
   END IF;
 
   PERFORM pg_temp.act_as(admin_id, 'admin');
-  SELECT count(*) INTO seen FROM public.platform_commission_ledger;
+  SELECT count(*) INTO seen
+  FROM public.platform_commission_ledger
+  WHERE company_name IN ('Alpha Clean', 'Beta Clean');
   IF seen <> 2 THEN
-    RAISE EXCEPTION 'admin should see 2 ledger rows, saw %', seen;
+    RAISE EXCEPTION 'admin should see both test ledger rows, saw %', seen;
   END IF;
 
   PERFORM pg_temp.act_as(tenant_user, 'employee');
