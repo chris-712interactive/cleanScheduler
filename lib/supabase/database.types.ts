@@ -8252,6 +8252,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      platform_sales_invites: {
+        Row: {
+          id: string;
+          email: string;
+          email_normalized: string;
+          display_name: string;
+          token_hash: string;
+          invited_user_id: string | null;
+          invited_by_user_id: string | null;
+          expires_at: string;
+          accepted_at: string | null;
+          revoked_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          email: string;
+          email_normalized: string;
+          display_name: string;
+          token_hash: string;
+          invited_user_id?: string | null;
+          invited_by_user_id?: string | null;
+          expires_at: string;
+          accepted_at?: string | null;
+          revoked_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          email?: string;
+          email_normalized?: string;
+          display_name?: string;
+          token_hash?: string;
+          invited_user_id?: string | null;
+          invited_by_user_id?: string | null;
+          expires_at?: string;
+          accepted_at?: string | null;
+          revoked_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       tenant_instant_booking_offers: {
         Row: {
           id: string;

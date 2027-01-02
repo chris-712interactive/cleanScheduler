@@ -19,8 +19,8 @@ vi.mock('next/headers', () => ({
   }),
 }));
 
-vi.mock('@/lib/auth/session', () => ({
-  requireAuth: async () => ({
+vi.mock('@/lib/auth/portalAccess', () => ({
+  requirePlatformAdmin: async () => ({
     user: { id: 'staff-1' },
     claims: { appRole: 'admin', masqueradeTargetTenantId: 'tenant-1' },
   }),

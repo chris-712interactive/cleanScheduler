@@ -34,7 +34,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function AdminPipelinePage({ searchParams }: PageProps) {
-  const auth = await requirePortalAccess('admin', '/pipeline');
+  const auth = await requirePortalAccess('admin', '/pipeline', { mfaMode: 'page' });
   const sp = await searchParams;
   const err = firstParam(sp.error);
   const mine = firstParam(sp.mine) === '1';

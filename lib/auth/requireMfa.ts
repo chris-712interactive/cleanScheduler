@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
+import { enforcePlatformStaffMfa } from '@/lib/auth/enforcePlatformStaffMfa';
 import { getMfaStatus } from '@/lib/auth/mfa';
 import { hasMinimumTenantRole } from '@/lib/auth/tenantRoleAccess';
-import { isPlatformStaffRole } from '@/lib/auth/platformRoles';
 import type { AppRole, TenantRole } from '@/lib/auth/types';
 
 /**
@@ -41,19 +41,13 @@ export async function requireMfaForPrivilegedTenantRole(
   }
 }
 
-/** Redirects platform admins without MFA enrollment or AAL2. */
-export async function requireMfaForPlatformAdmin(appRole: AppRole | null): Promise<void> {
-  if (!isPlatformStaffRole(appRole)) {
-    return;
-  }
-
-  const status = await getMfaStatus();
-  if (!status.enrolled) {
-    redirect('/settings?mfa=required');
-  }
-  if (!status.verifiedThisSession) {
-    redirect('/sign-in/mfa?next=/settings');
-  }
+/** Redirects platform staff without MFA enrollment or AAL2. */
+export async function requireMfaForPlatformAdmin(
+  appRole: AppRole | null,
+  path = '/',
+  mode: 'page' | 'action' = 'action',
+): Promise<void> {
+  await enforcePlatformStaffMfa({ appRole, path, mode });
 }
 
 /** Assert MFA for Plaid/bank server actions; returns user-facing error or null. */

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
-import { requireAuth } from '@/lib/auth/session';
+import { requirePlatformAdmin } from '@/lib/auth/portalAccess';
 import { signOutLocalSession } from '@/lib/auth/signOutLocal';
 import { clearedMasqueradeAppMetadata } from '@/lib/auth/masqueradeSession';
 import { masqueradeAdminReturnPath, masqueradeAdminReturnUrl } from '@/lib/admin/masqueradeExit';
@@ -21,15 +21,10 @@ export async function startMasqueradeAction(formData: FormData): Promise<void> {
   const tenantSlug = String(formData.get('tenant_slug') ?? '').trim();
   const tenantId = String(formData.get('tenant_id') ?? '').trim();
   const admin = createAdminClient();
-  const auth = await requireAuth('/tenants');
+  const auth = await requirePlatformAdmin('/tenants');
 
   if (!tenantSlug || !tenantId) {
     redirect('/tenants');
-  }
-
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
   }
 
   const { data: tenant, error: tErr } = await admin
@@ -136,12 +131,7 @@ export async function endMasqueradeAction(
   void prev;
   void formData;
   const admin = createAdminClient();
-  const auth = await requireAuth('/');
-
-  const role = auth.claims.appRole;
-  if (role !== 'super_admin' && role !== 'admin') {
-    redirect('/access-denied?reason=forbidden');
-  }
+  const auth = await requirePlatformAdmin('/');
 
   const targetTenantId = auth.claims.masqueradeTargetTenantId;
   let tenantSlug: string | null = null;
