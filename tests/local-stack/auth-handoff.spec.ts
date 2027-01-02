@@ -64,6 +64,9 @@ test('apex customer sign-in lands on the customer portal in one step', async ({ 
 test('apex staff sign-in lands on admin in one step', async ({ page }) => {
   await signInOn(page, apexOrigin, accounts.platformAdmin.email);
   await completePlatformStaffMfa(page, accounts.platformAdmin.email);
+  await expect(page).toHaveURL(new RegExp(`^${adminOrigin.replaceAll('.', '\\.')}`), {
+    timeout: 30_000,
+  });
   await page.goto(`${adminOrigin}/`);
   await expect(page).toHaveURL(new RegExp(`^${adminOrigin.replaceAll('.', '\\.')}/?`), {
     timeout: 30_000,

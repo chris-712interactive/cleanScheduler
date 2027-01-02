@@ -18,7 +18,7 @@ export function InviteSalesForm() {
   const [state, action, pending] = useActionState(invitePlatformSalesUserAction, INITIAL);
 
   return (
-    <form action={action}>
+    <form action={action} noValidate>
       {state.error ? (
         <p className={styles.error} role="alert">
           {state.error}

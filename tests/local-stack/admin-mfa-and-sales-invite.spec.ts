@@ -40,6 +40,7 @@ test('platform admin enrolls TOTP, opens tenants, and sales stays on pipeline', 
 
 test('sales closer enrolls TOTP and cannot open tenants', async ({ page }) => {
   await signInPlatformStaff(page, adminOrigin, accounts.platformSales.email);
+  await page.goto(`${adminOrigin}/`);
   await expect(page.getByRole('heading', { name: /sales dashboard/i })).toBeVisible({
     timeout: 30_000,
   });

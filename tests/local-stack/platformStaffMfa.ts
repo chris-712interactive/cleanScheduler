@@ -76,6 +76,7 @@ async function completeChallenge(page: Page, email: string) {
   });
   await page.getByLabel('Authenticator code').fill(totpCode(secret));
   await page.getByRole('button', { name: 'Verify and continue' }).click();
+  await expect(page).not.toHaveURL(/\/sign-in\/mfa/, { timeout: 30_000 });
 }
 
 export async function completePlatformStaffMfa(page: Page, email: string) {
@@ -89,6 +90,10 @@ export async function completePlatformStaffMfa(page: Page, email: string) {
     if (url.includes('/sign-in/mfa')) {
       await completeChallenge(page, email);
       return;
+    }
+    if (url.includes('/auth/continue') || url.includes('/auth/handoff')) {
+      await page.waitForTimeout(250);
+      continue;
     }
     if (!url.includes('/sign-in')) {
       const settings = page.getByRole('button', { name: 'Set up authenticator app' });
